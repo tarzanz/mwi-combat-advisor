@@ -10,6 +10,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildProfile } from "../src/profile.js";
 import { combatPlanSettings, skillingAt } from "../src/combat-plan.js";
+import { buildPlan } from "../src/analysis.js";
 import { openCombatPlan } from "../pi/combat-plan-store.mjs";
 import { fixtureCharacter } from "./fixture-character.js";
 
@@ -21,6 +22,19 @@ const check = (name, ok, detail = "") => {
 };
 
 // Pure parts first.
+{
+    // Buy before you sell: the full price must fit in the coins at hand, not only the price less
+    // what the old piece fetches (a +N can take long to sell).
+    const LUCK = [0, 0.001, -0.001, 0.0005];
+    const synth = (f) => ({ significant: true, safe: true, confidence: 0.99, costPerHourDelta: 0, ...f, runs: LUCK.map((l, seed) => ({ seed, xp: {}, xpTotal: 1 + f.delta + l, profit: 0 })) });
+    const ring = synth({ kind: "gear", slot: "ring", hrid: "/items/ring_of_critical_strike", enhancementLevel: 5, price: 40e6, resale: 6e6, cost: 34e6, delta: 0.1 });
+    const earrings = synth({ kind: "gear", slot: "earrings", hrid: "/items/earrings_of_critical_strike", enhancementLevel: 0, price: 8e6, resale: 6.4e6, cost: 1.6e6, delta: 0.05 });
+    const analysis = { goal: { gold: 0, xpRef: 1, goldRef: 1 }, emptyAbilitySlots: [], gear: [ring, earrings], abilities: [], drinks: [], food: [] };
+    const net = buildPlan(analysis, 40e6, "all");
+    const gross = buildPlan(analysis, 40e6, "all", { cash: 40e6 });
+    check("buy before sell: without cash both fit on cost after the sales", net.picks.length === 2 && net.spent === 35.6e6 && net.outlay === 48e6, `${net.picks.length} picks, spent ${net.spent}, outlay ${net.outlay}`);
+    check("buy before sell: with 40M at hand only what its full price allows", gross.picks.length === 1 && gross.outlay <= 40e6, gross.picks.map((p) => p.slot).join(",") + ` outlay ${gross.outlay}`);
+}
 {
     const s = combatPlanSettings({ style: "axe", days: 500, reserve: -3, meleeType: "poke", accuracy: "nope" });
     check("settings: unknown values fall back, days 1–90, no negative reserve", s.style === "magic" && s.days === 90 && s.reserve === 0 && s.meleeType === "any" && s.accuracy === "normal" && s.charms === false, JSON.stringify(s));

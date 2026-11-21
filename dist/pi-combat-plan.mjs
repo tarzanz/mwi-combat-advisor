@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.85.0" : "dev";
+    VERSION = true ? "0.86.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1535,8 +1535,9 @@ function pickConsumable(list, gold) {
   const chosen = stop || value;
   return { value: chosen, max: max === chosen ? null : max };
 }
-function buildPlan(analysis, budget, spending = "balanced") {
+function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
   budget -= analysis.starter?.cost || 0;
+  cash -= analysis.starter?.cost || 0;
   const minGain = 0.01;
   const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
   const usable = (c) => c.significant && c.safe && c.delta > 0;
@@ -1560,14 +1561,17 @@ function buildPlan(analysis, budget, spending = "balanced") {
   const freeAbilitySlots = [...analysis.emptyAbilitySlots];
   const usedAbilities = /* @__PURE__ */ new Set();
   let spent = 0;
+  let outlay = 0;
   for (const step of steps) {
     if (blocked.has(step.group)) continue;
     const isNewAbility = step.group.startsWith("new-ability:");
-    if (spent + step.cost > budget || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step.to.hrid)) {
+    const stepOutlay = outlayOf(step.to) - outlayOf(chosen.get(step.group));
+    if (spent + step.cost > budget || outlay + stepOutlay > cash || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step.to.hrid)) {
       blocked.add(step.group);
       continue;
     }
     spent += step.cost;
+    outlay += stepOutlay;
     if (isNewAbility) {
       chosen.set(step.group, { ...step.to, slot: "ability" + freeAbilitySlots.shift() });
     } else {
@@ -1581,6 +1585,7 @@ function buildPlan(analysis, budget, spending = "balanced") {
   const starter = analysis.starter && !picks.some(isWeapon) ? analysis.starter : null;
   if (analysis.starter) picks = picks.map((p) => isWeapon(p) ? { ...p, replaces: analysis.starter.replaces } : p);
   spent = picks.reduce((sum2, p) => sum2 + p.cost, 0) + (starter?.cost || 0);
+  outlay = picks.reduce((sum2, p) => sum2 + outlayOf(p), 0) + (starter?.cost || 0);
   const drink = pickConsumable(analysis.drinks, analysis.goal.gold);
   const food = pickConsumable(analysis.food, analysis.goal.gold);
   const data = getClientData();
@@ -1592,7 +1597,7 @@ function buildPlan(analysis, budget, spending = "balanced") {
     if (!usable(c) || c.delta < STOP_TOLERANCE || gone.has(c.hrid) || triggers.some((t) => t.hrid === c.hrid)) continue;
     triggers.push(c);
   }
-  return { picks, starter, spent, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
+  return { picks, starter, spent, outlay, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
 }
 function reorderAbilities(profile, order) {
   const slots = [];
@@ -1630,7 +1635,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, RARE_DEATHS_PER_HOUR, acceptable, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, RARE_DEATHS_PER_HOUR, acceptable, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_game_data();
@@ -1677,6 +1682,7 @@ var init_analysis = __esm({
     NOT_SCREENED = /* @__PURE__ */ new Set(["skillLevel"]);
     TUNED_ABILITIES = 3;
     TUNED_CONFIDENCE = 0.8;
+    outlayOf = (pick) => pick ? pick.owned ? 0 : Math.max(pick.price ?? pick.cost ?? 0, pick.cost ?? 0) : 0;
     STOP_TOLERANCE = 5e-3;
   }
 });
@@ -1686,6 +1692,7 @@ var combat_plan_exports = {};
 __export(combat_plan_exports, {
   COMBAT_PLAN_DAYS: () => COMBAT_PLAN_DAYS,
   COMBAT_PLAN_DEFAULTS: () => COMBAT_PLAN_DEFAULTS,
+  CONSUMABLE_HOURS_MAX: () => CONSUMABLE_HOURS_MAX,
   combatPlanSettings: () => combatPlanSettings,
   planCombat: () => planCombat,
   skillingAt: () => skillingAt,
@@ -1826,6 +1833,7 @@ function purchaseOf(pick) {
     materials: pick.materials ? pick.materials.map((m) => ({ hrid: m.hrid, count: m.count })) : null,
     cost: Math.round(pick.cost || 0),
     price: Math.round(pick.price ?? pick.cost ?? 0),
+    resale: Math.round(pick.resale || 0),
     owned: !!pick.owned,
     replaces: pick.replaces || null,
     sold: (pick.sold || []).map((g) => ({ hrid: g.hrid, enhancementLevel: g.enhancementLevel })),
@@ -1910,12 +1918,13 @@ async function planCombat(pool, input, data, { onProgress = () => {
     }
     const rateNow = xpValue(rated.base, aset) * 24;
     const upkeep = (blocks) => Math.max(0, -(rated.base.profit || 0)) * blocks * BLOCK_HOURS;
+    const upfront = (blocks) => Math.max(upkeep(blocks), (rated.base.cost || 0) * Math.min(blocks * BLOCK_HOURS, CONSUMABLE_HOURS_MAX));
     const earns = skillingGold(input.skilling, block, remaining) > 0;
     const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
     let choice = null;
     for (let k2 = minSkilling; k2 <= remaining; k2 += k2 < segment ? 1 : segment) {
-      const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k2) - upkeep(Math.max(0, n - k2)));
-      const plan2 = buildPlan(rated, avail, "all");
+      const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k2) - upfront(Math.max(0, n - k2)));
+      const plan2 = buildPlan(rated, avail, "all", { cash: avail });
       const rate = rateNow * (1 + planGain(plan2));
       const value = rate * (remaining - k2) / BLOCKS_A_DAY + s.levelDays * rate;
       if (!choice || value > choice.value + 1e-9) choice = { k: k2, value, plan: plan2 };
@@ -1935,12 +1944,15 @@ async function planCombat(pool, input, data, { onProgress = () => {
       onStage(stage);
       continue;
     }
-    const plan = buildPlan(rated, Math.max(0, coins - s.reserve - upkeep(n - k)), "all");
+    const cash = Math.max(0, coins - s.reserve - upfront(n - k));
+    const plan = buildPlan(rated, cash, "all", { cash });
     const buys = plan.picks.filter((p) => p.cost > 0 || !p.owned).map(purchaseOf);
     const changes = [];
+    let sales = 0;
     if (plan.picks.length || plan.order || plan.drink || plan.food || plan.triggers?.length) {
       profile = putOn(profile, plan);
-      coins -= plan.spent;
+      coins -= plan.outlay;
+      sales = plan.outlay - plan.spent;
       stats.spent += plan.spent;
       for (const p of plan.picks.filter((x) => x.owned && !(x.cost > 0))) changes.push(purchaseOf(p));
       for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null) });
@@ -1985,7 +1997,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
     const hours = fight * BLOCK_HOURS;
     const levelsBefore = levelsOf(profile, skills, table);
     addExperience(profile, r.xp, hours, table);
-    coins += r.profit * hours;
+    coins += r.profit * hours + sales;
     stats.combatBlocks += fight;
     stats.combatProfit += r.profit * hours;
     lastRate = { levelsPerDay: xpValue(r, aset) * 24, xpPerHour: r.xp };
@@ -2093,7 +2105,7 @@ async function baseline(pool, startProfile, s, skills, table, analysisSettings, 
   const end = levelsOf(profile, skills, table);
   return { levels: end, gained: sum(end) - sum(start), levelsPerDay: rate, score: sum(end) + s.levelDays * rate, combatProfit: Math.round(profit) };
 }
-var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, BLOCKS_A_DAY, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
+var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
 var init_combat_plan = __esm({
   "src/combat-plan.js"() {
     init_game_data();
@@ -2116,6 +2128,7 @@ var init_combat_plan = __esm({
     };
     COMBAT_PLAN_DAYS = [7, 14, 30, 60, 90];
     BLOCK_HOURS = 8;
+    CONSUMABLE_HOURS_MAX = 72;
     BLOCKS_A_DAY = 24 / BLOCK_HOURS;
     CHECKPOINTS = 10;
     MAX_TIER = 5;

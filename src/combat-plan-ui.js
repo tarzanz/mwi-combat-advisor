@@ -9,12 +9,11 @@ import { buildProfile, combatLoadouts, slotCounts } from "./profile.js";
 import { heldStock } from "./skilling.js";
 import { cleanTriggers, describeTriggers } from "./triggers.js";
 import { queuedFight } from "./loadout-advice.js";
-import { COMBAT_PLAN_DAYS } from "./combat-plan.js";
+import { COMBAT_PLAN_DAYS, CONSUMABLE_HOURS_MAX } from "./combat-plan.js";
+export { CONSUMABLE_HOURS_MAX };
 import { combatPlanOptions, combatPlanState } from "./combat-plan-sync.js";
 
 export const RESERVE_CHOICES = [0, 5e6, 20e6, 50e6, 100e6, 250e6];
-// Drinks and food are bought for the phase, at most this many hours of them.
-export const CONSUMABLE_HOURS_MAX = 72;
 const SLOTS = ["main_hand", "two_hand", "off_hand", "head", "body", "legs", "feet", "hands", "neck", "earrings", "ring", "back", "charm", "pouch"];
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
@@ -94,7 +93,7 @@ function buyRows(phase, have) {
     const rows = [];
     for (const b of phase.buys || []) {
         if (b.kind === "gear") {
-            const sold = b.sold?.length ? ` <span class="mwia-dim">(sell ${b.sold.map((g) => plus(g.hrid, g.enhancementLevel)).join(", ")})</span>` : "";
+            const sold = b.sold?.length ? ` <span class="mwia-dim">(then sell ${b.sold.map((g) => plus(g.hrid, g.enhancementLevel)).join(", ")}${b.resale ? ` – about ${coins(b.resale)} back, counted from the next phase` : ""})</span>` : "";
             rows.push(row(have.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} – ${coins(b.price)}${sold}`));
         } else if (b.kind === "ability") {
             rows.push(row(have.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> – ${coins(b.cost)}`));
@@ -168,6 +167,15 @@ function triggerRows(phase, game) {
     return rows;
 }
 
+// How far the coins are from what the skilling phase ends with (the plan's purchases at full
+// price, before anything is sold, the fight's drinks and food until the next phase and Keep).
+function farmTarget(target, held) {
+    const toGo = target - held;
+    const head = `Farm until you have <b>${coins(target)}</b> coins`;
+    if (toGo <= 0) return `${head} – you have ${coins(held)}: <span class="mwia-cp-ok">enough, buy and fight</span>.`;
+    return `${head} – you have ${coins(held)}, <b>${coins(toGo)}</b> to go.`;
+}
+
 function nextHtml(result, setups) {
     const phases = result.phases || [];
     const first = phases[0];
@@ -178,6 +186,7 @@ function nextHtml(result, setups) {
     const parts = [];
     if (first.kind === "skilling") {
         parts.push(`<p><b>First: ${dayText((first.to - first.from) * 24)} h of skilling</b>${first.job ? ` – ${esc(first.job)}` : ""} (as the 📈 plan says) for ${coins(first.gold)}: ${first.why === "saving up" ? "the plan saves up for gear before it fights" : "it pays for the purchases below"}.</p>`);
+        parts.push(`<p>${farmTarget(first.coins, have.count("/items/coin"))}</p>`);
     }
     if (!fight) return parts.join("") + `<p>The plan doesn't fight within its days.</p>`;
     const buys = buyRows(fight, have);
@@ -243,7 +252,7 @@ function summaryHtml(r) {
 function phasesHtml(r) {
     const rows = (r.phases || []).map((p) => {
         const when = `day ${dayText(p.from)}–${dayText(p.to)}`;
-        if (p.kind === "skilling") return `<tr><td>${when}</td><td>🌿 Skilling${p.job ? `: ${esc(p.job)}` : ""}</td><td>+${coins(p.gold)}</td><td></td><td>${coins(p.coins)}</td></tr>`;
+        if (p.kind === "skilling") return `<tr><td>${when}</td><td>🌿 Skilling${p.job ? `: ${esc(p.job)}` : ""}<br><span class="mwia-dim">until ${coins(p.coins)}</span></td><td>+${coins(p.gold)}</td><td></td><td>${coins(p.coins)}</td></tr>`;
         const buys = (p.buys || []).map((b) => (b.kind === "gear" ? plus(b.hrid, b.enhancementLevel) : b.kind === "house" ? esc(cap(b.hrid.split("/").pop().replace(/_/g, " "))) + ` ${b.level}` : `${esc(abilityName(b.hrid))} ${b.level}`)).join(", ");
         const gained = Object.entries(p.gained || {}).filter(([, v]) => v >= 0.05).map(([s, v]) => `${cap(s).slice(0, 3)} +${v.toFixed(1)}`).join(", ");
         return `<tr><td>${when}</td><td>⚔ ${zoneText(p.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}</td><td>${p.rates.levelsPerDay.toFixed(2)}/day</td><td>${gained}</td><td>${coins(p.coins)}</td></tr>`;

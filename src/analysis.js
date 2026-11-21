@@ -915,6 +915,9 @@ function stepConfidence(analysis, from, to) {
 
 // Upper concave hull of (cost, gain) for one slot: the sequence of ever more
 // expensive options where each step still pays for itself.
+// What a purchase takes from your coins before what it replaces is sold.
+const outlayOf = (pick) => (pick ? (pick.owned ? 0 : Math.max(pick.price ?? pick.cost ?? 0, pick.cost ?? 0)) : 0);
+
 function hullSteps(group, options, minGain, minEfficiency, confident) {
     const points = [{ cost: 0, delta: 0, candidate: null }, ...options.map((c) => ({ cost: c.cost, delta: c.delta, candidate: c }))].sort(
         (a, b) => a.cost - b.cost || b.delta - a.delta
@@ -978,9 +981,12 @@ const STOP_TOLERANCE = 0.005; // half a percent of the reference
 
 // Shopping list within the budget, treating it as a multiple-choice knapsack:
 // every slot can move up its hull one step at a time, best XP-per-coin step first.
-export function buildPlan(analysis, budget, spending = "balanced") {
+// cash (optional): the coins at hand when everything is bought, before anything replaced is
+// sold – each purchase's full price must fit in it, not only its cost after the sale.
+export function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
     // A weapon for a new style comes first; a better weapon on the list replaces it.
     budget -= analysis.starter?.cost || 0;
+    cash -= analysis.starter?.cost || 0;
     const minGain = 0.01;
     const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
     const usable = (c) => c.significant && c.safe && c.delta > 0;
@@ -1006,14 +1012,17 @@ export function buildPlan(analysis, budget, spending = "balanced") {
     const freeAbilitySlots = [...analysis.emptyAbilitySlots];
     const usedAbilities = new Set();
     let spent = 0;
+    let outlay = 0;
     for (const step of steps) {
         if (blocked.has(step.group)) continue;
         const isNewAbility = step.group.startsWith("new-ability:");
-        if (spent + step.cost > budget || (isNewAbility && !freeAbilitySlots.length) || usedAbilities.has(step.to.hrid)) {
+        const stepOutlay = outlayOf(step.to) - outlayOf(chosen.get(step.group));
+        if (spent + step.cost > budget || outlay + stepOutlay > cash || (isNewAbility && !freeAbilitySlots.length) || usedAbilities.has(step.to.hrid)) {
             blocked.add(step.group); // later steps in this slot build on this one
             continue;
         }
         spent += step.cost;
+        outlay += stepOutlay;
         if (isNewAbility) {
             chosen.set(step.group, { ...step.to, slot: "ability" + freeAbilitySlots.shift() });
         } else {
@@ -1028,6 +1037,7 @@ export function buildPlan(analysis, budget, spending = "balanced") {
     // A better weapon of the new style is bought instead of the starter: it replaces the weapon you wear.
     if (analysis.starter) picks = picks.map((p) => (isWeapon(p) ? { ...p, replaces: analysis.starter.replaces } : p));
     spent = picks.reduce((sum, p) => sum + p.cost, 0) + (starter?.cost || 0);
+    outlay = picks.reduce((sum, p) => sum + outlayOf(p), 0) + (starter?.cost || 0);
 
     const drink = pickConsumable(analysis.drinks, analysis.goal.gold);
     const food = pickConsumable(analysis.food, analysis.goal.gold);
@@ -1044,7 +1054,7 @@ export function buildPlan(analysis, budget, spending = "balanced") {
         if (!usable(c) || c.delta < STOP_TOLERANCE || gone.has(c.hrid) || triggers.some((t) => t.hrid === c.hrid)) continue;
         triggers.push(c);
     }
-    return { picks, starter, spent, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
+    return { picks, starter, spent, outlay, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
 }
 
 // Puts the abilities named in order into that order, in the slots they hold now;

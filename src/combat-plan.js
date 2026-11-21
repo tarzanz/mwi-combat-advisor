@@ -43,6 +43,8 @@ export const COMBAT_PLAN_DEFAULTS = {
 };
 export const COMBAT_PLAN_DAYS = [7, 14, 30, 60, 90];
 const BLOCK_HOURS = 8;
+// Drinks and food are bought for the phase, at most this many hours of them.
+export const CONSUMABLE_HOURS_MAX = 72;
 const BLOCKS_A_DAY = 24 / BLOCK_HOURS;
 const CHECKPOINTS = 10;
 const MAX_TIER = 5;
@@ -218,6 +220,7 @@ function purchaseOf(pick) {
         materials: pick.materials ? pick.materials.map((m) => ({ hrid: m.hrid, count: m.count })) : null,
         cost: Math.round(pick.cost || 0),
         price: Math.round(pick.price ?? pick.cost ?? 0),
+        resale: Math.round(pick.resale || 0),
         owned: !!pick.owned,
         replaces: pick.replaces || null,
         sold: (pick.sold || []).map((g) => ({ hrid: g.hrid, enhancementLevel: g.enhancementLevel })),
@@ -319,14 +322,17 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         const rateNow = xpValue(rated.base, aset) * 24; // levels a day
         // What fighting costs (drinks and food less loot) until the next checkpoint is kept back too.
         const upkeep = (blocks) => Math.max(0, -(rated.base.profit || 0)) * blocks * BLOCK_HOURS;
+        // At the purchase the drinks and food are bought too, for up to CONSUMABLE_HOURS_MAX at their
+        // full price (the loot only pays them back as you fight).
+        const upfront = (blocks) => Math.max(upkeep(blocks), (rated.base.cost || 0) * Math.min(blocks * BLOCK_HOURS, CONSUMABLE_HOURS_MAX));
         const earns = skillingGold(input.skilling, block, remaining) > 0;
 
         // 3. How many blocks of skilling first: the levels by the end for each choice.
         const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
         let choice = null;
         for (let k = minSkilling; k <= remaining; k += k < segment ? 1 : segment) {
-            const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k) - upkeep(Math.max(0, n - k)));
-            const plan = buildPlan(rated, avail, "all");
+            const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k) - upfront(Math.max(0, n - k)));
+            const plan = buildPlan(rated, avail, "all", { cash: avail });
             const rate = rateNow * (1 + planGain(plan));
             const value = (rate * (remaining - k)) / BLOCKS_A_DAY + s.levelDays * rate;
             if (!choice || value > choice.value + 1e-9) choice = { k, value, plan };
@@ -348,12 +354,17 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         }
 
         // 4. Buy what the coins reach now, put it on, look at the zones again.
-        const plan = buildPlan(rated, Math.max(0, coins - s.reserve - upkeep(n - k)), "all");
+        // Everything is bought at its full price first; what it replaces is sold afterwards
+        // (a +N can take long to sell well), so that money only counts from the next checkpoint.
+        const cash = Math.max(0, coins - s.reserve - upfront(n - k));
+        const plan = buildPlan(rated, cash, "all", { cash });
         const buys = plan.picks.filter((p) => p.cost > 0 || !p.owned).map(purchaseOf);
         const changes = [];
+        let sales = 0;
         if (plan.picks.length || plan.order || plan.drink || plan.food || plan.triggers?.length) {
             profile = putOn(profile, plan);
-            coins -= plan.spent;
+            coins -= plan.outlay;
+            sales = plan.outlay - plan.spent;
             stats.spent += plan.spent;
             for (const p of plan.picks.filter((x) => x.owned && !(x.cost > 0))) changes.push(purchaseOf(p));
             for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null) });
@@ -405,7 +416,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         const hours = fight * BLOCK_HOURS;
         const levelsBefore = levelsOf(profile, skills, table);
         addExperience(profile, r.xp, hours, table);
-        coins += r.profit * hours;
+        coins += r.profit * hours + sales;
         stats.combatBlocks += fight;
         stats.combatProfit += r.profit * hours;
         lastRate = { levelsPerDay: xpValue(r, aset) * 24, xpPerHour: r.xp };

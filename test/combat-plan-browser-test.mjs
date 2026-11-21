@@ -165,6 +165,7 @@ try {
     const text = await page.$eval(".mwia-body", (n) => n.innerText);
     check("the tab says what the plan reaches against fighting as you are", /\+83\.0 levels/.test(text) && /\+23\.0/.test(text) && /Magic 21 → 40/.test(text), text.slice(0, 400));
     check("it starts with skilling, then the fight", /First: 48 h of skilling/.test(text) && /Then fight in Fly/.test(text), text.slice(0, 800));
+    check("it says up to how many coins to farm, and how far you are", /Farm until you have 30(\.0)?M coins – you have [\d.]+[kMB]?, [\d.]+[kMB]? to go/.test(text), (text.match(/Farm until[^\n]*/) || [""])[0]);
     const rows = await page.$$eval(".mwia-cp-list li", (lis) => lis.map((li) => ({ text: li.innerText, green: li.classList.contains("mwia-cp-green") })));
     const rowOf = (re) => rows.find((r) => re.test(r.text));
     check("missing purchases are red", rowOf(/Cheese Sword \+2/)?.green === false && rowOf(/Fireball/)?.green === false, JSON.stringify(rows));

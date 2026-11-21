@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.85.0
+// @version      0.86.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5137,7 +5137,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.85.0" : "dev";
+  var VERSION = true ? "0.86.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6250,6 +6250,7 @@
     const scores = (c4) => c4.runs.map((r2) => score(r2, analysis.goal));
     return confidenceGreater(scores(to), scores(from)) ?? 0.5;
   }
+  var outlayOf = (pick3) => pick3 ? pick3.owned ? 0 : Math.max(pick3.price ?? pick3.cost ?? 0, pick3.cost ?? 0) : 0;
   function hullSteps(group, options, minGain, minEfficiency, confident) {
     const points = [{ cost: 0, delta: 0, candidate: null }, ...options.map((c4) => ({ cost: c4.cost, delta: c4.delta, candidate: c4 }))].sort(
       (a, b) => a.cost - b.cost || b.delta - a.delta
@@ -6294,8 +6295,9 @@
     return { value: chosen, max: max === chosen ? null : max };
   }
   var STOP_TOLERANCE = 5e-3;
-  function buildPlan(analysis, budget, spending = "balanced") {
+  function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
     budget -= analysis.starter?.cost || 0;
+    cash -= analysis.starter?.cost || 0;
     const minGain = 0.01;
     const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
     const usable = (c4) => c4.significant && c4.safe && c4.delta > 0;
@@ -6319,14 +6321,17 @@
     const freeAbilitySlots = [...analysis.emptyAbilitySlots];
     const usedAbilities = /* @__PURE__ */ new Set();
     let spent = 0;
+    let outlay = 0;
     for (const step of steps) {
       if (blocked.has(step.group)) continue;
       const isNewAbility = step.group.startsWith("new-ability:");
-      if (spent + step.cost > budget || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step.to.hrid)) {
+      const stepOutlay = outlayOf(step.to) - outlayOf(chosen.get(step.group));
+      if (spent + step.cost > budget || outlay + stepOutlay > cash || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step.to.hrid)) {
         blocked.add(step.group);
         continue;
       }
       spent += step.cost;
+      outlay += stepOutlay;
       if (isNewAbility) {
         chosen.set(step.group, { ...step.to, slot: "ability" + freeAbilitySlots.shift() });
       } else {
@@ -6340,6 +6345,7 @@
     const starter = analysis.starter && !picks.some(isWeapon) ? analysis.starter : null;
     if (analysis.starter) picks = picks.map((p2) => isWeapon(p2) ? { ...p2, replaces: analysis.starter.replaces } : p2);
     spent = picks.reduce((sum, p2) => sum + p2.cost, 0) + (starter?.cost || 0);
+    outlay = picks.reduce((sum, p2) => sum + outlayOf(p2), 0) + (starter?.cost || 0);
     const drink = pickConsumable(analysis.drinks, analysis.goal.gold);
     const food = pickConsumable(analysis.food, analysis.goal.gold);
     const data = getClientData();
@@ -6351,7 +6357,7 @@
       if (!usable(c4) || c4.delta < STOP_TOLERANCE || gone.has(c4.hrid) || triggers.some((t4) => t4.hrid === c4.hrid)) continue;
       triggers.push(c4);
     }
-    return { picks, starter, spent, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
+    return { picks, starter, spent, outlay, drink: drink.value, drinkMax: drink.max, food: food.value, foodMax: food.max, order, triggers };
   }
   function reorderAbilities(profile, order) {
     const slots = [];
@@ -13550,6 +13556,7 @@ ${triggerWindowReport()}`, false);
   // src/combat-plan.js
   var COMBAT_PLAN_DAYS = [7, 14, 30, 60, 90];
   var BLOCK_HOURS = 8;
+  var CONSUMABLE_HOURS_MAX = 72;
   var BLOCKS_A_DAY = 24 / BLOCK_HOURS;
 
   // src/combat-plan-sync.js
@@ -13708,7 +13715,6 @@ ${triggerWindowReport()}`, false);
 
   // src/combat-plan-ui.js
   var RESERVE_CHOICES = [0, 5e6, 2e7, 5e7, 1e8, 25e7];
-  var CONSUMABLE_HOURS_MAX = 72;
   var SLOTS2 = ["main_hand", "two_hand", "off_hand", "head", "body", "legs", "feet", "hands", "neck", "earrings", "ring", "back", "charm", "pouch"];
   var coins9 = (n5) => (n5 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n5));
   var cap4 = (s3) => s3.charAt(0).toUpperCase() + s3.slice(1);
@@ -13774,7 +13780,7 @@ ${triggerWindowReport()}`, false);
     const rows = [];
     for (const b of phase.buys || []) {
       if (b.kind === "gear") {
-        const sold = b.sold?.length ? ` <span class="mwia-dim">(sell ${b.sold.map((g4) => plus(g4.hrid, g4.enhancementLevel)).join(", ")})</span>` : "";
+        const sold = b.sold?.length ? ` <span class="mwia-dim">(then sell ${b.sold.map((g4) => plus(g4.hrid, g4.enhancementLevel)).join(", ")}${b.resale ? ` \u2013 about ${coins9(b.resale)} back, counted from the next phase` : ""})</span>` : "";
         rows.push(row(have6.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} \u2013 ${coins9(b.price)}${sold}`));
       } else if (b.kind === "ability") {
         rows.push(row(have6.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> \u2013 ${coins9(b.cost)}`));
@@ -13845,6 +13851,12 @@ ${triggerWindowReport()}`, false);
     }
     return rows;
   }
+  function farmTarget(target, held2) {
+    const toGo = target - held2;
+    const head4 = `Farm until you have <b>${coins9(target)}</b> coins`;
+    if (toGo <= 0) return `${head4} \u2013 you have ${coins9(held2)}: <span class="mwia-cp-ok">enough, buy and fight</span>.`;
+    return `${head4} \u2013 you have ${coins9(held2)}, <b>${coins9(toGo)}</b> to go.`;
+  }
   function nextHtml(result, setups) {
     const phases = result.phases || [];
     const first = phases[0];
@@ -13855,6 +13867,7 @@ ${triggerWindowReport()}`, false);
     const parts = [];
     if (first.kind === "skilling") {
       parts.push(`<p><b>First: ${dayText2((first.to - first.from) * 24)} h of skilling</b>${first.job ? ` \u2013 ${esc(first.job)}` : ""} (as the \u{1F4C8} plan says) for ${coins9(first.gold)}: ${first.why === "saving up" ? "the plan saves up for gear before it fights" : "it pays for the purchases below"}.</p>`);
+      parts.push(`<p>${farmTarget(first.coins, have6.count("/items/coin"))}</p>`);
     }
     if (!fight) return parts.join("") + `<p>The plan doesn't fight within its days.</p>`;
     const buys = buyRows(fight, have6);
@@ -13914,7 +13927,7 @@ ${triggerWindowReport()}`, false);
   function phasesHtml(r2) {
     const rows = (r2.phases || []).map((p2) => {
       const when2 = `day ${dayText2(p2.from)}\u2013${dayText2(p2.to)}`;
-      if (p2.kind === "skilling") return `<tr><td>${when2}</td><td>\u{1F33F} Skilling${p2.job ? `: ${esc(p2.job)}` : ""}</td><td>+${coins9(p2.gold)}</td><td></td><td>${coins9(p2.coins)}</td></tr>`;
+      if (p2.kind === "skilling") return `<tr><td>${when2}</td><td>\u{1F33F} Skilling${p2.job ? `: ${esc(p2.job)}` : ""}<br><span class="mwia-dim">until ${coins9(p2.coins)}</span></td><td>+${coins9(p2.gold)}</td><td></td><td>${coins9(p2.coins)}</td></tr>`;
       const buys = (p2.buys || []).map((b) => b.kind === "gear" ? plus(b.hrid, b.enhancementLevel) : b.kind === "house" ? esc(cap4(b.hrid.split("/").pop().replace(/_/g, " "))) + ` ${b.level}` : `${esc(abilityName(b.hrid))} ${b.level}`).join(", ");
       const gained = Object.entries(p2.gained || {}).filter(([, v]) => v >= 0.05).map(([s3, v]) => `${cap4(s3).slice(0, 3)} +${v.toFixed(1)}`).join(", ");
       return `<tr><td>${when2}</td><td>\u2694 ${zoneText(p2.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}</td><td>${p2.rates.levelsPerDay.toFixed(2)}/day</td><td>${gained}</td><td>${coins9(p2.coins)}</td></tr>`;
@@ -15093,7 +15106,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.85.0" : "dev";
+  var VERSION3 = true ? "0.86.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
