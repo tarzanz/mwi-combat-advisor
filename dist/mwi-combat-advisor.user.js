@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.86.0
+// @version      0.87.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -708,7 +708,7 @@
     for (const catalyst of catalysts) {
       const successRate = Math.min(1, Math.max(0, baseRate * (1 + catalyst.bonus + successBuff + penalty)));
       const outputs = [];
-      const add = (itemHrid, count3, kindOf) => {
+      const add2 = (itemHrid, count3, kindOf) => {
         if (count3 <= 0) return;
         const sell = itemHrid === COIN ? { price: 1, source: "coin" } : market.sell(itemHrid);
         outputs.push({ itemHrid, count: count3, kind: kindOf, price: sell.price, sell, value: count3 * sell.price });
@@ -716,10 +716,10 @@
       let selfBack = 0;
       for (const o2 of successOutputs(kind, detail, plus2)) {
         if (o2.itemHrid === action.itemHrid) selfBack += o2.count * bulk * successRate;
-        else add(o2.itemHrid, o2.count * bulk * successRate, "product");
+        else add2(o2.itemHrid, o2.count * bulk * successRate, "product");
       }
-      add(essence.itemHrid, essence.count, "essence");
-      add(rare.itemHrid, rare.count, "rare");
+      add2(essence.itemHrid, essence.count, "essence");
+      add2(rare.itemHrid, rare.count, "rare");
       const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus2, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...forSale ? {} : { forSale: false } }];
       if (coins11) inputs.push({ itemHrid: COIN, count: coins11, price: 1, value: coins11 });
       if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate, price: catalyst.price, value: successRate * catalyst.price, catalyst: true });
@@ -2273,14 +2273,14 @@
     const multiplier = data.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
     const value = (stat) => (stats[stat] || 0) + (bonuses[stat] || 0) * multiplier;
     const buffs = [];
-    const add = (typeHrid, amount2) => amount2 && buffs.push({ typeHrid, flatBoost: amount2, ratioBoost: 0 });
-    add("/buff_types/action_speed", value(skill + "Speed") + value("skillingSpeed"));
-    add("/buff_types/efficiency", value(skill + "Efficiency") + value("skillingEfficiency"));
-    add("/buff_types/wisdom", value(skill + "Experience") + value("skillingExperience"));
-    add("/buff_types/rare_find", value(skill + "RareFind") + value("skillingRareFind"));
-    add("/buff_types/essence_find", value(skill + "EssenceFind") + value("skillingEssenceFind"));
-    add(`/buff_types/${skill}_success`, value(skill + "Success"));
-    if (GATHERING_SKILLS.has(skill)) add("/buff_types/gathering", value("gatheringQuantity"));
+    const add2 = (typeHrid, amount2) => amount2 && buffs.push({ typeHrid, flatBoost: amount2, ratioBoost: 0 });
+    add2("/buff_types/action_speed", value(skill + "Speed") + value("skillingSpeed"));
+    add2("/buff_types/efficiency", value(skill + "Efficiency") + value("skillingEfficiency"));
+    add2("/buff_types/wisdom", value(skill + "Experience") + value("skillingExperience"));
+    add2("/buff_types/rare_find", value(skill + "RareFind") + value("skillingRareFind"));
+    add2("/buff_types/essence_find", value(skill + "EssenceFind") + value("skillingEssenceFind"));
+    add2(`/buff_types/${skill}_success`, value(skill + "Success"));
+    if (GATHERING_SKILLS.has(skill)) add2("/buff_types/gathering", value("gatheringQuantity"));
     return { buffs, concentration: value("drinkConcentration") };
   }
   var negate = (buffs) => buffs.map((b) => ({ ...b, flatBoost: -b.flatBoost }));
@@ -3922,6 +3922,12 @@
     }
     return null;
   }
+  function panelCount(panel) {
+    const input = panel?.querySelector(COUNT_INPUT);
+    if (!input) return null;
+    const n5 = Number(String(input.value).replace(/[,\s]/g, ""));
+    return Number.isFinite(n5) && n5 > 0 ? Math.floor(n5) : null;
+  }
   function openActionPanels() {
     const panels = [];
     for (const name of document.querySelectorAll(PANEL_NAME)) {
@@ -4622,8 +4628,8 @@
   }
   function entryDeltas(e2, data, forecast) {
     const deltas = {};
-    const add = (key2, d) => deltas[key2] = (deltas[key2] || 0) + d;
-    for (const [key2, n5] of Object.entries(e2.drops || {})) add(key2.includes("::") ? key2 : keyOf(key2), Number(n5) || 0);
+    const add2 = (key2, d) => deltas[key2] = (deltas[key2] || 0) + d;
+    for (const [key2, n5] of Object.entries(e2.drops || {})) add2(key2.includes("::") ? key2 : keyOf(key2), Number(n5) || 0);
     const count3 = Number(e2.actionCount) || 0;
     const item = itemOfHash2(e2.primaryItemHash);
     if (skillOf2(e2.actionHrid) === "alchemy") {
@@ -4632,9 +4638,9 @@
       if (!detail || !ALCHEMY_KINDS[kind]) return deltas;
       const bulk = bulkOf(detail);
       const level = levelOfHash2(e2.primaryItemHash);
-      add(keyOf(item, level), -bulk * count3);
+      add2(keyOf(item, level), -bulk * count3);
       const coins11 = coinCost(kind, detail) * count3;
-      if (coins11) add(keyOf(COIN6), -coins11);
+      if (coins11) add2(keyOf(COIN6), -coins11);
       const catalyst = itemOfHash2(e2.secondaryItemHash);
       if (catalyst) {
         const per = successOutputs(kind, detail, level).filter((o2) => o2.count > 0);
@@ -4645,13 +4651,13 @@
             kind === "transmute" ? per.reduce((sum, o2) => sum + dropped(o2), 0) / Math.max(1e-9, per.reduce((sum, o2) => sum + o2.count * bulk, 0)) : Math.max(0, ...per.map((o2) => dropped(o2) / (o2.count * bulk)))
           )
         );
-        add(keyOf(catalyst), -successes);
+        add2(keyOf(catalyst), -successes);
       }
       return deltas;
     }
     const action = data.actionDetailMap[e2.actionHrid];
     const inputs = forecast?.inputs?.length ? forecast.inputs : [...action?.inputItems || [], ...action?.upgradeItemHrid ? [{ itemHrid: action.upgradeItemHrid, count: 1 }] : []];
-    for (const input of inputs) add(keyOf(input.itemHrid), -input.count * count3);
+    for (const input of inputs) add2(keyOf(input.itemHrid), -input.count * count3);
     return deltas;
   }
   function jobName(e2, data) {
@@ -5137,7 +5143,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.86.0" : "dev";
+  var VERSION = true ? "0.87.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -5436,7 +5442,7 @@
   function triggerChanges(profile, battle, telemetry, data, options = {}) {
     const out = [];
     const seen = /* @__PURE__ */ new Set();
-    const add = (target, hrid, was, triggers, rule, why) => {
+    const add2 = (target, hrid, was, triggers, rule, why) => {
       if (triggers.length > MAX_CONDITIONS) return;
       const key2 = hrid + "|" + triggersKey(triggers);
       if (triggersKey(triggers) === triggersKey(was) || seen.has(key2)) return;
@@ -5460,19 +5466,19 @@
       const kinds = effectTypes(ability);
       const later = battle.slice(position + 1);
       if (starved.includes(entry) && later.some((e2) => cost(e2.hrid) < cost(hrid)) && !(valueOf(was, SELF, C("current_mp"), GTE) >= cost(hrid))) {
-        add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(hrid)), "mana", { blocked: s3.blocked, casts: s3.casts });
+        add2("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(hrid)), "mana", { blocked: s3.blocked, casts: s3.casts });
       }
       const above2 = battle.slice(0, position).filter((e2) => starved.includes(e2) && cost(e2.hrid) > 0);
       if (above2.length && s3.casts > 0 && cost(hrid) > 0) {
         const first = above2.sort((a, b) => stats(b.hrid).blocked - stats(a.hrid).blocked)[0];
-        add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(first.hrid) + cost(hrid)), "reserve", { for: first.hrid, blocked: stats(first.hrid).blocked });
+        add2("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(first.hrid) + cost(hrid)), "reserve", { for: first.hrid, blocked: stats(first.hrid).blocked });
       }
       if (kinds.includes("damage:enemy") && !kinds.includes("damage:allEnemies") && s3.hits > 0) {
         const typical = s3.hitDamage / s3.hits;
         const wasted = s3.kills.filter((hp) => hp < 0.5 * typical).length;
         if (typical >= 2 && wasted >= SHARE * Math.max(1, s3.casts)) {
           for (const factor of [0.5, 1]) {
-            add("ability", hrid, was, setCondition(was, TARGET, C("current_hp"), GTE, whole(factor * typical)), "overkill", { typical: Math.round(typical), wasted, casts: s3.casts });
+            add2("ability", hrid, was, setCondition(was, TARGET, C("current_hp"), GTE, whole(factor * typical)), "overkill", { typical: Math.round(typical), wasted, casts: s3.casts });
           }
         }
       }
@@ -5482,7 +5488,7 @@
         for (let k = 1; k <= telemetry.maxEnemies; k++) {
           if (k === now2) continue;
           if (k > now2 && castsBelow(k) < SHARE * Math.max(1, s3.casts)) continue;
-          add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k });
+          add2("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k });
         }
       }
       if (kinds.some((k) => k.startsWith("heal:")) && (s3.heals > 0 || s3.blocked > 0)) {
@@ -5494,7 +5500,7 @@
           for (const factor of [0.5, 1, 2]) {
             const value = whole(factor * typical);
             if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
-            add("ability", hrid, was, [...base, { dependencyHrid: SELF, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal", { typical: Math.round(typical), overheal: s3.overheal, heals: s3.heals });
+            add2("ability", hrid, was, [...base, { dependencyHrid: SELF, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal", { typical: Math.round(typical), overheal: s3.overheal, heals: s3.heals });
           }
         }
       }
@@ -5515,7 +5521,7 @@
         const now2 = valueOf(was, SELF, condition, GTE);
         if (now2 === null) continue;
         const value = short4 ? whole(now2 / 2) : whole(now2 * 1.5);
-        if (value !== now2) add("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short4, deaths: telemetry.deaths, blocked: blockedTotal });
+        if (value !== now2) add2("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short4, deaths: telemetry.deaths, blocked: blockedTotal });
       }
     }
     return out;
@@ -8029,13 +8035,92 @@ i.mwia-history-bid { background: #7ee2b0; }
         ${volume}<span></span><div class="mwia-history-scale mwia-history-x"><span>${dateText(t0)}</span><span>${dateText((t0 + t1) / 2)}</span><span>${dateText(t1)}</span></div></div>`;
   }
 
+  // src/job-materials.js
+  var SAFETY_Z = 3.09;
+  var COIN8 = "/items/coin";
+  var itemOfHash3 = (hash3) => String(hash3 || "").split("::")[2] || null;
+  function inputUse(action, artisan = 0) {
+    const a = Math.min(1, Math.max(0, artisan || 0));
+    const uses = (action.inputItems || []).map(({ itemHrid, count: count3 }) => {
+      const mean = count3 * (1 - a);
+      const frac = mean - Math.floor(mean);
+      return { hrid: itemHrid, mean, variance: Math.max(frac * (1 - frac), count3 * a * (1 - a)), most: count3 };
+    });
+    if (action.upgradeItemHrid) uses.push({ hrid: action.upgradeItemHrid, mean: 1, variance: 0, most: 1 });
+    return uses;
+  }
+  function add(map, hrid, mean, variance = 0, most = mean) {
+    if (!hrid || hrid === COIN8 || !(mean > 0)) return;
+    const entry = map.get(hrid) || { mean: 0, variance: 0, most: 0 };
+    entry.mean += mean;
+    entry.variance += variance;
+    entry.most += most;
+    map.set(hrid, entry);
+  }
+  function queueUse(queue, data, setupFor) {
+    const uses = /* @__PURE__ */ new Map();
+    const endless = [];
+    for (const job of queue || []) {
+      const action = data.actionDetailMap?.[job.actionHrid];
+      if (!action) continue;
+      const left = job.hasMaxCount ? Math.max(0, (job.maxCount || 0) - (job.currentCount || 0)) : null;
+      const kind = job.actionHrid.split("/")[2];
+      if (kind === "combat") continue;
+      if (kind === "enhancing") {
+        const item = itemOfHash3(job.primaryItemHash);
+        const costs = data.itemDetailMap?.[item]?.enhancementCosts || [];
+        if (left === null) {
+          if (costs.length) endless.push(job.actionHrid);
+          continue;
+        }
+        for (const cost of costs) add(uses, cost.itemHrid, cost.count * left);
+        continue;
+      }
+      if (kind === "alchemy") {
+        const item = itemOfHash3(job.primaryItemHash);
+        if (left === null) {
+          endless.push(job.actionHrid);
+          continue;
+        }
+        add(uses, item, bulkOf(data.itemDetailMap?.[item] || {}) * left);
+        add(uses, itemOfHash3(job.secondaryItemHash), left);
+        continue;
+      }
+      const setup = setupFor(action);
+      const materials2 = inputUse(action, setup?.artisan || 0);
+      if (left === null) {
+        if (materials2.length || setup?.teas.length) endless.push(job.actionHrid);
+        continue;
+      }
+      for (const use of materials2) add(uses, use.hrid, use.mean * left, use.variance * left, use.most * left);
+      if (setup?.actionsPerHour > 0) for (const tea of setup.teas) add(uses, tea, Math.ceil(left / setup.actionsPerHour * setup.drinksPerHour));
+    }
+    return { uses, endless };
+  }
+  function jobMaterials(job, queued, have6) {
+    const own = /* @__PURE__ */ new Map();
+    for (const use of inputUse(job.action, job.artisan)) add(own, use.hrid, use.mean * job.count, use.variance * job.count, use.most * job.count);
+    const teas = new Set(job.teas || []);
+    if (job.actionsPerHour > 0) for (const tea of teas) add(own, tea, Math.ceil(job.count / job.actionsPerHour * job.drinksPerHour));
+    const round = ({ mean, variance, most }) => Math.max(0, Math.min(Math.ceil(most - 1e-9), Math.ceil(mean + SAFETY_Z * Math.sqrt(variance) - 1e-9)));
+    return [...own].map(([hrid, use]) => {
+      const other = queued.get(hrid) || { mean: 0, variance: 0, most: 0 };
+      const need = round(use);
+      const total = round({ mean: use.mean + other.mean, variance: use.variance + other.variance, most: use.most + other.most });
+      const held2 = Math.max(0, have6(hrid) || 0);
+      return { hrid, need, queued: Math.max(0, total - need), have: held2, buy: Math.max(0, total - held2), tea: teas.has(hrid) };
+    });
+  }
+
   // src/consumable-guide.js
   var SCAN_MS4 = 400;
   var COMBAT2 = "/action_types/combat";
   var SETUPS_KEY = "mwia-combat-setups";
   var HOURS_PER_DAY2 = 24;
   var FIGHT_HOURS = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  var g2 = { deps: null, scanTimer: null, loading: null, statuses: /* @__PURE__ */ new Map(), hours: /* @__PURE__ */ new Map() };
+  var g2 = { deps: null, scanTimer: null, loading: null, statuses: /* @__PURE__ */ new Map(), hours: /* @__PURE__ */ new Map(), opened: /* @__PURE__ */ new Map() };
+  var OPENED_MS = 30 * 60 * 1e3;
+  var NO_PRICES = { sell: () => ({ price: 0 }), buy: () => 0 };
   var coins4 = (n5) => (n5 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n5));
   var have2 = (hrid) => state.character ? heldStock(state.character, state.items, hrid).inventory : 0;
   var slotItems = (map, type) => (state.character?.[map]?.[type] || []).map((slot) => slot?.itemHrid).filter(Boolean);
@@ -8069,6 +8154,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       scheduleScan4();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick2, true);
+    document.addEventListener("input", (event) => event.target.closest?.('[class*="SkillActionDetail"]') && scheduleScan4(), true);
+  }
+  function openedAction(type) {
+    const opened = g2.opened.get(type);
+    return opened && Date.now() - opened.at < OPENED_MS ? { actionHrid: opened.actionHrid } : null;
   }
   function scheduleScan4() {
     if (g2.scanTimer) return;
@@ -8097,7 +8187,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const { panel, name, buttons } of panels) {
       const action = actionByName(name);
       if (!action) continue;
-      const html = action.type === COMBAT2 ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g2.deps.settings()) : null);
+      if (action.type !== COMBAT2) g2.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
+      const html = action.type === COMBAT2 ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g2.deps.settings()) : null, panelCount(panel));
       if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
     }
     for (const { panel, kind, itemHash, target, tab, buttons } of leveling2) {
@@ -8136,7 +8227,46 @@ i.mwia-history-bid { background: #7ee2b0; }
     const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", ");
     return `<button class="mwia-guide-cart" data-guide-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">${label3}</button>`;
   }
-  function skillingHtml(entry) {
+  function jobNeeds(entry, count3) {
+    const data = getClientData();
+    const advised = entry.betterTeas ? entry.best.result : entry.current;
+    const who = skillingCharacter(state.character, state.items, data);
+    const setupFor = (action) => {
+      const now2 = evaluateAction(action, who, data, NO_PRICES);
+      if (action.type !== entry.action.type) return now2;
+      const then = evaluateAction(action, who, data, NO_PRICES, advised.teas);
+      return { ...then, artisan: Math.min(now2.artisan, then.artisan) };
+    };
+    const queued = queueUse(state.character.characterActions, data, (action) => {
+      try {
+        return setupFor(action);
+      } catch {
+        return null;
+      }
+    });
+    const job = { action: entry.action, count: count3, artisan: advised.artisan, teas: advised.teas, actionsPerHour: advised.actionsPerHour, drinksPerHour: advised.drinksPerHour };
+    const lines = jobMaterials(job, queued.uses, have2);
+    const endless = [...new Set(queued.endless)].filter((hrid) => {
+      const action = data.actionDetailMap[hrid];
+      const uses = /* @__PURE__ */ new Set([...(action?.inputItems || []).map((i) => i.itemHrid), ...who.drinks[action?.type] || []]);
+      return lines.some((line) => uses.has(line.hrid));
+    });
+    return { lines, endless };
+  }
+  function materialsHtml(entry, count3) {
+    const { lines, endless } = jobNeeds(entry, count3);
+    if (!lines.length) return "";
+    const n5 = (x) => x.toLocaleString("en-US");
+    const rows = lines.map((l2) => {
+      const parts = [`${n5(l2.need)}`, l2.queued ? `queue ${n5(l2.queued)}` : "", `have ${n5(l2.have)}`].filter(Boolean).join(" \xB7 ");
+      return `<li class="mwia-guide-${l2.buy ? "add" : "keep"}">${l2.buy ? "\u{1F6D2}" : "\u2713"} ${esc(itemName(l2.hrid))} <span>${parts}${l2.buy ? ` \u2192 <b>buy ${n5(l2.buy)}</b>` : ""}</span></li>`;
+    });
+    const items = lines.filter((l2) => l2.buy > 0).map((l2) => ({ hrid: l2.hrid, quantity: l2.buy }));
+    const what = lines.some((l2) => !l2.tea) ? "Materials and teas" : "Teas";
+    const note2 = endless.length ? `<div class="mwia-guide-note mwia-guide-dim">Not held back: ${esc(endless.map(actionName).join(", "))} in the queue has no count.</div>` : "";
+    return `<div class="mwia-guide-sub">${what} for ${n5(count3)} <span>\xB7 with the teas above, a margin for Artisan's luck, what the queue needs held back</span></div><ul class="mwia-guide-list">${rows.join("")}</ul>` + note2 + (items.length ? cartButton(items, `\u{1F6D2} ${what} for ${n5(count3)}`) : `<div class="mwia-guide-note">\u2713 You have all of it.</div>`);
+  }
+  function skillingHtml(entry, count3 = null) {
     const settings2 = g2.deps.settings();
     if (!entry) return "";
     const best = entry.betterTeas ? entry.best.result.teas : entry.current.teas;
@@ -8161,7 +8291,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have2(hrid) < perDay2).map((hrid) => ({ hrid, quantity: perDay2 - have2(hrid) }));
     const label3 = plan?.items.length ? `\u{1F6D2} Teas for ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "\u{1F6D2} Teas for 1 day";
     const focus = Number(settings2.skillingGold ?? 100);
-    return head("\u{1F375} Teas", `MWI Advisor${entry.action.itemHrid ? ` \xB7 ${esc(adviceName(entry))}` : ""} \xB7 ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}`) + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + `<div class="mwia-guide-note">${verdict3} ${slotsLine(entry)}</div>` + cartButton(items, label3);
+    return head("\u{1F375} Teas", `MWI Advisor${entry.action.itemHrid ? ` \xB7 ${esc(adviceName(entry))}` : ""} \xB7 ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}`) + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + `<div class="mwia-guide-note">${verdict3} ${slotsLine(entry)}</div>` + (count3 ? materialsHtml(entry, count3) : cartButton(items, label3));
   }
   function panelTier(panel) {
     const select = [...panel.querySelectorAll("select")].find((el) => /^T\d+$/.test(el.selectedOptions?.[0]?.textContent.trim() || ""));
@@ -8450,7 +8580,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (skill === "combat") return combatAdvice();
     const type = `/action_types/${skill}`;
     const data = getClientData();
-    const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type);
+    const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type) || openedAction(type);
     if (!job) return null;
     const settings2 = t2.deps.settings();
     const drinks = (state.character.actionTypeDrinkSlotsMap?.[type] || []).map((slot) => slot?.itemHrid || null);
@@ -10004,7 +10134,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 
   // src/enhance-plan.js
   var TYPE3 = "/action_types/enhancing";
-  var COIN8 = "/items/coin";
+  var COIN9 = "/items/coin";
   var TYPICAL = 0.5;
   var UNLUCKY = 0.9;
   var MIN_RUNS = 500;
@@ -10120,16 +10250,16 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function withStock(plan, have6) {
     const owned = (hrid) => Math.max(0, (have6(hrid) || 0) - (hrid === plan.itemHrid && plan.start === 0 ? 1 : 0));
-    const coins11 = have6(COIN8) || 0;
+    const coins11 = have6(COIN9) || 0;
     const needs = (t4, outcome) => {
       if (!outcome) return null;
       const list = plan.perAttempt.map((i) => ({ itemHrid: i.itemHrid, price: i.price, tea: !!i.tea, count: Math.ceil(i.count * outcome.attempts) }));
       if (t4.protect) list.push({ itemHrid: t4.protect.itemHrid, price: t4.protect.price, protection: true, count: Math.ceil(outcome.protections) });
       for (const n5 of list) {
-        n5.have = n5.itemHrid === COIN8 ? coins11 : owned(n5.itemHrid);
+        n5.have = n5.itemHrid === COIN9 ? coins11 : owned(n5.itemHrid);
         n5.short = Math.max(0, n5.count - n5.have);
       }
-      const coinsNeeded = list.reduce((sum, n5) => sum + (n5.itemHrid === COIN8 ? n5.count : n5.short * n5.price), 0);
+      const coinsNeeded = list.reduce((sum, n5) => sum + (n5.itemHrid === COIN9 ? n5.count : n5.short * n5.price), 0);
       return { ...outcome, list, coinsNeeded, affordable: coinsNeeded <= coins11 };
     };
     const targets = plan.targets.map((t4) => ({ ...t4, mean: needs(t4, t4.mean), typical: needs(t4, t4.typical), unlucky: needs(t4, t4.unlucky) }));
@@ -10141,7 +10271,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCAN_MS9 = 400;
   var TYPE4 = "/action_types/enhancing";
   var SKILL3 = "/skills/enhancing";
-  var COIN9 = "/items/coin";
+  var COIN10 = "/items/coin";
   var SHOWN = 5;
   var PAST_REACH = 3;
   var e = { deps: null, scanTimer: null, loading: null, plans: /* @__PURE__ */ new Map(), busy: null, open: /* @__PURE__ */ new Set(), statuses: /* @__PURE__ */ new Map(), panels: /* @__PURE__ */ new Map() };
@@ -10277,10 +10407,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       const b = bad?.list[i];
       const amount2 = `${count2(n5.count)}${b ? ` (bad luck ${count2(b.count)})` : ""}`;
       const verdict3 = n5.short > 0 ? `<b class="mwia-guide-low">${count2(n5.short)} short</b>` : b?.short > 0 ? `enough typically, ${count2(b.short)} short with bad luck` : `<span class="mwia-ok">\u2713 ${count2(n5.have - (b || n5).count)} to spare</span>`;
-      return `<li>${esc(n5.itemHrid === COIN9 ? "Coins" : itemName(n5.itemHrid))}${n5.protection ? " (protection)" : ""}${n5.tea ? " (tea)" : ""}: ${amount2} \xB7 have ${count2(n5.have)} \xB7 ${verdict3}</li>`;
+      return `<li>${esc(n5.itemHrid === COIN10 ? "Coins" : itemName(n5.itemHrid))}${n5.protection ? " (protection)" : ""}${n5.tea ? " (tea)" : ""}: ${amount2} \xB7 have ${count2(n5.have)} \xB7 ${verdict3}</li>`;
     });
     const cart = (outcome, label3) => {
-      const list = outcome ? outcome.list.filter((n5) => n5.itemHrid !== COIN9 && n5.short > 0).map((n5) => ({ hrid: n5.itemHrid, quantity: n5.short })) : [];
+      const list = outcome ? outcome.list.filter((n5) => n5.itemHrid !== COIN10 && n5.short > 0).map((n5) => ({ hrid: n5.itemHrid, quantity: n5.short })) : [];
       return list.length ? `<button class="mwia-guide-cart" data-plan-cart="${esc(JSON.stringify(list))}" title="Adds to the MWITools cart: ${esc(list.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label3}</button>` : "";
     };
     const protectHave = t4.protect ? base.list.find((n5) => n5.protection)?.have || 0 : 0;
@@ -10536,10 +10666,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     gatherCache.set(data, byItem);
     return byItem;
   }
-  var SAFETY_Z = 1.28;
+  var SAFETY_Z2 = 1.28;
   function gatherCount(need, { mean, variance }) {
     let count3 = Math.max(1, Math.ceil(need / mean - 1e-9));
-    while (count3 * mean - SAFETY_Z * Math.sqrt(count3 * variance) < need - 1e-9) count3++;
+    while (count3 * mean - SAFETY_Z2 * Math.sqrt(count3 * variance) < need - 1e-9) count3++;
     return count3;
   }
   function inputsOf(action) {
@@ -10550,7 +10680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function goalDemand(goals, data, houseLevels) {
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const demand = /* @__PURE__ */ new Map();
-    const add = (hrid, count3) => demand.set(hrid, (demand.get(hrid) || 0) + count3);
+    const add2 = (hrid, count3) => demand.set(hrid, (demand.get(hrid) || 0) + count3);
     const titles = [];
     for (const goal of goals) {
       if (goal.kind === "house") {
@@ -10558,18 +10688,18 @@ i.mwia-history-bid { background: #7ee2b0; }
         const current = houseLevels[goal.hrid] || 0;
         titles.push(`${room?.name || goal.hrid.split("/").pop()} \u2192 ${goal.target}`);
         for (let level = current + 1; level <= goal.target; level++) {
-          for (const cost of room?.upgradeCostsMap?.[level] || []) add(cost.itemHrid, cost.count);
+          for (const cost of room?.upgradeCostsMap?.[level] || []) add2(cost.itemHrid, cost.count);
         }
       } else {
         titles.push(`${name(goal.hrid)} \xD7${goal.target}`);
-        add(goal.hrid, goal.target);
+        add2(goal.hrid, goal.target);
       }
     }
     return { demand, titles };
   }
   function resolve(goalItems, produced, actions, owned, name) {
     const demand = new Map(goalItems);
-    const add = (hrid, count3) => demand.set(hrid, (demand.get(hrid) || 0) + count3);
+    const add2 = (hrid, count3) => demand.set(hrid, (demand.get(hrid) || 0) + count3);
     const order = [];
     const seen = /* @__PURE__ */ new Set();
     const visit = (hrid) => {
@@ -10590,7 +10720,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const perAction = action.outputItems[0].count || 1;
         row2.action = action;
         row2.count = Math.ceil(need / perAction - 1e-9);
-        for (const input of inputsOf(action)) add(input.hrid, row2.count * input.count);
+        for (const input of inputsOf(action)) add2(input.hrid, row2.count * input.count);
       }
       rows.set(hrid, row2);
     }
@@ -10667,12 +10797,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     const gathered = new Set((train.gather || []).filter((item) => item.on).map((item) => item.itemHrid));
     return train.shortages.filter((shortage) => !gathered.has(shortage.itemHrid));
   }
-  var COIN10 = "/items/coin";
+  var COIN11 = "/items/coin";
   function boughtCost(rows, price) {
     let coins11 = 0;
     const unpriced = [];
     for (const row2 of rows.values()) {
-      if (row2.action || row2.need <= 0 || row2.hrid === COIN10) continue;
+      if (row2.action || row2.need <= 0 || row2.hrid === COIN11) continue;
       const each = price(row2.hrid);
       if (each === null || each === void 0) unpriced.push(row2.name);
       else coins11 += Math.ceil(row2.need - 1e-9) * each;
@@ -12031,24 +12161,24 @@ ${triggerWindowReport()}`, false);
   var keepKey = (hrid, level = 0) => `${hrid}#${level}`;
   function reservedItems(character, items, data, trainActions = []) {
     const reserved = /* @__PURE__ */ new Map();
-    const add = (hrid, why) => hrid && !reserved.has(hrid) && reserved.set(hrid, why);
+    const add2 = (hrid, why) => hrid && !reserved.has(hrid) && reserved.set(hrid, why);
     for (const map of [character.actionTypeDrinkSlotsMap, character.actionTypeFoodSlotsMap]) {
-      for (const slots of Object.values(map || {})) for (const slot of slots || []) add(slot?.itemHrid, "in your slots");
+      for (const slots of Object.values(map || {})) for (const slot of slots || []) add2(slot?.itemHrid, "in your slots");
     }
     const byHash = /* @__PURE__ */ new Map();
     for (const item of items.values()) if (item.hash) byHash.set(item.hash, item.itemHrid);
     const actionInputs = (actionHrid, why) => {
       const action = data.actionDetailMap?.[actionHrid];
-      for (const input of action?.inputItems || []) add(input.itemHrid, why);
-      add(action?.upgradeItemHrid, why);
+      for (const input of action?.inputItems || []) add2(input.itemHrid, why);
+      add2(action?.upgradeItemHrid, why);
     };
     for (const queued of character.characterActions || []) {
       actionInputs(queued.actionHrid, "for your queue");
       for (const hash3 of [queued.primaryItemHash, queued.secondaryItemHash]) {
         const hrid = byHash.get(hash3) || (typeof hash3 === "string" ? hash3.split("::")[2] : null);
         if (!hrid) continue;
-        add(hrid, "for your queue");
-        if (queued.actionHrid?.includes("enhanc")) for (const cost of data.itemDetailMap[hrid]?.enhancementCosts || []) add(cost.itemHrid, "for your queue");
+        add2(hrid, "for your queue");
+        if (queued.actionHrid?.includes("enhanc")) for (const cost of data.itemDetailMap[hrid]?.enhancementCosts || []) add2(cost.itemHrid, "for your queue");
       }
     }
     for (const actionHrid of trainActions) actionInputs(actionHrid, "for your train");
@@ -13239,7 +13369,7 @@ ${triggerWindowReport()}`, false);
   var SEND_EVERY_MS = 30 * 60 * 1e3;
   var POLL_MS3 = 15 * 1e3;
   var POLLS3 = 12;
-  var COIN11 = "/items/coin";
+  var COIN12 = "/items/coin";
   var INVENTORY10 = "/item_locations/inventory";
   var h2 = { plan: null, status: null, error: "", sentAt: 0, sending: null, reading: null, piHash: null, asked: 0, polls: 0, settings: () => ({}), listeners: /* @__PURE__ */ new Set(), packed: null };
   var characterId5 = () => state.character?.character?.id ?? null;
@@ -13314,7 +13444,7 @@ ${triggerWindowReport()}`, false);
       at: Date.now(),
       version: scriptVersion(),
       who,
-      coins: heldStock(state.character, state.items, COIN11).inventory,
+      coins: heldStock(state.character, state.items, COIN12).inventory,
       owned,
       gear: [...gear.values()],
       options,
@@ -14161,16 +14291,16 @@ ${triggerWindowReport()}`, false);
     const base = buildProfile(state.character, state.items, data);
     const setups = [];
     const seen = /* @__PURE__ */ new Set();
-    const add = (id, name, profile) => {
+    const add2 = (id, name, profile) => {
       const key2 = JSON.stringify([profile.equipment, profile.abilities, profile.abilityTriggers]);
       if (seen.has(key2)) return;
       seen.add(key2);
       setups.push({ id, name, profile });
     };
     for (const loadout of [...combatLoadouts(state.character), ...labyrinthLoadouts(state.character)]) {
-      add(loadout.id, loadout.name || "Loadout", applyLoadout(base, loadout, state.items, data));
+      add2(loadout.id, loadout.name || "Loadout", applyLoadout(base, loadout, state.items, data));
     }
-    add("equipped", "Equipped now", base);
+    add2("equipped", "Equipped now", base);
     return setups;
   }
   async function doLabyrinth() {
@@ -14661,7 +14791,7 @@ ${triggerWindowReport()}`, false);
   }
   function cartItems2(c4) {
     const forOneDay = (hrid) => Math.max(1, Math.ceil(perDay(c4.result?.consumables?.[hrid] || 0)));
-    if (c4.kind === "house") return c4.materials.filter((m2) => m2.hrid !== COIN12).map((m2) => ({ hrid: m2.hrid, quantity: m2.count }));
+    if (c4.kind === "house") return c4.materials.filter((m2) => m2.hrid !== COIN13).map((m2) => ({ hrid: m2.hrid, quantity: m2.count }));
     if (c4.kind === "abilityOrder" || c4.kind === "skillLevel" || c4.kind === "trigger") return [];
     if (c4.enhance) return mergeCart([...enhanceCart(c4), ...c4.extraFood ? [{ hrid: c4.extraFood, quantity: forOneDay(c4.extraFood) }] : []]);
     if (c4.kind === "abilityLevel") return [{ hrid: c4.bookHrid, quantity: c4.books }];
@@ -14671,11 +14801,11 @@ ${triggerWindowReport()}`, false);
     if (c4.extraFood) items.push({ hrid: c4.extraFood, quantity: forOneDay(c4.extraFood) });
     return items;
   }
-  var COIN12 = "/items/coin";
+  var COIN13 = "/items/coin";
   function enhanceCart(c4) {
     const e2 = c4.enhance;
     const items = e2.start === "buy" ? [{ hrid: c4.hrid, quantity: 1, enhancementLevel: 0 }] : [];
-    for (const m2 of e2.materials) if (m2.itemHrid !== COIN12) items.push({ hrid: m2.itemHrid, quantity: Math.ceil(m2.count * e2.attempts) });
+    for (const m2 of e2.materials) if (m2.itemHrid !== COIN13) items.push({ hrid: m2.itemHrid, quantity: Math.ceil(m2.count * e2.attempts) });
     if (e2.protect && e2.protections > 0) items.push({ hrid: e2.protect.itemHrid, quantity: Math.ceil(e2.protections), enhancementLevel: 0 });
     for (const tea of e2.teas) items.push({ hrid: tea, quantity: Math.ceil(e2.drinks) });
     return items;
@@ -14912,7 +15042,7 @@ ${triggerWindowReport()}`, false);
     return html + `</tbody></table>`;
   }
   function houseMaterials(c4) {
-    return c4.materials.map((m2) => m2.hrid === COIN12 ? `${coins10(m2.count)} coins` : `${int(m2.count)}\xD7 ${esc(itemName(m2.hrid))}`).join(", ");
+    return c4.materials.map((m2) => m2.hrid === COIN13 ? `${coins10(m2.count)} coins` : `${int(m2.count)}\xD7 ${esc(itemName(m2.hrid))}`).join(", ");
   }
   function orderTable(list) {
     const shown = list.filter((c4) => c4.delta > 0).slice(0, 5);
@@ -15106,7 +15236,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.86.0" : "dev";
+  var VERSION3 = true ? "0.87.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

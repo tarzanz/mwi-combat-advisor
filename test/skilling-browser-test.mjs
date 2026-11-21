@@ -431,7 +431,14 @@ try {
     await page.waitForFunction(() => /Cart: added/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);
     const guideCart = await page.evaluate(() => window.cart);
     const guideStatus = await page.$eval(".modal .mwia-guide-status", (n) => n.textContent).catch(() => "");
-    check("action window puts the missing teas in the cart", adviceTeas.length > 0 && adviceTeas.every((hrid) => guideCart.some((c) => c.itemHrid === hrid && c.quantity > 0)) && guideStatus === `Cart: added ${names(adviceTeas).join(", ")}.`, JSON.stringify(guideCart) + " " + guideStatus);
+    // With a count in the box: the materials and teas for it, as many as the job needs.
+    const recipe = topTailoring.action.inputItems.map((i) => i.itemHrid);
+    check("action window lists the materials for the count", new RegExp(`Materials and teas for ${Number(filled.value).toLocaleString("en-US")}`).test(guide?.text || "") && names(recipe).every((n) => guide.lines.some((l) => l.includes(n))), JSON.stringify(guide?.text));
+    const fullRecipe = (hrid) => topTailoring.action.inputItems.find((i) => i.itemHrid === hrid).count * Number(filled.value);
+    const held = (hrid) => character.characterItems.filter((i) => i.itemHrid === hrid && !i.enhancementLevel && i.itemLocationHrid === "/item_locations/inventory").reduce((s, i) => s + i.count, 0);
+    check("action window puts the teas and materials in the cart", adviceTeas.length > 0 && adviceTeas.every((hrid) => guideCart.some((c) => c.itemHrid === hrid && c.quantity > 0))
+        && recipe.every((hrid) => { const c = guideCart.find((x) => x.itemHrid === hrid); const want = fullRecipe(hrid) - held(hrid); return want <= 0 ? !c : c && c.quantity <= want && c.quantity > 0; })
+        && /^Cart: added /.test(guideStatus), JSON.stringify(guideCart) + " " + guideStatus);
     await page.screenshot({ path: path.join(shotDir, "skilling-6-opened.png") });
     await page.evaluate(() => document.querySelector(".modal")?.remove());
     await new Promise((r) => setTimeout(r, 600));
@@ -799,10 +806,10 @@ try {
     const green2 = await page.$$eval("#picker2 [data-mwia-tea=right]", (list) => list.map((n) => n.dataset.hrid || "remove"));
     check("a picker without the game's classes is found too", JSON.stringify(green2.sort()) === JSON.stringify([...missingTeas].sort()), `${green2}`);
     await page.evaluate(() => document.getElementById("picker2").remove());
-    // Nothing queued for the skill: no marks.
+    // Nothing queued for the skill: the Tailoring job last open in an action window decides.
     for (const socket of sockets) socket.send(JSON.stringify({ type: "actions_updated", endCharacterActions: [{ ...queue[1], isDone: true }] }));
-    await page.waitForFunction(() => !document.querySelector("#teapage [data-mwia-tea]"), { timeout: 3000 }).catch(() => null);
-    check("no Tailoring job in the queue, no marks", !(await page.$("#teapage [data-mwia-tea]")));
+    await new Promise((r) => setTimeout(r, 800));
+    check("no Tailoring job in the queue: the job opened lately decides", !!(await page.$("#teapage [data-mwia-tea]")));
     // A Consumables row the script can't read says so.
     await page.evaluate(() => { document.querySelector("#teapage .row").remove(); });
     await page.waitForSelector("#teapage .mwia-tea-note", { timeout: 3000 }).catch(() => null);

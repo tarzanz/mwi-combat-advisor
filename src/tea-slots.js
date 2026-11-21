@@ -1,5 +1,6 @@
 // Marks the tea slots on a skill page: the first job in the queue for that
-// skill decides which teas are right (the Skilling tab's best setup for it,
+// skill – else the job last open in an action window, for half an hour –
+// decides which teas are right (the Skilling tab's best setup for it,
 // with your focus; for Enhancing and Alchemy the item in that job, and the
 // target set for it). A slot with the wrong tea – or empty while a right one
 // is missing – glows red; in the game's tea picker the right teas glow green,
@@ -8,7 +9,7 @@
 // Upgrades analysis for the zone you fight in (else the zone analysed last) said.
 
 import { actionName, getClientData, itemName, pricesStamp } from "./game-data.js";
-import { combatSetupNow } from "./consumable-guide.js";
+import { combatSetupNow, openedAction } from "./consumable-guide.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc } from "./format.js";
 import { visible } from "./game-nav.js";
@@ -113,12 +114,13 @@ function combatAdvice() {
     return { combat: true, name: actionName(zoneHrid) + (setup.tier ? ` T${setup.tier}` : ""), teas: right, perHour: setup.perHour || {} };
 }
 
-// The first job in the queue for this skill and the teas it wants.
+// The first job in the queue for this skill (else the one last opened) and the teas it wants.
 function adviceFor(skill) {
     if (skill === "combat") return combatAdvice();
     const type = `/action_types/${skill}`;
     const data = getClientData();
-    const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type);
+    // Else the job last open in an action window, before it is queued.
+    const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type) || openedAction(type);
     if (!job) return null;
     const settings = t.deps.settings();
     const drinks = (state.character.actionTypeDrinkSlotsMap?.[type] || []).map((slot) => slot?.itemHrid || null);

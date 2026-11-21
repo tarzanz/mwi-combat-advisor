@@ -6,8 +6,9 @@
 import { actionName, getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { findActionPanel, levelingPanels, openActionPanels, setReactInput } from "./game-nav.js";
-import { heldStock } from "./skilling.js";
+import { findActionPanel, levelingPanels, openActionPanels, panelCount, setReactInput } from "./game-nav.js";
+import { evaluateAction, heldStock, skillingCharacter } from "./skilling.js";
+import { jobMaterials, queueUse } from "./job-materials.js";
 import { adviceName, itemOfHash, levelOfHash, skillingAdvice, slotsLine } from "./skilling-ui.js";
 
 const SCAN_MS = 400;
@@ -18,7 +19,12 @@ const HOURS_PER_DAY = 24;
 export const FIGHT_HOURS = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 // hours: the fight hours picked per zone, which the cart button follows.
-const g = { deps: null, scanTimer: null, loading: null, statuses: new Map(), hours: new Map() };
+// opened: the skilling job last open in an action window, per action type, for the tea slots.
+const g = { deps: null, scanTimer: null, loading: null, statuses: new Map(), hours: new Map(), opened: new Map() };
+// How long a job opened (but not queued) decides the tea slots of its skill.
+const OPENED_MS = 30 * 60 * 1000;
+// Prices don't matter for what a job uses.
+const NO_PRICES = { sell: () => ({ price: 0 }), buy: () => 0 };
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const have = (hrid) => (state.character ? heldStock(state.character, state.items, hrid).inventory : 0);
@@ -63,6 +69,14 @@ export function startConsumableGuide(deps) {
         scheduleScan();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
+    // The count box: typing changes no element, so nothing else would notice.
+    document.addEventListener("input", (event) => event.target.closest?.('[class*="SkillActionDetail"]') && scheduleScan(), true);
+}
+
+// The skilling job last open in an action window of this type, if lately: { actionHrid } or null.
+export function openedAction(type) {
+    const opened = g.opened.get(type);
+    return opened && Date.now() - opened.at < OPENED_MS ? { actionHrid: opened.actionHrid } : null;
 }
 
 function scheduleScan() {
@@ -95,7 +109,8 @@ function scan() {
     for (const { panel, name, buttons } of panels) {
         const action = actionByName(name);
         if (!action) continue;
-        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null);
+        if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
+        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
         if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
     }
     // Enhancing and Alchemy: the teas for the item in the slot (and the target set).
@@ -141,7 +156,58 @@ function cartButton(items, label) {
     return `<button class="mwia-guide-cart" data-guide-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">${label}</button>`;
 }
 
-function skillingHtml(entry) {
+// The materials and teas for count actions with the advised teas, less what you
+// hold that the queue doesn't need: [{ hrid, need, queued, have, buy, tea }] and the
+// queue's endless jobs that use some of them.
+function jobNeeds(entry, count) {
+    const data = getClientData();
+    const advised = entry.betterTeas ? entry.best.result : entry.current;
+    const who = skillingCharacter(state.character, state.items, data);
+    // A queued job runs with the teas in its slots – one of this type maybe with
+    // the advised ones, if you change them: the smaller saving of the two.
+    const setupFor = (action) => {
+        const now = evaluateAction(action, who, data, NO_PRICES);
+        if (action.type !== entry.action.type) return now;
+        const then = evaluateAction(action, who, data, NO_PRICES, advised.teas);
+        return { ...then, artisan: Math.min(now.artisan, then.artisan) };
+    };
+    const queued = queueUse(state.character.characterActions, data, (action) => {
+        try {
+            return setupFor(action);
+        } catch {
+            return null;
+        }
+    });
+    const job = { action: entry.action, count, artisan: advised.artisan, teas: advised.teas, actionsPerHour: advised.actionsPerHour, drinksPerHour: advised.drinksPerHour };
+    const lines = jobMaterials(job, queued.uses, have);
+    const endless = [...new Set(queued.endless)].filter((hrid) => {
+        const action = data.actionDetailMap[hrid];
+        const uses = new Set([...(action?.inputItems || []).map((i) => i.itemHrid), ...(who.drinks[action?.type] || [])]);
+        return lines.some((line) => uses.has(line.hrid));
+    });
+    return { lines, endless };
+}
+
+function materialsHtml(entry, count) {
+    const { lines, endless } = jobNeeds(entry, count);
+    if (!lines.length) return "";
+    const n = (x) => x.toLocaleString("en-US");
+    const rows = lines.map((l) => {
+        const parts = [`${n(l.need)}`, l.queued ? `queue ${n(l.queued)}` : "", `have ${n(l.have)}`].filter(Boolean).join(" · ");
+        return `<li class="mwia-guide-${l.buy ? "add" : "keep"}">${l.buy ? "🛒" : "✓"} ${esc(itemName(l.hrid))} <span>${parts}${l.buy ? ` → <b>buy ${n(l.buy)}</b>` : ""}</span></li>`;
+    });
+    const items = lines.filter((l) => l.buy > 0).map((l) => ({ hrid: l.hrid, quantity: l.buy }));
+    const what = lines.some((l) => !l.tea) ? "Materials and teas" : "Teas";
+    const note = endless.length ? `<div class="mwia-guide-note mwia-guide-dim">Not held back: ${esc(endless.map(actionName).join(", "))} in the queue has no count.</div>` : "";
+    return (
+        `<div class="mwia-guide-sub">${what} for ${n(count)} <span>· with the teas above, a margin for Artisan's luck, what the queue needs held back</span></div>` +
+        `<ul class="mwia-guide-list">${rows.join("")}</ul>` +
+        note +
+        (items.length ? cartButton(items, `🛒 ${what} for ${n(count)}`) : `<div class="mwia-guide-note">✓ You have all of it.</div>`)
+    );
+}
+
+function skillingHtml(entry, count = null) {
     const settings = g.deps.settings();
     if (!entry) return "";
     // Another setup that only ties with yours is no reason to swap.
@@ -178,7 +244,7 @@ function skillingHtml(entry) {
         head("🍵 Teas", `MWI Advisor${entry.action.itemHrid ? ` · ${esc(adviceName(entry))}` : ""} · ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}`) +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
         `<div class="mwia-guide-note">${verdict} ${slotsLine(entry)}</div>` +
-        cartButton(items, label)
+        (count ? materialsHtml(entry, count) : cartButton(items, label))
     );
 }
 

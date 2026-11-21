@@ -141,6 +141,14 @@ export function findActionPanel(actionName) {
     return null;
 }
 
+// The count typed (or filled in) in an action window; null when empty or endless.
+export function panelCount(panel) {
+    const input = panel?.querySelector(COUNT_INPUT);
+    if (!input) return null;
+    const n = Number(String(input.value).replace(/[,\s]/g, ""));
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+}
+
 // Every action window on screen (skilling or combat), with its name and the Start buttons.
 export function openActionPanels() {
     const panels = [];
