@@ -297,7 +297,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
   up to *Max tier* the monster lives in (fast accuracy) and sums it up in one line – ✅ the loadout, the time and the
   coins with the loot; ⚠️ the same with the share of fights won; ❌ *Reroll* – with every loadout a tap away. The
-  check is kept in the browser while the task lasts.
+  check is kept in the browser while the task lasts; a reroll (the game keeps the task, with a new monster) is checked anew.
 - **Tea slots on a skill page** – the first job in your queue for that skill decides which teas are right (the same
   ones the action window suggests: the Skilling tab's best setup with your focus, or the teas you have when nothing
   scores better). On the Enhancing and Alchemy pages it is the item in that job, and for Enhancing the target set

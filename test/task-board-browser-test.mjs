@@ -105,6 +105,7 @@ try {
     await page.setViewport({ width: 390, height: 1400 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => /MWI Advisor/.test(m.text()) && console.log("console:", m.text().slice(0, 300)));
     await page.goto(url);
     await page.waitForFunction(() => window.lastType === "init_character_data");
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 20000 });
@@ -156,6 +157,21 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 20000 });
     text = await boxText(page, 2);
     check("after a reload the check is kept", /Equipped now · /.test(text) && !/Check my loadouts/.test(text), text);
+
+    // A reroll keeps the task's id: the new monster is checked again by itself.
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-task-checks") || "{}")["103"]?.key);
+    const rerolled = { ...fly, monsterHrid: "/monsters/rat", goalCount: 40 };
+    gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [rerolled] }));
+    await page.evaluate(() => {
+        const card = document.querySelectorAll('[class*="RandomTask_randomTask__"]')[2];
+        card.querySelector('[class*="RandomTask_name__"]').textContent = "Defeat - Jerry";
+        card.querySelector('[class*="RandomTask_progress__"]').innerHTML = 'Progress: <span class="cur">0</span> / 40';
+    });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("mwia-task-checks") || "{}")["103"]?.key?.includes("/monsters/rat"), { timeout: 120000, polling: 1000 }).catch(() => {});
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-task-checks") || "{}")["103"]?.key);
+    check("a reroll is checked again by itself", /fly/.test(before || "") && /rat\|40$/.test(after || ""), `${before} → ${after}; box: ${await boxText(page, 2)}; bar: ${await page.evaluate(() => document.querySelector(".mwia-task-bar")?.innerText)}`);
+    text = await summaryText(page, 2);
+    check("the rerolled card shows the new check", /Equipped now · /.test(text), await boxText(page, 2));
 
     // Switched off: a new fight task waits for a tap.
     await page.evaluate(() => document.querySelector(".mwia-task-bar [data-task-auto]").click());

@@ -15,7 +15,8 @@ import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones
 const SCAN_MS = 400;
 const CARD = '[class*="RandomTask_randomTask__"]';
 const CARD_NAME = '[class*="RandomTask_name__"]';
-const CARD_PROGRESS = '[class*="RandomTask_progress"]';
+// The "Progress: n / goal" line (not the progress bar, whose class starts the same).
+const CARD_PROGRESS = '[class*="RandomTask_progress"]:not([class*="RandomTask_progressBar"])';
 const CHECK_KEY = "mwia-task-checks";
 const CHECK_MAX_AGE_MS = 3 * 24 * 3600 * 1000;
 const TASK_LIST = '[class*="TasksPanel_taskList"]';
@@ -47,6 +48,14 @@ export function hoursText(hours) {
     if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ${minutes % 60 ? `${minutes % 60} min` : ""}`.trim();
     return `${(hours / 24).toFixed(1)} days`;
 }
+
+// A reroll keeps the task's id and changes the monster (and the count): a check is for one of them only.
+const taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}`;
+const checkOf = (q) => {
+    const c = t.checks.get(String(q.id));
+    return c && c.key === taskKey(q) ? c : null;
+};
+const failedOf = (q) => t.failed.has(taskKey(q));
 
 function loadChecks() {
     try {
@@ -171,7 +180,7 @@ function showBar(firstCard, fights) {
         bar.className = "mwia-task-bar";
         list.before(bar);
     }
-    const waiting = fights.filter((q) => !t.checks.has(String(q.id)) && !t.failed.has(String(q.id))).length;
+    const waiting = fights.filter((q) => !checkOf(q) && !failedOf(q)).length;
     const state_ = t.running ? `checking ${t.running.done}/${t.running.total || "?"}` : t.auto && waiting ? `${waiting} to check` : "";
     const html = `<label><input type="checkbox" data-task-auto ${t.auto ? "checked" : ""}> ⚔ Check fights automatically</label>${state_ ? ` <span class="mwia-dim">${state_}</span>` : ""}`;
     if (bar.dataset.html !== html) {
@@ -183,12 +192,14 @@ function showBar(firstCard, fights) {
 // One fight at a time, when the advisor has nothing else running: the first task without a check.
 function autoCheck(fights) {
     if (!t.auto || t.running || t.autoTimer || t.deps.busy?.()) return;
-    const next = fights.find((q) => !t.checks.has(String(q.id)) && !t.failed.has(String(q.id)));
+    const next = fights.find((q) => !checkOf(q) && !failedOf(q));
     if (!next) return;
     t.autoTimer = setTimeout(() => {
         t.autoTimer = null;
         const still = t.auto && !t.running && !t.deps.busy?.() && [...document.querySelectorAll(CARD)].some(visible);
-        if (still && !t.checks.has(String(next.id))) runCheck(next, true);
+        // The task as it is now (a reroll may have come in meanwhile).
+        const now = randomTasks(state.character).find((q) => q.id === next.id);
+        if (still && now?.type === MONSTER_TASK && !checkOf(now)) runCheck(now, true);
     }, AUTO_DELAY_MS);
 }
 
@@ -266,12 +277,12 @@ function monsterHtml(quest, data) {
     if (!left) return DONE;
     const zones = monsterZones(data, quest.monsterHrid);
     if (!zones.length) return `<div class="mwia-guide-status">Only in dungeons: not checked.</div>`;
-    const check = t.checks.get(String(quest.id));
+    const check = checkOf(quest);
     const running = t.running?.id === quest.id;
     const label = running ? `Simulating… ${t.running.done}/${t.running.total || "?"}` : check ? "Check again" : `⚔ Check my loadouts (${left} kills)`;
     const button = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t.running ? "disabled" : ""}>${label}</button>`;
     if (!check && running) return `<div class="mwia-dim">⚔ Simulating your loadouts… ${t.running.done}/${t.running.total || "?"}</div>`;
-    if (!check && t.auto && !t.failed.has(String(quest.id))) return `<div class="mwia-dim">⚔ Waiting to check your loadouts…</div>`;
+    if (!check && t.auto && !failedOf(quest)) return `<div class="mwia-dim">⚔ Waiting to check your loadouts…</div>`;
     if (!check) return button + statusHtml(id);
     // The check was made with more (or as many) kills left: the time and loot shrink with what's done since.
     const rewards = taskRewards(quest);
@@ -340,12 +351,12 @@ async function runCheck(quest, auto) {
             t.running = { id: quest.id, done, total };
             scheduleScan();
         });
-        t.checks.set(String(quest.id), { at: Date.now(), remaining: remainingOf(quest), judged, seeds });
-        t.failed.delete(String(quest.id));
+        t.checks.set(String(quest.id), { key: taskKey(quest), at: Date.now(), remaining: remainingOf(quest), judged, seeds });
+        t.failed.delete(taskKey(quest));
         saveChecks();
     } catch (error) {
         // An automatic check isn't tried again until the switch is turned on again (or a tap).
-        if (auto) t.failed.add(String(quest.id));
+        if (auto) t.failed.add(taskKey(quest));
         t.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);
     } finally {
         t.running = null;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.90.0
+// @version      0.90.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5158,7 +5158,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.90.0" : "dev";
+  var VERSION = true ? "0.90.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -8948,7 +8948,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCAN_MS6 = 400;
   var CARD = '[class*="RandomTask_randomTask__"]';
   var CARD_NAME = '[class*="RandomTask_name__"]';
-  var CARD_PROGRESS = '[class*="RandomTask_progress"]';
+  var CARD_PROGRESS = '[class*="RandomTask_progress"]:not([class*="RandomTask_progressBar"])';
   var CHECK_KEY = "mwia-task-checks";
   var CHECK_MAX_AGE_MS = 3 * 24 * 3600 * 1e3;
   var TASK_LIST = '[class*="TasksPanel_taskList"]';
@@ -8974,6 +8974,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ${minutes % 60 ? `${minutes % 60} min` : ""}`.trim();
     return `${(hours2 / 24).toFixed(1)} days`;
   }
+  var taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}`;
+  var checkOf = (q) => {
+    const c4 = t2.checks.get(String(q.id));
+    return c4 && c4.key === taskKey(q) ? c4 : null;
+  };
+  var failedOf = (q) => t2.failed.has(taskKey(q));
   function loadChecks() {
     try {
       const saved = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
@@ -9086,7 +9092,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       bar.className = "mwia-task-bar";
       list.before(bar);
     }
-    const waiting = fights.filter((q) => !t2.checks.has(String(q.id)) && !t2.failed.has(String(q.id))).length;
+    const waiting = fights.filter((q) => !checkOf(q) && !failedOf(q)).length;
     const state_ = t2.running ? `checking ${t2.running.done}/${t2.running.total || "?"}` : t2.auto && waiting ? `${waiting} to check` : "";
     const html = `<label><input type="checkbox" data-task-auto ${t2.auto ? "checked" : ""}> \u2694 Check fights automatically</label>${state_ ? ` <span class="mwia-dim">${state_}</span>` : ""}`;
     if (bar.dataset.html !== html) {
@@ -9096,12 +9102,13 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function autoCheck(fights) {
     if (!t2.auto || t2.running || t2.autoTimer || t2.deps.busy?.()) return;
-    const next = fights.find((q) => !t2.checks.has(String(q.id)) && !t2.failed.has(String(q.id)));
+    const next = fights.find((q) => !checkOf(q) && !failedOf(q));
     if (!next) return;
     t2.autoTimer = setTimeout(() => {
       t2.autoTimer = null;
       const still = t2.auto && !t2.running && !t2.deps.busy?.() && [...document.querySelectorAll(CARD)].some(visible);
-      if (still && !t2.checks.has(String(next.id))) runCheck(next, true);
+      const now2 = randomTasks(state.character).find((q) => q.id === next.id);
+      if (still && now2?.type === MONSTER_TASK && !checkOf(now2)) runCheck(now2, true);
     }, AUTO_DELAY_MS);
   }
   function onChange(event) {
@@ -9167,12 +9174,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!left) return DONE;
     const zones = monsterZones(data, quest.monsterHrid);
     if (!zones.length) return `<div class="mwia-guide-status">Only in dungeons: not checked.</div>`;
-    const check = t2.checks.get(String(quest.id));
+    const check = checkOf(quest);
     const running2 = t2.running?.id === quest.id;
     const label3 = running2 ? `Simulating\u2026 ${t2.running.done}/${t2.running.total || "?"}` : check ? "Check again" : `\u2694 Check my loadouts (${left} kills)`;
     const button3 = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t2.running ? "disabled" : ""}>${label3}</button>`;
     if (!check && running2) return `<div class="mwia-dim">\u2694 Simulating your loadouts\u2026 ${t2.running.done}/${t2.running.total || "?"}</div>`;
-    if (!check && t2.auto && !t2.failed.has(String(quest.id))) return `<div class="mwia-dim">\u2694 Waiting to check your loadouts\u2026</div>`;
+    if (!check && t2.auto && !failedOf(quest)) return `<div class="mwia-dim">\u2694 Waiting to check your loadouts\u2026</div>`;
     if (!check) return button3 + statusHtml(id);
     const rewards = taskRewards(quest);
     const scale = check.remaining > 0 ? left / check.remaining : 1;
@@ -9237,11 +9244,11 @@ i.mwia-history-bid { background: #7ee2b0; }
         t2.running = { id: quest.id, done: done2, total };
         scheduleScan6();
       });
-      t2.checks.set(String(quest.id), { at: Date.now(), remaining: remainingOf(quest), judged, seeds });
-      t2.failed.delete(String(quest.id));
+      t2.checks.set(String(quest.id), { key: taskKey(quest), at: Date.now(), remaining: remainingOf(quest), judged, seeds });
+      t2.failed.delete(taskKey(quest));
       saveChecks();
     } catch (error) {
-      if (auto) t2.failed.add(String(quest.id));
+      if (auto) t2.failed.add(taskKey(quest));
       t2.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);
     } finally {
       t2.running = null;
@@ -15787,7 +15794,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.90.0" : "dev";
+  var VERSION3 = true ? "0.90.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
