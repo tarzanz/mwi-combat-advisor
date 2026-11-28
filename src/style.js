@@ -232,6 +232,13 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-hour.mwia-guide-picked { background: #4a5bb8; border-color: #8a98e8; }
 .mwia-guide-dim { color: #8189b0; font-size: 11px; }
 .mwia-tool-box { margin: 10px 0; }
+.mwia-task-box { box-sizing: border-box; width: auto; flex: 0 0 auto; margin: 0 8px 8px; padding: 5px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.45 sans-serif; text-align: left; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.mwia-task-box details { margin-top: 2px; }
+.mwia-task-box summary { cursor: pointer; color: #9aa4d6; font-size: 11px; }
+.mwia-task-list { margin: 2px 0 4px; padding-left: 16px; }
+.mwia-task-list li { margin: 1px 0; }
+.mwia-task-box .mwia-dim { color: #8189b0; }
+.mwia-task-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-plan-box { margin: 8px 0; }
 .mwia-plan-table { margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .mwia-plan-grid { display: grid; grid-template-columns: 2.6em 3.6em 1fr 1fr 1fr; gap: 0 6px; align-items: baseline; padding: 3px 2px; }

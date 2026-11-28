@@ -31,6 +31,7 @@ const INTERESTING = new RegExp(
             "labyrinth_updated",
             "character_info_updated",
             "setting_updated",
+            "quests_updated",
         ].join("|") +
         ')"'
 );
@@ -213,6 +214,17 @@ function mergeActions(updates) {
     state.character.characterActions = actions;
 }
 
+const QUEST_GONE = new Set(["/quest_status/claimed", "/quest_status/discarded"]);
+function mergeQuests(updates) {
+    if (!state.character || !Array.isArray(updates)) return;
+    const quests = new Map((state.character.characterQuests || []).map((q) => [q.id, q]));
+    for (const quest of updates) {
+        if (QUEST_GONE.has(quest.status)) quests.delete(quest.id);
+        else quests.set(quest.id, quest);
+    }
+    state.character.characterQuests = [...quests.values()];
+}
+
 function copyFields(data, fields) {
     for (const field of fields) {
         if (data[field] !== undefined) state.character[field] = data[field];
@@ -243,6 +255,7 @@ function handle(data) {
                 if (data.endCharacterAction) mergeActions([data.endCharacterAction]);
                 mergeSkills(data.endCharacterSkills);
                 mergeAbilities(data.endCharacterAbilities);
+                mergeQuests(data.endCharacterQuests);
                 break;
             case "abilities_updated":
                 mergeAbilities(data.endCharacterAbilities);
@@ -296,6 +309,10 @@ function handle(data) {
             case "setting_updated":
                 // Among the rest, the loadout the Labyrinth automation puts on for each room type.
                 copyFields(data, ["characterSetting"]);
+                break;
+            case "quests_updated":
+                // The task board (and the tutorial): changed tasks; claimed and discarded ones go.
+                mergeQuests(data.endCharacterQuests);
                 break;
             case "labyrinth_updated":
                 state.labyrinth = data.labyrinth || null;

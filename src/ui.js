@@ -22,6 +22,7 @@ import {
     score,
     switchStyle,
     verifyPlan,
+    simulateVariants,
 } from "./analysis.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { skillingCharacter } from "./skilling.js";
@@ -50,6 +51,8 @@ import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
 import { rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
 import { startToolNotice } from "./tool-notice.js";
+import { startTaskBoard } from "./task-board-ui.js";
+import { fightOption, judgeMonsterTask, monsterZones, taskRewards } from "./task-board.js";
 import { startTeaSlots } from "./tea-slots.js";
 import { startLoadoutAdvice } from "./loadout-advice.js";
 import { lastLabyrinthCheck, rememberLabyrinth, roomPrediction, scheduleScan as refreshLabyrinthMarks, skipAdviceNow, startLabyrinthMarks } from "./labyrinth-marks.js";
@@ -323,6 +326,58 @@ function labyrinthSetups() {
     }
     add("equipped", "Equipped now", base);
     return setups;
+}
+
+// The Task Board's "Defeat …" tasks: each combat loadout (and what you wear, when no loadout is
+// the same) in every zone and tier (up to Max tier) the monster lives in, at the fast accuracy.
+function taskSetups() {
+    const data = getClientData();
+    if (!state.character || !data) return [];
+    const base = buildProfile(state.character, state.items, data);
+    const setups = [];
+    const seen = new Set();
+    const add = (id, name, profile) => {
+        const key = JSON.stringify([profile.equipment, profile.abilities, profile.food, profile.drinks]);
+        if (seen.has(key)) return;
+        seen.add(key);
+        setups.push({ id, name, profile });
+    };
+    for (const loadout of combatLoadouts(state.character)) add(loadout.id, loadout.name || "Loadout", applyLoadout(base, loadout, state.items, data));
+    add("equipped", "Equipped now", base);
+    return setups;
+}
+
+async function checkMonsterTask(quest, onProgress) {
+    if (ui.busy) throw new Error("The advisor is busy with another analysis – try again when it's done.");
+    let out = null;
+    await runTask(async () => {
+        const data = getClientData();
+        const setups = taskSetups();
+        if (!setups.length) throw new Error("No character data yet.");
+        const maxTier = Number(ui.settings.maxTier) || 0;
+        const fights = [];
+        for (const zone of monsterZones(data, quest.monsterHrid)) {
+            for (let tier = 0; tier <= Math.min(maxTier, zone.maxTier ?? maxTier); tier++) fights.push({ zone, tier });
+        }
+        if (!fights.length) throw new Error("The monster is in no zone the advisor can simulate.");
+        const accuracy = ACCURACY.fast;
+        const total = fights.length * setups.length * accuracy.seeds;
+        const rewardCoins = taskRewards(quest).coins;
+        const name = data.combatMonsterDetailMap?.[quest.monsterHrid]?.name || "the monster";
+        const options = [];
+        let done = 0;
+        for (const { zone, tier } of fights) {
+            const results = await simulateVariants(ui.pool, setups.map((setup) => ({ setup, profile: setup.profile })), { zoneHrid: zone.zoneHrid, tier }, accuracy, (d) => {
+                progress(`Task: your loadouts against ${name}`)(done + d, total);
+                onProgress(done + d, total);
+            });
+            done += setups.length * accuracy.seeds;
+            for (const r of results) options.push(fightOption(quest, r.setup, zone, tier, r.result, { rewardCoins }));
+        }
+        out = { judged: judgeMonsterTask(options), seeds: accuracy.seeds };
+    });
+    if (!out) throw new Error(ui.error || "Cancelled");
+    return out;
 }
 
 async function doLabyrinth() {
@@ -1750,6 +1805,7 @@ export function mountUI(win, workerSource) {
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
+    startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask });
     startTeaSlots(gameDeps);
     startLoadoutAdvice({ settings: () => ui.settings, prepare: gameDeps.prepare, busy: () => ui.busy, profileOf: loadoutProfile, analyze: adviseLoadout, addToCart: gameDeps.addToCart, plan: plannedLoadout });
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });
