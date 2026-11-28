@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.87.0
+// @version      0.88.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5143,7 +5143,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.87.0" : "dev";
+  var VERSION = true ? "0.88.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6301,24 +6301,25 @@
     return { value: chosen, max: max === chosen ? null : max };
   }
   var STOP_TOLERANCE = 5e-3;
-  function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
+  function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity, minEfficiency: leastEfficiency = null, minDelta = null } = {}) {
     budget -= analysis.starter?.cost || 0;
     cash -= analysis.starter?.cost || 0;
     const minGain = 0.01;
-    const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
+    const minEfficiency = leastEfficiency ?? (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
     const usable = (c4) => c4.significant && c4.safe && c4.delta > 0;
+    const buyable = (c4) => usable(c4) && (!minDelta || c4.delta >= minDelta(c4));
     const groups = /* @__PURE__ */ new Map();
-    for (const c4 of analysis.gear.filter(usable)) {
+    for (const c4 of analysis.gear.filter(buyable)) {
       const key2 = c4.slot === "main_hand" || c4.slot === "two_hand" ? "weapon" : c4.slot;
       if (!groups.has(key2)) groups.set(key2, []);
       groups.get(key2).push(c4);
     }
-    for (const c4 of analysis.abilities.filter(usable)) {
+    for (const c4 of analysis.abilities.filter(buyable)) {
       const key2 = c4.kind === "abilityLevel" || c4.replaces ? c4.slot : "new-ability:" + c4.hrid;
       if (!groups.has(key2)) groups.set(key2, []);
       groups.get(key2).push(c4);
     }
-    for (const c4 of (analysis.house || []).filter(usable)) groups.set(c4.slot, [...groups.get(c4.slot) || [], c4]);
+    for (const c4 of (analysis.house || []).filter(buyable)) groups.set(c4.slot, [...groups.get(c4.slot) || [], c4]);
     const confident = (from, to) => stepConfidence(analysis, from, to) >= CONFIDENCE_LEVEL;
     const steps = [...groups.entries()].flatMap(([key2, options]) => hullSteps(key2, options, minGain, minEfficiency, confident));
     steps.sort((a, b) => b.efficiency - a.efficiency || b.gain - a.gain);
@@ -15236,7 +15237,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.87.0" : "dev";
+  var VERSION3 = true ? "0.88.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

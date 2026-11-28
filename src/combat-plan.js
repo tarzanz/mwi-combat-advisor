@@ -15,7 +15,13 @@
 // - Then how many blocks of skilling to put in first: each choice buys the upgrades its coins
 //   reach (best levels a coin first, buildPlan) and is judged by the levels it gives by the
 //   end (fewer combat blocks, a faster rate) plus levelDays of the rate at the end. Coins
-//   never go below the reserve; nothing is kept for its own sake, the rest is spent.
+//   never go below the reserve.
+// - A purchase has to be worth it, so the plan doesn't swing on small gains from night to
+//   night: a coin is worth the skilling it spares (a purchase must give more levels than
+//   fighting for the time its price takes to earn), anything bought must give at least 1%
+//   on its own – a swap that sells for more than it costs too – and gear that takes off a
+//   piece you wear 2%; what the old piece fetches counts at RESALE_SHARE in the decision (the
+//   bid may be gone, a +N sells slowly), at its full bid in the coins.
 // - The upgrades bought are put on, the zones looked at again, and the fight runs to the next
 //   checkpoint at the rate measured; XP becomes levels as the game's table says, and with
 //   them new gear, books and tiers.
@@ -46,6 +52,12 @@ const BLOCK_HOURS = 8;
 // Drinks and food are bought for the phase, at most this many hours of them.
 export const CONSUMABLE_HOURS_MAX = 72;
 const BLOCKS_A_DAY = 24 / BLOCK_HOURS;
+// How decisive the plan is: the least gain anything bought must give on its own, the least for
+// gear that takes off a piece you wear, and the share of the old piece's resale the decision
+// counts on (the coins get it all).
+const MIN_GAIN = 0.01;
+const SWAP_MIN_GAIN = 0.02;
+const RESALE_SHARE = 0.8;
 const CHECKPOINTS = 10;
 const MAX_TIER = 5;
 const ZONES_KEPT = 10; // zones looked at again at a later checkpoint (and the tier above each)
@@ -259,6 +271,18 @@ function putOn(profile, plan) {
 
 // Free changes only (abilities you know, their order, their triggers, drinks and food you'd
 // buy anyway are left to the purchase list): what the "abilities and triggers" analysis says.
+// The shopping list as the plan decides it (see the top): gear judged with RESALE_SHARE of what
+// it replaces fetches, every candidate against its least gain, coins at minEfficiency – then
+// the picks with their real costs again, for the coins.
+export function decidePlan(rated, avail, minEfficiency = 0) {
+    const gear = rated.gear.map((c) => (c.resale > 0 ? { ...c, cost: Math.max(0, (c.price ?? c.cost) - RESALE_SHARE * c.resale), realCost: c.cost } : c));
+    const minDelta = (c) => (c.kind === "gear" && c.replaces ? SWAP_MIN_GAIN : MIN_GAIN);
+    const plan = buildPlan({ ...rated, gear }, avail, "all", { cash: avail, minEfficiency, minDelta });
+    plan.picks = plan.picks.map(({ realCost, ...p }) => (realCost === undefined ? p : { ...p, cost: realCost }));
+    plan.spent = plan.picks.reduce((sum, p) => sum + (p.cost || 0), 0) + (plan.starter?.cost || 0);
+    return plan;
+}
+
 function freeChanges(plan) {
     return { picks: plan.picks.filter((p) => !(p.cost > 0)), order: plan.order, triggers: plan.triggers, drink: null, food: null };
 }
@@ -326,13 +350,17 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         // full price (the loot only pays them back as you fight).
         const upfront = (blocks) => Math.max(upkeep(blocks), (rated.base.cost || 0) * Math.min(blocks * BLOCK_HOURS, CONSUMABLE_HOURS_MAX));
         const earns = skillingGold(input.skilling, block, remaining) > 0;
+        // A coin is worth the skilling it spares: delta × rate × (days left + levelDays) must beat
+        // rate × cost / skilling's gold a day.
+        const goldPerDay = (skillingGold(input.skilling, block, remaining) / remaining) * BLOCKS_A_DAY;
+        const minEfficiency = goldPerDay > 0 ? 1 / (goldPerDay * (remaining / BLOCKS_A_DAY + s.levelDays)) : 0;
 
         // 3. How many blocks of skilling first: the levels by the end for each choice.
         const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
         let choice = null;
         for (let k = minSkilling; k <= remaining; k += k < segment ? 1 : segment) {
             const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k) - upfront(Math.max(0, n - k)));
-            const plan = buildPlan(rated, avail, "all", { cash: avail });
+            const plan = decidePlan(rated, avail, minEfficiency);
             const rate = rateNow * (1 + planGain(plan));
             const value = (rate * (remaining - k)) / BLOCKS_A_DAY + s.levelDays * rate;
             if (!choice || value > choice.value + 1e-9) choice = { k, value, plan };
@@ -357,7 +385,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         // Everything is bought at its full price first; what it replaces is sold afterwards
         // (a +N can take long to sell well), so that money only counts from the next checkpoint.
         const cash = Math.max(0, coins - s.reserve - upfront(n - k));
-        const plan = buildPlan(rated, cash, "all", { cash });
+        const plan = decidePlan(rated, cash, minEfficiency);
         const buys = plan.picks.filter((p) => p.cost > 0 || !p.owned).map(purchaseOf);
         const changes = [];
         let sales = 0;

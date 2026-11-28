@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildProfile } from "../src/profile.js";
-import { combatPlanSettings, skillingAt } from "../src/combat-plan.js";
+import { combatPlanSettings, decidePlan, skillingAt } from "../src/combat-plan.js";
 import { buildPlan } from "../src/analysis.js";
 import { openCombatPlan } from "../pi/combat-plan-store.mjs";
 import { fixtureCharacter } from "./fixture-character.js";
@@ -34,6 +34,35 @@ const check = (name, ok, detail = "") => {
     const gross = buildPlan(analysis, 40e6, "all", { cash: 40e6 });
     check("buy before sell: without cash both fit on cost after the sales", net.picks.length === 2 && net.spent === 35.6e6 && net.outlay === 48e6, `${net.picks.length} picks, spent ${net.spent}, outlay ${net.outlay}`);
     check("buy before sell: with 40M at hand only what its full price allows", gross.picks.length === 1 && gross.outlay <= 40e6, gross.picks.map((p) => p.slot).join(",") + ` outlay ${gross.outlay}`);
+}
+{
+    // Decisive: a swap that sells for more than it costs still has to give 2% (gear you wear) or
+    // 1%, the old piece's resale counts at 80% in the decision (all of it in the coins), and a
+    // coin is worth the skilling it spares.
+    const LUCK = [0, 0.001, -0.001, 0.0005];
+    const synth = (f) => ({ significant: true, safe: true, confidence: 0.99, costPerHourDelta: 0, ...f, runs: LUCK.map((l, seed) => ({ seed, xp: {}, xpTotal: 1 + f.delta + l, profit: 0 })) });
+    const worn = (hrid, enhancementLevel) => ({ hrid, enhancementLevel });
+    const ring = synth({ kind: "gear", slot: "ring", hrid: "/items/ring_of_critical_strike", enhancementLevel: 3, price: 13e6, resale: 24e6, cost: 0, delta: 0.0072, replaces: worn("/items/ring_of_regeneration", 5) });
+    const neck = synth({ kind: "gear", slot: "neck", hrid: "/items/necklace_of_wisdom", enhancementLevel: 0, price: 13e6, resale: 13.4e6, cost: 0, delta: 0.025, replaces: worn("/items/necklace_of_speed", 0) });
+    const body = synth({ kind: "gear", slot: "body", hrid: "/items/flaming_robe_top", enhancementLevel: 10, price: 5.2e6, resale: 0.27e6, cost: 4.93e6, delta: 0.015, replaces: worn("/items/flaming_robe_top", 5) });
+    const feet = synth({ kind: "gear", slot: "feet", hrid: "/items/sorcerer_boots", enhancementLevel: 12, price: 24e6, resale: 1.34e6, cost: 22.66e6, delta: 0.021, replaces: worn("/items/sorcerer_boots", 7) });
+    const book = synth({ kind: "abilityLevel", slot: "ability2", hrid: "/abilities/smoke_burst", level: 41, price: 7.5e6, cost: 7.5e6, delta: 0.012 });
+    const fireball = synth({ kind: "abilityLevel", slot: "ability1", hrid: "/abilities/fireball", level: 62, price: 53e6, cost: 53e6, delta: 0.029 });
+    const analysis = { goal: { gold: 0, xpRef: 1, goldRef: 1 }, emptyAbilitySlots: [], gear: [ring, neck, body, feet], abilities: [book, fireball], drinks: [], food: [] };
+    const old = buildPlan(analysis, 100e6, "all", { cash: 100e6 });
+    check("decisive: before, a free swap was taken at any gain", old.picks.some((p) => p.slot === "ring"), old.picks.map((p) => p.slot).join(","));
+    const all = decidePlan(analysis, 100e6, 0);
+    const slots = all.picks.map((p) => p.slot).sort().join(",");
+    check("decisive: a free swap under 2% is not taken, one above is; a robe +10 under 2% neither", slots === "ability1,ability2,feet,neck", slots);
+    const n = all.picks.find((p) => p.slot === "neck");
+    check("decisive: picks keep their real cost (the coins get the whole bid back)", n.cost === 0 && Math.abs(all.spent - (22.66e6 + 7.5e6 + 53e6)) < 1 && Math.abs(all.outlay - (13e6 + 24e6 + 7.5e6 + 53e6)) < 1, `neck ${n.cost}, spent ${all.spent}, outlay ${all.outlay}`);
+    // 47M a day of skilling, 28 days and 7 more: Fireball 62 at 53M for 2.9% doesn't pay, the rest does.
+    const priced = decidePlan(analysis, 100e6, 1 / (47e6 * 35));
+    check("decisive: a coin worth the skilling it spares keeps out what doesn't pay", priced.picks.map((p) => p.slot).sort().join(",") === "ability2,feet,neck", priced.picks.map((p) => p.slot).join(","));
+    // A necklace for 13M selling the old one for 12M: 1M really, 3.4M in the decision (80% of 12M).
+    const tight = synth({ ...neck, resale: 12e6, cost: 1e6, delta: 0.025 });
+    const only = { ...analysis, gear: [tight], abilities: [] };
+    check("decisive: the old piece counts at 80% in the decision", decidePlan(only, 100e6, 0.025 / 2e6).picks.length === 0 && buildPlan(only, 100e6, "all", { minEfficiency: 0.025 / 2e6 }).picks.length === 1);
 }
 {
     const s = combatPlanSettings({ style: "axe", days: 500, reserve: -3, meleeType: "poke", accuracy: "nope" });

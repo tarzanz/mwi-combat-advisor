@@ -983,26 +983,31 @@ const STOP_TOLERANCE = 0.005; // half a percent of the reference
 // every slot can move up its hull one step at a time, best XP-per-coin step first.
 // cash (optional): the coins at hand when everything is bought, before anything replaced is
 // sold – each purchase's full price must fit in it, not only its cost after the sale.
-export function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
+// minEfficiency (optional): the least gain a coin, instead of the spending choice's.
+// minDelta(c) (optional): the least gain a gear, ability or room candidate must give on its own
+// to be bought at all – without it a candidate that costs nothing (what it replaces sells for
+// more than it costs) is taken at any gain.
+export function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity, minEfficiency: leastEfficiency = null, minDelta = null } = {}) {
     // A weapon for a new style comes first; a better weapon on the list replaces it.
     budget -= analysis.starter?.cost || 0;
     cash -= analysis.starter?.cost || 0;
     const minGain = 0.01;
-    const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
+    const minEfficiency = leastEfficiency ?? (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
     const usable = (c) => c.significant && c.safe && c.delta > 0;
+    const buyable = (c) => usable(c) && (!minDelta || c.delta >= minDelta(c));
     const groups = new Map();
-    for (const c of analysis.gear.filter(usable)) {
+    for (const c of analysis.gear.filter(buyable)) {
         const key = c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.slot;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(c);
     }
-    for (const c of analysis.abilities.filter(usable)) {
+    for (const c of analysis.abilities.filter(buyable)) {
         // Levelling up or replacing the ability in a slot are alternatives for that slot.
         const key = c.kind === "abilityLevel" || c.replaces ? c.slot : "new-ability:" + c.hrid;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(c);
     }
-    for (const c of (analysis.house || []).filter(usable)) groups.set(c.slot, [...(groups.get(c.slot) || []), c]);
+    for (const c of (analysis.house || []).filter(buyable)) groups.set(c.slot, [...(groups.get(c.slot) || []), c]);
     const confident = (from, to) => stepConfidence(analysis, from, to) >= CONFIDENCE_LEVEL;
     const steps = [...groups.entries()].flatMap(([key, options]) => hullSteps(key, options, minGain, minEfficiency, confident));
     steps.sort((a, b) => b.efficiency - a.efficiency || b.gain - a.gain);

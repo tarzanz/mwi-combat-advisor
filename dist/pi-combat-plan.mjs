@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.87.0" : "dev";
+    VERSION = true ? "0.88.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1535,24 +1535,25 @@ function pickConsumable(list, gold) {
   const chosen = stop || value;
   return { value: chosen, max: max === chosen ? null : max };
 }
-function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity } = {}) {
+function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity, minEfficiency: leastEfficiency = null, minDelta = null } = {}) {
   budget -= analysis.starter?.cost || 0;
   cash -= analysis.starter?.cost || 0;
   const minGain = 0.01;
-  const minEfficiency = (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
+  const minEfficiency = leastEfficiency ?? (SPENDING[spending] || SPENDING.balanced).minPctPerMillion / 100 / 1e6;
   const usable = (c) => c.significant && c.safe && c.delta > 0;
+  const buyable = (c) => usable(c) && (!minDelta || c.delta >= minDelta(c));
   const groups = /* @__PURE__ */ new Map();
-  for (const c of analysis.gear.filter(usable)) {
+  for (const c of analysis.gear.filter(buyable)) {
     const key = c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.slot;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
-  for (const c of analysis.abilities.filter(usable)) {
+  for (const c of analysis.abilities.filter(buyable)) {
     const key = c.kind === "abilityLevel" || c.replaces ? c.slot : "new-ability:" + c.hrid;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
-  for (const c of (analysis.house || []).filter(usable)) groups.set(c.slot, [...groups.get(c.slot) || [], c]);
+  for (const c of (analysis.house || []).filter(buyable)) groups.set(c.slot, [...groups.get(c.slot) || [], c]);
   const confident = (from, to) => stepConfidence(analysis, from, to) >= CONFIDENCE_LEVEL;
   const steps = [...groups.entries()].flatMap(([key, options]) => hullSteps(key, options, minGain, minEfficiency, confident));
   steps.sort((a, b) => b.efficiency - a.efficiency || b.gain - a.gain);
@@ -1694,6 +1695,7 @@ __export(combat_plan_exports, {
   COMBAT_PLAN_DEFAULTS: () => COMBAT_PLAN_DEFAULTS,
   CONSUMABLE_HOURS_MAX: () => CONSUMABLE_HOURS_MAX,
   combatPlanSettings: () => combatPlanSettings,
+  decidePlan: () => decidePlan,
   planCombat: () => planCombat,
   skillingAt: () => skillingAt,
   startSetup: () => startSetup
@@ -1865,6 +1867,14 @@ function putOn(profile, plan) {
   }
   return next;
 }
+function decidePlan(rated, avail, minEfficiency = 0) {
+  const gear = rated.gear.map((c) => c.resale > 0 ? { ...c, cost: Math.max(0, (c.price ?? c.cost) - RESALE_SHARE * c.resale), realCost: c.cost } : c);
+  const minDelta = (c) => c.kind === "gear" && c.replaces ? SWAP_MIN_GAIN : MIN_GAIN;
+  const plan = buildPlan({ ...rated, gear }, avail, "all", { cash: avail, minEfficiency, minDelta });
+  plan.picks = plan.picks.map(({ realCost, ...p }) => realCost === void 0 ? p : { ...p, cost: realCost });
+  plan.spent = plan.picks.reduce((sum2, p) => sum2 + (p.cost || 0), 0) + (plan.starter?.cost || 0);
+  return plan;
+}
 function freeChanges(plan) {
   return { picks: plan.picks.filter((p) => !(p.cost > 0)), order: plan.order, triggers: plan.triggers, drink: null, food: null };
 }
@@ -1920,11 +1930,13 @@ async function planCombat(pool, input, data, { onProgress = () => {
     const upkeep = (blocks) => Math.max(0, -(rated.base.profit || 0)) * blocks * BLOCK_HOURS;
     const upfront = (blocks) => Math.max(upkeep(blocks), (rated.base.cost || 0) * Math.min(blocks * BLOCK_HOURS, CONSUMABLE_HOURS_MAX));
     const earns = skillingGold(input.skilling, block, remaining) > 0;
+    const goldPerDay = skillingGold(input.skilling, block, remaining) / remaining * BLOCKS_A_DAY;
+    const minEfficiency = goldPerDay > 0 ? 1 / (goldPerDay * (remaining / BLOCKS_A_DAY + s.levelDays)) : 0;
     const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
     let choice = null;
     for (let k2 = minSkilling; k2 <= remaining; k2 += k2 < segment ? 1 : segment) {
       const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k2) - upfront(Math.max(0, n - k2)));
-      const plan2 = buildPlan(rated, avail, "all", { cash: avail });
+      const plan2 = decidePlan(rated, avail, minEfficiency);
       const rate = rateNow * (1 + planGain(plan2));
       const value = rate * (remaining - k2) / BLOCKS_A_DAY + s.levelDays * rate;
       if (!choice || value > choice.value + 1e-9) choice = { k: k2, value, plan: plan2 };
@@ -1945,7 +1957,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
       continue;
     }
     const cash = Math.max(0, coins - s.reserve - upfront(n - k));
-    const plan = buildPlan(rated, cash, "all", { cash });
+    const plan = decidePlan(rated, cash, minEfficiency);
     const buys = plan.picks.filter((p) => p.cost > 0 || !p.owned).map(purchaseOf);
     const changes = [];
     let sales = 0;
@@ -2105,7 +2117,7 @@ async function baseline(pool, startProfile, s, skills, table, analysisSettings, 
   const end = levelsOf(profile, skills, table);
   return { levels: end, gained: sum(end) - sum(start), levelsPerDay: rate, score: sum(end) + s.levelDays * rate, combatProfit: Math.round(profit) };
 }
-var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
+var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, MIN_GAIN, SWAP_MIN_GAIN, RESALE_SHARE, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
 var init_combat_plan = __esm({
   "src/combat-plan.js"() {
     init_game_data();
@@ -2130,6 +2142,9 @@ var init_combat_plan = __esm({
     BLOCK_HOURS = 8;
     CONSUMABLE_HOURS_MAX = 72;
     BLOCKS_A_DAY = 24 / BLOCK_HOURS;
+    MIN_GAIN = 0.01;
+    SWAP_MIN_GAIN = 0.02;
+    RESALE_SHARE = 0.8;
     CHECKPOINTS = 10;
     MAX_TIER = 5;
     ZONES_KEPT = 10;

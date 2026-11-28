@@ -401,7 +401,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - How many blocks of skilling to put in first is chosen by the levels each choice gives by the end – fewer combat
     blocks against a faster rate – plus 7 days of the rate at the end; the purchases its coins reach are bought
     best levels a coin first, put on, the zones looked at again and the fight run at the rate measured. Coins never
-    go below *Keep*; the rest is meant to be spent. Combat's own loot and costs come and go with it.
+    go below *Keep*. Combat's own loot and costs come and go with it.
+  - A purchase has to be worth it, so the plan doesn't swing on small gains from one night to the next: a coin is
+    worth the skilling it spares (a purchase must give more levels than fighting for the time its price takes to
+    earn), anything bought must give at least 1% faster levels on its own – a swap whose old piece sells for more
+    than the new one costs too – and gear that takes off a piece you wear 2%; what the old piece fetches counts at
+    80% of the bid after tax in the decision (the bid may be gone, a +N sells slowly), at the whole bid in the coins.
   - The triggers and the ability order are tuned for the first fight only (the *Abilities & triggers* analysis on
     the loadout it will have); the next night tunes the next one.
   - The tab shows what the plan reaches against fighting as you are (nothing bought), the skilling it puts in and
