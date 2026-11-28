@@ -236,6 +236,12 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-task-box summary { cursor: pointer; }
 .mwia-task-box details[open] summary { margin-bottom: 2px; }
 .mwia-task-box .mwia-guide-cart { margin: 2px 0; }
+.mwia-task-row { display: flex; align-items: flex-start; gap: 6px; }
+.mwia-task-row details { flex: 1 1 auto; min-width: 0; }
+.mwia-task-box .mwia-task-cart { flex: 0 0 auto; margin: 0; padding: 1px 8px; }
+.mwia-task-bar { margin: 6px 4px 0; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
+.mwia-task-bar input { vertical-align: middle; margin: 0 4px 0 0; }
+.mwia-task-bar .mwia-dim { color: #8189b0; }
 .mwia-task-list { margin: 2px 0 4px; padding-left: 16px; }
 .mwia-task-list li { margin: 1px 0; }
 .mwia-task-box .mwia-dim { color: #8189b0; }

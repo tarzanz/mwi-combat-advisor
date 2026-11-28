@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.89.1
+// @version      0.90.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5158,7 +5158,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.89.1" : "dev";
+  var VERSION = true ? "0.90.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6816,6 +6816,12 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-task-box summary { cursor: pointer; }
 .mwia-task-box details[open] summary { margin-bottom: 2px; }
 .mwia-task-box .mwia-guide-cart { margin: 2px 0; }
+.mwia-task-row { display: flex; align-items: flex-start; gap: 6px; }
+.mwia-task-row details { flex: 1 1 auto; min-width: 0; }
+.mwia-task-box .mwia-task-cart { flex: 0 0 auto; margin: 0; padding: 1px 8px; }
+.mwia-task-bar { margin: 6px 4px 0; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
+.mwia-task-bar input { vertical-align: middle; margin: 0 4px 0 0; }
+.mwia-task-bar .mwia-dim { color: #8189b0; }
 .mwia-task-list { margin: 2px 0 4px; padding-left: 16px; }
 .mwia-task-list li { margin: 1px 0; }
 .mwia-task-box .mwia-dim { color: #8189b0; }
@@ -8945,7 +8951,17 @@ i.mwia-history-bid { background: #7ee2b0; }
   var CARD_PROGRESS = '[class*="RandomTask_progress"]';
   var CHECK_KEY = "mwia-task-checks";
   var CHECK_MAX_AGE_MS = 3 * 24 * 3600 * 1e3;
-  var t2 = { deps: null, scanTimer: null, loading: null, checks: loadChecks(), running: null, status: /* @__PURE__ */ new Map(), open: /* @__PURE__ */ new Set(), token: null, tokenKey: "" };
+  var TASK_LIST = '[class*="TasksPanel_taskList"]';
+  var AUTO_KEY = "mwia-task-auto";
+  var AUTO_DELAY_MS = 1500;
+  function loadAuto() {
+    try {
+      return localStorage.getItem(AUTO_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  }
+  var t2 = { deps: null, scanTimer: null, loading: null, checks: loadChecks(), running: null, status: /* @__PURE__ */ new Map(), open: /* @__PURE__ */ new Set(), token: null, tokenKey: "", auto: loadAuto(), failed: /* @__PURE__ */ new Set(), autoTimer: null };
   var coins6 = (n5) => (n5 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n5));
   var signed2 = (n5) => (n5 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n5));
   var pct4 = (f) => `${(Math.floor(f * 1e3) / 10).toLocaleString("en-US", { maximumFractionDigits: f >= 0.9 ? 1 : 0 })}%`;
@@ -8985,6 +9001,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick4, true);
     document.addEventListener("toggle", onToggle, true);
+    document.addEventListener("change", onChange, true);
   }
   function scheduleScan6() {
     if (t2.scanTimer) return;
@@ -9015,7 +9032,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function scan5() {
     const cards = [...document.querySelectorAll(CARD)].filter(visible);
     if (!cards.length || !state.character) {
-      document.querySelectorAll(".mwia-task-box").forEach((box) => box.remove());
+      document.querySelectorAll(".mwia-task-box, .mwia-task-bar").forEach((box) => box.remove());
       return;
     }
     const data = getClientData();
@@ -9053,6 +9070,50 @@ i.mwia-history-bid { background: #7ee2b0; }
         box.innerHTML = html;
       }
     });
+    const fights = quests.filter((q) => q?.type === MONSTER_TASK && remainingOf(q) > 0 && monsterZones(data, q.monsterHrid).length);
+    showBar(cards[0], fights);
+    autoCheck(fights);
+  }
+  function showBar(firstCard, fights) {
+    const list = firstCard.closest(TASK_LIST) || firstCard.parentElement;
+    let bar = list?.parentElement?.querySelector(":scope > .mwia-task-bar");
+    if (!fights.length) {
+      bar?.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "mwia-task-bar";
+      list.before(bar);
+    }
+    const waiting = fights.filter((q) => !t2.checks.has(String(q.id)) && !t2.failed.has(String(q.id))).length;
+    const state_ = t2.running ? `checking ${t2.running.done}/${t2.running.total || "?"}` : t2.auto && waiting ? `${waiting} to check` : "";
+    const html = `<label><input type="checkbox" data-task-auto ${t2.auto ? "checked" : ""}> \u2694 Check fights automatically</label>${state_ ? ` <span class="mwia-dim">${state_}</span>` : ""}`;
+    if (bar.dataset.html !== html) {
+      bar.dataset.html = html;
+      bar.innerHTML = html;
+    }
+  }
+  function autoCheck(fights) {
+    if (!t2.auto || t2.running || t2.autoTimer || t2.deps.busy?.()) return;
+    const next = fights.find((q) => !t2.checks.has(String(q.id)) && !t2.failed.has(String(q.id)));
+    if (!next) return;
+    t2.autoTimer = setTimeout(() => {
+      t2.autoTimer = null;
+      const still = t2.auto && !t2.running && !t2.deps.busy?.() && [...document.querySelectorAll(CARD)].some(visible);
+      if (still && !t2.checks.has(String(next.id))) runCheck(next, true);
+    }, AUTO_DELAY_MS);
+  }
+  function onChange(event) {
+    const box = event.target?.closest?.(".mwia-task-bar [data-task-auto]");
+    if (!box) return;
+    t2.auto = box.checked;
+    try {
+      localStorage.setItem(AUTO_KEY, t2.auto ? "1" : "0");
+    } catch {
+    }
+    if (t2.auto) t2.failed.clear();
+    scheduleScan6();
   }
   var tone = (n5) => n5 > 0 ? "mwia-ok" : n5 < 0 ? "mwia-bad" : "";
   var details = (id, summary2, body) => `<details data-task-open="${esc(id)}" ${t2.open.has(id) ? "open" : ""}><summary>${summary2}</summary>${body}</details>`;
@@ -9091,9 +9152,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const body = `<div>${count2(e2.actions)} actions \xB7 Sell ${coins6(e2.sales)} \xB7 Reward ${rewardText(e2.rewards)}${perHour}</div>
         ${rows.length ? `<div class="mwia-dim">Buy (ask)</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
         <div class="mwia-dim">Sell (${settings2.skillingSellAt === "bid" ? "bid" : "ask"} \u22124%)</div><ul class="mwia-task-list">${made}</ul>
-        <div class="mwia-guide-status">${esc(e2.teas.length ? e2.teas.map(itemName).join(", ") : "No teas")} \xB7 ${count2(e2.actionsPerHour)}/h. ${tokenNote(token)}</div>
-        ${toBuy2.length ? `<button class="mwia-guide-cart" data-task-cart="${esc(JSON.stringify(toBuy2))}" title="Adds what you lack to the MWITools cart">\u{1F6D2} Missing materials</button>` : ""}`;
-    return details(id, summary2, body) + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
+        <div class="mwia-guide-status">${esc(e2.teas.length ? e2.teas.map(itemName).join(", ") : "No teas")} \xB7 ${count2(e2.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
+    const missingCost = toBuy2.reduce((sum, b) => sum + b.quantity * (e2.materials.find((m2) => m2.itemHrid === b.hrid)?.price || 0), 0);
+    const cart = toBuy2.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy2))}" title="Adds the materials you lack to the MWITools cart">\u{1F6D2} ${coins6(missingCost)}</button>` : "";
+    return `<div class="mwia-task-row">${details(id, summary2, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
   }
   var RATING2 = { safe: "\u2705", risky: "\u26A0\uFE0F", hard: "\u274C" };
   var where = (o2) => `${esc(o2.zone.name)}${o2.tier ? ` T${o2.tier}` : ""}`;
@@ -9109,6 +9171,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const running2 = t2.running?.id === quest.id;
     const label3 = running2 ? `Simulating\u2026 ${t2.running.done}/${t2.running.total || "?"}` : check ? "Check again" : `\u2694 Check my loadouts (${left} kills)`;
     const button3 = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t2.running ? "disabled" : ""}>${label3}</button>`;
+    if (!check && running2) return `<div class="mwia-dim">\u2694 Simulating your loadouts\u2026 ${t2.running.done}/${t2.running.total || "?"}</div>`;
+    if (!check && t2.auto && !t2.failed.has(String(quest.id))) return `<div class="mwia-dim">\u2694 Waiting to check your loadouts\u2026</div>`;
     if (!check) return button3 + statusHtml(id);
     const rewards = taskRewards(quest);
     const scale = check.remaining > 0 ? left / check.remaining : 1;
@@ -9142,7 +9206,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     event.stopPropagation();
     if (cart) {
       const box = cart.closest(".mwia-task-box");
-      const id2 = box?.querySelector("[data-task-open]")?.dataset.taskOpen || "";
+      const id = box?.querySelector("[data-task-open]")?.dataset.taskOpen || "";
       const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
       try {
         const outcome = await t2.deps.addToCart(JSON.parse(cart.dataset.taskCart));
@@ -9151,16 +9215,19 @@ i.mwia-history-bid { background: #7ee2b0; }
         if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
         if (outcome.present.length) parts.push(`${names2(outcome.present)} already there`);
         if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
-        t2.status.set(id2, "Cart: " + parts.join("; ") + ".");
+        t2.status.set(id, "Cart: " + parts.join("; ") + ".");
       } catch (error) {
-        t2.status.set(id2, error.message);
+        t2.status.set(id, error.message);
       }
       scheduleScan6();
       return;
     }
     if (t2.running) return;
     const quest = randomTasks(state.character).find((q) => String(q.id) === check.dataset.taskCheck);
-    if (!quest) return;
+    if (quest) runCheck(quest, false);
+  }
+  async function runCheck(quest, auto) {
+    if (t2.running) return;
     const id = `m:${quest.id}`;
     t2.running = { id: quest.id, done: 0, total: 0 };
     t2.status.delete(id);
@@ -9171,8 +9238,10 @@ i.mwia-history-bid { background: #7ee2b0; }
         scheduleScan6();
       });
       t2.checks.set(String(quest.id), { at: Date.now(), remaining: remainingOf(quest), judged, seeds });
+      t2.failed.delete(String(quest.id));
       saveChecks();
     } catch (error) {
+      if (auto) t2.failed.add(String(quest.id));
       t2.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);
     } finally {
       t2.running = null;
@@ -15718,7 +15787,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.89.1" : "dev";
+  var VERSION3 = true ? "0.90.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -15913,7 +15982,7 @@ ${triggerWindowReport()}`, false);
         break;
     }
   }
-  function onChange(event) {
+  function onChange2(event) {
     const key2 = event.target.dataset?.setting;
     if (!key2) return;
     if (key2 === "budget") {
@@ -16020,7 +16089,7 @@ ${triggerWindowReport()}`, false);
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
-    startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask });
+    startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
     startTeaSlots(gameDeps);
     startLoadoutAdvice({ settings: () => ui.settings, prepare: gameDeps.prepare, busy: () => ui.busy, profileOf: loadoutProfile, analyze: adviseLoadout, addToCart: gameDeps.addToCart, plan: plannedLoadout });
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: runSetup(ui.settings).teaCrate }) });
@@ -16056,7 +16125,7 @@ ${triggerWindowReport()}`, false);
     });
     ui.root = root;
     root.addEventListener("click", onClick10);
-    root.addEventListener("change", onChange);
+    root.addEventListener("change", onChange2);
     root.addEventListener("toggle", rememberToggle, true);
     enableTapTips(root);
     root.addEventListener("input", (event) => {

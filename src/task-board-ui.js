@@ -18,9 +18,21 @@ const CARD_NAME = '[class*="RandomTask_name__"]';
 const CARD_PROGRESS = '[class*="RandomTask_progress"]';
 const CHECK_KEY = "mwia-task-checks";
 const CHECK_MAX_AGE_MS = 3 * 24 * 3600 * 1000;
+const TASK_LIST = '[class*="TasksPanel_taskList"]';
+const AUTO_KEY = "mwia-task-auto";
+// After the board shows, a moment before a check starts (the game is still drawing).
+const AUTO_DELAY_MS = 1500;
+
+function loadAuto() {
+    try {
+        return localStorage.getItem(AUTO_KEY) !== "0";
+    } catch {
+        return true;
+    }
+}
 
 // checks: quest id -> { at, remaining, judged } (the combat check, kept for the task's life)
-const t = { deps: null, scanTimer: null, loading: null, checks: loadChecks(), running: null, status: new Map(), open: new Set(), token: null, tokenKey: "" };
+const t = { deps: null, scanTimer: null, loading: null, checks: loadChecks(), running: null, status: new Map(), open: new Set(), token: null, tokenKey: "", auto: loadAuto(), failed: new Set(), autoTimer: null };
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const signed = (n) => (n >= 0 ? "+" : "−") + shortCoins(Math.abs(n));
@@ -55,7 +67,8 @@ function saveChecks() {
     }
 }
 
-// deps: settings(), prepare() (game data and prices), addToCart(items), checkMonster(quest, onProgress) -> fight options
+// deps: settings(), prepare() (game data and prices), addToCart(items), checkMonster(quest, onProgress) -> fight options,
+// busy() -> the advisor runs something else (no automatic check meanwhile)
 export function startTaskBoard(deps) {
     t.deps = deps;
     onStateChange((type) => {
@@ -67,6 +80,7 @@ export function startTaskBoard(deps) {
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
     document.addEventListener("toggle", onToggle, true);
+    document.addEventListener("change", onChange, true);
 }
 
 function scheduleScan() {
@@ -101,7 +115,7 @@ function tokenValue(data, market) {
 function scan() {
     const cards = [...document.querySelectorAll(CARD)].filter(visible);
     if (!cards.length || !state.character) {
-        document.querySelectorAll(".mwia-task-box").forEach((box) => box.remove());
+        document.querySelectorAll(".mwia-task-box, .mwia-task-bar").forEach((box) => box.remove());
         return;
     }
     const data = getClientData();
@@ -139,6 +153,56 @@ function scan() {
             box.innerHTML = html;
         }
     });
+    const fights = quests.filter((q) => q?.type === MONSTER_TASK && remainingOf(q) > 0 && monsterZones(data, q.monsterHrid).length);
+    showBar(cards[0], fights);
+    autoCheck(fights);
+}
+
+// Above the task list: the switch for checking fights by themselves, and what it is doing.
+function showBar(firstCard, fights) {
+    const list = firstCard.closest(TASK_LIST) || firstCard.parentElement;
+    let bar = list?.parentElement?.querySelector(":scope > .mwia-task-bar");
+    if (!fights.length) {
+        bar?.remove();
+        return;
+    }
+    if (!bar) {
+        bar = document.createElement("div");
+        bar.className = "mwia-task-bar";
+        list.before(bar);
+    }
+    const waiting = fights.filter((q) => !t.checks.has(String(q.id)) && !t.failed.has(String(q.id))).length;
+    const state_ = t.running ? `checking ${t.running.done}/${t.running.total || "?"}` : t.auto && waiting ? `${waiting} to check` : "";
+    const html = `<label><input type="checkbox" data-task-auto ${t.auto ? "checked" : ""}> ⚔ Check fights automatically</label>${state_ ? ` <span class="mwia-dim">${state_}</span>` : ""}`;
+    if (bar.dataset.html !== html) {
+        bar.dataset.html = html;
+        bar.innerHTML = html;
+    }
+}
+
+// One fight at a time, when the advisor has nothing else running: the first task without a check.
+function autoCheck(fights) {
+    if (!t.auto || t.running || t.autoTimer || t.deps.busy?.()) return;
+    const next = fights.find((q) => !t.checks.has(String(q.id)) && !t.failed.has(String(q.id)));
+    if (!next) return;
+    t.autoTimer = setTimeout(() => {
+        t.autoTimer = null;
+        const still = t.auto && !t.running && !t.deps.busy?.() && [...document.querySelectorAll(CARD)].some(visible);
+        if (still && !t.checks.has(String(next.id))) runCheck(next, true);
+    }, AUTO_DELAY_MS);
+}
+
+function onChange(event) {
+    const box = event.target?.closest?.(".mwia-task-bar [data-task-auto]");
+    if (!box) return;
+    t.auto = box.checked;
+    try {
+        localStorage.setItem(AUTO_KEY, t.auto ? "1" : "0");
+    } catch {
+        // for this session only
+    }
+    if (t.auto) t.failed.clear();
+    scheduleScan();
 }
 
 const tone = (n) => (n > 0 ? "mwia-ok" : n < 0 ? "mwia-bad" : "");
@@ -183,9 +247,10 @@ function actionHtml(quest, e, token, have, settings) {
     const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perHour}</div>
         ${rows.length ? `<div class="mwia-dim">Buy (ask)</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
         <div class="mwia-dim">Sell (${settings.skillingSellAt === "bid" ? "bid" : "ask"} −4%)</div><ul class="mwia-task-list">${made}</ul>
-        <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>
-        ${toBuy.length ? `<button class="mwia-guide-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds what you lack to the MWITools cart">🛒 Missing materials</button>` : ""}`;
-    return details(id, summary, body) + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
+        <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
+    const missingCost = toBuy.reduce((sum, b) => sum + b.quantity * (e.materials.find((m) => m.itemHrid === b.hrid)?.price || 0), 0);
+    const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds the materials you lack to the MWITools cart">🛒 ${coins(missingCost)}</button>` : "";
+    return `<div class="mwia-task-row">${details(id, summary, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
 }
 
 const RATING = { safe: "✅", risky: "⚠️", hard: "❌" };
@@ -205,6 +270,8 @@ function monsterHtml(quest, data) {
     const running = t.running?.id === quest.id;
     const label = running ? `Simulating… ${t.running.done}/${t.running.total || "?"}` : check ? "Check again" : `⚔ Check my loadouts (${left} kills)`;
     const button = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t.running ? "disabled" : ""}>${label}</button>`;
+    if (!check && running) return `<div class="mwia-dim">⚔ Simulating your loadouts… ${t.running.done}/${t.running.total || "?"}</div>`;
+    if (!check && t.auto && !t.failed.has(String(quest.id))) return `<div class="mwia-dim">⚔ Waiting to check your loadouts…</div>`;
     if (!check) return button + statusHtml(id);
     // The check was made with more (or as many) kills left: the time and loot shrink with what's done since.
     const rewards = taskRewards(quest);
@@ -259,7 +326,11 @@ async function onClick(event) {
     }
     if (t.running) return;
     const quest = randomTasks(state.character).find((q) => String(q.id) === check.dataset.taskCheck);
-    if (!quest) return;
+    if (quest) runCheck(quest, false);
+}
+
+async function runCheck(quest, auto) {
+    if (t.running) return;
     const id = `m:${quest.id}`;
     t.running = { id: quest.id, done: 0, total: 0 };
     t.status.delete(id);
@@ -270,8 +341,11 @@ async function onClick(event) {
             scheduleScan();
         });
         t.checks.set(String(quest.id), { at: Date.now(), remaining: remainingOf(quest), judged, seeds });
+        t.failed.delete(String(quest.id));
         saveChecks();
     } catch (error) {
+        // An automatic check isn't tried again until the switch is turned on again (or a tap).
+        if (auto) t.failed.add(String(quest.id));
         t.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);
     } finally {
         t.running = null;

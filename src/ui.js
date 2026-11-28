@@ -1805,7 +1805,7 @@ export function mountUI(win, workerSource) {
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
-    startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask });
+    startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
     startTeaSlots(gameDeps);
     startLoadoutAdvice({ settings: () => ui.settings, prepare: gameDeps.prepare, busy: () => ui.busy, profileOf: loadoutProfile, analyze: adviseLoadout, addToCart: gameDeps.addToCart, plan: plannedLoadout });
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });

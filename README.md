@@ -288,12 +288,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   you'd make (the top of the skill's Skilling list) and when it pays back, counting a resale at the bid (gathering and production skills), with a 🛒 button each and one for
   all. A tool already in your inventory just says to equip it.
 - **The Task Board** (Tasks → Task Board) – under each task one line says what it takes and whether it pays back;
-  tap it for the rest. A gathering or production task: *⏱ time left · Cost … · Net …* – the time from your level,
+  tap it for the rest; 🛒 with what the missing materials cost sits on the line itself. A gathering or production task: *⏱ time left · Cost … · Net …* – the time from your level,
   buffs and the teas in the skill's slots, the materials and teas at the ask, the net with what you make sold as the
   Skilling tab sells it (after the market's 4%) and the reward's coins, green or red, and in brackets with the task
   tokens too, each worth the best coins a token brings in the Task Shop. Tapped: the actions, sales, reward and net an
-  hour, every material (and how many you have), drink and product, and 🛒 for the materials you lack (MWITools cart).
-  A *Defeat …* task: **⚔ Check my loadouts** simulates each combat loadout (and what you wear) in every zone and tier
+  hour, every material (and how many you have), drink and product.
+  A *Defeat …* task is checked by itself (one at a time, when the advisor runs nothing else; the switch *⚔ Check
+  fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
   up to *Max tier* the monster lives in (fast accuracy) and sums it up in one line – ✅ the loadout, the time and the
   coins with the loot; ⚠️ the same with the share of fights won; ❌ *Reroll* – with every loadout a tap away. The
   check is kept in the browser while the task lasts.

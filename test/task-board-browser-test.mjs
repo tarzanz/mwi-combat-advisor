@@ -1,9 +1,10 @@
 // The Task Board in a real browser: three task cards as the game draws them (Cooking - Donut,
 // Milking - Cow, Defeat - Fly). The production and gathering cards get a box with the time
 // left, what to buy, what it sells for, the reward and the balance; 🛒 puts the missing
-// materials in the MWITools cart (a stand-in); a quests_updated moves the progress. The
-// combat card checks the loadouts against the Fly on a tap, says whether to fight or reroll,
-// and keeps the check across a reload.
+// materials in the MWITools cart (a stand-in) straight from the card's line; a quests_updated
+// moves the progress. The combat card checks the loadouts against the Fly by itself, says
+// whether to fight or reroll and keeps the check across a reload; with the switch above the
+// list off, a new fight waits for a tap.
 // Usage: BROWSER_PATH=<chromium> node test/task-board-browser-test.mjs [screenshot-dir]
 import { readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
@@ -92,6 +93,7 @@ const check = (name, ok, detail = "") => {
     console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""));
     if (!ok) failures++;
 };
+const summaryText = (page, i) => page.evaluate((i) => document.querySelectorAll(".mwia-task-box")[i]?.querySelector("summary")?.innerText || "", i);
 const boxText = (page, i) => page.evaluate((i) => document.querySelectorAll('[class*="RandomTask_randomTask__"]')[i]?.querySelector(".mwia-task-box")?.innerText || "", i);
 const shot = async (page, name) => shotDir && page.screenshot({ path: path.join(shotDir, name), fullPage: true });
 
@@ -107,7 +109,9 @@ try {
     await page.waitForFunction(() => window.lastType === "init_character_data");
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 20000 });
 
-    let text = await boxText(page, 0);
+    let text = await summaryText(page, 0);
+    const cartLabel = await page.evaluate(() => document.querySelector(".mwia-task-box .mwia-task-row > [data-task-cart]")?.textContent || "");
+    check("donut: the cart on the card's line, with what the missing materials cost", /2,940/.test(cartLabel), cartLabel);
     check("donut: one line – time, cost and net", /⏱ 15 min · Cost 3,240 · Net [+−]/.test(text) && text.trim().split("\n").length === 1, text);
     const balance = await page.evaluate(() => document.querySelector(".mwia-task-box b.mwia-ok, .mwia-task-box b.mwia-bad")?.textContent || "");
     check("the balance is coloured", /^[+−]/.test(balance), balance);
@@ -120,7 +124,8 @@ try {
     await shot(page, "task-board.png");
 
     // 🛒 the missing materials: 180 of each less what you have (100 eggs).
-    await page.evaluate(() => document.querySelector(".mwia-task-box [data-task-cart]").click());
+    await page.evaluate(() => document.querySelector(".mwia-task-box summary").click());
+    await page.evaluate(() => document.querySelector(".mwia-task-box .mwia-task-row > [data-task-cart]").click());
     await page.waitForFunction(() => /Cart:/.test(document.querySelector(".mwia-task-box")?.innerText || ""), { timeout: 5000 });
     const cart = await page.evaluate(() => window.MWITools.shopping.cart.map((i) => [i.itemHrid, i.quantity]));
     const want = { "/items/egg": 80, "/items/wheat": 180, "/items/sugar": 720 };
@@ -129,17 +134,16 @@ try {
     // The game moves the progress.
     gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [{ ...donut, currentCount: 120 }] }));
     await page.$eval('[class*="RandomTask_randomTask__"] .cur', (n) => (n.textContent = "120"));
-    await page.waitForFunction(() => /\b80 actions ·/.test(document.querySelector(".mwia-task-box")?.innerText || ""), { timeout: 5000 }).catch(() => {});
-    check("a quests_updated moves the count", /\b80 actions ·/.test(await boxText(page, 0)), await boxText(page, 0));
+    await page.waitForFunction(() => /⏱ 6 min/.test(document.querySelector(".mwia-task-box summary")?.innerText || ""), { timeout: 5000 }).catch(() => {});
+    check("a quests_updated moves the count (80 left: 6 min)", /⏱ 6 min/.test(await summaryText(page, 0)), await summaryText(page, 0));
 
-    // The combat card: check on a tap.
-    text = await boxText(page, 2);
-    check("fly: just a check button", /^⚔ Check my loadouts \(50 kills\)$/.test(text.trim()), text);
+    // The combat card: checked by itself.
+    const bar = await page.evaluate(() => ({ text: document.querySelector(".mwia-task-bar")?.innerText || "", on: document.querySelector(".mwia-task-bar [data-task-auto]")?.checked, before: !!document.querySelector(".mwia-task-bar + #board") }));
+    check("the switch above the list, on", bar.on === true && /Check fights automatically/.test(bar.text) && bar.before, JSON.stringify(bar));
     const t0 = Date.now();
-    await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[2].querySelector("[data-task-check]").click());
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box")[2]?.querySelector("summary"), { timeout: 600000, polling: 1000 });
-    console.log(`the combat check took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    text = await boxText(page, 2);
+    console.log(`the combat check took ${((Date.now() - t0) / 1000).toFixed(1)} s (after the cart and progress steps)`);
+    text = await summaryText(page, 2);
     check("fly: the verdict on one line", /^(✅|⚠️) Equipped now · \d+ min · [+−]/.test(text.trim()) && text.trim().split("\n").length === 1, text);
     await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[2].querySelector("summary").click());
     text = await boxText(page, 2);
@@ -153,10 +157,23 @@ try {
     text = await boxText(page, 2);
     check("after a reload the check is kept", /Equipped now · /.test(text) && !/Check my loadouts/.test(text), text);
 
+    // Switched off: a new fight task waits for a tap.
+    await page.evaluate(() => document.querySelector(".mwia-task-bar [data-task-auto]").click());
+    check("the switch is kept off", (await page.evaluate(() => localStorage.getItem("mwia-task-auto"))) === "0");
+    const gnat = quest(104, { type: "/quest_type/monster", monsterHrid: "/monsters/fly", goalCount: 30, itemRewardsJSON: rewards(1000, 1) });
+    gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [gnat] }));
+    await page.$eval("#board", (el, html) => el.insertAdjacentHTML("beforeend", html), card(gnat, "Defeat - Fly"));
+    await new Promise((r) => setTimeout(r, 4000));
+    text = await boxText(page, 3);
+    check("switched off: a new fight shows only the button", /^⚔ Check my loadouts [(]30 kills[)]$/.test(text.trim()), text);
+    await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[3].querySelector("[data-task-check]").click());
+    await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box")[3]?.querySelector("summary"), { timeout: 600000, polling: 1000 });
+    check("a tap checks it", /Equipped now · /.test(await summaryText(page, 3)), await boxText(page, 3));
+
     // A discarded task loses its box.
     gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [{ ...cow, status: "/quest_status/discarded" }] }));
-    await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 2, { timeout: 5000 }).catch(() => {});
-    check("a discarded task has no box", (await page.$$(".mwia-task-box")).length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 5000 }).catch(() => {});
+    check("a discarded task has no box", (await page.$$(".mwia-task-box")).length === 3);
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();
