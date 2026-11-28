@@ -75,13 +75,15 @@ export function matchCards(cards, quests, data) {
 
 // What one task token is worth: the most coins a token brings in the Task Shop (what the
 // item sells for as the market prices it, a chest by what it holds), or 0 when nothing
-// sells. Returns { value, itemHrid, cost }.
+// sells. The game keeps the Task Shop in taskShopItemDetailMap ({ itemHrid, cost: { itemHrid,
+// count } }); a shop item paid in tokens elsewhere (costs: [...]) counts too.
+// Returns { value, itemHrid, cost }.
 export function taskTokenValue(data, market) {
     let best = { value: 0, itemHrid: null, cost: 0 };
-    const shop = data.shopItemDetailMap instanceof Map ? [...data.shopItemDetailMap.values()] : Object.values(data.shopItemDetailMap || {});
-    for (const entry of shop) {
-        const costs = entry?.costs || [];
-        if (costs.length !== 1 || costs[0].itemHrid !== TASK_TOKEN || !(costs[0].count > 0) || !entry.itemHrid) continue;
+    const list = (map) => (map instanceof Map ? [...map.values()] : Object.values(map || {}));
+    for (const entry of [...list(data.taskShopItemDetailMap), ...list(data.shopItemDetailMap)]) {
+        const costs = entry?.cost ? [entry.cost] : entry?.costs || [];
+        if (costs.length !== 1 || costs[0]?.itemHrid !== TASK_TOKEN || !(costs[0].count > 0) || !entry.itemHrid) continue;
         const price = market.sell(entry.itemHrid)?.price || 0;
         const value = price / costs[0].count;
         if (value > best.value) best = { value, itemHrid: entry.itemHrid, cost: costs[0].count };

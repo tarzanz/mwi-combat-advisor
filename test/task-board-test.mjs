@@ -16,9 +16,11 @@ const data = {
     itemDetailMap: load("itemDetailMap"),
     combatMonsterDetailMap: load("combatMonsterDetailMap"),
     openableLootDropMap: {},
+    taskShopItemDetailMap: {
+        "/task_shop_items/a": { hrid: "/task_shop_items/a", itemHrid: "/items/large_meteorite_cache", cost: { itemHrid: "/items/task_token", count: 30 } },
+        "/task_shop_items/b": { hrid: "/task_shop_items/b", itemHrid: "/items/task_crystal", cost: { itemHrid: "/items/task_token", count: 50 } },
+    },
     shopItemDetailMap: {
-        "/shop_items/a": { itemHrid: "/items/large_meteorite_cache", costs: [{ itemHrid: "/items/task_token", count: 30 }] },
-        "/shop_items/b": { itemHrid: "/items/task_crystal", costs: [{ itemHrid: "/items/task_token", count: 50 }] },
         "/shop_items/c": { itemHrid: "/items/cheese", costs: [{ itemHrid: "/items/coin", count: 10 }] },
     },
 };

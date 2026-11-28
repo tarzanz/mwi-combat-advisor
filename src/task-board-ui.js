@@ -24,7 +24,7 @@ const t = { deps: null, scanTimer: null, loading: null, checks: loadChecks(), ru
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const signed = (n) => (n >= 0 ? "+" : "−") + shortCoins(Math.abs(n));
-const pct = (f) => `${(Math.floor(f * 1000) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+const pct = (f) => `${(Math.floor(f * 1000) / 10).toLocaleString("en-US", { maximumFractionDigits: f >= 0.9 ? 1 : 0 })}%`;
 const whole = (n) => Math.round(n).toLocaleString("en-US");
 const count = (n) => (Number.isInteger(n) ? whole(n) : n >= 100 ? Math.round(n).toLocaleString("en-US") : n >= 10 ? n.toFixed(1) : n.toFixed(2));
 
@@ -129,7 +129,7 @@ function scan() {
         }
         let html;
         try {
-            html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have, settings) : monsterHtml(quest, data, market, token);
+            html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have, settings) : monsterHtml(quest, data);
         } catch (error) {
             console.warn("[MWI Advisor] task board", error);
             html = `<div class="mwia-guide-status">MWI Advisor couldn't work this task out: ${esc(error.message)}</div>`;
@@ -144,7 +144,7 @@ function scan() {
 const tone = (n) => (n > 0 ? "mwia-ok" : n < 0 ? "mwia-bad" : "");
 const details = (id, summary, body) => `<details data-task-open="${esc(id)}" ${t.open.has(id) ? "open" : ""}><summary>${summary}</summary>${body}</details>`;
 
-function rewardText(rewards, reward) {
+function rewardText(rewards) {
     const parts = [];
     if (rewards.coins) parts.push(coins(rewards.coins));
     if (rewards.tokens) parts.push(`${rewards.tokens} 🎟`);
@@ -153,80 +153,77 @@ function rewardText(rewards, reward) {
 }
 
 function tokenNote(token) {
-    if (!token?.value) return "Task tokens aren't counted: nothing they buy in the Task Shop sells now.";
-    return `A task token counts as ${coins(token.value)}: ${token.cost} buy a ${esc(itemName(token.itemHrid))}, which sells for ${coins(token.value * token.cost)} – the best coins a token brings in the Task Shop.`;
+    if (!token?.value) return "Tokens not counted: nothing in the Task Shop sells now.";
+    return `🎟 = ${coins(token.value)} (${token.cost} buy a ${esc(itemName(token.itemHrid))}).`;
 }
 
+const statusHtml = (id) => (t.status.get(id) ? `<div class="mwia-guide-status">${esc(t.status.get(id))}</div>` : "");
+const DONE = `<div>✅ Done – claim the reward</div>`;
+
+// One line, the rest a tap away: ⏱ the time · Cost … · Net … (the reward's coins included).
 function actionHtml(quest, e, token, have, settings) {
     if (!e) return `<div class="mwia-guide-status">MWI Advisor doesn't know this action.</div>`;
-    if (!e.actions) return `<div class="mwia-guide-head"><b>✅ Done – claim the reward</b> <span>MWI Advisor</span></div>`;
-    const sellAt = settings.skillingSellAt === "bid" ? "the bid" : "the ask";
+    if (!e.actions) return DONE;
     const id = `a:${quest.id}`;
-    const teas = e.teas.length ? e.teas.map(itemName).join(", ") : "no teas";
-    const head = `<div class="mwia-guide-head"><b>⏱ ${hoursText(e.hours)}</b> <span>${count(e.actions)} actions left · ${esc(teas)} · MWI Advisor</span></div>`;
-    const cost = e.cost > 0 ? `Buy <b>${coins(e.cost)}</b> · ` : "";
-    const line = `<div>${cost}Sell <b>${coins(e.sales)}</b> · Reward <b>${rewardText(e.rewards, e.reward)}</b></div>`;
-    const perHour = Number.isFinite(e.hours) && e.hours > 0 ? ` · ${signed(e.net / e.hours)}/h` : "";
-    const withTokens = e.rewards.tokens && token?.value ? ` <span class="mwia-dim">(${signed(e.netWithTokens)} with the tokens)</span>` : "";
-    const verdict = e.net >= 0 ? "pays back" : e.netWithTokens >= 0 && e.rewards.tokens && token?.value ? "pays back with the tokens" : "costs you";
-    const net = `<div><b class="${tone(e.net)}">${signed(e.net)}</b> ${verdict}${withTokens}${perHour}</div>`;
+    const tokens = e.rewards.tokens && token?.value ? e.reward.tokens : 0;
+    const summary = `⏱ <b>${hoursText(e.hours)}</b>${e.cost > 0 ? ` · Cost ${coins(e.cost)}` : ""} · Net <b class="${tone(e.net)}">${signed(e.net)}</b>${tokens ? `<span class="mwia-dim"> (${signed(e.netWithTokens)} 🎟)</span>` : ""}`;
     const warnings = [];
-    if (e.missing.length) warnings.push(`Nobody sells ${e.missing.map(itemName).join(", ")} now: counted as free.`);
-    if (e.unsellable) warnings.push("What you make can't be sold on the market: counted at the shop price.");
-    const rows = [];
+    if (e.missing.length) warnings.push(`Nobody sells ${e.missing.map(itemName).join(", ")}: counted as free.`);
+    if (e.unsellable) warnings.push("Can't be sold on the market: shop price.");
     const toBuy = [];
-    for (const m of e.materials) {
+    const rows = e.materials.map((m) => {
         const held = have.get(m.itemHrid) || 0;
         const need = Math.max(0, Math.ceil(m.count - held));
         if (need > 0 && m.price) toBuy.push({ hrid: m.itemHrid, quantity: need, enhancementLevel: 0 });
-        rows.push(`<li>${count(m.count)} ${esc(itemName(m.itemHrid))} × ${m.price ? coins(m.price) : "?"} = ${coins(m.value)} <span class="mwia-dim">(you have ${count(held)})</span></li>`);
-    }
-    for (const d of e.drinks) rows.push(`<li>${count(d.count)} ${esc(itemName(d.itemHrid))} × ${coins(d.price)} = ${coins(d.count * d.price)}</li>`);
-    const made = e.products.map((p) => `<li>${count(p.count)} ${esc(itemName(p.itemHrid))} × ${coins(p.price)} = ${coins(p.value)}</li>`).join("");
-    const body = `${rows.length ? `<div>Bought at the ask:</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
-        <div>Sold at ${sellAt}, after the market's 4%:</div><ul class="mwia-task-list">${made}</ul>
-        <div>Without the reward: <b class="${tone(e.work)}">${signed(e.work)}</b>. Reward ${coins(e.reward.coins + e.reward.items)}${e.rewards.tokens ? ` + ${e.rewards.tokens} 🎟 ≈ ${coins(e.reward.tokens)}` : ""}.</div>
-        <div class="mwia-guide-status">Lvl ${e.level}, your buffs and the teas in the ${esc(e.action.type.split("/").pop())} slots; ${count(e.actionsPerHour)} actions/h. Materials you have count at the ask too: what they would cost to replace. ${tokenNote(token)}</div>`;
-    const cart = toBuy.length ? `<button class="mwia-guide-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds what you lack to the MWITools cart">🛒 Missing materials</button>` : "";
-    const status = t.status.get(id) ? `<div class="mwia-guide-status">${esc(t.status.get(id))}</div>` : "";
-    return head + line + net + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + details(id, "How it's worked out", body) + cart + status;
+        return `<li>${count(m.count)} ${esc(itemName(m.itemHrid))} ${coins(m.value)}${held ? ` <span class="mwia-dim">(have ${count(held)})</span>` : ""}</li>`;
+    });
+    for (const d of e.drinks) rows.push(`<li>${count(d.count)} ${esc(itemName(d.itemHrid))} ${coins(d.count * d.price)}</li>`);
+    const made = e.products.map((p) => `<li>${count(p.count)} ${esc(itemName(p.itemHrid))} ${coins(p.value)}</li>`).join("");
+    const perHour = Number.isFinite(e.hours) && e.hours > 0 ? ` · ${signed(e.net / e.hours)}/h` : "";
+    const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perHour}</div>
+        ${rows.length ? `<div class="mwia-dim">Buy (ask)</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
+        <div class="mwia-dim">Sell (${settings.skillingSellAt === "bid" ? "bid" : "ask"} −4%)</div><ul class="mwia-task-list">${made}</ul>
+        <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>
+        ${toBuy.length ? `<button class="mwia-guide-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds what you lack to the MWITools cart">🛒 Missing materials</button>` : ""}`;
+    return details(id, summary, body) + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
 }
 
 const RATING = { safe: "✅", risky: "⚠️", hard: "❌" };
+const where = (o) => `${esc(o.zone.name)}${o.tier ? ` T${o.tier}` : ""}`;
+const wonText = (o) => (o.winRate < 1 ? ` · ${pct(o.winRate)} won` : "");
 const optionText = (o) =>
-    `${RATING[o.rating]} <b>${esc(o.setupName)}</b>: ${esc(o.zone.name)}${o.tier ? ` T${o.tier}` : ""} · ${pct(o.winRate)} fights won${o.deaths > 0 ? ` (${o.deaths.toFixed(1)} deaths/h)` : ""} · ${Number.isFinite(o.hours) ? `${hoursText(o.hours)} · <span class="${tone(o.net)}">${signed(o.net)}</span>` : "no kills"}`;
+    `${RATING[o.rating]} <b>${esc(o.setupName)}</b> · ${Number.isFinite(o.hours) ? `${hoursText(o.hours)}${wonText(o)} · <span class="${tone(o.net)}">${signed(o.net)}</span>` : "no kills"} <span class="mwia-dim">${where(o)}</span>`;
 
-function monsterHtml(quest, data, market, token) {
+// Before a check: a button. After: the verdict on one line, the loadouts a tap away.
+function monsterHtml(quest, data) {
     const id = `m:${quest.id}`;
     const left = remainingOf(quest);
-    const rewards = taskRewards(quest);
+    if (!left) return DONE;
     const zones = monsterZones(data, quest.monsterHrid);
-    const head = `<div class="mwia-guide-head"><b>⚔ ${count(left)} kills left</b> <span>Reward ${rewardText(rewards)} · MWI Advisor</span></div>`;
-    if (!left) return `<div class="mwia-guide-head"><b>✅ Done – claim the reward</b> <span>MWI Advisor</span></div>`;
-    if (!zones.length) return head + `<div class="mwia-guide-status">The monster is in no zone the advisor knows (only in a dungeon?).</div>`;
+    if (!zones.length) return `<div class="mwia-guide-status">Only in dungeons: not checked.</div>`;
     const check = t.checks.get(String(quest.id));
     const running = t.running?.id === quest.id;
-    const button = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t.running ? "disabled" : ""}>${running ? `Simulating… ${t.running.done}/${t.running.total || "?"}` : check ? "⚔ Check again" : "⚔ Check my loadouts"}</button>`;
-    const status = t.status.get(id) ? `<div class="mwia-guide-status">${esc(t.status.get(id))}</div>` : "";
-    if (!check) return head + `<div class="mwia-guide-status">How hard is it? Simulates each of your combat loadouts (and what you wear) in ${zones.map((z) => esc(z.name)).join(", ")}, about a minute on a phone.</div>` + button + status;
+    const label = running ? `Simulating… ${t.running.done}/${t.running.total || "?"}` : check ? "Check again" : `⚔ Check my loadouts (${left} kills)`;
+    const button = `<button class="mwia-guide-cart" data-task-check="${esc(quest.id)}" ${t.running ? "disabled" : ""}>${label}</button>`;
+    if (!check) return button + statusHtml(id);
     // The check was made with more (or as many) kills left: the time and loot shrink with what's done since.
+    const rewards = taskRewards(quest);
     const scale = check.remaining > 0 ? left / check.remaining : 1;
     const now = (o) => {
         if (!o || !Number.isFinite(o.hours)) return o;
         const hours = o.hours * scale;
         return { ...o, hours, net: (o.lootPerHour - o.costPerHour) * hours + rewards.coins };
     };
-    const judged = { ...check.judged, setups: check.judged.setups.map(now) };
+    const setups = check.judged.setups.map(now);
     const best = now(check.judged.best);
-    const hoursNow = (o) => o.hours;
-    let verdict;
-    if (!best) verdict = `<div>No loadout to check.</div>`;
-    else if (judged.verdict === "fight") verdict = `<div>✅ <b>Worth fighting</b> with <b>${esc(best.setupName)}</b> in ${esc(best.zone.name)}${best.tier ? ` T${best.tier}` : ""}: ${hoursText(hoursNow(best))}, no deaths, <b class="${tone(best.net)}">${signed(best.net)}</b> with the loot.</div>`;
-    else if (judged.verdict === "risky") verdict = `<div>⚠️ <b>Doable but risky</b>: best is <b>${esc(best.setupName)}</b> in ${esc(best.zone.name)}${best.tier ? ` T${best.tier}` : ""} – ${pct(best.winRate)} of fights won, ${best.deaths.toFixed(1)} deaths/h (150 s each), ${hoursText(hoursNow(best))}.</div>`;
-    else verdict = `<div>❌ <b>Reroll it</b>: no loadout beats ${esc(data.combatMonsterDetailMap?.[quest.monsterHrid]?.name || "it")} without dying often${best && Number.isFinite(best.hours) ? ` (best ${esc(best.setupName)}: ${pct(best.winRate)} of fights won, ${best.deaths.toFixed(1)} deaths/h)` : ""}.</div>`;
-    const list = `<ul class="mwia-task-list">${judged.setups.map((o) => `<li>${optionText(o)}</li>`).join("")}</ul>`;
-    const body = `${list}<div class="mwia-guide-status">Each loadout's best zone and tier for this task (no deaths first, then the fastest), simulated for an hour ${check.seeds || 3} times at the advisor's fast accuracy, up to the Max tier of Where to fight. Fights won: the share of encounters you live through. The coins: the loot as the market buys it, less food and drinks, plus the reward's ${coins(rewards.coins)}${rewards.tokens ? ` (and ${rewards.tokens} 🎟 ≈ ${coins(rewards.tokens * (token?.value || 0))} not counted)` : ""}. Checked ${new Date(check.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}.</div>`;
-    return head + verdict + details(id, `All loadouts (${judged.setups.length})`, body) + button + status;
+    let summary;
+    if (!best) summary = "No loadout to check";
+    else if (check.judged.verdict === "reroll") summary = `❌ <b>Reroll</b>${Number.isFinite(best.hours) ? ` · best ${esc(best.setupName)} ${pct(best.winRate)} won` : ""}`;
+    else summary = `${RATING[best.rating]} <b>${esc(best.setupName)}</b> · ${hoursText(best.hours)}${wonText(best)} · <b class="${tone(best.net)}">${signed(best.net)}</b>`;
+    const checked = new Date(check.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const body = `<ul class="mwia-task-list">${setups.map((o) => `<li>${optionText(o)}</li>`).join("")}</ul>
+        <div class="mwia-guide-status">Best zone and tier (≤ Max tier) per loadout, 3 × 1 h simulated. Coins: loot − food and drinks + the reward's coins. ${checked}</div>${button}`;
+    return details(id, summary, body) + statusHtml(id);
 }
 
 function onToggle(event) {
@@ -273,7 +270,6 @@ async function onClick(event) {
             scheduleScan();
         });
         t.checks.set(String(quest.id), { at: Date.now(), remaining: remainingOf(quest), judged, seeds });
-        t.open.add(id);
         saveChecks();
     } catch (error) {
         t.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);

@@ -19,7 +19,7 @@ const clientData = {};
 for (const f of readdirSync(dataDir)) clientData[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(dataDir, f), "utf8"));
 clientData.levelExperienceTable = Array.from({ length: 201 }, (_, level) => 50 * level * level);
 // A Task Shop with one chest for tokens.
-clientData.shopItemDetailMap = { "/shop_items/cache": { hrid: "/shop_items/cache", category: "/shop_categories/task", itemHrid: "/items/small_meteorite_cache", costs: [{ itemHrid: "/items/task_token", count: 10 }], sortIndex: 1 } };
+clientData.taskShopItemDetailMap = { "/task_shop_items/cache": { hrid: "/task_shop_items/cache", itemHrid: "/items/small_meteorite_cache", cost: { itemHrid: "/items/task_token", count: 10 }, sortIndex: 1 } };
 const userscript = readFileSync(path.join(root, "dist/mwi-combat-advisor.user.js"), "utf8");
 
 const rewards = (coins, tokens) => JSON.stringify([{ itemHrid: "/items/coin", count: coins }, { itemHrid: "/items/task_token", count: tokens }]);
@@ -108,16 +108,15 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 20000 });
 
     let text = await boxText(page, 0);
-    check("donut: the time left and the actions", /⏱/.test(text) && /180 actions left/.test(text), text);
-    check("donut: buy, sell, reward and a balance", /Buy/.test(text) && /Sell/.test(text) && /Reward 5,000 \+ 2 🎟/.test(text) && /(pays back|costs you)/.test(text), text);
+    check("donut: one line – time, cost and net", /⏱ 15 min · Cost 3,240 · Net [+−]/.test(text) && text.trim().split("\n").length === 1, text);
     const balance = await page.evaluate(() => document.querySelector(".mwia-task-box b.mwia-ok, .mwia-task-box b.mwia-bad")?.textContent || "");
     check("the balance is coloured", /^[+−]/.test(balance), balance);
     await page.evaluate(() => document.querySelector(".mwia-task-box details summary").click());
     text = await boxText(page, 0);
-    check("the breakdown: eggs you have, materials and sales", /Egg/.test(text) && /you have 100/.test(text) && /Sugar/.test(text) && /Sold at the ask/.test(text), text);
+    check("the breakdown: actions, sales, reward, eggs you have, materials", /180 actions · Sell/.test(text) && /Reward 5,000 \+ 2 🎟/.test(text) && /Egg/.test(text) && /have 100/.test(text) && /Sugar/.test(text) && /Sell \(ask/.test(text), text);
     check("a task token is valued from the Task Shop", /Small Meteorite Cache/.test(text), text);
     text = await boxText(page, 1);
-    check("cow: gathering needs nothing bought", /300 actions left/.test(text) && !/Buy/.test(text) && /pays back/.test(text), text);
+    check("cow: gathering needs nothing bought", /⏱ 23 min · Net \+/.test(text) && !/Cost/.test(text), text);
     await shot(page, "task-board.png");
 
     // 🛒 the missing materials: 180 of each less what you have (100 eggs).
@@ -130,19 +129,21 @@ try {
     // The game moves the progress.
     gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [{ ...donut, currentCount: 120 }] }));
     await page.$eval('[class*="RandomTask_randomTask__"] .cur', (n) => (n.textContent = "120"));
-    await page.waitForFunction(() => /80 actions left/.test(document.querySelector(".mwia-task-box")?.innerText || ""), { timeout: 5000 }).catch(() => {});
-    check("a quests_updated moves the count", /80 actions left/.test(await boxText(page, 0)), await boxText(page, 0));
+    await page.waitForFunction(() => /\b80 actions ·/.test(document.querySelector(".mwia-task-box")?.innerText || ""), { timeout: 5000 }).catch(() => {});
+    check("a quests_updated moves the count", /\b80 actions ·/.test(await boxText(page, 0)), await boxText(page, 0));
 
     // The combat card: check on a tap.
     text = await boxText(page, 2);
-    check("fly: kills left and a check button", /50 kills left/.test(text) && /Check my loadouts/.test(text) && /(Fly, Smelly Planet|Smelly Planet, Fly)/.test(text), text);
+    check("fly: just a check button", /^⚔ Check my loadouts \(50 kills\)$/.test(text.trim()), text);
     const t0 = Date.now();
     await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[2].querySelector("[data-task-check]").click());
-    await page.waitForFunction(() => /Worth fighting|risky|Reroll it/.test(document.querySelectorAll(".mwia-task-box")[2]?.innerText || ""), { timeout: 600000, polling: 1000 });
+    await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box")[2]?.querySelector("summary"), { timeout: 600000, polling: 1000 });
     console.log(`the combat check took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     text = await boxText(page, 2);
-    check("fly: a verdict with the loadout, time and fights won", /(Worth fighting with Equipped now|Doable but risky|Reroll it)/.test(text), text);
-    check("fly: the loadouts listed with their zone", /Equipped now: (Fly|Smelly Planet)/.test(text) && /fights won/.test(text), text);
+    check("fly: the verdict on one line", /^(✅|⚠️) Equipped now · \d+ min · [+−]/.test(text.trim()) && text.trim().split("\n").length === 1, text);
+    await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[2].querySelector("summary").click());
+    text = await boxText(page, 2);
+    check("fly: tapped, the loadouts with their zone and Check again", /Equipped now · .*(Fly|Smelly Planet)/.test(text) && /Check again/.test(text), text);
     await shot(page, "task-board-fight.png");
 
     // A reload: the check is still there.
@@ -150,7 +151,7 @@ try {
     await page.waitForFunction(() => window.lastType === "init_character_data");
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box").length === 3, { timeout: 20000 });
     text = await boxText(page, 2);
-    check("after a reload the check is kept", /Check again/.test(text) && /fights won|Worth fighting|Reroll/.test(text), text);
+    check("after a reload the check is kept", /Equipped now · /.test(text) && !/Check my loadouts/.test(text), text);
 
     // A discarded task loses its box.
     gameSocket.send(JSON.stringify({ type: "quests_updated", endCharacterQuests: [{ ...cow, status: "/quest_status/discarded" }] }));
