@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.90.1
+// @version      0.90.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -328,10 +328,10 @@
   var labLog = null;
   function labyrinthMessages() {
     if (!labLog) {
+      labLog = [];
       try {
-        labLog = JSON.parse(localStorage.getItem(LAB_KEY) || "[]");
+        localStorage.removeItem(LAB_KEY);
       } catch {
-        labLog = [];
       }
     }
     return labLog;
@@ -344,15 +344,6 @@
     if (same2.length >= LAB_PER_TYPE) log2.splice(log2.indexOf(same2[0]), 1);
     log2.push({ at: Date.now(), type, size: raw.length, raw: raw.slice(0, LAB_MAX) });
     while (log2.length > LAB_KEEP) log2.shift();
-    try {
-      localStorage.setItem(LAB_KEY, JSON.stringify(log2));
-    } catch {
-      log2.splice(0, Math.ceil(log2.length / 2));
-      try {
-        localStorage.setItem(LAB_KEY, JSON.stringify(log2));
-      } catch {
-      }
-    }
   }
   function onMessage(event) {
     const raw = event.data;
@@ -5158,7 +5149,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.90.1" : "dev";
+  var VERSION = true ? "0.90.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7445,10 +7436,36 @@ i.mwia-history-bid { background: #7ee2b0; }
       run: lab.startedAt || null
     };
   }
+  function slim(a) {
+    if (!a || a.slim) return a;
+    const p2 = a.predicted;
+    return {
+      uid: a.uid,
+      at: a.at,
+      late: !!a.late,
+      floor: a.floor,
+      row: a.row,
+      col: a.col,
+      type: a.type,
+      what: a.what,
+      level: a.level,
+      outcome: a.outcome,
+      fails: a.fails,
+      levels: a.levels,
+      loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
+      predicted: p2 ? { win: p2.win, how: p2.how, ...p2.forChosen !== void 0 ? { forChosen: p2.forChosen } : {} } : null,
+      run: a.run ?? null,
+      slim: true
+    };
+  }
   function load3() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY3) || "null");
-      if (saved && Array.isArray(saved.list)) return { list: saved.list, unsent: saved.unsent || [], piSeq: saved.piSeq || 0 };
+      if (saved && Array.isArray(saved.list)) {
+        const unsent = saved.unsent || [];
+        const keep4 = new Set(unsent);
+        return { list: saved.list.map((a) => keep4.has(a?.uid) ? a : slim(a)), unsent, piSeq: saved.piSeq || 0 };
+      }
     } catch {
     }
     return { list: [], unsent: [], piSeq: 0 };
@@ -7473,7 +7490,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const a of attempts) {
       if (!a?.uid || have6.has(a.uid)) continue;
       have6.add(a.uid);
-      L2.list.push(a);
+      L2.list.push(fromPi ? slim(a) : a);
       if (!fromPi) L2.unsent.push(a.uid);
       added++;
     }
@@ -7497,6 +7514,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const L2 = log();
     const sent = new Set(uids);
     L2.unsent = L2.unsent.filter((u) => !sent.has(u));
+    L2.list = L2.list.map((a) => sent.has(a.uid) ? slim(a) : a);
     save3();
   }
   var attemptsPiSeq = () => log().piSeq;
@@ -13723,7 +13741,7 @@ ${triggerWindowReport()}`, false);
     })());
     return c2.dataSending;
   }
-  function slim(profile, data) {
+  function slim2(profile, data) {
     return { ...profile, inventory: (profile.inventory || []).filter((i) => data.itemDetailMap[i.hrid]?.equipmentDetail) };
   }
   function labyrinthCombatRequest() {
@@ -13735,7 +13753,7 @@ ${triggerWindowReport()}`, false);
     const settings2 = c2.deps.settings();
     const accuracy = ACCURACY_ORDER.indexOf(settings2.accuracy) > ACCURACY_ORDER.indexOf("normal") ? settings2.accuracy : "normal";
     const body = {
-      setups: setups.map((s3) => ({ id: String(s3.id), name: s3.name, profile: slim(s3.profile, data) })),
+      setups: setups.map((s3) => ({ id: String(s3.id), name: s3.name, profile: slim2(s3.profile, data) })),
       crates: chosenCrates(settings2, character),
       settings: { accuracy, budget: Number(settings2.budget) || 0, spending: settings2.spending || "balanced" },
       who: skillingCharacter(character, state.items, data)
@@ -15794,7 +15812,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.90.1" : "dev";
+  var VERSION3 = true ? "0.90.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

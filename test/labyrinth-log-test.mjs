@@ -4,7 +4,7 @@
 // And the game's Labyrinth states kept whole for the Pi (labyrinth-states.js).
 const stored = new Map();
 globalThis.localStorage = { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) };
-const { attemptSummary, failsOf, roomLoadoutId, roomOutcomes } = await import("../src/labyrinth-log.js");
+const { addAttempts, attemptSummary, attemptsForPi, attemptsSentToPi, failsOf, labyrinthAttempts, roomLoadoutId, roomOutcomes, slim } = await import("../src/labyrinth-log.js");
 const { recordState, statesForPi, statesSentToPi, stateContext } = await import("../src/labyrinth-states.js");
 
 let failures = 0;
@@ -80,6 +80,21 @@ check("states: every change waits for the Pi, whole, with what you had", waiting
 statesSentToPi([waiting[0].uid, waiting[1].uid]);
 check("states: what the Pi has leaves the queue, also after a reload", statesForPi().length === 1 && JSON.parse(stored.get("mwia-laby-states")).queue.length === 1);
 check("states: a state too big isn't kept", recordState({ characterID: 1, isActive: true, roomData: [], junk: "x".repeat(70000) }, character) === false && statesForPi().length === 1);
+
+// Attempts the Pi has are kept here in short: the gear, shop and loadout's contents stay on the Pi.
+const full = (uid, extra = {}) => ({ uid, at: Date.now(), floor: 1, row: 0, col: 0, type: "combat", what: "cyclops", level: 30, outcome: "win", fails: 0, levels: { magic: 69 },
+    loadout: { id: "7", name: "Magic", gear: { body: "/items/x+5" }, abilities: ["/abilities/a"], food: [], drinks: [] }, worn: { body: "/items/x+5" }, crates: { tea: null }, shop: { TorchCap: 100 },
+    predicted: { win: 0.8, how: "check", best: "7", forChosen: true, curve: [1, 2, 3] }, run: "t9", ...extra });
+const s1 = slim(full("a"));
+check("slim: what the tab uses, no gear or shop", s1.slim && s1.loadout.name === "Magic" && !s1.loadout.gear && !s1.worn && !s1.shop && !s1.crates && s1.predicted.win === 0.8 && s1.predicted.forChosen === true && !s1.predicted.curve && s1.levels.magic === 69 && slim(s1) === s1, JSON.stringify(s1));
+addAttempts([full("p1|x"), full("p2|x")]);
+check("slim: unsent attempts are kept whole", attemptsForPi().length === 2 && attemptsForPi().every((a) => a.worn && !a.slim));
+attemptsSentToPi(["p1|x"]);
+const kept = JSON.parse(stored.get("mwia-laby-attempts")).list;
+check("slim: what the Pi took is kept in short, the rest whole", kept.find((a) => a.uid === "p1|x")?.slim === true && !kept.find((a) => a.uid === "p1|x").worn && kept.find((a) => a.uid === "p2|x")?.worn && attemptsForPi().length === 1);
+addAttempts([full("pc|x")], { fromPi: true });
+check("slim: another device's attempt from the Pi comes in short", labyrinthAttempts().find((a) => a.uid === "pc|x")?.slim === true && attemptsForPi().length === 1);
+check("slim: the summary is the same in short", JSON.stringify(attemptSummary([full("q")]).map(({ last, ...x }) => x)) === JSON.stringify(attemptSummary([slim(full("q"))]).map(({ last, ...x }) => x)));
 
 if (failures) {
     console.log(`${failures} failed`);

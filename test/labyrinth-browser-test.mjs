@@ -354,7 +354,7 @@ try {
     check("report: the Labyrinth message and its shape", /labyrinth_updated/.test(report) && /shape: \{type: "labyrinth_updated", labyrinth: \{characterID: 1, isActive: true, currentFloor: 1, roomData: \[4× \[4× /.test(report), report.slice(0, 800));
     check("report: the Labyrinth page's elements", /div\.LabyrinthPanel_roomGrid__1I6LU/.test(report) && /LabyrinthPanel_visibleRoom__32sJ4 "Lv\.20"/.test(report), report.slice(report.indexOf("page:"), report.indexOf("page:") + 400));
     check("report: the automation table's rows and controls", /headers: Room Type \| Loadout/.test(report) && /row 3: Dryad \| No Loadout \| ≥ -?\d+Edit ⟶ div\.MuiSelect-select\.MuiSelect-standard role=combobox "No Loadout"/.test(report) && /last row html: <tr><td><div class="LabyrinthPanel_roomLabel__Sju5O">/.test(report) && !/mwia/.test(report.slice(report.indexOf("tables:"), report.indexOf("page:"))), report.slice(report.indexOf("tables:"), report.indexOf("tables:") + 600));
-    check("report: kept in the browser", await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-laby-log") || "[]").some((m) => m.type === "labyrinth_updated")));
+    check("report: not kept in the browser's storage", await page.evaluate(() => localStorage.getItem("mwia-laby-log") === null));
 
     // Another crate needs a new check.
     await page.select('[data-setting="labyCoffee"]', "expert");

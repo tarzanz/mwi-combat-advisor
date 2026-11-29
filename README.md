@@ -572,7 +572,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     changed while the game was closed are found on the next login, marked *late*. The tab sums it up per monster or
     skill – tries, the share won, what the advisor said – with the latest 15; the 📋 export has it too. Kept in this
     browser (the newest 600) and, when your Pi takes them (`MWIA_ORDERS=1`), sent there and shared between your
-    devices. A cleared room the game sends without its monster or skill counts as won, as the room it was.
+    devices; once the Pi has one, the browser keeps it in short (room, outcome, levels, the loadout's name, the
+    advisor's chance) – the gear, shop and crates stay on the Pi, so the log doesn't fill the phone's storage. A cleared room the game sends without its monster or skill counts as won, as the room it was.
   - **The run itself, for your Pi** – every state of the Labyrinth the game sends (each floor's rooms as they come
     into sight, are failed and cleared, the supplies left) goes to your Pi whole, a few seconds after it changes,
     with your levels, the shop's upgrades, the Labyrinth settings and the torches, shrouds, beacons and crates you

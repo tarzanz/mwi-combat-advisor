@@ -343,9 +343,10 @@ function handle(data) {
 }
 
 // ---------- Labyrinth messages ----------
-// What the game sends about the Labyrinth isn't known yet (its message types and
-// fields), so every message that mentions it is kept – the last LAB_KEEP, each cut at
-// LAB_MAX characters, in this browser – for the Labyrinth tab's report. The character
+// The messages that mention the Labyrinth – the last LAB_KEEP, each cut at LAB_MAX
+// characters – for the Labyrinth tab's report. Kept for this page only: the game's
+// Labyrinth state goes to the Pi whole (labyrinth-states.js), and the copy this browser
+// once kept (up to ~1 MB) filled the phone's storage; it is cleared. The character
 // data (sent on login) is left out: it mentions crates and is huge.
 const LAB_KEY = "mwia-laby-log";
 const LAB_KEEP = 40;
@@ -356,10 +357,11 @@ let labLog = null;
 
 export function labyrinthMessages() {
     if (!labLog) {
+        labLog = [];
         try {
-            labLog = JSON.parse(localStorage.getItem(LAB_KEY) || "[]");
+            localStorage.removeItem(LAB_KEY);
         } catch {
-            labLog = [];
+            /* storage blocked */
         }
     }
     return labLog;
@@ -374,17 +376,6 @@ function keepLabyrinth(raw) {
     if (same.length >= LAB_PER_TYPE) log.splice(log.indexOf(same[0]), 1);
     log.push({ at: Date.now(), type, size: raw.length, raw: raw.slice(0, LAB_MAX) });
     while (log.length > LAB_KEEP) log.shift();
-    try {
-        localStorage.setItem(LAB_KEY, JSON.stringify(log));
-    } catch {
-        // full: keep the newer half
-        log.splice(0, Math.ceil(log.length / 2));
-        try {
-            localStorage.setItem(LAB_KEY, JSON.stringify(log));
-        } catch {
-            /* kept in memory only */
-        }
-    }
 }
 
 function onMessage(event) {

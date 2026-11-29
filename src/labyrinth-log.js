@@ -5,7 +5,8 @@
 // advisor gave it. Worked out from the game's own Labyrinth messages, as each room's
 // state changes; what happened while the game was closed is found on the next login
 // (marked late: your gear and levels then are the ones last seen). Kept in this browser
-// (the newest MAX_KEPT) and sent to your Pi when it takes them (pi/labyrinth-store.mjs).
+// (the newest MAX_KEPT) and sent to your Pi when it takes them (pi/labyrinth-store.mjs);
+// once the Pi has one, this browser keeps it in short (slim): what the tab shows.
 // The game's Labyrinth state itself goes to the Pi too, whole (labyrinth-states.js).
 
 import { onStateChange, state } from "./game-state.js";
@@ -164,10 +165,30 @@ function record(x, snap, now, late) {
 
 // ---------- kept here, sent to the Pi ----------
 
+// An attempt the Pi has, in short: what the tab's summary and latest list use. The gear,
+// shop, crates and the loadout's contents stay on the Pi only – in full, 600 of them
+// filled ~1.5 MB of the phone's storage.
+export function slim(a) {
+    if (!a || a.slim) return a;
+    const p = a.predicted;
+    return {
+        uid: a.uid, at: a.at, late: !!a.late, floor: a.floor, row: a.row, col: a.col, type: a.type, what: a.what, level: a.level, outcome: a.outcome, fails: a.fails,
+        levels: a.levels,
+        loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
+        predicted: p ? { win: p.win, how: p.how, ...(p.forChosen !== undefined ? { forChosen: p.forChosen } : {}) } : null,
+        run: a.run ?? null,
+        slim: true,
+    };
+}
+
 function load() {
     try {
         const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-        if (saved && Array.isArray(saved.list)) return { list: saved.list, unsent: saved.unsent || [], piSeq: saved.piSeq || 0 };
+        if (saved && Array.isArray(saved.list)) {
+            const unsent = saved.unsent || [];
+            const keep = new Set(unsent);
+            return { list: saved.list.map((a) => (keep.has(a?.uid) ? a : slim(a))), unsent, piSeq: saved.piSeq || 0 };
+        }
     } catch {
         /* start over */
     }
@@ -198,7 +219,7 @@ export function addAttempts(attempts, { fromPi = false } = {}) {
     for (const a of attempts) {
         if (!a?.uid || have.has(a.uid)) continue;
         have.add(a.uid);
-        L.list.push(a);
+        L.list.push(fromPi ? slim(a) : a);
         if (!fromPi) L.unsent.push(a.uid);
         added++;
     }
@@ -225,6 +246,7 @@ export function attemptsSentToPi(uids) {
     const L = log();
     const sent = new Set(uids);
     L.unsent = L.unsent.filter((u) => !sent.has(u));
+    L.list = L.list.map((a) => (sent.has(a.uid) ? slim(a) : a));
     save();
 }
 export const attemptsPiSeq = () => log().piSeq;
