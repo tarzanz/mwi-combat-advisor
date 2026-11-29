@@ -10,7 +10,7 @@ import { visible } from "./game-nav.js";
 import { skillingCharacter } from "./skilling.js";
 import { skillingMarket } from "./skilling-ui.js";
 import { inventoryCounts } from "./plan-train.js";
-import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones, randomTasks, remainingOf, taskRewards, taskTokenValue } from "./task-board.js";
+import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones, randomTasks, remainingOf, taskRewards, taskShopping, taskTokenValue } from "./task-board.js";
 
 const SCAN_MS = 400;
 const CARD = '[class*="RandomTask_randomTask__"]';
@@ -81,7 +81,7 @@ function saveChecks() {
 export function startTaskBoard(deps) {
     t.deps = deps;
     onStateChange((type) => {
-        if (type === "quests_updated" || type === "action_completed" || type === "init_character_data") scheduleScan();
+        if (type === "quests_updated" || type === "action_completed" || type === "actions_updated" || type === "init_character_data") scheduleScan();
     });
     new MutationObserver((records) => {
         if (records.every((r) => r.target.closest?.(".mwia-task-box"))) return;
@@ -152,7 +152,7 @@ function scan() {
         }
         let html;
         try {
-            html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have, settings) : monsterHtml(quest, data);
+            html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have, settings, who, data) : monsterHtml(quest, data);
         } catch (error) {
             console.warn("[MWI Advisor] task board", error);
             html = `<div class="mwia-guide-status">MWI Advisor couldn't work this task out: ${esc(error.message)}</div>`;
@@ -236,7 +236,7 @@ const statusHtml = (id) => (t.status.get(id) ? `<div class="mwia-guide-status">$
 const DONE = `<div>✅ Done – claim the reward</div>`;
 
 // One line, the rest a tap away: ⏱ the time · Cost … · Net … (the reward's coins included).
-function actionHtml(quest, e, token, have, settings) {
+function actionHtml(quest, e, token, have, settings, who, data) {
     if (!e) return `<div class="mwia-guide-status">MWI Advisor doesn't know this action.</div>`;
     if (!e.actions) return DONE;
     const id = `a:${quest.id}`;
@@ -245,22 +245,30 @@ function actionHtml(quest, e, token, have, settings) {
     const warnings = [];
     if (e.missing.length) warnings.push(`Nobody sells ${e.missing.map(itemName).join(", ")}: counted as free.`);
     if (e.unsellable) warnings.push("Can't be sold on the market: shop price.");
-    const toBuy = [];
-    const rows = e.materials.map((m) => {
-        const held = have.get(m.itemHrid) || 0;
-        const need = Math.max(0, Math.ceil(m.count - held));
-        if (need > 0 && m.price) toBuy.push({ hrid: m.itemHrid, quantity: need, enhancementLevel: 0 });
-        return `<li>${count(m.count)} ${esc(itemName(m.itemHrid))} ${coins(m.value)}${held ? ` <span class="mwia-dim">(have ${count(held)})</span>` : ""}</li>`;
-    });
-    for (const d of e.drinks) rows.push(`<li>${count(d.count)} ${esc(itemName(d.itemHrid))} ${coins(d.count * d.price)}</li>`);
+    // What to buy: a margin for Artisan's luck, the queue's needs held back, the teas too.
+    const shopping = taskShopping(e, state.character?.characterActions, who, data, (hrid) => have.get(hrid) || 0);
+    const priceOf = new Map([...e.materials.map((m) => [m.itemHrid, m.price]), ...e.drinks.map((d) => [d.itemHrid, d.price])]);
+    const buying = new Map(shopping.lines.map((l) => [l.hrid, l]));
+    const toBuy = shopping.lines.filter((l) => l.buy > 0 && priceOf.get(l.hrid)).map((l) => ({ hrid: l.hrid, quantity: l.buy, enhancementLevel: 0 }));
+    const n = (x) => x.toLocaleString("en-US");
+    const buyNote = (hrid) => {
+        const l = buying.get(hrid);
+        if (!l) return "";
+        const parts = [`need ${n(l.need)}`, l.queued ? `queue ${n(l.queued)}` : "", l.have ? `have ${n(l.have)}` : ""].filter(Boolean).join(" · ");
+        return ` <span class="mwia-dim">(${parts}${l.buy ? ` → buy ${n(l.buy)}` : ""})</span>`;
+    };
+    const rows = e.materials.map((m) => `<li>${count(m.count)} ${esc(itemName(m.itemHrid))} ${coins(m.value)}${buyNote(m.itemHrid)}</li>`);
+    for (const d of e.drinks) rows.push(`<li>${count(d.count)} ${esc(itemName(d.itemHrid))} ${coins(d.count * d.price)}${buyNote(d.itemHrid)}</li>`);
     const made = e.products.map((p) => `<li>${count(p.count)} ${esc(itemName(p.itemHrid))} ${coins(p.value)}</li>`).join("");
     const perHour = Number.isFinite(e.hours) && e.hours > 0 ? ` · ${signed(e.net / e.hours)}/h` : "";
+    const endless = shopping.endless.length ? `<div class="mwia-guide-status">Not held back: ${esc(shopping.endless.map((h) => data.actionDetailMap?.[h]?.name || h).join(", "))} in the queue has no count.</div>` : "";
     const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perHour}</div>
-        ${rows.length ? `<div class="mwia-dim">Buy (ask)</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
+        ${rows.length ? `<div class="mwia-dim">Buy (ask) · the 🛒 adds a margin for Artisan's luck and holds back what the queue needs</div><ul class="mwia-task-list">${rows.join("")}</ul>${endless}` : ""}
         <div class="mwia-dim">Sell (${settings.skillingSellAt === "bid" ? "bid" : "ask"} −4%)</div><ul class="mwia-task-list">${made}</ul>
         <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
-    const missingCost = toBuy.reduce((sum, b) => sum + b.quantity * (e.materials.find((m) => m.itemHrid === b.hrid)?.price || 0), 0);
-    const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds the materials you lack to the MWITools cart">🛒 ${coins(missingCost)}</button>` : "";
+    const missingCost = toBuy.reduce((sum, b) => sum + b.quantity * (priceOf.get(b.hrid) || 0), 0);
+    const title = toBuy.map((b) => `${n(b.quantity)} ${itemName(b.hrid)}`).join(", ");
+    const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds to the MWITools cart: ${esc(title)}">🛒 ${coins(missingCost)}</button>` : "";
     return `<div class="mwia-task-row">${details(id, summary, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
 }
 

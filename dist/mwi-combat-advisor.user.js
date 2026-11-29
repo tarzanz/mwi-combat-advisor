@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.90.2
+// @version      0.91.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5149,7 +5149,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.90.2" : "dev";
+  var VERSION = true ? "0.91.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -8884,6 +8884,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       skill,
       level,
       teas: used,
+      artisan: r2.artisan,
+      drinksPerHour: r2.drinksPerHour,
       actions,
       actionsPerHour: r2.actionsPerHour,
       hours: hours2,
@@ -8904,6 +8906,26 @@ i.mwia-history-bid { background: #7ee2b0; }
       missing: r2.inputs.filter((i) => i.price === null).map((i) => i.itemHrid),
       unsellable: r2.outputs.some((o2) => o2.kind === "product" && o2.sell?.source === "vendor" && !o2.price)
     };
+  }
+  var NO_PRICES2 = { sell: () => ({ price: 0 }), buy: () => 0 };
+  function taskShopping(e2, queue, who, data, have6) {
+    if (!e2?.actions) return { lines: [], endless: [] };
+    const others = (queue || []).filter((job2) => job2?.actionHrid !== e2.action.hrid);
+    const queued = queueUse(others, data, (action) => {
+      try {
+        return evaluateAction(action, who, data, NO_PRICES2);
+      } catch {
+        return null;
+      }
+    });
+    const job = { action: e2.action, count: e2.actions, artisan: e2.artisan, teas: e2.teas, actionsPerHour: e2.actionsPerHour, drinksPerHour: e2.drinksPerHour };
+    const lines = jobMaterials(job, queued.uses, have6);
+    const endless = [...new Set(queued.endless)].filter((hrid) => {
+      const action = data.actionDetailMap?.[hrid];
+      const uses = /* @__PURE__ */ new Set([...(action?.inputItems || []).map((i) => i.itemHrid), ...who.drinks?.[action?.type] || []]);
+      return lines.some((line) => uses.has(line.hrid));
+    });
+    return { lines, endless };
   }
   function monsterZones(data, monsterHrid) {
     const zones = [];
@@ -9017,7 +9039,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function startTaskBoard(deps) {
     t2.deps = deps;
     onStateChange((type) => {
-      if (type === "quests_updated" || type === "action_completed" || type === "init_character_data") scheduleScan6();
+      if (type === "quests_updated" || type === "action_completed" || type === "actions_updated" || type === "init_character_data") scheduleScan6();
     });
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-task-box"))) return;
@@ -9084,7 +9106,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       }
       let html;
       try {
-        html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have6, settings2) : monsterHtml(quest, data);
+        html = quest.type === ACTION_TASK ? actionHtml(quest, actionTaskEstimate(quest, who, data, market, { token }), token, have6, settings2, who, data) : monsterHtml(quest, data);
       } catch (error) {
         console.warn("[MWI Advisor] task board", error);
         html = `<div class="mwia-guide-status">MWI Advisor couldn't work this task out: ${esc(error.message)}</div>`;
@@ -9155,7 +9177,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var statusHtml = (id) => t2.status.get(id) ? `<div class="mwia-guide-status">${esc(t2.status.get(id))}</div>` : "";
   var DONE = `<div>\u2705 Done \u2013 claim the reward</div>`;
-  function actionHtml(quest, e2, token, have6, settings2) {
+  function actionHtml(quest, e2, token, have6, settings2, who, data) {
     if (!e2) return `<div class="mwia-guide-status">MWI Advisor doesn't know this action.</div>`;
     if (!e2.actions) return DONE;
     const id = `a:${quest.id}`;
@@ -9164,22 +9186,29 @@ i.mwia-history-bid { background: #7ee2b0; }
     const warnings = [];
     if (e2.missing.length) warnings.push(`Nobody sells ${e2.missing.map(itemName).join(", ")}: counted as free.`);
     if (e2.unsellable) warnings.push("Can't be sold on the market: shop price.");
-    const toBuy2 = [];
-    const rows = e2.materials.map((m2) => {
-      const held2 = have6.get(m2.itemHrid) || 0;
-      const need = Math.max(0, Math.ceil(m2.count - held2));
-      if (need > 0 && m2.price) toBuy2.push({ hrid: m2.itemHrid, quantity: need, enhancementLevel: 0 });
-      return `<li>${count2(m2.count)} ${esc(itemName(m2.itemHrid))} ${coins6(m2.value)}${held2 ? ` <span class="mwia-dim">(have ${count2(held2)})</span>` : ""}</li>`;
-    });
-    for (const d of e2.drinks) rows.push(`<li>${count2(d.count)} ${esc(itemName(d.itemHrid))} ${coins6(d.count * d.price)}</li>`);
+    const shopping = taskShopping(e2, state.character?.characterActions, who, data, (hrid) => have6.get(hrid) || 0);
+    const priceOf = new Map([...e2.materials.map((m2) => [m2.itemHrid, m2.price]), ...e2.drinks.map((d) => [d.itemHrid, d.price])]);
+    const buying = new Map(shopping.lines.map((l2) => [l2.hrid, l2]));
+    const toBuy2 = shopping.lines.filter((l2) => l2.buy > 0 && priceOf.get(l2.hrid)).map((l2) => ({ hrid: l2.hrid, quantity: l2.buy, enhancementLevel: 0 }));
+    const n5 = (x) => x.toLocaleString("en-US");
+    const buyNote = (hrid) => {
+      const l2 = buying.get(hrid);
+      if (!l2) return "";
+      const parts = [`need ${n5(l2.need)}`, l2.queued ? `queue ${n5(l2.queued)}` : "", l2.have ? `have ${n5(l2.have)}` : ""].filter(Boolean).join(" \xB7 ");
+      return ` <span class="mwia-dim">(${parts}${l2.buy ? ` \u2192 buy ${n5(l2.buy)}` : ""})</span>`;
+    };
+    const rows = e2.materials.map((m2) => `<li>${count2(m2.count)} ${esc(itemName(m2.itemHrid))} ${coins6(m2.value)}${buyNote(m2.itemHrid)}</li>`);
+    for (const d of e2.drinks) rows.push(`<li>${count2(d.count)} ${esc(itemName(d.itemHrid))} ${coins6(d.count * d.price)}${buyNote(d.itemHrid)}</li>`);
     const made = e2.products.map((p2) => `<li>${count2(p2.count)} ${esc(itemName(p2.itemHrid))} ${coins6(p2.value)}</li>`).join("");
     const perHour = Number.isFinite(e2.hours) && e2.hours > 0 ? ` \xB7 ${signed2(e2.net / e2.hours)}/h` : "";
+    const endless = shopping.endless.length ? `<div class="mwia-guide-status">Not held back: ${esc(shopping.endless.map((h3) => data.actionDetailMap?.[h3]?.name || h3).join(", "))} in the queue has no count.</div>` : "";
     const body = `<div>${count2(e2.actions)} actions \xB7 Sell ${coins6(e2.sales)} \xB7 Reward ${rewardText(e2.rewards)}${perHour}</div>
-        ${rows.length ? `<div class="mwia-dim">Buy (ask)</div><ul class="mwia-task-list">${rows.join("")}</ul>` : ""}
+        ${rows.length ? `<div class="mwia-dim">Buy (ask) \xB7 the \u{1F6D2} adds a margin for Artisan's luck and holds back what the queue needs</div><ul class="mwia-task-list">${rows.join("")}</ul>${endless}` : ""}
         <div class="mwia-dim">Sell (${settings2.skillingSellAt === "bid" ? "bid" : "ask"} \u22124%)</div><ul class="mwia-task-list">${made}</ul>
         <div class="mwia-guide-status">${esc(e2.teas.length ? e2.teas.map(itemName).join(", ") : "No teas")} \xB7 ${count2(e2.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
-    const missingCost = toBuy2.reduce((sum, b) => sum + b.quantity * (e2.materials.find((m2) => m2.itemHrid === b.hrid)?.price || 0), 0);
-    const cart = toBuy2.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy2))}" title="Adds the materials you lack to the MWITools cart">\u{1F6D2} ${coins6(missingCost)}</button>` : "";
+    const missingCost = toBuy2.reduce((sum, b) => sum + b.quantity * (priceOf.get(b.hrid) || 0), 0);
+    const title = toBuy2.map((b) => `${n5(b.quantity)} ${itemName(b.hrid)}`).join(", ");
+    const cart = toBuy2.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy2))}" title="Adds to the MWITools cart: ${esc(title)}">\u{1F6D2} ${coins6(missingCost)}</button>` : "";
     return `<div class="mwia-task-row">${details(id, summary2, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
   }
   var RATING2 = { safe: "\u2705", risky: "\u26A0\uFE0F", hard: "\u274C" };
@@ -15812,7 +15841,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.90.2" : "dev";
+  var VERSION3 = true ? "0.91.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

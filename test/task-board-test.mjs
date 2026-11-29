@@ -2,7 +2,7 @@
 // the tasks; a task token's worth; the zones a monster lives in; and a combat task judged.
 
 import { readFileSync } from "node:fs";
-import { actionTaskEstimate, fightOption, judgeMonsterTask, matchCards, monsterZones, randomTasks, taskRewards, taskTokenValue } from "../src/task-board.js";
+import { actionTaskEstimate, fightOption, judgeMonsterTask, matchCards, monsterZones, randomTasks, taskRewards, taskShopping, taskTokenValue } from "../src/task-board.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -72,6 +72,30 @@ check("with the tokens", near(e.netWithTokens, e.net + 6 * token.value));
 const tea = actionTaskEstimate(leather, who, data, market, { token, teas: ["/items/tailoring_tea"] });
 check("teas: bought for the hours the task takes", tea.teaCost > 0 && near(tea.teaCost, 500 * 12 * tea.hours), `${tea.teaCost} ${tea.hours}`);
 check("a finished task has nothing left", actionTaskEstimate({ ...leather, currentCount: 566 }, who, data, market).actions === 0);
+
+// ----- what the 🛒 buys -----
+const none = () => 0;
+const plain = taskShopping(e, [], who, data, none).lines.find((l) => l.hrid === "/items/gobo_hide");
+check("🛒 without Artisan: the full recipe", plain.buy === 362, JSON.stringify(plain));
+const artisan = actionTaskEstimate(leather, who, data, market, { teas: ["/items/artisan_tea"] });
+const lucky = taskShopping(artisan, [], who, data, none).lines;
+const hide = lucky.find((l) => l.hrid === "/items/gobo_hide");
+const mean = 362 * (1 - artisan.artisan);
+check("🛒 with Artisan: a margin above the mean, never above the full recipe", artisan.artisan > 0 && hide.buy > Math.ceil(mean) && hide.buy <= 362, `${artisan.artisan} ${mean} ${JSON.stringify(hide)}`);
+const teaLine = lucky.find((l) => l.hrid === "/items/artisan_tea");
+check("🛒 buys the teas too", teaLine?.tea && teaLine.buy === Math.ceil(artisan.hours * artisan.drinksPerHour), JSON.stringify(teaLine));
+const queue = [
+    { actionHrid: "/actions/tailoring/gobo_leather", hasMaxCount: true, maxCount: 100, currentCount: 0 },
+    { actionHrid: "/actions/tailoring/gobo_leather", hasMaxCount: false },
+];
+const own = taskShopping(e, queue, who, data, () => 400).lines.find((l) => l.hrid === "/items/gobo_hide");
+check("the task's own job in the queue isn't held back again", own.queued === 0 && own.buy === 0, JSON.stringify(own));
+const donutTask = quest(30, { type: "/quest_type/action", actionHrid: "/actions/cooking/donut", goalCount: 50, itemRewardsJSON: "[]" });
+const cook = { levels: { "/skills/cooking": 10 }, buffs: { "/action_types/cooking": [] }, drinks: { "/action_types/cooking": [] }, concentration: 1 };
+const donuts = actionTaskEstimate(donutTask, cook, data, market);
+const cupcakes = { actionHrid: "/actions/cooking/cupcake", hasMaxCount: true, maxCount: 30, currentCount: 10 };
+const eggs = taskShopping(donuts, [cupcakes], cook, data, () => 40).lines.find((l) => l.hrid === "/items/egg");
+check("another queued job's materials are held back", eggs.need === 50 && eggs.queued === 20 && eggs.buy === 30, JSON.stringify(eggs));
 
 // ----- a combat task -----
 const zones = monsterZones(data, "/monsters/gobo_stabby");

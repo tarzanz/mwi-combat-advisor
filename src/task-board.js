@@ -7,6 +7,7 @@
 // of your loadouts in every zone (and tier) the monster lives in (task-board-ui.js).
 
 import { evaluateAction } from "./skilling.js";
+import { jobMaterials, queueUse } from "./job-materials.js";
 
 export const RANDOM_TASK = "/quest_category/random_task";
 export const ACTION_TASK = "/quest_type/action";
@@ -127,6 +128,8 @@ export function actionTaskEstimate(quest, who, data, market, { teas = null, toke
         skill,
         level,
         teas: used,
+        artisan: r.artisan,
+        drinksPerHour: r.drinksPerHour,
         actions,
         actionsPerHour: r.actionsPerHour,
         hours,
@@ -147,6 +150,35 @@ export function actionTaskEstimate(quest, who, data, market, { teas = null, toke
         missing: r.inputs.filter((i) => i.price === null).map((i) => i.itemHrid),
         unsellable: r.outputs.some((o) => o.kind === "product" && o.sell?.source === "vendor" && !o.price),
     };
+}
+
+// Prices don't matter for what a job uses.
+const NO_PRICES = { sell: () => ({ price: 0 }), buy: () => 0 };
+
+// What to buy for the rest of a task, as the action window works it out (job-materials.js):
+// the materials with a margin for Artisan's luck (it saves at random, so the mean alone
+// comes up short about every other time), the teas in the skill's slots, and what the
+// other jobs in the queue still need held back from the inventory. Jobs of the task's own
+// action are left out of the queue – they are the task. have(hrid) -> count in the inventory.
+// Returns { lines: [{ hrid, need, queued, have, buy, tea }], endless: [actionHrid] }.
+export function taskShopping(e, queue, who, data, have) {
+    if (!e?.actions) return { lines: [], endless: [] };
+    const others = (queue || []).filter((job) => job?.actionHrid !== e.action.hrid);
+    const queued = queueUse(others, data, (action) => {
+        try {
+            return evaluateAction(action, who, data, NO_PRICES);
+        } catch {
+            return null;
+        }
+    });
+    const job = { action: e.action, count: e.actions, artisan: e.artisan, teas: e.teas, actionsPerHour: e.actionsPerHour, drinksPerHour: e.drinksPerHour };
+    const lines = jobMaterials(job, queued.uses, have);
+    const endless = [...new Set(queued.endless)].filter((hrid) => {
+        const action = data.actionDetailMap?.[hrid];
+        const uses = new Set([...(action?.inputItems || []).map((i) => i.itemHrid), ...(who.drinks?.[action?.type] || [])]);
+        return lines.some((line) => uses.has(line.hrid));
+    });
+    return { lines, endless };
 }
 
 // ---------- combat tasks ----------

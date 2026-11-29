@@ -292,7 +292,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   buffs and the teas in the skill's slots, the materials and teas at the ask, the net with what you make sold as the
   Skilling tab sells it (after the market's 4%) and the reward's coins, green or red, and in brackets with the task
   tokens too, each worth the best coins a token brings in the Task Shop. Tapped: the actions, sales, reward and net an
-  hour, every material (and how many you have), drink and product.
+  hour, every material (and how many you have), drink and product. The 🛒 buys as the action window does: a margin
+  for Artisan's luck (covered 999 times in 1000, never above the full recipe), the teas in the skill's slots, and
+  what other jobs in the queue still need held back from the inventory (the task's own job is the task).
   A *Defeat …* task is checked by itself (one at a time, when the advisor runs nothing else; the switch *⚔ Check
   fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
   up to *Max tier* the monster lives in (fast accuracy) and sums it up in one line – ✅ the loadout, the time and the
