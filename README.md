@@ -314,7 +314,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   those you don't have are named with a 🛒 button for 8 hours of them at the pace of the analysis.
 - **Loadout for your next fight (the game's Loadouts panel)** – when a fight is in your action queue (running or
   waiting behind other jobs), the Loadouts panel gets a box for the loadout that fight uses: the one the queued
-  fight names, else your default combat loadout. With another loadout open the box says which one to open. With
+  fight names, else your default combat loadout. With another loadout open – known by the name the panel shows; one
+  without abilities and food (*All Skills*) counts as another – the box says which one to open; when the fight's
+  loadout is the ⚔ combat plan's, it says so, and with that loadout open the box is the plan's (below), not a
+  simulation of its own. The box reads only the Loadouts panel (the box around *Equip Loadout* that holds *View All
+  Loadouts*), never the combat window's own abilities and consumables beside it. With
   that loadout open it simulates it in the queued zone and tier by itself – abilities you know (no books to buy),
   their order, drinks and food, a round at a time: each round puts in what is sure to help and the next starts from
   there, at most 3 rounds, with the Upgrades tab's focus and *Accept rare deaths*, always at the *Fast* accuracy.

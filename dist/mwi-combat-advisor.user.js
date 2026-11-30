@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.92.0
+// @version      0.92.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5642,7 +5642,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.92.0" : "dev";
+  var VERSION = true ? "0.92.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9702,13 +9702,37 @@ i.mwia-history-bid { background: #7ee2b0; }
     const fallback = loadouts.find((l2) => l2.isDefault && l2.actionTypeHrid === "/action_types/combat") || loadouts.find((l2) => l2.isDefault);
     return fallback ? { loadout: fallback, why: "your default combat loadout" } : { loadout: loadouts[0], why: "your first combat loadout" };
   }
+  function shownName(root) {
+    const label3 = [...root.querySelectorAll("*")].find((el) => el.children.length === 0 && /^name:?$/i.test(el.textContent.trim()) && !ours2(el));
+    if (!label3) return null;
+    const walker = root.ownerDocument.createTreeWalker(root, 1 | 4);
+    walker.currentNode = label3;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (label3.contains(node)) continue;
+      if (node.nodeType === 1) {
+        if (ours2(node)) return null;
+        if (node.tagName === "BUTTON") return null;
+        if (node.tagName === "INPUT" && node.type !== "checkbox") return node.value.trim() || null;
+        continue;
+      }
+      const text = node.textContent.trim();
+      if (text && !node.parentElement.closest("button")) return text;
+    }
+    return null;
+  }
   function findLoadoutPanel(doc = document) {
     const button3 = [...doc.querySelectorAll("button")].find((b) => /^equip loadout$/i.test(b.textContent.trim()) && visible(b) && !ours2(b));
     if (!button3) return null;
-    const heading = (root, label3) => [...root.querySelectorAll("*")].find((el) => ownText2(el).toLowerCase() === label3 && !ours2(el) && visible(el));
+    const heading = (root2, label3) => [...root2.querySelectorAll("*")].find((el) => ownText2(el).toLowerCase() === label3 && !ours2(el) && visible(el));
+    const listButton = (el) => [...el.querySelectorAll("button")].some((b) => /^(view all loadouts|delete loadout)$/i.test(b.textContent.trim()) && !ours2(b));
+    let root = button3.parentElement;
+    while (root && root !== doc.body && !listButton(root)) root = root.parentElement;
+    if (!root || root === doc.body) root = null;
     let panel = button3.parentElement;
-    while (panel && panel !== doc.body && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
+    while (panel && panel !== doc.body && panel !== root && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
     if (!panel || panel === doc.body) return null;
+    const name = shownName(root || panel);
+    if (!(heading(panel, "abilities") && heading(panel, "consumables"))) return { panel, name, abilities: { slots: [] }, consumables: { slots: [] }, combat: false };
     const abilitiesHead = heading(panel, "abilities");
     const consumablesHead = heading(panel, "consumables");
     const data = getClientData();
@@ -9727,12 +9751,19 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
       return { el, hrid };
     });
-    return { panel, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") } };
+    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
   }
   var loadoutContent = (l2) => [...Object.values(l2.abilityMap || {}), ...l2.foodItemHrids || [], ...l2.drinkItemHrids || []].filter(Boolean).sort().join(",");
   function shownLoadout(found, character, prefer = null) {
     const shown = [...found.abilities.slots, ...found.consumables.slots].map((s3) => s3.hrid).filter(Boolean).sort().join(",");
-    const fits = combatLoadouts(character).filter((l2) => loadoutContent(l2) === shown);
+    const fitsContent = (l2) => found.combat !== false && loadoutContent(l2) === shown;
+    if (found.name) {
+      const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2).map(([id, l2]) => ({ ...l2, id: String(id) }));
+      const named = all.filter((l2) => (l2.name || "").trim().toLowerCase() === found.name.toLowerCase());
+      if (named.length) return named.find((l2) => l2.id === prefer?.id && fitsContent(l2)) || named.find(fitsContent) || named.find((l2) => l2.id === prefer?.id) || named[0];
+    }
+    if (found.combat === false) return null;
+    const fits = combatLoadouts(character).filter(fitsContent);
     return fits.find((l2) => l2.id === prefer?.id) || fits[0] || null;
   }
   function setupSig(profile, fight, settings2) {
@@ -9803,18 +9834,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     let html = null;
     let at2 = null;
     const planned = found ? g3.deps.plan?.() || null : null;
-    const planShown = planned ? shownLoadout(found, state.character, { id: planned.setupId }) : null;
-    if (found && planned && planShown?.id === planned.setupId) {
+    const fight = found ? queuedFight(state.character) : null;
+    const chosen = fight ? fightLoadout(state.character, fight) : null;
+    const shown = found ? shownLoadout(found, state.character, planned ? { id: planned.setupId } : chosen?.loadout) : null;
+    const planLoadout2 = planned ? combatLoadouts(state.character).find((l2) => l2.id === planned.setupId) : null;
+    if (found && planLoadout2 && (shown?.id === planned.setupId || !shown && found.combat && chosen?.loadout.id === planned.setupId)) {
       at2 = found;
-      html = planBoxHtml(found, planned, planShown, marked);
-    } else if (found) {
-      const fight = queuedFight(state.character);
-      const chosen = fight ? fightLoadout(state.character, fight) : null;
-      if (fight && chosen) {
-        const shown = shownLoadout(found, state.character, chosen.loadout);
-        at2 = found;
-        html = boxHtml2(found, fight, chosen, shown, marked);
-      }
+      html = planBoxHtml(found, planned, planLoadout2, marked);
+    } else if (found && fight && chosen) {
+      at2 = found;
+      html = boxHtml2(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
     }
     document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark2(el));
     document.querySelectorAll(".mwia-loadout-box").forEach((box2) => html && at2 && found.panel.contains(box2) || box2.remove());
@@ -9877,11 +9906,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
   var head2 = (note2) => `<div class="mwia-guide-head"><b>\u{1F9ED} Loadout for your next fight</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
-  function boxHtml2(found, fight, chosen, shown, marked) {
+  function boxHtml2(found, fight, chosen, shown, marked, isPlans = false) {
     const { loadout, why } = chosen;
     const name = esc(loadout.name || "Loadout");
-    if (shown && shown.id !== loadout.id) {
-      return head2(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}). Open that loadout for its abilities, drinks and food.</div>`;
+    if (shown && shown.id !== loadout.id || !found.combat) {
+      return head2(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}${isPlans ? "; the \u2694 combat plan's loadout" : ""}). Open that loadout for ${isPlans ? "what the plan puts in it" : "its abilities, drinks and food"}.</div>`;
     }
     const settings2 = g3.deps.settings();
     const profile = g3.deps.profileOf(loadout);
@@ -9892,7 +9921,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const sig = setupSig(profile, fight, settings2);
     const known = adviceFor2(sig);
     const read = [...found.abilities.slots.map((s3) => abilityName(s3.hrid)), ...found.consumables.slots.map((s3) => itemName(s3.hrid))];
-    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (read: ${esc(read.join(", ") || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
+    const readText = read.length > 12 ? `${read.slice(0, 12).join(", ")} and ${read.length - 12} more` : read.join(", ");
+    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (${found.name ? `named \u201C${esc(found.name)}\u201D, ` : ""}read: ${esc(readText || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
     const intro = `<div class="mwia-guide-note">Next fight: <b>${fightName(fight)}</b> with <b>${name}</b> <span class="mwia-guide-dim">(${why})</span></div>`;
     if (!known) {
       if (g3.running?.sig === sig) {
@@ -15991,7 +16021,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.92.0" : "dev";
+  var VERSION3 = true ? "0.92.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

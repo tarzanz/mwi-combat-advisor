@@ -83,17 +83,47 @@ const iconId = (el) => {
     return (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1] || null;
 };
 
-// The game's Loadouts panel, when it is open: its element and the abilities and items it
-// shows under "Abilities" and "Consumables", each with its slot (the biggest element around
-// its icon that holds no other icon, so not its ⚙). The icons are read in page order between the headings,
-// so it doesn't matter how the game nests its rows. null when the panel isn't open.
+// The name the panel shows for the open loadout: the text after its "Name" label (or the
+// box it is edited in), up to the Edit button. null when there is no such label.
+export function shownName(root) {
+    const label = [...root.querySelectorAll("*")].find((el) => el.children.length === 0 && /^name:?$/i.test(el.textContent.trim()) && !ours(el));
+    if (!label) return null;
+    const walker = root.ownerDocument.createTreeWalker(root, 1 | 4); // elements and text
+    walker.currentNode = label;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (label.contains(node)) continue;
+        if (node.nodeType === 1) {
+            if (ours(node)) return null;
+            if (node.tagName === "BUTTON") return null;
+            if (node.tagName === "INPUT" && node.type !== "checkbox") return node.value.trim() || null;
+            continue;
+        }
+        const text = node.textContent.trim();
+        if (text && !node.parentElement.closest("button")) return text;
+    }
+    return null;
+}
+
+// The game's Loadouts panel, when it is open: its element, the open loadout's name, and the
+// abilities and items it shows under "Abilities" and "Consumables", each with its slot (the
+// biggest element around its icon that holds no other icon, so not its ⚙). The icons are read
+// in page order between the headings, so it doesn't matter how the game nests its rows.
+// The panel is the box around Equip Loadout that holds View All Loadouts too: a loadout
+// without abilities (an "All Skills" one) has no such headings, and the combat window's
+// own Abilities and Consumables beside it are not the loadout's. null when the panel isn't open.
 export function findLoadoutPanel(doc = document) {
     const button = [...doc.querySelectorAll("button")].find((b) => /^equip loadout$/i.test(b.textContent.trim()) && visible(b) && !ours(b));
     if (!button) return null;
     const heading = (root, label) => [...root.querySelectorAll("*")].find((el) => ownText(el).toLowerCase() === label && !ours(el) && visible(el));
+    const listButton = (el) => [...el.querySelectorAll("button")].some((b) => /^(view all loadouts|delete loadout)$/i.test(b.textContent.trim()) && !ours(b));
+    let root = button.parentElement;
+    while (root && root !== doc.body && !listButton(root)) root = root.parentElement;
+    if (!root || root === doc.body) root = null;
     let panel = button.parentElement;
-    while (panel && panel !== doc.body && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
+    while (panel && panel !== doc.body && panel !== root && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
     if (!panel || panel === doc.body) return null;
+    const name = shownName(root || panel);
+    if (!(heading(panel, "abilities") && heading(panel, "consumables"))) return { panel, name, abilities: { slots: [] }, consumables: { slots: [] }, combat: false };
     const abilitiesHead = heading(panel, "abilities");
     const consumablesHead = heading(panel, "consumables");
     const data = getClientData();
@@ -115,18 +145,26 @@ export function findLoadoutPanel(doc = document) {
                 for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
                 return { el, hrid };
             });
-    return { panel, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") } };
+    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
 }
 
 // What a loadout puts in its ability and consumable slots, sorted, to compare with the panel.
 const loadoutContent = (l) =>
     [...Object.values(l.abilityMap || {}), ...(l.foodItemHrids || []), ...(l.drinkItemHrids || [])].filter(Boolean).sort().join(",");
 
-// The saved loadout the panel shows: the one whose abilities, food and drinks it shows
-// (the fight's loadout first when two are the same). null when none fits.
+// The saved loadout the panel shows: the one of the name it shows, else the one whose
+// abilities, food and drinks it shows (the fight's loadout first when two are the same).
+// null when none fits.
 export function shownLoadout(found, character, prefer = null) {
     const shown = [...found.abilities.slots, ...found.consumables.slots].map((s) => s.hrid).filter(Boolean).sort().join(",");
-    const fits = combatLoadouts(character).filter((l) => loadoutContent(l) === shown);
+    const fitsContent = (l) => found.combat !== false && loadoutContent(l) === shown;
+    if (found.name) {
+        const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l]) => l).map(([id, l]) => ({ ...l, id: String(id) }));
+        const named = all.filter((l) => (l.name || "").trim().toLowerCase() === found.name.toLowerCase());
+        if (named.length) return named.find((l) => l.id === prefer?.id && fitsContent(l)) || named.find(fitsContent) || named.find((l) => l.id === prefer?.id) || named[0];
+    }
+    if (found.combat === false) return null;
+    const fits = combatLoadouts(character).filter(fitsContent);
     return fits.find((l) => l.id === prefer?.id) || fits[0] || null;
 }
 
@@ -221,19 +259,19 @@ function scan() {
     let html = null;
     let at = null;
     // The ⚔ combat plan's loadout open in the panel: what the plan says, green and red – no simulation.
+    // The fight's loadout being the plan's, the plan says what it holds (no simulation of its own,
+    // which would advise otherwise); with another loadout open, the box says which to open.
     const planned = found ? g.deps.plan?.() || null : null;
-    const planShown = planned ? shownLoadout(found, state.character, { id: planned.setupId }) : null;
-    if (found && planned && planShown?.id === planned.setupId) {
+    const fight = found ? queuedFight(state.character) : null;
+    const chosen = fight ? fightLoadout(state.character, fight) : null;
+    const shown = found ? shownLoadout(found, state.character, planned ? { id: planned.setupId } : chosen?.loadout) : null;
+    const planLoadout = planned ? combatLoadouts(state.character).find((l) => l.id === planned.setupId) : null;
+    if (found && planLoadout && (shown?.id === planned.setupId || (!shown && found.combat && chosen?.loadout.id === planned.setupId))) {
         at = found;
-        html = planBoxHtml(found, planned, planShown, marked);
-    } else if (found) {
-        const fight = queuedFight(state.character);
-        const chosen = fight ? fightLoadout(state.character, fight) : null;
-        if (fight && chosen) {
-            const shown = shownLoadout(found, state.character, chosen.loadout);
-            at = found;
-            html = boxHtml(found, fight, chosen, shown, marked);
-        }
+        html = planBoxHtml(found, planned, planLoadout, marked);
+    } else if (found && fight && chosen) {
+        at = found;
+        html = boxHtml(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
     }
     document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark(el));
     document.querySelectorAll(".mwia-loadout-box").forEach((box) => (html && at && found.panel.contains(box)) || box.remove());
@@ -304,12 +342,12 @@ function planBoxHtml(found, planned, loadout, marked) {
 const fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
 const head = (note) => `<div class="mwia-guide-head"><b>🧭 Loadout for your next fight</b> <span>MWI Advisor${note ? " · " + note : ""}</span></div>`;
 
-function boxHtml(found, fight, chosen, shown, marked) {
+function boxHtml(found, fight, chosen, shown, marked, isPlans = false) {
     const { loadout, why } = chosen;
     const name = esc(loadout.name || "Loadout");
-    // Another loadout open: say which one the fight uses.
-    if (shown && shown.id !== loadout.id) {
-        return head(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}). Open that loadout for its abilities, drinks and food.</div>`;
+    // Another loadout open (or one without abilities and food): say which one the fight uses.
+    if ((shown && shown.id !== loadout.id) || !found.combat) {
+        return head(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}${isPlans ? "; the ⚔ combat plan's loadout" : ""}). Open that loadout for ${isPlans ? "what the plan puts in it" : "its abilities, drinks and food"}.</div>`;
     }
     const settings = g.deps.settings();
     const profile = g.deps.profileOf(loadout);
@@ -321,7 +359,8 @@ function boxHtml(found, fight, chosen, shown, marked) {
     const known = adviceFor(sig);
     // What was read in the panel, to tell why it matched no loadout.
     const read = [...found.abilities.slots.map((s) => abilityName(s.hrid)), ...found.consumables.slots.map((s) => itemName(s.hrid))];
-    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (read: ${esc(read.join(", ") || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
+    const readText = read.length > 12 ? `${read.slice(0, 12).join(", ")} and ${read.length - 12} more` : read.join(", ");
+    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (${found.name ? `named “${esc(found.name)}”, ` : ""}read: ${esc(readText || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
     const intro = `<div class="mwia-guide-note">Next fight: <b>${fightName(fight)}</b> with <b>${name}</b> <span class="mwia-guide-dim">(${why})</span></div>`;
     if (!known) {
         if (g.running?.sig === sig) {

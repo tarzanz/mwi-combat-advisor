@@ -182,7 +182,15 @@ try {
 
     // A changed setting goes to the Pi.
     const posts = [];
-    page.on("request", (r) => r.url().includes("/combat-plan") && posts.push(`${r.method()} ${r.postData() || ""}`));
+    // Firefox (WebDriver BiDi) can't give a request's body: just the method there.
+    const body = (r) => {
+        try {
+            return r.postData() || "";
+        } catch {
+            return "";
+        }
+    };
+    page.on("request", (r) => r.url().includes("/combat-plan") && posts.push(`${r.method()} ${body(r)}`));
     page.on("console", (m) => /combat plan|MWI/.test(m.text()) && posts.push("console: " + m.text()));
     await page.select('[data-setting="cplanDays"]', "14");
     const settingsFile = path.join(piData, "combat-plan", "1", "settings.json");

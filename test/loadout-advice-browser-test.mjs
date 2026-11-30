@@ -30,6 +30,8 @@ character.characterItems.push({ hash: "wc", itemHrid: "/items/wisdom_coffee", it
 character.characterLoadoutMap = {
     1: { name: "Magic", actionTypeHrid: "/action_types/combat", isDefault: true, ordinal: 1, wearableMap, abilityMap: { 1: "/abilities/water_strike" }, foodItemHrids: ["/items/donut", null, null], drinkItemHrids: [null, null, null] },
     2: { name: "Ranged", actionTypeHrid: "/action_types/combat", ordinal: 2, wearableMap, abilityMap: { 1: "/abilities/water_strike" }, foodItemHrids: ["/items/gummy", null, null], drinkItemHrids: ["/items/wisdom_coffee", null, null] },
+    // A loadout for every skill: tools, no abilities, drinks or food (the game shows no such headings for it).
+    3: { name: "All Skills", actionTypeHrid: "", isDefault: true, ordinal: 3, wearableMap, abilityMap: {}, foodItemHrids: [null, null, null], drinkItemHrids: [null, null, null] },
 };
 character.characterActions = [
     { id: 4, actionHrid: "/actions/milking/cow", ordinal: 0 },
@@ -47,13 +49,24 @@ for (const item of Object.values(clientData.itemDetailMap)) {
 // landed after the first slot), each slot with its ⚙ (an icon the game data doesn't know).
 const gear = `<button class="Loadouts_gear"><svg width="16" height="16"><use href="/static/media/misc_sprite.svg#settings"></use></svg></button>`;
 const slot = (sprite, id) => `<div class="Loadouts_slotWrap"><div class="slot"><svg width="40" height="40"><use href="/static/media/${sprite}_sprite.svg#${id}"></use></svg><span class="count">1</span></div>${gear}</div>`;
-const panelRows = (loadout) => `
+// The panel as the game has it: a heading, View All Loadouts and Delete Loadout, the name, then the rest.
+const panelRows = (loadout) => {
+    const combat = Object.keys(loadout.abilityMap).length || [...loadout.foodItemHrids, ...loadout.drinkItemHrids].some(Boolean);
+    return `
+  <div class="Loadouts_title">Loadouts</div>
+  <div class="Loadouts_top"><button>View All Loadouts</button><button>Delete Loadout</button></div>
+  <div class="Loadouts_name"><span>Name</span><svg width="16" height="16"><use href="/static/media/skills_sprite.svg#magic"></use></svg><span>${loadout.name}</span><button>Edit</button></div>
   <div class="Loadouts_buttons"><button>Import Current Setup</button><button>Equip Loadout</button></div>
   <div class="Loadouts_grid"><div class="Loadouts_label">Equipment</div><div class="slot">…</div>
+  ${combat ? panelCombat(loadout) : ""}</div>`;
+};
+const panelCombat = (loadout) => `
   <div class="Loadouts_label">Abilities</div>
   <div class="Loadouts_slotWrap"><div class="slot">Special Ability</div></div>${Object.values(loadout.abilityMap).map((h) => slot("abilities", h.split("/").pop())).join("")}
   <div class="Loadouts_label">Consumables</div>
-  ${[...loadout.foodItemHrids, ...loadout.drinkItemHrids].filter(Boolean).map((h) => slot("items", h.split("/").pop())).join("")}</div>`;
+  ${[...loadout.foodItemHrids, ...loadout.drinkItemHrids].filter(Boolean).map((h) => slot("items", h.split("/").pop())).join("")}`;
+// The combat window beside it, with Abilities and Consumables of its own (and an item list further on).
+const battle = `<div id="battle"><div>Consumables</div>${slot("items", "donut")}${slot("items", "plum_yogurt")}<div>Abilities</div>${slot("abilities", "fireball")}</div><div id="items">${["cheese", "milk", "log", "lumber", "cotton", "egg", "apple", "sugar", "wheat", "blueberry", "orange", "plum", "rough_hide"].map((id) => slot("items", id)).join("")}</div>`;
 
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>.slot { width: 44px; height: 44px; border: 1px solid #556; font-size: 9px } .Loadouts_grid { display: grid; grid-template-columns: repeat(5, 50px); gap: 4px } .Loadouts_label { grid-column: 1 / -1 }</style>
@@ -63,8 +76,8 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
     getCartItem(hrid, level) { return this.cart.find((i) => i.itemHrid === hrid && i.enhancementLevel === level) || null; },
     addToCart(list) { for (const i of list) { const had = this.getCartItem(i.itemHrid, i.enhancementLevel); if (had) had.quantity += i.quantity; else this.cart.push({ ...i }); } return { ok: true }; } } };
 </script><script src="/advisor.user.js"></script></head>
-<body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">Fake game
-  <div id="loadouts" style="width:${MOBILE ? 340 : 560}px">${panelRows(character.characterLoadoutMap[1])}</div></div>
+<body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">Fake game ${battle}
+  <div id="loadouts" style="width:${MOBILE ? 340 : 560}px">${panelRows(character.characterLoadoutMap[3])}</div></div>
 <script>
   const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
   const data = JSON.parse(xhr.responseText);
@@ -120,9 +133,17 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => window.lastType === "init_character_data");
 
-    // Magic open: the fight uses Ranged.
+    // "All Skills" open (no abilities or food): not the combat window's beside it, just which loadout the fight uses.
     await page.waitForSelector(".mwia-loadout-box", { timeout: 15000 });
     let text = await boxText(page);
+    const inPanel = await page.$eval(".mwia-loadout-box", (box) => !!box.closest("#loadouts"));
+    check("with an All Skills loadout open, the box names the fight's loadout – inside the Loadouts panel", inPanel && /uses Ranged/.test(text) && !/Can't tell|Cheese|Plum Yogurt/.test(text), `${inPanel} ${text}`);
+    check("…and marks nothing in the combat window", (await page.$$("#battle [data-mwia-slot], #items [data-mwia-slot]")).length === 0);
+
+    // Magic open: the fight uses Ranged.
+    await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows(character.characterLoadoutMap[1]));
+    await new Promise((r) => setTimeout(r, 1500));
+    text = await boxText(page);
     check("with another loadout open, the box names the fight's loadout", /uses Ranged/.test(text) && /Fly/.test(text) && /set for the queued fight/.test(text), text);
 
     // Ranged open: simulated by itself.
