@@ -1210,21 +1210,34 @@ try {
             { startTime: iso(t0 + 600000), endTime: iso(t0 + 660000), characterActionId: 900, actionHrid: job.hrid, primaryItemHash: "", secondaryItemHash: "", actionCount: 4, drops: { [`${output.itemHrid}::0`]: 4 * output.count }, xpGains: {} },
             // Running: the game gives it an end too (its latest action).
             { startTime: iso(t0 + 660000), endTime: iso(t0 + 690000), characterActionId: 903, actionHrid: job.hrid, primaryItemHash: "", secondaryItemHash: "", actionCount: 2, drops: { [`${output.itemHrid}::0`]: 2 * output.count }, xpGains: {} },
+            // A fight: two hours, coins, a drop and XP.
+            { startTime: iso(t0 - 7200000), endTime: iso(t0), characterActionId: 880, actionHrid: "/actions/combat/fly", primaryItemHash: "", secondaryItemHash: "", actionCount: 500, drops: { "/items/coin::0": 10000, "/items/cotton::0": 50 }, xpGains: { "/skills/magic": 6000, "/skills/stamina": 2000 } },
         ];
         await send({ type: "loot_log_updated", lootLog });
         // The game's log page: newest first, each card with its start in local time.
         await page.evaluate((starts) => {
             const pad = (n) => String(n).padStart(2, "0");
             const stamp = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-            const cards = starts.map((ms, i) => `<div class="card" data-i="${i}"><div>Some job</div><div>Start Time: ${stamp(ms)}</div><div>Duration: 1m</div><div class="drops"></div></div>`).reverse().join("");
+            // Firefox in English shows "11/30/2026, 5:05:43 PM" (a narrow no-break space before PM); a Swedish phone the other form.
+            const english = (ms) => new Date(ms).toLocaleString("en-US");
+            const cards = starts.map((ms, i) => `<div class="card" data-i="${i}"><div>Some job</div><div>Start Time: ${i % 2 ? english(ms) : stamp(ms)}</div><div>Duration: 1m</div><div class="drops"></div></div>`).reverse().join("");
             document.body.insertAdjacentHTML("beforeend", `<div class="loot-page" style="position:fixed;top:0;left:0;right:0;bottom:0;overflow:auto;z-index:5;background:#000;color:#fff"><div>Loot &amp; XP Log</div><button>Refresh</button>${cards}</div>`);
         }, lootLog.map((e) => Date.parse(e.startTime)));
-        await page.waitForFunction(() => document.querySelectorAll(".loot-page .mwia-jobline").length === 3, { timeout: 5000 }).catch(() => null);
-        const lines = await page.evaluate(() => [...document.querySelectorAll(".loot-page .card")].sort((a, b) => a.dataset.i - b.dataset.i).map((card) => {
+        await page.waitForFunction(() => document.querySelectorAll(".loot-page .card .mwia-jobline").length === 4 && document.querySelector(".loot-page .mwia-combat-sum"), { timeout: 5000 }).catch(() => null);
+        const all = await page.evaluate(() => [...document.querySelectorAll(".loot-page .card")].sort((a, b) => a.dataset.i - b.dataset.i).map((card) => {
             const details = card.querySelector(".mwia-jobline details");
             if (details) details.open = true;
             return card.querySelector(".mwia-jobline")?.textContent.replace(/\s+/g, " ") || "";
         }));
+        const lines = all.slice(0, 3);
+        const fight = all[3];
+        const summary = await page.evaluate(() => {
+            const sum = document.querySelector(".loot-page .mwia-combat-sum");
+            if (sum?.querySelector("details")) sum.querySelector("details").open = true;
+            return sum ? { text: sum.textContent.replace(/\s+/g, " "), first: sum.nextElementSibling?.classList.contains("card") } : null;
+        });
+        check("Loot & XP Log: a fight gets its line – loot, XP and both a day", /^🧭 (loot )?\+[\d.,kMB]+ · [\d.,kMB]+\/day · 8,000 XP · 96\.0k XP\/day/i.test(fight) && /Loot: 10,000 Coin/.test(fight) && /Food and drinks (≈|not counted)/.test(fight) && /Magic 6,000 · Stamina 2,000/.test(fight), fight);
+        check("…and the log's fights together above the jobs", summary?.first && /Fights in this log: \+[\d.,kMB]+ · [\d.,kMB]+\/day · 8,000 XP · 96\.0k XP\/day/.test(summary.text) && /Magic 72\.0k · Stamina 24\.0k XP/.test(summary.text) && /1 fight over 2 h 0 min/.test(summary.text), JSON.stringify(summary));
         const inputName = clientData.itemDetailMap[input.itemHrid].name;
         check("Loot & XP Log: a 🧭 line under each skilling job", lines.length === 3 && lines.every((l) => l.startsWith("🧭")), JSON.stringify(lines));
         check("…against the advice kept as it began, materials at what you paid", /margin -?[\d.]+% \([\d.-]+% expected\)/.test(lines[1]) && lines[1].includes("Expected for these 4 actions:") && !lines[1].includes("worked out now") && new RegExp(`Used: ${(4 * settledInput.count).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${inputName} × 777 = [\\d.,k]+ \\(all at what you paid\\)`).test(lines[1]) && lines[1].includes("The advice counted on Artisan Tea."), lines[1]);

@@ -11,12 +11,15 @@ import { ALCHEMY_KINDS, bulkOf, coinCost, successOutputs } from "./alchemy.js";
 import { adviceName, skillingAdvice, skillingMarket } from "./skilling-ui.js";
 import { visible } from "./game-nav.js";
 import { esc, shortCoins } from "./format.js";
+import { combatResult, combatSummary, normalStamp, startStamps } from "./combat-log.js";
+import { combatSetupNow } from "./consumable-guide.js";
 import { compactForecast, emptyLedger, groupHistory, jobGroup, jobReport, keepReport, keyOf, markSent, mergeFromPi, noteFills, runningAction, unsentForPi } from "./job-ledger.js";
 
 const KEY = "mwia-jobs";
 const COIN = "/items/coin";
 const HEADING = /^loot\s*&\s*xp\s*log$/i;
-const START = /^Start Time:\s*(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)/;
+// The start as the game shows it, in the browser's own form ("11/30/2026, 5:05:43 PM", "2026-11-30 17:05:43" …).
+const START = /^Start Time:\s*(.+)$/;
 const MAX_FORECASTS = 60;
 
 // sync: the Pi's job sync (pi-sync.js) when linked; changed: called when something is new for the Pi.
@@ -105,6 +108,7 @@ const levelOfHash = (hash) => Number(String(hash || "").split("::")[3]) || 0;
 const skillOf = (actionHrid) => String(actionHrid || "").split("/")[2] || "";
 // The skilling jobs worth a result: not fights, not Enhancing (luck with the +levels).
 const counted = (actionHrid) => !!actionHrid && !["combat", "enhancing"].includes(skillOf(actionHrid));
+const isCombat = (actionHrid) => skillOf(actionHrid) === "combat";
 
 // The advice for the job that runs now, kept until its log entry shows up.
 // A job's teas and gear are set as it starts – a loadout, or slots changed just
@@ -308,53 +312,135 @@ function schedule() {
     }, 300);
 }
 
-const pad = (n) => String(n).padStart(2, "0");
-// The game shows the start in local time, to the second.
-export function localStamp(ms) {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+// The log's entry a card's start text belongs to: the game's own form of it, else what the browser reads of it.
+function entryLookup(entries) {
+    const byStamp = new Map();
+    const bySecond = new Map();
+    for (const e of entries) {
+        const t = time(e.startTime);
+        for (const stamp of startStamps(t)) if (!byStamp.has(stamp)) byStamp.set(stamp, e);
+        bySecond.set(Math.floor(t / 1000), e);
+    }
+    return (text) => {
+        const stamp = normalStamp(text);
+        const parsed = Date.parse(stamp);
+        return byStamp.get(stamp) || (Number.isFinite(parsed) ? bySecond.get(Math.floor(parsed / 1000)) : undefined) || null;
+    };
 }
 
 function decorate() {
     const heading = [...document.querySelectorAll("div,h1,h2,h3,span")].find((el) => el.children.length === 0 && HEADING.test(el.textContent.trim()) && visible(el));
     if (!heading || !state.lootLog) return;
-    const byStart = new Map(state.lootLog.filter((e) => counted(e.actionHrid) && time(e.startTime) !== null).map((e) => [localStamp(time(e.startTime)), e]));
+    const shown = state.lootLog.filter((e) => (counted(e.actionHrid) || isCombat(e.actionHrid)) && time(e.startTime) !== null);
+    const lookup = entryLookup(shown);
+    const fights = shown.some((e) => isCombat(e.actionHrid)) && (ready() || (whenReady(() => schedule()), false)) ? combatResults(shown) : null;
+    let firstCard = null;
     for (const el of document.querySelectorAll("div,span,p")) {
         if (el.children.length !== 0) continue;
-        const match = START.exec(el.textContent.trim());
-        const e = match && byStart.get(match[1]);
+        const match = START.exec(normalStamp(el.textContent));
+        const e = match && lookup(match[1]);
         if (!e) continue;
         // The entry's card: the first box around the start that holds its duration too.
         let card = el.parentElement;
         for (let i = 0; i < 3 && card && !/Duration/.test(card.textContent); i++) card = card.parentElement;
         if (!card) continue;
+        firstCard ||= card;
         const key = entryKey(e);
-        const report = j.ledger.reports[key];
-        const kept = j.ledger.history[key];
-        const soFar = j.soFar.get(key);
-        const html = running(e)
-            ? soFar && soFar.actions === (Number(e.actionCount) || 0)
-                ? lineHtml(soFar, "running")
-                : `<div class="mwia-dim">🧭 running – the result comes when it ends</div>`
-            : report && kept && !stale(kept, e)
-            ? lineHtml(report)
-            : soFar
-            ? lineHtml(soFar, "ended")
-            : `<div class="mwia-dim">🧭 working it out…</div>`;
+        let html;
+        if (isCombat(e.actionHrid)) html = fights ? combatLineHtml(fights.get(key), running(e)) : `<div class="mwia-dim">🧭 working it out…</div>`;
+        else {
+            const report = j.ledger.reports[key];
+            const kept = j.ledger.history[key];
+            const soFar = j.soFar.get(key);
+            html = running(e)
+                ? soFar && soFar.actions === (Number(e.actionCount) || 0)
+                    ? lineHtml(soFar, "running")
+                    : `<div class="mwia-dim">🧭 running – the result comes when it ends</div>`
+                : report && kept && !stale(kept, e)
+                ? lineHtml(report)
+                : soFar
+                ? lineHtml(soFar, "ended")
+                : `<div class="mwia-dim">🧭 working it out…</div>`;
+        }
         let line = [...card.children].find((c) => c.classList.contains("mwia-jobline"));
         if (!line) {
             line = document.createElement("div");
             line.className = "mwia-jobline";
             card.appendChild(line);
         }
-        if (line.dataset.html !== html) {
-            const open = line.querySelector("details")?.open;
-            line.dataset.html = html;
-            line.innerHTML = html;
-            if (open) line.querySelector("details").open = true;
-        }
+        setLine(line, html);
     }
+    // Above the jobs: all the log's fights together, a day at their pace.
+    let sum = document.querySelector(".mwia-combat-sum");
+    if (fights?.size && firstCard?.parentElement) {
+        if (!sum || sum.nextElementSibling !== firstCard) {
+            sum?.remove();
+            sum = document.createElement("div");
+            sum.className = "mwia-jobline mwia-combat-sum";
+            firstCard.parentElement.insertBefore(sum, firstCard);
+        }
+        setLine(sum, summaryHtml(combatSummary([...fights.values()])));
+    } else sum?.remove();
 }
+
+function setLine(line, html) {
+    if (line.dataset.html === html) return;
+    const open = line.querySelector("details")?.open;
+    line.dataset.html = html;
+    line.innerHTML = html;
+    if (open) line.querySelector("details").open = true;
+}
+
+// --- Fights ---
+
+// Each fight of the log, by its key: its result (combat-log.js), with what it was.
+function combatResults(entries) {
+    const prices = pricesFor(null);
+    const out = new Map();
+    for (const e of entries) {
+        if (!isCombat(e.actionHrid)) continue;
+        const end = time(e.endTime);
+        const hours = end !== null ? Math.max(0, (end - time(e.startTime)) / 3600000) : 0;
+        const kept = combatSetupNow(e.actionHrid);
+        const setup = kept?.zoneHrid === e.actionHrid ? kept.setup : null;
+        const result = combatResult(e, hours, prices, setup?.perHour && Object.keys(setup.perHour).length ? setup.perHour : null);
+        out.set(entryKey(e), { ...result, zoneHrid: e.actionHrid, setupAt: setup?.at || null });
+    }
+    return out;
+}
+
+const skillLabel = (skill) => getClientData()?.skillDetailMap?.[`/skills/${skill}`]?.name || skill.charAt(0).toUpperCase() + skill.slice(1);
+const xpText = (xp) => Object.entries(xp).sort((a, b) => b[1] - a[1]).map(([skill, n]) => `${esc(skillLabel(skill))} ${shortCoins(n)}`).join(" · ");
+const perDay = (n) => (n === null ? "" : ` · ${coins(n)}/day`);
+const xpPerDay = (n) => (n === null ? "" : ` · ${shortCoins(n)} XP/day`);
+
+export function combatLineHtml(r, isRunning = false) {
+    if (!r) return `<div class="mwia-dim">🧭 working it out…</div>`;
+    const counted = !!r.used;
+    const head = `🧭 ${isRunning ? `<span class="mwia-dim">so far:</span> ` : ""}${counted ? "" : `<span class="mwia-dim">loot</span> `}<b class="${r.net >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.net)}</b>${perDay(r.netPerDay)} · <b>${shortCoins(r.xpTotal)} XP</b>${xpPerDay(r.xpPerDay)}`;
+    const lines = [];
+    if (r.loot.length) lines.push(`Loot: ${r.loot.map((l) => `${qty(l.qty)} ${esc(itemName(l.itemHrid))}${levelText(l.level)}${l.itemHrid === COIN ? "" : ` × ${coins(l.unit)} = ${coins(l.total)}`}`).join(" · ")} – <b>${coins(r.lootValue)}</b>.`);
+    else lines.push("No loot.");
+    if (counted) lines.push(`Food and drinks ≈ ${r.used.map((u) => `${qty(Math.round(u.qty))} ${esc(itemName(u.itemHrid))} × ${coins(u.unit)}`).join(" · ")} – <b class="mwia-bad">−${shortCoins(r.usedValue)}</b> <span class="mwia-dim">(an hour as the advisor's analysis of ${esc(actionNameOf(r.zoneHrid))} has them)</span>.`);
+    else lines.push(`<span class="mwia-dim">Food and drinks not counted: no Upgrades analysis of ${esc(actionNameOf(r.zoneHrid))} yet – run one and they are.</span>`);
+    if (r.xpTotal) lines.push(`XP: ${xpText(r.xp)}${r.xpPerDay !== null ? ` – a day at this pace ${shortCoins(r.xpPerDay)}` : ""}.`);
+    lines.push(`Time: ${duration(r.hours)}${r.hours > 0 && r.hours < 0.5 ? ` <span class="mwia-dim">(short – its pace a day is rough)</span>` : ""}.`);
+    if (isRunning) lines.push(`<span class="mwia-dim">Still running: what the log said when it was last fetched (tap Refresh for now).</span>`);
+    lines.push(`<span class="mwia-dim">Loot at the market now, the ${Math.round(MARKET_TAX * 100)}% tax off (chests at what they hold); a day = 24 h at this fight's pace.</span>`);
+    return `<details><summary>${head}</summary>${lines.map((l) => `<p>${l}</p>`).join("")}</details>`;
+}
+
+function summaryHtml(s) {
+    const head = `🧭 <span class="mwia-dim">Fights in this log:</span> <b class="${s.net >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(s.net)}</b>${perDay(s.netPerDay)} · <b>${shortCoins(s.xpTotal)} XP</b>${xpPerDay(s.xpPerDay)}`;
+    const lines = [`${s.fights} fight${s.fights === 1 ? "" : "s"} over ${duration(s.hours)}: loot ${coins(s.lootValue)}${s.usedValue ? `, food and drinks ≈ −${shortCoins(s.usedValue)}` : ""}.`];
+    if (s.xpTotal) lines.push(`XP: ${xpText(s.xp)}.`);
+    if (s.xpPerDay !== null) lines.push(`A day at this pace: ${Object.entries(s.xp).sort((a, b) => b[1] - a[1]).map(([skill, n]) => `${esc(skillLabel(skill))} ${shortCoins((n * 24) / s.hours)}`).join(" · ")} XP.`);
+    if (s.uncounted) lines.push(`<span class="mwia-dim">${s.uncounted === s.fights ? "Food and drinks not counted" : `Food and drinks not counted for ${s.uncounted} of them`}: no Upgrades analysis of the zone yet.</span>`);
+    lines.push(`<span class="mwia-dim">Only the fights the game's log holds; a day = 24 h of fighting at their pace.</span>`);
+    return `<details><summary>${head}</summary>${lines.map((l) => `<p>${l}</p>`).join("")}</details>`;
+}
+
+const actionNameOf = (hrid) => getClientData()?.actionDetailMap?.[hrid]?.name || String(hrid).split("/").pop();
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const signed = (n) => (n >= 0 ? "+" : "−") + shortCoins(Math.abs(n));

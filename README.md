@@ -657,7 +657,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   that price. It follows the job whose *🛒 Materials* you tapped last, else the highest-ranked job using the
   material (open the Skilling tab first).
 - **Job results in the Loot & XP Log** – the game's own log of your last jobs gets a **🧭** line under each finished
-  skilling job (not fights or Enhancing): profit, coins per hour and margin against the advice, tap for the rest. It
+  skilling job (not Enhancing; fights below): profit, coins per hour and margin against the advice, tap for the rest. It
   takes the log's actions, time and drops – counted by the game, also while the page slept – and adds what they
   used: the action's materials (Artisan's saving as expected); for Alchemy the item, its coins, and the catalyst once
   per success (worked out from what the successes dropped). What it made is priced at the market when the result is
@@ -678,7 +678,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   with a Pi that takes orders, the results and purchases are shared between your devices through it: read when the
   log opens (it waits up to 4 s for the Pi) and with every read of the Pi, sent a minute after a change – a
   purchase made on the computer counts for a job seen on the phone, and a result worked out on one device is used as
-  it is on the others.
+  it is on the others. The log's cards are found by their start as the game shows it in your browser's language
+  (*11/30/2026, 5:05:43 PM* in English, *2026-11-30 17:05:43* in Swedish …).
+- **Fights in the Loot & XP Log** – each fight in the log gets a **🧭** line too: what it gave – its drops at the
+  market now, the 4% tax off (coins as they are, chests at what they hold), less the food and drinks it ate an hour
+  as the latest Upgrades analysis of that zone has them (without one, the loot alone, and it says so) – and its XP,
+  each with what a day (24 h) at that fight's pace gives. Tapped: the loot item by item, the food and drinks, the XP
+  per skill and the time. Above the jobs, **Fights in this log** adds all the log's fights together: time, net coins
+  and XP, and a day of fighting at their pace per skill.
 - **Phones** – on a narrow screen the panel fills the screen and wide tables turn into one card per row. On touch
   screens a tap shows the hints that a mouse would show on hover (dotted underline), the round **🧭** button (44 px on a
   touch screen, 36 px with a mouse) can be
