@@ -5,10 +5,11 @@
 // to win. The game's Labyrinth automation can put on a loadout of your choice for each
 // room type, so every monster is judged with the loadout that does best against it.
 
-import { abilityCandidates, gearCandidates } from "./analysis.js";
+import { abilityCandidates, abilityOrderCandidates, gearCandidates } from "./analysis.js";
 import { askPrice } from "./game-data.js";
-import { cloneProfile, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
+import { battleAbilityOrder, cloneProfile, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
 import { runCached } from "./sim-cache.js";
+import { abilityTriggers, cleanTriggers, mergeTelemetry, triggerChanges } from "./triggers.js";
 
 export const SAFE_WIN = 0.9; // "safe": you win at least this share of the rooms
 export const RISKY_WIN = 0.5;
@@ -386,14 +387,19 @@ function edgeOf(m, seed) {
 // streams of two setups part ways within a few attacks (any other ability, say), so every
 // change is compared with one setup now: that one gets several runs, or its luck in one
 // run would count for or against every change.
-// setups: [{ profile, crates, edges: [edge], repeat? }]
+// A setup with telemetry: true has its rooms measured (sim-telemetry.js), one measurement a job
+// in setup.telemetryOut, for the trigger advice.
+// setups: [{ profile, crates, edges: [edge], repeat?, telemetry? }]
 const BASE_REPEAT = 4;
 async function atEdges(pool, data, setups, rooms, seedShift, onProgress) {
     const jobs = [];
     for (const setup of setups) {
         const fighter = roomFighter(setup.profile, data, setup.crates);
         for (let k = 0; k < (setup.repeat || 1); k++) {
-            for (const edge of setup.edges) jobs.push({ ...fighter, monsterHrid: edge.hrid, roomLevel: edge.level, attempts: rooms, seed: seedFor(edge.seed + seedShift + 7919 * k) });
+            for (const edge of setup.edges) {
+                const job = { ...fighter, monsterHrid: edge.hrid, roomLevel: edge.level, attempts: rooms, seed: seedFor(edge.seed + seedShift + 7919 * k) };
+                jobs.push(setup.telemetry ? { ...job, telemetry: true } : job);
+            }
         }
     }
     const results = await runCached(pool, jobs, onProgress);
@@ -404,6 +410,7 @@ async function atEdges(pool, data, setups, rooms, seedShift, onProgress) {
             sums.forEach((sum) => {
                 const r = results[next++];
                 for (const key of Object.keys(sum)) sum[key] += r[key];
+                if (setup.telemetry && r.telemetry) (setup.telemetryOut ||= []).push(r.telemetry);
             });
         }
         return sums;
@@ -465,6 +472,7 @@ const MIN_LEVELS = 0.5; // a change must take you this many room levels further 
 export const LEVELS_PER_MILLION = { frugal: 2, balanced: 0.5, all: 0 };
 const ROUND_ROOMS = 2; // the rounds run twice the rooms of the improvement check
 const CONFIRM_TRIES = 3; // changes tried per round before the list is done
+const TUNE_ROUNDS = 3; // the most changes to the abilities' order and triggers at the end
 
 // A tested change put onto another setup (the list so far).
 function applyCandidate(profile, c) {
@@ -475,7 +483,27 @@ function applyCandidate(profile, c) {
     else if (c.kind === "drop") out.abilities[index] = null;
     else if (c.kind === "dropAll") out.abilities = out.abilities.map((entry, i) => (i === 0 ? entry : null));
     else if (c.kind === "triggers") out.abilityTriggers = { ...out.abilityTriggers, ...Object.fromEntries(out.abilities.filter(Boolean).map((a) => [a.hrid, []])) };
+    else if (c.kind === "trigger") out.abilityTriggers = { ...out.abilityTriggers, [c.hrid]: c.triggers };
+    else if (c.kind === "abilityOrder") {
+        // The abilities named, in that order, in the slots they hold now.
+        const slots = [];
+        out.abilities.forEach((entry, i) => i > 0 && entry && c.order.includes(entry.hrid) && slots.push(i));
+        const entries = slots.map((i) => out.abilities[i]).sort((a, b) => c.order.indexOf(a.hrid) - c.order.indexOf(b.hrid));
+        slots.forEach((slot, k) => (out.abilities[slot] = entries[k]));
+    }
     return out;
+}
+
+// The loadout as built, small: gear, abilities in their slots and every ability's triggers as the
+// game would hold them (its defaults where the loadout sets none) – what the Loadouts panel compares with.
+export function builtSetup(profile, data) {
+    const abilities = (profile.abilities || []).map((a) => (a ? { hrid: a.hrid, level: a.level } : null));
+    return {
+        equipment: Object.fromEntries(Object.entries(profile.equipment || {}).filter(([, e]) => e).map(([slot, e]) => [slot, { hrid: e.hrid, enhancementLevel: e.enhancementLevel || 0 }])),
+        abilities,
+        order: battleAbilityOrder(profile, data).map((e) => e.hrid),
+        abilityTriggers: Object.fromEntries(abilities.filter(Boolean).map((a) => [a.hrid, abilityTriggers(profile, a.hrid, data)])),
+    };
 }
 
 // A loadout for the rooms one attack style is for, from a setup you have: another style
@@ -504,8 +532,8 @@ export async function buildLoadout(pool, profile, data, settings, opts, onProgre
     start.food = [];
     start.drinks = [];
 
-    // Steps of the bar: the curves now (3), the first round (5), up to 6 rounds (1 each).
-    const steps = 14;
+    // Steps of the bar: the curves now (3), the first round (5), up to 6 rounds (1 each), up to 3 tuning rounds (1 each).
+    const steps = 17;
     const part = (from, size) => (done, total) => onProgress?.(Math.round(((from + (size * done) / Math.max(1, total)) * 1000) / steps), 1000);
 
     const before = await simulateCurves(pool, roomFighter(start, data, crates), targets, accuracy.rooms, part(0, 3));
@@ -536,6 +564,7 @@ export async function buildLoadout(pool, profile, data, settings, opts, onProgre
     quiet.abilityTriggers = Object.fromEntries(start.abilities.filter(Boolean).map((a) => [a.hrid, []]));
     candidates.push({ kind: "triggers", slot: "triggers", cost: 0, owned: true, profile: quiet });
 
+    let tested = candidates.length;
     const scoreAt = (edgeList) => (own, base) => edgeList.reduce((sum, edge, i) => sum + Math.max(-50, Math.min(50, (rate(own[i]) - rate(base[i])) / edge.slope)), 0) / edgeList.length;
     const screenRooms = Math.max(20, Math.round(accuracy.improveRooms * SCREEN_SHARE));
     const first = await atEdges(pool, data, [{ profile: start, crates, edges, repeat: BASE_REPEAT }, ...candidates.map((c) => ({ profile: c.profile, crates, edges }))], screenRooms, 0, part(3, 5));
@@ -600,6 +629,45 @@ export async function buildLoadout(pool, profile, data, settings, opts, onProgre
         built = applyCandidate(built, pick);
         now = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part(8 + round, 1));
     }
+    // At the end, free: the order the abilities go in and their triggers, for the loadout as built.
+    // A room starts at full HP and mana and gives 2 minutes, so a zone's triggers can be wrong here.
+    // The rooms at the edges are measured (mana waited for, hits on a nearly dead monster, heals
+    // past full) and the trigger changes that shows (triggers.js) and every other order are tried.
+    const tuning = { rounds: 0, tried: 0, casts: 0 }; // what the tuning looked at, for the record
+    for (let round = 0; round < TUNE_ROUNDS && built.abilities.slice(1).some(Boolean); round++) {
+        const roundEdges = now.map((m, i) => edgeOf(m, 4000 + 10 * round + i));
+        const base = { profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT, telemetry: true };
+        const from = part(14 + round, 1);
+        await atEdges(pool, data, [base], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done, total) => from(done, 2 * total));
+        const telemetry = mergeTelemetry(base.telemetryOut || []);
+        const open = [
+            ...abilityOrderCandidates(built).map(({ order, was }) => ({ kind: "abilityOrder", slot: "abilityOrder", order, was, cost: 0, owned: true })),
+            ...triggerChanges(built, battleAbilityOrder(built, data), telemetry, data, { food: [] })
+                .filter((t) => t.target === "ability")
+                .map((t) => ({ kind: "trigger", slot: "trigger:" + t.hrid, hrid: t.hrid, triggers: cleanTriggers(t.triggers), was: cleanTriggers(t.was), rule: t.rule, cost: 0, owned: true })),
+        ];
+        tested += open.length;
+        tuning.rounds++;
+        tuning.tried += open.length;
+        tuning.casts += Object.values(telemetry.abilities).reduce((sum, a) => sum + a.casts, 0);
+        if (!open.length) break;
+        const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open.map((c) => ({ profile: applyCandidate(built, c), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done, total) => from(total + done, 2 * total));
+        open.forEach((c, i) => (c.roundLevels = scoreAt(roundEdges)(results[i + 1], results[0])));
+        let pick = null;
+        for (const [k, c] of open.filter((c) => c.roundLevels >= MIN_LEVELS).sort((a, b) => b.roundLevels - a.roundLevels).slice(0, CONFIRM_TRIES).entries()) {
+            const check = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 950 + 10 * round + k);
+            c.roundLevels = (c.roundLevels + scoreAt(roundEdges)(check[1], check[0])) / 2;
+            if (c.roundLevels >= MIN_LEVELS) {
+                pick = c;
+                break;
+            }
+        }
+        if (!pick) break;
+        pick.levels = pick.roundLevels;
+        picks.push(pick);
+        built = applyCandidate(built, pick);
+        now = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part(14 + round, 1));
+    }
     const after = now;
     onProgress?.(1000, 1000);
     const strip = ({ profile: _p, ...rest }) => rest;
@@ -615,7 +683,9 @@ export async function buildLoadout(pool, profile, data, settings, opts, onProgre
         // The best of the rest, for "also tested".
         // The best of the rest in the last round, measured from (nearly) the finished list.
         nearMisses: lastRound.filter((c) => !picks.includes(c) && c.roundLevels > 0).sort((a, b) => b.roundLevels - a.roundLevels).slice(0, 6).map((c) => ({ ...strip(c), levels: c.roundLevels })),
-        tested: candidates.length,
+        tested,
+        tuning,
+        setup: builtSetup(built, data),
         profile: built,
     };
 }

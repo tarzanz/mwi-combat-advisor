@@ -54,7 +54,7 @@ function markSent(id, sig) {
 }
 
 // deps: setups() -> [{ id, name, profile }] (every combat and Labyrinth loadout), settings() -> the tab's
-// settings, prepare() -> loads the game's data.
+// settings, prepare() -> loads the game's data, buildFor() -> ids of loadouts marked for the Labyrinth (built whatever the check picks).
 export function startLabyrinthCombat(deps) {
     c.deps = deps;
     // After each sync with the Pi: the game's data if the Pi lacks it, the request if it changed, the newest result.
@@ -139,13 +139,15 @@ export function labyrinthCombatRequest() {
         setups: setups.map((s) => ({ id: String(s.id), name: s.name, profile: slim(s.profile, data) })),
         crates: chosenCrates(settings, character),
         settings: { accuracy, budget: Number(settings.budget) || 0, spending: settings.spending || "balanced" },
+        buildFor: (c.deps.buildFor?.() || []).map(String).filter((id) => setups.some((s) => String(s.id) === id)).sort(),
         who: skillingCharacter(character, state.items, data),
     };
     return { request: { character: { id: characterId(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash(JSON.stringify(body)) };
 }
 
-// Sends the request when it changed (at most every 10 minutes), or at once with now: then the Pi works it out now.
-export function sendRequest(now) {
+// Sends the request when it changed (at most every 10 minutes; at once with force), or at once with now:
+// then the Pi works it out now.
+export function sendRequest(now, force = false) {
     const config = piConfig();
     const id = characterId();
     if (!config || id === null) return Promise.resolve(false);
@@ -155,7 +157,7 @@ export function sendRequest(now) {
             if (built.error) throw new Error(built.error);
             const last = sentLog()[id];
             if (!now && last?.sig === built.sig) return false;
-            if (!now && last && Date.now() - last.at < MIN_SEND_MS) return false;
+            if (!now && !force && last && Date.now() - last.at < MIN_SEND_MS) return false;
             const at = Date.now();
             const response = await fetch(`${config.url}/labyrinth/combat`, {
                 method: "POST",

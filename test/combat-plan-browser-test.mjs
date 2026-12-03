@@ -84,7 +84,29 @@ mkdirSync(path.join(piData, "combat-plan", "1"), { recursive: true });
 writeFileSync(path.join(piData, "combat-plan", "1", "result.json"), JSON.stringify(result));
 writeFileSync(path.join(piData, "combat-plan", "1", "settings.json"), JSON.stringify({ settings: { style: "magic", meleeType: "any", days: 30, reserve: 5e6, charms: false, setupId: "auto", acceptRareDeaths: false }, at: 1 }));
 mkdirSync(path.join(piData, "labyrinth", "combat", "1"), { recursive: true });
-writeFileSync(path.join(piData, "labyrinth", "combat", "1", "result.json"), JSON.stringify({ at: 1, done: true, stage: "done" }));
+// The Pi's Labyrinth build for Magic: Water Strike and Fireball, Fireball first, Water Strike with a trigger of its own.
+const T = (value) => [{ dependencyHrid: "/combat_trigger_dependencies/self", conditionHrid: "/combat_trigger_conditions/current_mp", comparatorHrid: "/combat_trigger_comparators/greater_than_equal", value }];
+const labBuild = {
+    style: "magic",
+    targets: ["/monsters/jungle_sprite"],
+    budget: 25e6,
+    spent: 5e6,
+    starter: null,
+    before: [],
+    after: [],
+    tested: 40,
+    picks: [
+        { kind: "ability", slot: "ability2", hrid: "/abilities/fireball", bookHrid: "/items/fireball", level: 1, books: 1, cost: 5e6, owned: false, levels: 3.1 },
+        { kind: "trigger", slot: "trigger:/abilities/water_strike", hrid: "/abilities/water_strike", triggers: T(40), was: [], cost: 0, owned: true, levels: 0.8 },
+    ],
+    setup: {
+        equipment,
+        abilities: [null, { hrid: "/abilities/fireball", level: 1 }, { hrid: "/abilities/water_strike", level: 6 }],
+        order: ["/abilities/fireball", "/abilities/water_strike"],
+        abilityTriggers: { "/abilities/fireball": [], "/abilities/water_strike": T(40) },
+    },
+};
+writeFileSync(path.join(piData, "labyrinth", "combat", "1", "result.json"), JSON.stringify({ at: 1, done: true, stage: "done", builds: [{ setupId: "7", setupName: "Magic", style: "magic", build: labBuild }] }));
 
 const gear = `<button class="Loadouts_gear"><svg width="16" height="16"><use href="/static/media/misc_sprite.svg#settings"></use></svg></button>`;
 const slot = (sprite, id) => `<div class="Loadouts_slotWrap"><div class="slot"><svg width="40" height="40"><use href="/static/media/${sprite}_sprite.svg#${id}"></use></svg></div>${gear}</div>`;
@@ -213,6 +235,37 @@ try {
     check("the plan's slots glow green", marks.length === 2 && marks.every((m) => m === "right"), JSON.stringify(marks));
     check("nothing simulated in the browser for it", !/Simulating/.test(box));
     await shot(page, `combat-plan-loadouts${MOBILE ? "-mobile" : ""}.png`);
+    check("the box has the switch, on ⚔ Fights", (await page.$eval(".mwia-loadout-box .mwia-purpose-on", (n) => n.dataset.loadoutPurpose).catch(() => null)) === "fights" && /Build Magic for/.test(box), box.slice(0, 120));
+
+    // 🌀 Labyrinth: the Pi's Labyrinth build instead of the plan, and the mark sent to the Pi.
+    await page.$eval('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', (n) => n.click()); // the advisor's window may lie over it here
+    await page.waitForFunction(() => /Labyrinth build/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 20000 });
+    const lab = await page.$eval(".mwia-loadout-box", (n) => n.innerText);
+    const labMarks = await page.$$eval("[data-mwia-slot]", (els) => els.map((e) => e.dataset.mwiaSlot));
+    check("🌀 Labyrinth shows the Pi's Labyrinth build, not the plan", /Labyrinth build/.test(lab) && !/Combat plan/.test(lab) && /Jungle Sprite/.test(lab), lab);
+    check("…what to put in, the order and the triggers to set", /Put in: Fireball/.test(lab) && /Order from the left: Fireball → Water Strike/.test(lab) && /Set the triggers of: Water Strike/.test(lab), lab);
+    check("…the book to buy in the cart button, and that it is the plan's loadout too", /What to buy/.test(lab) && /plan's loadout too/.test(lab) && /only uses its crates/.test(lab), lab);
+    check("…Water Strike, kept, glows green", labMarks.length === 1 && labMarks[0] === "right", JSON.stringify(labMarks));
+    check("the switch is kept in the browser", (await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-loadout-purpose") || "{}")["7"])) === "labyrinth");
+    let labRequest = null;
+    for (let k = 0; k < 40 && !labRequest?.buildFor?.length; k++) {
+        await new Promise((r) => setTimeout(r, 250));
+        try {
+            labRequest = JSON.parse(readFileSync(path.join(piData, "labyrinth", "combat", "1", "request.json"), "utf8"));
+        } catch {
+            labRequest = null;
+        }
+    }
+    check("the Pi is told to build Magic for the Labyrinth", JSON.stringify(labRequest?.buildFor) === '["7"]', JSON.stringify(labRequest?.buildFor));
+    // The box alone: the advisor's window lies over the fake panel here.
+    if (shotDir) await page.$eval(".mwia-panel", (n) => (n.style.visibility = "hidden"));
+    if (shotDir) await (await page.$(".mwia-loadout-box")).screenshot({ path: path.join(shotDir, `combat-plan-loadouts-labyrinth${MOBILE ? "-mobile" : ""}.png`) });
+
+    if (shotDir) await page.$eval(".mwia-panel", (n) => (n.style.visibility = ""));
+    // Back to ⚔ Fights: the plan again.
+    await page.$eval('.mwia-loadout-box [data-loadout-purpose="fights"]', (n) => n.click());
+    await page.waitForFunction(() => /Combat plan/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 10000 }).catch(() => {});
+    check("⚔ Fights brings the plan back", /Combat plan/.test(await page.$eval(".mwia-loadout-box", (n) => n.innerText)));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

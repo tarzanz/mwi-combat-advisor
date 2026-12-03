@@ -216,10 +216,15 @@ try {
     text = await boxText(page);
     check("after a reload the advice is there without simulating", /Drinks and food for/.test(text) && !/Simulating/.test(text), text.slice(0, 200));
 
-    // The fight done: no fight in the queue, no box.
+    // The fight done: no fight in the queue, only the switch for fights or the Labyrinth.
     gameSocket.send(JSON.stringify({ type: "actions_updated", endCharacterActions: [{ ...character.characterActions[1], isDone: true }] }));
+    await page.waitForFunction(() => !/Next fight/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 5000 }).catch(() => {});
+    text = await boxText(page);
+    check("with no fight in the queue the box holds only the switch", /Build Ranged for/.test(text) && /Fights/.test(text) && /Labyrinth/.test(text) && !/Next fight|Simulating/.test(text), text);
+    // All Skills open: no box at all.
+    await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows(character.characterLoadoutMap[3]));
     await page.waitForFunction(() => !document.querySelector(".mwia-loadout-box"), { timeout: 5000 }).catch(() => {});
-    check("with no fight in the queue there is no box", !(await page.$(".mwia-loadout-box")));
+    check("with All Skills open and no fight there is no box", !(await page.$(".mwia-loadout-box")));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

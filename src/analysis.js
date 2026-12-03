@@ -596,7 +596,7 @@ function skillLevelCandidates(profile) {
 // triggers hold is cast, or – without the mana for it – an auto attack, so the order
 // matters. The game puts abilities without a cooldown last in battle, so orders that
 // only differ in where those stand are the same order; each is tried once, as the game casts it.
-function abilityOrderCandidates(profile) {
+export function abilityOrderCandidates(profile) {
     const data = getClientData();
     const slots = slotCounts(profile, data);
     const indices = [];

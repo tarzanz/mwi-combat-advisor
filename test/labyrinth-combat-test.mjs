@@ -40,7 +40,9 @@ const request = {
     character: { id: 1, name: "TestMage" },
     at: 1234,
     version: "test",
-    setups: [{ id: "equipped", name: "Equipped now", profile }],
+    // The second is the same loadout: the check picks the first for every room, and the second is built only for buildFor.
+    setups: [{ id: "equipped", name: "Equipped now", profile }, { id: "lab", name: "Lab copy", profile }],
+    buildFor: ["lab"],
     crates: { coffee: null, food: null },
     settings: { accuracy: "fast", budget: 100000, spending: "all" },
     who: null,
@@ -56,8 +58,15 @@ console.log(`ran in ${ms} ms`);
 check("the result is whole and for the request", result.done === true && result.stage === "done" && result.requestAt === 1234 && result.character === "TestMage" && result.dataHash === "test", JSON.stringify({ done: result.done, stage: result.stage, requestAt: result.requestAt }));
 check("Check the rooms: all ten monsters with a curve", result.lab?.monsters?.length === 10 && result.lab.monsters.every((m) => m.curve.length > 3 && m.setupName === "Equipped now"), String(result.lab?.monsters?.length));
 check("What should I improve: changes measured", result.improve?.candidates?.length > 5 && result.improve.candidates.every((c) => Number.isFinite(c.levels)), String(result.improve?.candidates?.length));
-const build = result.builds?.[0];
-check("Build a loadout for the loadout in its own style", result.builds?.length === 1 && build.style === "magic" && build.build && Array.isArray(build.build.picks) && build.build.after.length > 0 && !build.build.profile, JSON.stringify(build && { style: build.style, error: build.error, picks: build.build?.picks?.length }));
+const build = result.builds?.find((b) => b.setupId === "equipped");
+check("Build a loadout for the picked loadout and the one marked for the Labyrinth", result.builds?.length === 2 && result.builds[1].setupId === "lab" && !!result.builds[1].build && build.style === "magic" && build.build && Array.isArray(build.build.picks) && build.build.after.length > 0 && !build.build.profile, JSON.stringify(build && { style: build.style, error: build.error, picks: build.build?.picks?.length }));
+const setup = build?.build?.setup;
+const abilityHrids = (setup?.abilities || []).filter(Boolean).map((a) => a.hrid);
+check("the build says the loadout as built: gear, abilities, their order and every ability's triggers", !!setup && Object.keys(setup.equipment).length > 0 && abilityHrids.length > 0 && setup.order.every((h) => abilityHrids.includes(h)) && abilityHrids.every((h) => Array.isArray(setup.abilityTriggers[h])), JSON.stringify(setup && { abilities: abilityHrids, order: setup.order, triggers: Object.keys(setup.abilityTriggers) }));
+check("the order and triggers were tuned from measured rooms (the abilities' casts counted)", build?.build?.tuning?.rounds >= 1 && build.build.tuning.casts > 0, JSON.stringify(build?.build?.tuning));
+const tuned = build?.build?.picks?.filter((p) => p.kind === "abilityOrder" || p.kind === "trigger") || [];
+console.log(`picks: ${(build?.build?.picks || []).map((p) => p.kind + ":" + (p.hrid || p.order?.join(">") || "")).join(", ") || "none"}; tested ${build?.build?.tested}`);
+check("a tuned order or trigger, if any, is a whole change", tuned.every((p) => p.levels >= 0.5 && (p.kind === "abilityOrder" ? p.order.length > 1 : Array.isArray(p.triggers) && p.triggers.every((t) => t.conditionHrid && t.dependencyHrid))), JSON.stringify(tuned));
 check("the market file's time is kept", result.pricesAt === 1794776760000);
 const progress = JSON.parse(readFileSync(path.join(charDir, "progress.json"), "utf8"));
 check("progress written", ["check", "improve", "build"].includes(progress.stage) && progress.total > 0, JSON.stringify(progress));

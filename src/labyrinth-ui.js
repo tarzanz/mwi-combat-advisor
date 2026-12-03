@@ -2,7 +2,7 @@
 // loadouts, which to shroud or go around, what would take you further, and a loadout
 // built for the rooms one attack style is for.
 
-import { abilityName, itemName, monsterName } from "./game-data.js";
+import { abilityName, getClientData, itemName, monsterName } from "./game-data.js";
 import { esc, shortCoins } from "./format.js";
 import {
     ATTACK_STYLES,
@@ -22,6 +22,7 @@ import {
     yourMatch,
 } from "./labyrinth.js";
 import { SKIP_NEVER } from "./labyrinth-skip.js";
+import { describeTriggers } from "./triggers.js";
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const pctText = (x) => `${Math.round(100 * x)}%`;
@@ -187,6 +188,8 @@ function improveHtml(improve) {
 
 // ---------- the loadout builder ----------
 
+const triggerText = (list) => (getClientData() ? describeTriggers(list, getClientData()) : `${list.length} conditions`);
+
 function pickText(p, coins) {
     const gear = (hrid, level) => `${esc(itemName(hrid))}${level ? " +" + level : ""}`;
     const levels = `<span class="mwia-dim">≈ +${p.levels.toFixed(1)} room levels</span>`;
@@ -200,6 +203,8 @@ function pickText(p, coins) {
     if (p.kind === "triggers") return `Run your abilities <b>without triggers</b> (cast as soon as they're ready) – free · ${levels}`;
     if (p.kind === "drop") return `Take <b>${esc(abilityName(p.hrid))}</b> off – free · ${levels}`;
     if (p.kind === "dropAll") return `Take <b>all abilities</b> off (auto attacks only) – free · ${levels}`;
+    if (p.kind === "abilityOrder") return `Abilities in this order: <b>${p.order.map((h) => esc(abilityName(h))).join(" → ")}</b> – free · ${levels}`;
+    if (p.kind === "trigger") return `Triggers of <b>${esc(abilityName(p.hrid))}</b>: ${esc(triggerText(p.triggers))} <span class="mwia-dim">(was ${esc(triggerText(p.was))})</span> – free · ${levels}`;
     return "";
 }
 
@@ -218,7 +223,7 @@ function buildHtml(build, data, settings, busy, settingsHtml, cartButton, coins)
     const targets = monstersFor(data, style).map((h) => esc(monsterName(h)));
     let html = `<h3>Build a loadout for the Labyrinth</h3>
       <p>Starts from your gear (<b>Gear from</b>) with a weapon for the style – yours, else the cheapest – and tries every piece of gear, every ability
-      (new, or levelled with books), taking abilities off and running them without triggers against the room types weak to that style, at the room level where you now
+      (new, or levelled with books), taking abilities off and running them without triggers – and at the end their order and triggers – against the room types weak to that style, at the room level where you now
       win about half. Ranked by room levels per coin – for winning 2-minute duels, not for XP or loot.</p>
       <div class="mwia-settings"><label title="The attack style to build for; the room types weak to it are the targets">Fight as
         <select data-setting="labyStyle">${ATTACK_STYLES.map((s) => `<option value="${s}" ${s === style ? "selected" : ""}>${cap(s)}</option>`).join("")}</select></label></div>
@@ -396,7 +401,7 @@ export function labyrinthExportLines(lab, improve, build, settings) {
     }
     if (improve) for (const c of improve.candidates.filter((c) => c.kind !== "swap" && c.levels >= 0.5).sort((a, b) => b.levels - a.levels)) lines.push(`Work on: ${c.label} ≈ +${c.levels.toFixed(1)} room levels`);
     if (build) {
-        lines.push(`Built ${build.style} loadout for ${shortCoins(build.spent)}${build.starter ? ` with ${itemName(build.starter.hrid)}` : ""}: ${build.picks.map((p) => (p.kind === "triggers" ? "no triggers" : p.kind === "dropAll" ? "no abilities" : p.kind === "drop" ? "without " + abilityName(p.hrid) : p.kind === "gear" ? itemName(p.hrid) + (p.enhancementLevel ? " +" + p.enhancementLevel : "") : abilityName(p.hrid) + (p.kind === "abilityLevel" ? ` ${p.level}` : ""))).join(", ") || "nothing"}`);
+        lines.push(`Built ${build.style} loadout for ${shortCoins(build.spent)}${build.starter ? ` with ${itemName(build.starter.hrid)}` : ""}: ${build.picks.map((p) => (p.kind === "triggers" ? "no triggers" : p.kind === "abilityOrder" ? "order " + p.order.map(abilityName).join(">") : p.kind === "trigger" ? `${abilityName(p.hrid)} triggers ${triggerText(p.triggers)}` : p.kind === "dropAll" ? "no abilities" : p.kind === "drop" ? "without " + abilityName(p.hrid) : p.kind === "gear" ? itemName(p.hrid) + (p.enhancementLevel ? " +" + p.enhancementLevel : "") : abilityName(p.hrid) + (p.kind === "abilityLevel" ? ` ${p.level}` : ""))).join(", ") || "nothing"}`);
         for (const m of build.after) lines.push(`  ${monsterName(m.hrid)}: 50% at ${m.half === null ? "<5" : Math.round(m.half)}`);
     }
     return lines;

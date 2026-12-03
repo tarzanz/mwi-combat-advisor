@@ -331,6 +331,16 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   have. The advice is kept in the browser until the loadout's gear, abilities, drinks or food, the zone or the
   focus change (once you've saved the advised loadout it says ✓ without simulating again); *↻ Simulate again*
   works it out anew. Nothing is changed in the game: you set the slots and save the loadout.
+  - **⚔ Fights or 🌀 Labyrinth** – at the top of the box, for every combat loadout open in the panel (with a fight
+    queued or not): what the loadout is built for, kept in the browser per loadout. *⚔ Fights* is all of the above
+    (the ⚔ plan's loadout, else the next fight simulated). *🌀 Labyrinth* shows the Pi's nightly Labyrinth build for
+    it instead – the abilities to put in and take out (slots green or red), their order, the triggers to set (the
+    trigger window's ▶ Fill in fills in the build's), the gear to wear and 🛒 for what to buy – compared with the
+    loadout as it is now, so it turns green as you change it; drinks and food aren't used there (only the crates).
+    The Pi builds every loadout marked 🌀 every night, whatever room types the check picks it for; the box says which
+    those are, to set in the game's Labyrinth automation. A loadout that is also the ⚔ plan's is said to be: the
+    plan and the Labyrinth want other abilities and triggers, so a loadout of its own for the Labyrinth saves
+    switching back and forth. A Labyrinth-type loadout is always for the Labyrinth.
 - **📈 Plan (N days ahead, worked out on your Pi)** – which order of 8-hour skilling jobs leaves your character
   worth the most in 30 days (7 to 90): keep to what earns most now (say Tailoring), or first level another skill
   towards a job or a tool that unlocks soon. The browser sends your character (levels, XP, buffs, teas, tools,
@@ -467,7 +477,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the Pi is doing now and when the next run is. The Pi's check is used like your own: for the room guide, the
     automation's marks, the skip levels and the map – unless you tap *Check the rooms* here afterwards, which is then
     newer until the next night. Under *Upgrades for each loadout* every built loadout is shown as *Build a loadout*
-    shows one: what to buy or change, with 🛒, and the room levels before and after.
+    shows one: what to buy or change, with 🛒, and the room levels before and after. Loadouts marked 🌀 Labyrinth in
+    the game's Loadouts panel are built too, picked by the check or not (marking one sends the loadouts at once).
   - **Room guide** – one tile per room type: the loadout to put on (✅ / ⚠) or *Shroud or go around* (✖, with the
     best loadout and its win rate), at the floor or room level you pick, and the deepest floor where it is safe.
   - **Check the rooms** – every saved combat (and Labyrinth) loadout, and what you wear now if no loadout matches it,
@@ -525,7 +536,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **Build a loadout for the Labyrinth** – *Fight as* stab, slash, smash, ranged or magic: the room types weak to it
     are the targets. Starts from *Gear from* with a weapon for the style (yours, else the cheapest) and tests every
     piece of gear and ability (new, or levelled with books) within the budget, taking abilities off (spells in a
-    crossbow loadout can cost more than they give) and running abilities without triggers. Round by round, the best
+    crossbow loadout can cost more than they give) and running abilities without triggers. At the end, free, the
+    abilities' order and triggers are tuned for the rooms: the rooms at the edge are measured (an ability waiting for
+    its mana, hits on a nearly dead monster, heals past full, an area spell set for more monsters than a room ever
+    holds – "enemies up ≥ 3" never goes off against one) and those trigger changes and every other order are tried,
+    up to 3, each at least half a room level. Round by round, the best
     change is taken – free ones first, then the most room levels per coin, as *Spending* allows (Frugal 2 levels per
     1M, Balanced 0.5, All in anything) – after a second check with other seeds, and the rest are measured again from
     there, until nothing takes you half a level further. Nothing is sold: what the loadout replaces is still worn in
@@ -804,6 +819,7 @@ node test/price-history-browser-test.mjs /tmp             # price history: marke
 node test/pi-server-test.mjs                              # the Pi's history, server, key and CORS in Node
 node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the nightly combat rooms and simulated runs, Pi down, unlink
 node test/labyrinth-combat-test.mjs                        # the Pi's nightly Labyrinth combat run (dist/pi-labyrinth-combat.mjs, after npm run build) and its store
+node test/triggers-test.mjs                               # the trigger advice's rules (an area spell set for more monsters than ever come at once)
 node test/combat-plan-test.mjs                             # the ⚔ combat plan on the Pi (dist/pi-combat-plan.mjs, after npm run build) and its store
 node test/horizon-test.mjs                                # the 📈 plan in Node: blocks, the market's share, coins, tools, clothes, +levels, house, training, cautious prices, no community buffs
 node test/horizon-browser-test.mjs /tmp                   # the 📈 plan end to end: snapshot to a real Pi, ▶ Plan now, the tab, the blue dot

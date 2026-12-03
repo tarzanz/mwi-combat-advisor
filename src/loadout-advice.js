@@ -5,25 +5,33 @@
 // changes). Abilities and drinks or food in the panel that the advice takes out
 // glow red. 🛒 8 h / 🛒 24 h top up every advised drink and food in the MWITools
 // cart, at the pace the simulation used them, less what you have.
+//
+// Each combat loadout can be marked for fights or for the Labyrinth (the switch at the top of
+// the box, kept in the browser). Marked 🌀 Labyrinth, the box shows the Pi's nightly Labyrinth
+// build for it instead – abilities, their order and triggers, and gear for 2-minute duels from
+// full HP and mana – and the Pi builds for it every night whatever the room check picks.
 
-import { abilityName, actionName, getClientData, itemName } from "./game-data.js";
+import { abilityName, actionName, getClientData, itemName, monsterName } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
 import { LOADOUT_ROUNDS } from "./analysis.js";
-import { combatLoadouts, slotCounts } from "./profile.js";
-import { cleanTriggers } from "./triggers.js";
+import { battleAbilityOrder, combatLoadouts, slotCounts } from "./profile.js";
+import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 
 const SCAN_MS = 400;
 const STORE_KEY = "mwia-loadout-advice";
+const PURPOSE_KEY = "mwia-loadout-purpose"; // loadout id -> "labyrinth" (fights when not set)
+const LABYRINTH_TYPE = "/action_types/labyrinth";
 const KEEP = 8; // analyses kept in the browser
 export const CART_HOURS = [8, 24];
 const WAIT_MS = 3000; // a look again while the advisor is busy with something else
 const COMBAT_ACTIONS = "/actions/combat/";
 
 // running: { sig, done, total, round } while a simulation runs; failed: sig -> message.
-const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null };
+// laby: { loadoutId, setup } while the box shows a Labyrinth build (for the trigger window's ▶ Fill in).
+const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null };
 
 const ours = (el) => el.closest('[class*="mwia"]');
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
@@ -32,7 +40,9 @@ const n = (v) => Math.round(v).toLocaleString("en-US");
 
 // deps: settings(), prepare() -> loads the game data and prices, busy() -> true while the advisor runs another analysis,
 // profileOf(loadout) -> the profile that fights with it (null before the game data is in),
-// analyze(loadout, zone, onProgress) -> analyzeLoadout's result, addToCart(items) -> the cart outcome.
+// analyze(loadout, zone, onProgress) -> analyzeLoadout's result, addToCart(items) -> the cart outcome,
+// plan() -> the ⚔ plan's loadout and phase, labyrinth() -> the Pi's Labyrinth state (combatState()),
+// labyrinthNow() -> asks the Pi to work the Labyrinth out now, onPurpose() -> a loadout's mark changed.
 export function startLoadoutAdvice(deps) {
     g.deps = deps;
     onStateChange(() => scheduleScan());
@@ -42,6 +52,9 @@ export function startLoadoutAdvice(deps) {
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
 }
+
+// Shows the box again (the Pi's Labyrinth result came in, say).
+export const refreshLoadoutBox = () => g.deps && scheduleScan();
 
 function scheduleScan() {
     if (g.scanTimer) return;
@@ -251,6 +264,55 @@ export function cartItems(entry, hours, haveOf = have) {
         .filter((i) => i.quantity > 0);
 }
 
+// ---------- fights or the Labyrinth ----------
+
+function purposes() {
+    try {
+        const map = JSON.parse(localStorage.getItem(PURPOSE_KEY) || "{}");
+        return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+    } catch {
+        return {};
+    }
+}
+
+// "labyrinth" or "fights": what a loadout is built for. A Labyrinth loadout (its own type) always is for the Labyrinth.
+export function loadoutPurpose(loadout) {
+    if (loadout?.actionTypeHrid === LABYRINTH_TYPE) return "labyrinth";
+    return purposes()[String(loadout?.id)] === "labyrinth" ? "labyrinth" : "fights";
+}
+
+function setPurpose(id, purpose) {
+    const map = purposes();
+    if (purpose === "labyrinth") map[String(id)] = "labyrinth";
+    else delete map[String(id)];
+    try {
+        localStorage.setItem(PURPOSE_KEY, JSON.stringify(map));
+    } catch {
+        // kept for this page only: not at all, then
+    }
+    g.deps.onPurpose?.();
+}
+
+// The ids of the combat loadouts marked for the Labyrinth (that still exist), for the Pi's builds.
+export function labyrinthLoadoutIds(character = state.character) {
+    const map = purposes();
+    return combatLoadouts(character).filter((l) => map[l.id] === "labyrinth").map((l) => l.id);
+}
+
+// The Labyrinth build's triggers for an ability, while the box shows that build: for ▶ Fill in.
+export function labyrinthTriggerAdvice(hrid) {
+    const triggers = g.laby?.setup?.abilityTriggers?.[hrid];
+    return triggers ? { triggers } : null;
+}
+
+function purposeHtml(loadout) {
+    if (loadout.actionTypeHrid === LABYRINTH_TYPE) return "";
+    const now = loadoutPurpose(loadout);
+    const button = (value, label, title) =>
+        `<button class="mwia-guide-cart${now === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now === value ? ' aria-pressed="true"' : ""}>${label}</button>`;
+    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button("fights", "⚔ Fights", "Advice for fighting in a zone: the ⚔ plan's, or a simulation of your next fight")} ${button("labyrinth", "🌀 Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build – abilities, their order and triggers, gear")}</div>`;
+}
+
 // ---------- the box ----------
 
 function scan() {
@@ -266,12 +328,21 @@ function scan() {
     const chosen = fight ? fightLoadout(state.character, fight) : null;
     const shown = found ? shownLoadout(found, state.character, planned ? { id: planned.setupId } : chosen?.loadout) : null;
     const planLoadout = planned ? combatLoadouts(state.character).find((l) => l.id === planned.setupId) : null;
-    if (found && planLoadout && (shown?.id === planned.setupId || (!shown && found.combat && chosen?.loadout.id === planned.setupId))) {
+    // The switch: for a combat loadout shown in the panel (or a Labyrinth loadout, which needs none).
+    const switchable = found?.combat && shown && (!shown.actionTypeHrid || shown.actionTypeHrid === "/action_types/combat" || shown.actionTypeHrid === LABYRINTH_TYPE) ? shown : null;
+    if (found) g.laby = null; // kept while the panel is out of sight (the trigger window over it)
+    if (switchable && loadoutPurpose(switchable) === "labyrinth") {
         at = found;
-        html = planBoxHtml(found, planned, planLoadout, marked);
+        html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+    } else if (found && planLoadout && (shown?.id === planned.setupId || (!shown && found.combat && chosen?.loadout.id === planned.setupId))) {
+        at = found;
+        html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout, marked);
     } else if (found && fight && chosen) {
         at = found;
-        html = boxHtml(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
+        html = (switchable ? purposeHtml(switchable) : "") + boxHtml(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
+    } else if (switchable) {
+        at = found;
+        html = purposeHtml(switchable);
     }
     document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark(el));
     document.querySelectorAll(".mwia-loadout-box").forEach((box) => (html && at && found.panel.contains(box)) || box.remove());
@@ -337,6 +408,90 @@ function planBoxHtml(found, planned, loadout, marked) {
     const intro = `<div class="mwia-guide-note">The ⚔ plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; red: take it out.</div>`;
     const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">✓ Everything as the plan says.</div>`;
     return `<div class="mwia-guide-head"><b>⚔ Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
+}
+
+// The Pi's Labyrinth build for this loadout: slots it keeps green, the rest red, and what to put
+// in, the order, the triggers and the gear listed – compared with the loadout as it is now, so
+// it turns green as you change it. Drinks and food aren't used in the Labyrinth (only its crates).
+function labyBoxHtml(found, loadout, marked, isPlans) {
+    const head = (note) => `<div class="mwia-guide-head"><b>🌀 Labyrinth build</b> <span>MWI Advisor${note ? " · " + note : ""}</span></div>`;
+    const lab = g.deps.labyrinth?.() || {};
+    const nowButton = (label) => `<button class="mwia-guide-cart" data-loadout-laby-now="1" ${lab.waiting || lab.sending || g.deps.busy() ? "disabled" : ""}>${label}</button>`;
+    if (!lab.linked) return head("") + `<div class="mwia-guide-note mwia-guide-dim">The Labyrinth builds are worked out on your Pi – link it in the advisor's settings.</div>`;
+    if (!lab.works) return head("") + `<div class="mwia-guide-note mwia-guide-dim">Your Pi doesn't work out the Labyrinth yet – update it (git pull, docker compose up -d --build).</div>`;
+    const result = lab.result;
+    const entry = result?.builds?.find((b) => b.setupId === loadout.id);
+    const name = esc(loadout.name || "Loadout");
+    const running = lab.waiting ? `<div class="mwia-guide-note mwia-guide-dim">The Pi is working on it now${lab.status?.progress ? ` (${esc(lab.status.progress.stage)} ${Math.round((100 * lab.status.progress.done) / Math.max(1, lab.status.progress.total))}%)` : ""}.</div>` : "";
+    if (!entry || (!entry.build && !entry.error)) {
+        return head("") + `<div class="mwia-guide-note">The Pi hasn't built <b>${name}</b> for the Labyrinth yet. It does every night from now on, or now (it takes a while; you can close the game meanwhile).</div>` + running + (lab.waiting ? "" : nowButton("▶ Work it out on the Pi now"));
+    }
+    if (entry.error) return head("") + `<div class="mwia-guide-note mwia-guide-low">The Pi could not build it: ${esc(entry.error)}</div>` + running + nowButton("▶ Try again on the Pi");
+    const build = entry.build;
+    const when = result.at ? new Date(result.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const rooms = (result.lab?.monsters || []).filter((m) => m.setupId === loadout.id).map((m) => monsterName(m.hrid));
+    const targets = (build.targets || []).map(monsterName);
+    let html = head(when ? `Pi, ${esc(when)}` : "");
+    html += `<div class="mwia-guide-note">For the ${esc(build.style || "")} rooms: <b>${esc(targets.join(", ") || "–")}</b>. 2-minute duels from full HP and mana – no XP, no loot.</div>`;
+    if (!build.setup) {
+        return html + `<div class="mwia-guide-note mwia-guide-dim">Built by an older advisor: the abilities' order and triggers come with the Pi's next run.</div>` + running + (lab.waiting ? "" : nowButton("▶ Work it out on the Pi now"));
+    }
+    const want = build.setup;
+    const data = getClientData();
+    const profile = g.deps.profileOf(loadout);
+    if (!profile || !data) {
+        g.loading ||= g.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => (g.loading = null));
+        return html + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data…</div>`;
+    }
+    g.laby = { loadoutId: loadout.id, setup: want };
+    const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
+    for (const slot of found.abilities.slots) {
+        if (!slot.hrid) continue;
+        const right = wantAbilities.has(slot.hrid);
+        const value = right ? "right" : "wrong";
+        const title = right ? `${abilityName(slot.hrid)}: as the Labyrinth build says (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} – the Labyrinth build doesn't use it (MWI Advisor)`;
+        if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
+        if (slot.el.title !== title) slot.el.title = title;
+        marked.add(slot.el);
+    }
+    const lines = [];
+    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
+    const putIn = [...wantAbilities].filter((h) => !has.has(h));
+    const takeOut = [...has].filter((h) => !wantAbilities.has(h));
+    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
+    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
+    const order = battleAbilityOrder(profile, data).map((e) => e.hrid);
+    if (!putIn.length && !takeOut.length && want.order.length > 1 && want.order.join() !== order.join()) {
+        lines.push(planLine(`<b>In this order:</b> ${esc(want.order.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && want.order.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(want.order.map(abilityName).join(" → "))}</div>`);
+    const triggers = [...wantAbilities].filter((h) => has.has(h) && JSON.stringify(cleanTriggers(want.abilityTriggers[h] || [])) !== JSON.stringify(abilityTriggers(profile, h, data)));
+    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(⚙, then ▶ Fill in and Save)</span>`));
+    const wear = [];
+    for (const [slot, w] of Object.entries(want.equipment || {})) {
+        const now = profile.equipment?.[slot];
+        if (now && now.hrid === w.hrid && (now.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+        wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
+    }
+    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    const buy = labyCart(build);
+    html += lines.length ? lines.join("") : `<div class="mwia-guide-note">✓ Everything as the Labyrinth build says.</div>`;
+    const gain = (build.picks || []).reduce((sum, p) => sum + (p.levels || 0), 0);
+    if (build.picks?.length) html += `<div class="mwia-guide-note mwia-guide-dim">All of it ≈ +${gain.toFixed(1)} room levels on those rooms (${build.picks.length} change${build.picks.length === 1 ? "" : "s"}; the Labyrinth tab lists each).</div>`;
+    if (buy.length) html += `<div class="mwia-guide-hours">${cartButton(buy, null)}</div>`;
+    html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : `The room check picks another loadout for every room type now`} – set it for those room types in the game's Labyrinth automation.</div>`;
+    if (isPlans) html += `<div class="mwia-guide-note mwia-guide-low">${name} is the ⚔ plan's loadout too, and the plan and the Labyrinth want other abilities and triggers: a loadout of its own for the Labyrinth saves switching back and forth.</div>`;
+    return html + running + statusHtml();
+}
+
+// What the Labyrinth build buys: gear not owned (not to be enhanced yourself) and ability books.
+function labyCart(build) {
+    const items = [];
+    if (build.starter && !build.starter.owned) items.push({ hrid: build.starter.hrid, quantity: 1, enhancementLevel: build.starter.enhancementLevel || 0 });
+    for (const p of build.picks || []) {
+        if (p.kind === "gear" && !p.owned && !p.enhance) items.push({ hrid: p.hrid, quantity: 1, enhancementLevel: p.enhancementLevel || 0 });
+        if ((p.kind === "ability" || p.kind === "abilityLevel") && p.cost && p.bookHrid) items.push({ hrid: p.bookHrid, quantity: p.books || 1, enhancementLevel: 0 });
+    }
+    return items;
 }
 
 const fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
@@ -463,8 +618,8 @@ const statusHtml = () => (g.status ? `<div class="mwia-guide-status">${esc(g.sta
 
 function cartButton(items, hours) {
     if (!items.length) return `<button class="mwia-guide-cart" disabled title="You have enough for ${hours} h">✓ ${hours} h</button>`;
-    const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", ");
-    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">🛒 ${hours} h</button>`;
+    const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ");
+    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">🛒 ${hours === null ? "What to buy" : `${hours} h`}</button>`;
 }
 
 // Red: an ability, drink or food in the panel that the advice takes out.
@@ -490,6 +645,25 @@ function unmark(el) {
 }
 
 async function onClick(event) {
+    const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
+    if (purpose) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPurpose(purpose.dataset.loadoutId, purpose.dataset.loadoutPurpose);
+        scheduleScan();
+        return;
+    }
+    const now = event.target.closest?.(".mwia-loadout-box [data-loadout-laby-now]");
+    if (now) {
+        event.preventDefault();
+        event.stopPropagation();
+        g.status = "";
+        Promise.resolve(g.deps.labyrinthNow?.())
+            .catch((error) => (g.status = error?.message || String(error)))
+            .finally(scheduleScan);
+        scheduleScan();
+        return;
+    }
     const again = event.target.closest?.(".mwia-loadout-box [data-loadout-again]");
     if (again) {
         event.preventDefault();

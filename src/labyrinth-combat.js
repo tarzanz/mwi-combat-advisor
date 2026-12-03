@@ -6,7 +6,7 @@
 
 import { analyzeImprovements, analyzeLabyrinth, buildLoadout, yourStyle } from "./labyrinth.js";
 
-// request: { setups: [{ id, name, profile }], crates: { coffee, food }, settings: { accuracy, budget, spending } }
+// request: { setups: [{ id, name, profile }], crates: { coffee, food }, settings: { accuracy, budget, spending }, buildFor?: [setup id] }
 // onStage(stage, partial): called as each part is done, so what is ready can be kept.
 // onProgress(stage, done, total).
 export async function runLabyrinthCombat(pool, request, data, { enhanceCost = null, onStage = () => {}, onProgress = () => {} } = {}) {
@@ -25,8 +25,10 @@ export async function runLabyrinthCombat(pool, request, data, { enhanceCost = nu
     out.improve = await analyzeImprovements(pool, setups, data, settings, out.lab, (done, total) => onProgress("improve", done, total));
     onStage("improve", out);
 
-    // A build for every loadout the check picked for a monster, in that loadout's style.
-    const picked = [...new Set(out.lab.monsters.map((m) => m.setupId))].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
+    // A build for every loadout the check picked for a monster, in that loadout's style, and for
+    // every loadout marked 🌀 Labyrinth in the game's Loadouts panel (request.buildFor).
+    const wanted = [...out.lab.monsters.map((m) => m.setupId), ...(request.buildFor || []).map(String)];
+    const picked = [...new Set(wanted)].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
     for (const [i, setup] of picked.entries()) {
         const style = yourStyle(setup.profile, data);
         try {

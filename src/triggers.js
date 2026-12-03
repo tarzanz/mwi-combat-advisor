@@ -11,6 +11,7 @@
 //             "target's HP ≥ half / one typical hit";
 // - aoe:      an area ability with more than one monster up at times – "monsters up ≥ 1, 2, …" up to
 //             the most the zone brings at once (a higher bar only when it often went off on fewer);
+//             and one that asks for more monsters than ever come at once, so it never goes off;
 // - heal:     a heal that goes past full or goes off for a scratch – "missing HP ≥" a part of what it heals;
 // - food:     HP or MP food eaten later (less food) or earlier (when you die or run dry).
 // Buffs and drinks keep "is inactive": they already go off as soon as they can.
@@ -136,9 +137,11 @@ export function triggerChanges(profile, battle, telemetry, data, options = {}) {
                 }
             }
         }
-        // aoe: how many monsters must be up.
-        if (kinds.includes("damage:allEnemies") && telemetry.maxEnemies >= 2) {
-            const now = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+        // aoe: how many monsters must be up – also when it asks for more than ever come at once
+        // (never cast: "enemies up ≥ 3" against the Labyrinth's single monster).
+        const aoeNow = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+        if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || (telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies))) {
+            const now = aoeNow;
             const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum, [n, count]) => sum + (Number(n) < k ? count : 0), 0);
             for (let k = 1; k <= telemetry.maxEnemies; k++) {
                 if (k === now) continue;

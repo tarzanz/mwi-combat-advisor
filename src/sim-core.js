@@ -109,11 +109,18 @@ export async function runLabyrinthSim(job) {
             await processEvent(event);
             if (out.attempts >= job.attempts) simulator.simulationTime = Infinity;
         };
-        await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+        let lastStart = 0;
+        const simulate = async () => {
+            await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+            lastStart = open?.start ?? simulator.simulationTime;
+        };
+        // Measured (job.telemetry): what the trigger advice rests on, as in a zone (sim-telemetry.js).
+        const [, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
         out.winSeconds.sort((a, b) => a - b);
         const at = (q) => (out.winSeconds.length ? out.winSeconds[Math.min(out.winSeconds.length - 1, Math.floor(q * out.winSeconds.length))] : null);
         const { winSeconds, ...counts } = out;
-        return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9) };
+        const hours = Number.isFinite(lastStart) ? lastStart / ONE_HOUR : 0;
+        return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9), ...(telemetry ? { telemetry: { ...telemetry, maxEnemies: Math.max(1, telemetry.maxEnemies), hours } } : {}) }; // a room holds one monster
     } finally {
         Math.random = nativeRandom;
     }

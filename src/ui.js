@@ -54,7 +54,7 @@ import { startToolNotice } from "./tool-notice.js";
 import { startTaskBoard } from "./task-board-ui.js";
 import { fightOption, judgeMonsterTask, monsterZones, taskRewards } from "./task-board.js";
 import { startTeaSlots } from "./tea-slots.js";
-import { startLoadoutAdvice } from "./loadout-advice.js";
+import { labyrinthLoadoutIds, labyrinthTriggerAdvice, refreshLoadoutBox, startLoadoutAdvice } from "./loadout-advice.js";
 import { lastLabyrinthCheck, rememberLabyrinth, roomPrediction, scheduleScan as refreshLabyrinthMarks, skipAdviceNow, startLabyrinthMarks } from "./labyrinth-marks.js";
 import { skipRule } from "./labyrinth-skip.js";
 import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, startLabyrinthLog } from "./labyrinth-log.js";
@@ -71,7 +71,7 @@ import { attemptsHtml, buildStyleSetting, labyrinthExportLines, piBuildsHtml, pi
 import { labyrinthReport } from "./labyrinth-read.js";
 import { askRuns, fittedPenalty, onRunsChange, runSetup as labyrinthRunSetup, runsState, startLabyrinthRuns } from "./labyrinth-run-sync.js";
 import { runsExportLines, runsHtml } from "./labyrinth-run-ui.js";
-import { askCombatNow, combatState, onCombatChange, startLabyrinthCombat } from "./labyrinth-combat-sync.js";
+import { askCombatNow, combatState, onCombatChange, sendRequest as sendLabyrinthRequest, startLabyrinthCombat } from "./labyrinth-combat-sync.js";
 import { renderHorizon } from "./horizon-ui.js";
 import { horizonNews, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
 import { missingForCart, ownedNow, renderCombatPlan } from "./combat-plan-ui.js";
@@ -1807,11 +1807,24 @@ export function mountUI(win, workerSource) {
     startToolNotice(gameDeps);
     startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
     startTeaSlots(gameDeps);
-    startLoadoutAdvice({ settings: () => ui.settings, prepare: gameDeps.prepare, busy: () => ui.busy, profileOf: loadoutProfile, analyze: adviseLoadout, addToCart: gameDeps.addToCart, plan: plannedLoadout });
+    startLoadoutAdvice({
+        settings: () => ui.settings,
+        prepare: gameDeps.prepare,
+        busy: () => ui.busy,
+        profileOf: loadoutProfile,
+        analyze: adviseLoadout,
+        addToCart: gameDeps.addToCart,
+        plan: plannedLoadout,
+        labyrinth: combatState,
+        labyrinthNow: askCombatNow,
+        // A loadout marked for the Labyrinth: the Pi builds for it, so the request goes again (not run now).
+        onPurpose: () => sendLabyrinthRequest(false, true),
+    });
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });
     startLabyrinthLog({ predict: roomPrediction });
     startLabyrinthRuns({ prepare: () => loadClientData(ui.win) });
-    startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat });
+    startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
+    onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
     });
@@ -1830,7 +1843,8 @@ export function mountUI(win, workerSource) {
     });
     watchTriggerClicks();
     startTriggerWindow({
-        advice: (hrid) => planTriggerAdvice(hrid) || loadTriggerAdvice()[hrid] || null,
+        // The Loadouts box showing a loadout's Labyrinth build: its triggers; else the ⚔ plan's, else the last analysis'.
+        advice: (hrid) => labyrinthTriggerAdvice(hrid) || planTriggerAdvice(hrid) || loadTriggerAdvice()[hrid] || null,
         describe: (triggers) => describeTriggers(triggers, getClientData() || {}),
         name: (hrid) => (hrid.startsWith("/items/") ? itemName(hrid) : abilityName(hrid)),
         onReport: (diag, copied) => {

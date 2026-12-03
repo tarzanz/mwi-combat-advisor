@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.92.1" : "dev";
+    VERSION = true ? "0.93.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -779,8 +779,9 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
         }
       }
     }
-    if (kinds.includes("damage:allEnemies") && telemetry.maxEnemies >= 2) {
-      const now2 = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+    const aoeNow = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+    if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
+      const now2 = aoeNow;
       const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum2, [n, count]) => sum2 + (Number(n) < k ? count : 0), 0);
       for (let k = 1; k <= telemetry.maxEnemies; k++) {
         if (k === now2) continue;
@@ -7719,11 +7720,17 @@ async function runLabyrinthSim(job) {
       await processEvent(event);
       if (out.attempts >= job.attempts) simulator.simulationTime = Infinity;
     };
-    await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+    let lastStart = 0;
+    const simulate = async () => {
+      await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+      lastStart = open2?.start ?? simulator.simulationTime;
+    };
+    const [, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
     out.winSeconds.sort((a, b) => a - b);
     const at = (q) => out.winSeconds.length ? out.winSeconds[Math.min(out.winSeconds.length - 1, Math.floor(q * out.winSeconds.length))] : null;
     const { winSeconds, ...counts } = out;
-    return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9) };
+    const hours = Number.isFinite(lastStart) ? lastStart / ONE_HOUR : 0;
+    return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9), ...telemetry ? { telemetry: { ...telemetry, maxEnemies: Math.max(1, telemetry.maxEnemies), hours } } : {} };
   } finally {
     Math.random = nativeRandom;
   }

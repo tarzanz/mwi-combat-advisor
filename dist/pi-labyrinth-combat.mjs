@@ -2140,7 +2140,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.92.1" : "dev";
+    VERSION = true ? "0.93.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2321,8 +2321,151 @@ var init_sim_cache = __esm({
 });
 
 // src/triggers.js
+function cleanTriggers(list) {
+  return (list || []).map((t) => ({ dependencyHrid: t.dependencyHrid, conditionHrid: t.conditionHrid, comparatorHrid: t.comparatorHrid, value: t.value ?? 0 }));
+}
+function abilityTriggers(profile, hrid, data) {
+  return cleanTriggers(profile.abilityTriggers?.[hrid] || data.abilityDetailMap[hrid]?.defaultCombatTriggers);
+}
+function consumableTriggers(profile, hrid, data) {
+  return cleanTriggers(profile.consumableTriggers?.[hrid] || data.itemDetailMap[hrid]?.consumableDetail?.defaultCombatTriggers);
+}
+function mergeTelemetry(list) {
+  const out = { abilities: {}, consumables: {}, maxEnemies: 0, deaths: 0, deathsFoodWaiting: 0, hours: 0 };
+  for (const t of list.filter(Boolean)) {
+    out.maxEnemies = Math.max(out.maxEnemies, t.maxEnemies);
+    out.deaths += t.deaths;
+    out.deathsFoodWaiting += t.deathsFoodWaiting;
+    out.hours += t.hours;
+    for (const [hrid, s] of Object.entries(t.abilities)) {
+      const o = out.abilities[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
+      for (const k of ["casts", "blocked", "hits", "hitDamage", "healed", "overheal", "heals"]) o[k] += s[k];
+      for (const [n, count] of Object.entries(s.enemiesAtCast)) o.enemiesAtCast[n] = (o.enemiesAtCast[n] || 0) + count;
+      o.kills.push(...s.kills);
+      o.healSamples.push(...s.healSamples);
+    }
+    for (const [hrid, s] of Object.entries(t.consumables)) {
+      const o = out.consumables[hrid] ||= { uses: 0, restore: 0, wasted: 0 };
+      for (const k of ["uses", "restore", "wasted"]) o[k] += s[k];
+    }
+  }
+  return out;
+}
+function effectTypes(ability) {
+  return (ability?.abilityEffects || []).map((e) => e.effectType.split("/").pop() + ":" + e.targetType);
+}
+function setCondition(list, dependencyHrid, conditionHrid, comparatorHrid, value) {
+  const rest = list.filter((t) => !(t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid));
+  return [...rest, { dependencyHrid, conditionHrid, comparatorHrid, value }];
+}
+function valueOf(list, dependencyHrid, conditionHrid, comparatorHrid) {
+  return list.find((t) => t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid && t.comparatorHrid === comparatorHrid)?.value ?? null;
+}
+function triggerChanges(profile, battle, telemetry, data, options = {}) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (target, hrid, was, triggers, rule, why) => {
+    if (triggers.length > MAX_CONDITIONS) return;
+    const key = hrid + "|" + triggersKey(triggers);
+    if (triggersKey(triggers) === triggersKey(was) || seen.has(key)) return;
+    seen.add(key);
+    out.push({ target, hrid, triggers, was, rule, why });
+  };
+  const stats = (hrid) => telemetry.abilities[hrid] || { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
+  const cost = (hrid) => data.abilityDetailMap[hrid]?.manaCost || 0;
+  const onlyHrids = options.only ? new Set(options.only) : null;
+  const starved = battle.filter((e) => {
+    const s = stats(e.hrid);
+    return s.blocked >= 3 && s.blocked >= SHARE * Math.max(1, s.casts);
+  });
+  battle.forEach((entry, position) => {
+    const hrid = entry.hrid;
+    if (onlyHrids && !onlyHrids.has(hrid)) return;
+    const ability = data.abilityDetailMap[hrid];
+    if (!ability) return;
+    const was = abilityTriggers(profile, hrid, data);
+    const s = stats(hrid);
+    const kinds = effectTypes(ability);
+    const later = battle.slice(position + 1);
+    if (starved.includes(entry) && later.some((e) => cost(e.hrid) < cost(hrid)) && !(valueOf(was, SELF, C("current_mp"), GTE) >= cost(hrid))) {
+      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(hrid)), "mana", { blocked: s.blocked, casts: s.casts });
+    }
+    const above = battle.slice(0, position).filter((e) => starved.includes(e) && cost(e.hrid) > 0);
+    if (above.length && s.casts > 0 && cost(hrid) > 0) {
+      const first = above.sort((a, b) => stats(b.hrid).blocked - stats(a.hrid).blocked)[0];
+      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(first.hrid) + cost(hrid)), "reserve", { for: first.hrid, blocked: stats(first.hrid).blocked });
+    }
+    if (kinds.includes("damage:enemy") && !kinds.includes("damage:allEnemies") && s.hits > 0) {
+      const typical = s.hitDamage / s.hits;
+      const wasted = s.kills.filter((hp) => hp < 0.5 * typical).length;
+      if (typical >= 2 && wasted >= SHARE * Math.max(1, s.casts)) {
+        for (const factor of [0.5, 1]) {
+          add("ability", hrid, was, setCondition(was, TARGET, C("current_hp"), GTE, whole(factor * typical)), "overkill", { typical: Math.round(typical), wasted, casts: s.casts });
+        }
+      }
+    }
+    const aoeNow = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+    if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
+      const now2 = aoeNow;
+      const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum, [n, count]) => sum + (Number(n) < k ? count : 0), 0);
+      for (let k = 1; k <= telemetry.maxEnemies; k++) {
+        if (k === now2) continue;
+        if (k > now2 && castsBelow(k) < SHARE * Math.max(1, s.casts)) continue;
+        add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k });
+      }
+    }
+    if (kinds.some((k) => k.startsWith("heal:")) && (s.heals > 0 || s.blocked > 0)) {
+      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+      if (typical >= 2) {
+        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+        const now2 = valueOf(was, SELF, C("missing_hp"), GTE);
+        for (const factor of [0.5, 1, 2]) {
+          const value = whole(factor * typical);
+          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, [...base, { dependencyHrid: SELF, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal", { typical: Math.round(typical), overheal: s.overheal, heals: s.heals });
+        }
+      }
+    }
+  });
+  const blockedTotal = battle.reduce((sum, e) => sum + stats(e.hrid).blocked, 0);
+  const castsTotal = battle.reduce((sum, e) => sum + stats(e.hrid).casts, 0);
+  for (const hrid of new Set((options.food || []).filter(Boolean))) {
+    if (onlyHrids && !onlyHrids.has(hrid)) continue;
+    const detail = data.itemDetailMap[hrid]?.consumableDetail;
+    const used = telemetry.consumables[hrid]?.uses || 0;
+    if (!detail || !used) continue;
+    const was = consumableTriggers(profile, hrid, data);
+    for (const [condition, restore, short] of [
+      [C("missing_hp"), detail.hitpointRestore, telemetry.deaths > 0],
+      [C("missing_mp"), detail.manapointRestore, blockedTotal >= SHARE * Math.max(1, castsTotal)]
+    ]) {
+      if (!(restore > 0)) continue;
+      const now2 = valueOf(was, SELF, condition, GTE);
+      if (now2 === null) continue;
+      const value = short ? whole(now2 / 2) : whole(now2 * 1.5);
+      if (value !== now2) add("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short, deaths: telemetry.deaths, blocked: blockedTotal });
+    }
+  }
+  return out;
+}
+var SELF, TARGET, ENEMIES, C, GTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
 var init_triggers = __esm({
   "src/triggers.js"() {
+    SELF = "/combat_trigger_dependencies/self";
+    TARGET = "/combat_trigger_dependencies/targeted_enemy";
+    ENEMIES = "/combat_trigger_dependencies/all_enemies";
+    C = (name) => "/combat_trigger_conditions/" + name;
+    GTE = "/combat_trigger_comparators/greater_than_equal";
+    MAX_CONDITIONS = 4;
+    SHARE = 0.1;
+    whole = (x) => Math.max(1, Math.round(x));
+    median = (list) => {
+      if (!list.length) return null;
+      const sorted = [...list].sort((a, b) => a - b);
+      return sorted[sorted.length >> 1];
+    };
+    triggersKey = (list) => cleanTriggers(list).map((t) => [t.dependencyHrid, t.conditionHrid, t.comparatorHrid, t.value].join(":")).sort().join("|");
   }
 });
 
@@ -2530,6 +2673,32 @@ function abilityLevelCandidates(profile, budget, books) {
     }
   });
   return candidates;
+}
+function abilityOrderCandidates(profile) {
+  const data = getClientData();
+  const slots = slotCounts(profile, data);
+  const indices = [];
+  for (let i = 1; i <= slots.abilities; i++) if (profile.abilities[i]) indices.push(i);
+  if (indices.length < 2) return [];
+  const entries = indices.map((i) => profile.abilities[i]);
+  const keyOf = (list) => list.map((e) => e.hrid).join(">");
+  const now2 = battleAbilityOrder(profile, data);
+  const seen = /* @__PURE__ */ new Set([keyOf(now2)]);
+  const candidates = [];
+  for (const permuted of permutations(entries)) {
+    const order = battleAbilityOrder({ ...profile, abilities: [null, ...permuted] }, data);
+    const key = keyOf(order);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const variant = cloneProfile(profile);
+    indices.forEach((slot2, k) => variant.abilities[slot2] = { ...order[k] });
+    candidates.push({ kind: "abilityOrder", slot: "abilityOrder", hrid: key, order: order.map((e) => e.hrid), was: now2.map((e) => e.hrid), cost: 0, owned: true, replaces: null, profile: variant });
+  }
+  return candidates;
+}
+function permutations(list) {
+  if (list.length <= 1) return [list];
+  return list.flatMap((item, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [item, ...rest]));
 }
 var STYLE_STATS, PHYSICAL_STATS, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, MAX_LEVELS, LEVEL_STEPS;
 var init_analysis = __esm({
@@ -2782,7 +2951,10 @@ async function atEdges(pool, data, setups, rooms, seedShift, onProgress) {
   for (const setup of setups) {
     const fighter = roomFighter(setup.profile, data, setup.crates);
     for (let k = 0; k < (setup.repeat || 1); k++) {
-      for (const edge of setup.edges) jobs.push({ ...fighter, monsterHrid: edge.hrid, roomLevel: edge.level, attempts: rooms, seed: seedFor(edge.seed + seedShift + 7919 * k) });
+      for (const edge of setup.edges) {
+        const job = { ...fighter, monsterHrid: edge.hrid, roomLevel: edge.level, attempts: rooms, seed: seedFor(edge.seed + seedShift + 7919 * k) };
+        jobs.push(setup.telemetry ? { ...job, telemetry: true } : job);
+      }
     }
   }
   const results = await runCached(pool, jobs, onProgress);
@@ -2793,6 +2965,7 @@ async function atEdges(pool, data, setups, rooms, seedShift, onProgress) {
       sums.forEach((sum) => {
         const r = results[next++];
         for (const key of Object.keys(sum)) sum[key] += r[key];
+        if (setup.telemetry && r.telemetry) (setup.telemetryOut ||= []).push(r.telemetry);
       });
     }
     return sums;
@@ -2844,7 +3017,23 @@ function applyCandidate(profile, c) {
   else if (c.kind === "drop") out.abilities[index] = null;
   else if (c.kind === "dropAll") out.abilities = out.abilities.map((entry, i) => i === 0 ? entry : null);
   else if (c.kind === "triggers") out.abilityTriggers = { ...out.abilityTriggers, ...Object.fromEntries(out.abilities.filter(Boolean).map((a) => [a.hrid, []])) };
+  else if (c.kind === "trigger") out.abilityTriggers = { ...out.abilityTriggers, [c.hrid]: c.triggers };
+  else if (c.kind === "abilityOrder") {
+    const slots = [];
+    out.abilities.forEach((entry, i) => i > 0 && entry && c.order.includes(entry.hrid) && slots.push(i));
+    const entries = slots.map((i) => out.abilities[i]).sort((a, b) => c.order.indexOf(a.hrid) - c.order.indexOf(b.hrid));
+    slots.forEach((slot2, k) => out.abilities[slot2] = entries[k]);
+  }
   return out;
+}
+function builtSetup(profile, data) {
+  const abilities = (profile.abilities || []).map((a) => a ? { hrid: a.hrid, level: a.level } : null);
+  return {
+    equipment: Object.fromEntries(Object.entries(profile.equipment || {}).filter(([, e]) => e).map(([slot2, e]) => [slot2, { hrid: e.hrid, enhancementLevel: e.enhancementLevel || 0 }])),
+    abilities,
+    order: battleAbilityOrder(profile, data).map((e) => e.hrid),
+    abilityTriggers: Object.fromEntries(abilities.filter(Boolean).map((a) => [a.hrid, abilityTriggers(profile, a.hrid, data)]))
+  };
 }
 async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
   const accuracy = LAB_ACCURACY[settings.accuracy] || LAB_ACCURACY.normal;
@@ -2864,7 +3053,7 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
   }
   start.food = [];
   start.drinks = [];
-  const steps = 14;
+  const steps = 17;
   const part = (from, size) => (done, total) => onProgress?.(Math.round((from + size * done / Math.max(1, total)) * 1e3 / steps), 1e3);
   const before = await simulateCurves(pool, roomFighter(start, data, crates), targets, accuracy.rooms, part(0, 3));
   const edges = before.map((m, i) => edgeOf(m, 2e3 + i));
@@ -2888,6 +3077,7 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
   const quiet = cloneProfile(start);
   quiet.abilityTriggers = Object.fromEntries(start.abilities.filter(Boolean).map((a) => [a.hrid, []]));
   candidates.push({ kind: "triggers", slot: "triggers", cost: 0, owned: true, profile: quiet });
+  let tested = candidates.length;
   const scoreAt = (edgeList) => (own, base) => edgeList.reduce((sum, edge, i) => sum + Math.max(-50, Math.min(50, (rate(own[i]) - rate(base[i])) / edge.slope)), 0) / edgeList.length;
   const screenRooms = Math.max(20, Math.round(accuracy.improveRooms * SCREEN_SHARE));
   const first = await atEdges(pool, data, [{ profile: start, crates, edges, repeat: BASE_REPEAT }, ...candidates.map((c) => ({ profile: c.profile, crates, edges }))], screenRooms, 0, part(3, 5));
@@ -2937,6 +3127,39 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
     built = applyCandidate(built, pick);
     now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part(8 + round, 1));
   }
+  const tuning = { rounds: 0, tried: 0, casts: 0 };
+  for (let round = 0; round < TUNE_ROUNDS && built.abilities.slice(1).some(Boolean); round++) {
+    const roundEdges = now2.map((m, i) => edgeOf(m, 4e3 + 10 * round + i));
+    const base = { profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT, telemetry: true };
+    const from = part(14 + round, 1);
+    await atEdges(pool, data, [base], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done, total) => from(done, 2 * total));
+    const telemetry = mergeTelemetry(base.telemetryOut || []);
+    const open2 = [
+      ...abilityOrderCandidates(built).map(({ order, was }) => ({ kind: "abilityOrder", slot: "abilityOrder", order, was, cost: 0, owned: true })),
+      ...triggerChanges(built, battleAbilityOrder(built, data), telemetry, data, { food: [] }).filter((t) => t.target === "ability").map((t) => ({ kind: "trigger", slot: "trigger:" + t.hrid, hrid: t.hrid, triggers: cleanTriggers(t.triggers), was: cleanTriggers(t.was), rule: t.rule, cost: 0, owned: true }))
+    ];
+    tested += open2.length;
+    tuning.rounds++;
+    tuning.tried += open2.length;
+    tuning.casts += Object.values(telemetry.abilities).reduce((sum, a) => sum + a.casts, 0);
+    if (!open2.length) break;
+    const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open2.map((c) => ({ profile: applyCandidate(built, c), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done, total) => from(total + done, 2 * total));
+    open2.forEach((c, i) => c.roundLevels = scoreAt(roundEdges)(results[i + 1], results[0]));
+    let pick = null;
+    for (const [k, c] of open2.filter((c2) => c2.roundLevels >= MIN_LEVELS).sort((a, b) => b.roundLevels - a.roundLevels).slice(0, CONFIRM_TRIES).entries()) {
+      const check = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 950 + 10 * round + k);
+      c.roundLevels = (c.roundLevels + scoreAt(roundEdges)(check[1], check[0])) / 2;
+      if (c.roundLevels >= MIN_LEVELS) {
+        pick = c;
+        break;
+      }
+    }
+    if (!pick) break;
+    pick.levels = pick.roundLevels;
+    picks.push(pick);
+    built = applyCandidate(built, pick);
+    now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part(14 + round, 1));
+  }
   const after = now2;
   onProgress?.(1e3, 1e3);
   const strip = ({ profile: _p, ...rest }) => rest;
@@ -2952,17 +3175,20 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
     // The best of the rest, for "also tested".
     // The best of the rest in the last round, measured from (nearly) the finished list.
     nearMisses: lastRound.filter((c) => !picks.includes(c) && c.roundLevels > 0).sort((a, b) => b.roundLevels - a.roundLevels).slice(0, 6).map((c) => ({ ...strip(c), levels: c.roundLevels })),
-    tested: candidates.length,
+    tested,
+    tuning,
+    setup: builtSetup(built, data),
     profile: built
   };
 }
-var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES;
+var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
 var init_labyrinth = __esm({
   "src/labyrinth.js"() {
     init_analysis();
     init_game_data();
     init_profile();
     init_sim_cache();
+    init_triggers();
     SAFE_WIN = 0.9;
     RISKY_WIN = 0.5;
     MIN_LEVEL = 5;
@@ -2997,6 +3223,7 @@ var init_labyrinth = __esm({
     LEVELS_PER_MILLION = { frugal: 2, balanced: 0.5, all: 0 };
     ROUND_ROOMS = 2;
     CONFIRM_TRIES = 3;
+    TUNE_ROUNDS = 3;
   }
 });
 
@@ -3021,7 +3248,8 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
   onStage("check", out);
   out.improve = await analyzeImprovements(pool, setups, data, settings, out.lab, (done, total) => onProgress("improve", done, total));
   onStage("improve", out);
-  const picked = [...new Set(out.lab.monsters.map((m) => m.setupId))].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
+  const wanted = [...out.lab.monsters.map((m) => m.setupId), ...(request2.buildFor || []).map(String)];
+  const picked = [...new Set(wanted)].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
   for (const [i, setup] of picked.entries()) {
     const style = yourStyle(setup.profile, data);
     try {
@@ -5395,9 +5623,9 @@ var SimResult = class {
     }
     this.deaths[unit.hrid] += 1;
   }
-  updateTimeSpentAlive(name, alive, time) {
+  updateTimeSpentAlive(name, alive2, time) {
     const i = this.timeSpentAlive.findIndex((e) => e.name === name);
-    if (alive) {
+    if (alive2) {
       if (i !== -1) {
         this.timeSpentAlive[i].alive = true;
         this.timeSpentAlive[i].spawnedAt = time;
@@ -8315,7 +8543,125 @@ var Labyrinth = class {
 };
 var labyrinth_default = Labyrinth;
 
+// src/sim-telemetry.js
+var MAX_SAMPLES = 2e3;
+var ctx = null;
+function abilityStats(hrid) {
+  const all = ctx.data.abilities;
+  return all[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
+}
+function consumableStats(hrid) {
+  return ctx.data.consumables[hrid] ||= { uses: 0, restore: 0, wasted: 0 };
+}
+var alive = (units) => (units || []).filter((u) => u && u.combatDetails.currentHitpoints > 0).length;
+var installed = false;
+function install() {
+  if (installed) return;
+  installed = true;
+  const sim = combatSimulator_default.prototype;
+  const canUseAbility = sim.canUseAbility;
+  sim.canUseAbility = function(source, ability, oomCheck) {
+    const ok = canUseAbility.call(this, source, ability, oomCheck);
+    if (ctx && !ok && oomCheck && source.isPlayer && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
+      abilityStats(ability.hrid).blocked++;
+    }
+    return ok;
+  };
+  const tryUseAbility = sim.tryUseAbility;
+  sim.tryUseAbility = function(source, ability) {
+    if (!ctx || !source.isPlayer) return tryUseAbility.call(this, source, ability);
+    const before = source.combatDetails.currentManapoints;
+    const up = alive(this.enemies);
+    ctx.casting = ability.hrid;
+    try {
+      const cast = tryUseAbility.call(this, source, ability);
+      if (cast || source.combatDetails.currentManapoints < before) {
+        const s = abilityStats(ability.hrid);
+        s.casts++;
+        s.enemiesAtCast[up] = (s.enemiesAtCast[up] || 0) + 1;
+      }
+      return cast;
+    } finally {
+      ctx.casting = null;
+    }
+  };
+  const startNewEncounter = sim.startNewEncounter;
+  sim.startNewEncounter = function(...args) {
+    const out = startNewEncounter.apply(this, args);
+    if (ctx) ctx.data.maxEnemies = Math.max(ctx.data.maxEnemies, (this.enemies || []).length);
+    return out;
+  };
+  const tryUseConsumable = sim.tryUseConsumable;
+  sim.tryUseConsumable = function(source, consumable) {
+    if (!ctx || !source.isPlayer || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
+    const d = source.combatDetails;
+    const missingHp = d.maxHitpoints - d.currentHitpoints;
+    const missingMp = d.maxManapoints - d.currentManapoints;
+    const used = tryUseConsumable.call(this, source, consumable);
+    if (used) {
+      const s = consumableStats(consumable.hrid);
+      s.uses++;
+      const hp = consumable.hitpointRestore || 0;
+      const mp = consumable.manapointRestore || 0;
+      s.restore += hp + mp;
+      s.wasted += Math.max(0, hp - missingHp) + Math.max(0, mp - missingMp);
+    }
+    return used;
+  };
+  const processAttack = combatUtilities_default.processAttack;
+  combatUtilities_default.processAttack = function(source, target, abilityEffect = null) {
+    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+    const hpBefore = target.combatDetails.currentHitpoints;
+    const result = processAttack.call(this, source, target, abilityEffect);
+    if (result.didHit) {
+      const s = abilityStats(ctx.casting);
+      if (target.combatDetails.currentHitpoints <= 0) {
+        if (s.kills.length < MAX_SAMPLES) s.kills.push(hpBefore);
+      } else {
+        s.hits++;
+        s.hitDamage += result.damageDone;
+      }
+    }
+    return result;
+  };
+  const addDeath = simResult_default.prototype.addDeath;
+  simResult_default.prototype.addDeath = function(unit) {
+    if (ctx && unit === ctx.player) {
+      const now2 = ctx.simulator.simulationTime;
+      ctx.data.deaths++;
+      if ((unit.food || []).some((f) => f && f.hitpointRestore > 0 && f.lastUsed + f.cooldownDuration > now2)) ctx.data.deathsFoodWaiting++;
+    }
+    return addDeath.call(this, unit);
+  };
+  const processHeal = combatUtilities_default.processHeal;
+  combatUtilities_default.processHeal = function(source, abilityEffect, target) {
+    if (!ctx || !ctx.casting || !source.isPlayer) return processHeal.call(this, source, abilityEffect, target);
+    const missing = target.combatDetails.maxHitpoints - target.combatDetails.currentHitpoints;
+    const healed = processHeal.call(this, source, abilityEffect, target);
+    const s = abilityStats(ctx.casting);
+    s.heals++;
+    s.healed += healed;
+    if (healed < missing) {
+      if (s.healSamples.length < MAX_SAMPLES) s.healSamples.push(healed);
+    } else {
+      s.overheal++;
+    }
+    return healed;
+  };
+}
+async function measured(simulator, player, fn) {
+  install();
+  const data = { abilities: {}, consumables: {}, maxEnemies: 0, deaths: 0, deathsFoodWaiting: 0 };
+  ctx = { simulator, player, data, casting: null };
+  try {
+    return [await fn(), data];
+  } finally {
+    ctx = null;
+  }
+}
+
 // src/sim-core.js
+var ONE_HOUR = 36e11;
 var ROOM_LIMIT_NS = 12e10;
 function mulberry32(seed) {
   let a = seed | 0;
@@ -8360,11 +8706,17 @@ async function runLabyrinthSim(job) {
       await processEvent(event);
       if (out.attempts >= job.attempts) simulator.simulationTime = Infinity;
     };
-    await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+    let lastStart = 0;
+    const simulate = async () => {
+      await simulator.simulate((job.attempts + 1) * ROOM_LIMIT_NS);
+      lastStart = open2?.start ?? simulator.simulationTime;
+    };
+    const [, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
     out.winSeconds.sort((a, b) => a - b);
     const at = (q) => out.winSeconds.length ? out.winSeconds[Math.min(out.winSeconds.length - 1, Math.floor(q * out.winSeconds.length))] : null;
     const { winSeconds, ...counts } = out;
-    return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9) };
+    const hours = Number.isFinite(lastStart) ? lastStart / ONE_HOUR : 0;
+    return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9), ...telemetry ? { telemetry: { ...telemetry, maxEnemies: Math.max(1, telemetry.maxEnemies), hours } } : {} };
   } finally {
     Math.random = nativeRandom;
   }
