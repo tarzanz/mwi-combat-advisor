@@ -3,10 +3,10 @@
 // the game data gzipped, a market file – and the result read back.
 //   node test/labyrinth-combat-test.mjs        (after npm run build)
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { buildProfile } from "../src/profile.js";
 import { lastDue, openLabyrinthCombat } from "../pi/labyrinth-combat-store.mjs";
 import { fixtureCharacter } from "./fixture-character.js";
@@ -70,6 +70,25 @@ check("a tuned order or trigger, if any, is a whole change", tuned.every((p) => 
 check("the market file's time is kept", result.pricesAt === 1794776760000);
 const progress = JSON.parse(readFileSync(path.join(charDir, "progress.json"), "utf8"));
 check("progress written", ["check", "improve", "build"].includes(progress.stage) && progress.total > 0, JSON.stringify(progress));
+check("the run says its threads and saved its simulated rooms beside the character", result.workers === 2 && result.cache?.kept === 0 && result.cache.saved > 100 && existsSync(path.join(dir, "sim-cache.json.gz")), JSON.stringify({ workers: result.workers, cache: result.cache }));
+
+// The same request again (3 threads this time): every room comes from the saved runs, the result is the same.
+{
+    const again = Date.now();
+    execFileSync(process.execPath, ["--max-old-space-size=384", path.join(root, "dist/pi-labyrinth-combat.mjs"), charDir, dataFile, path.join(dir, "raw")], { stdio: "inherit", env: { ...process.env, MWIA_LAB_COMBAT_WORKERS: "3" } });
+    const msAgain = Date.now() - again;
+    const second = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
+    console.log(`again in ${msAgain} ms (first ${ms} ms)`);
+    const same = (r) => JSON.stringify({ lab: r.lab, improve: r.improve, builds: r.builds });
+    check("again: the saved rooms are used and nothing changes", second.workers === 3 && second.cache?.kept === result.cache.saved && same(second) === same(result), JSON.stringify({ workers: second.workers, cache: second.cache }));
+    check("again: much faster", msAgain < ms / 2, `${msAgain} ms against ${ms} ms`);
+    // A snapshot of another script version or game patch is dropped.
+    const snapshot = JSON.parse(gunzipSync(readFileSync(path.join(dir, "sim-cache.json.gz"))).toString("utf8"));
+    writeFileSync(path.join(dir, "sim-cache.json.gz"), gzipSync(JSON.stringify({ ...snapshot, generation: "older" })));
+    execFileSync(process.execPath, ["--max-old-space-size=384", path.join(root, "dist/pi-labyrinth-combat.mjs"), charDir, dataFile, path.join(dir, "raw")], { stdio: "inherit", env: { ...process.env, MWIA_LAB_COMBAT_WORKERS: "2" } });
+    const third = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
+    check("a saved cache of another generation isn't used", third.cache?.kept === 0 && same(third) === same(result), JSON.stringify(third.cache));
+}
 
 // The store: the game's data and a request in, a run at once (no result yet), the nightly schedule.
 {

@@ -472,7 +472,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     (03:00 UTC), so the tab shows a fairly fresh result at once instead of the phone simulating for a long time. The
     page sends your loadouts as they are (gear, abilities, levels, buffs; of the inventory only the gear), the crates
     and the settings when they change (at most every 10 minutes), and the game's data gzipped once a game patch; at
-    least the *normal* accuracy is used. The first time, the Pi works it out at once; **▶ Work it out on the Pi now**
+    least the *normal* accuracy is used. The Pi keeps the rooms it has simulated (the same seeds give the same rooms),
+    so a night after nothing changed takes minutes, and only a changed loadout is simulated again; a new version
+    or game patch starts afresh. It uses 3 threads while 500 MB of swap is free, else 2. The first time, the Pi works it out at once; **▶ Work it out on the Pi now**
     asks for a run after changing gear or loadouts. The tab says when it was worked out, from loadouts of when, what
     the Pi is doing now and when the next run is. The Pi's check is used like your own: for the room guide, the
     automation's marks, the skip levels and the map – unless you tap *Check the rooms* here afterwards, which is then

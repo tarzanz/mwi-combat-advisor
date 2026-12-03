@@ -19,7 +19,7 @@
 // MWIA_DATA (default /data), PORT (default 8787), MWIA_MARKET_URL, MWIA_ORIGINS
 // (the game's sites allowed to read, comma separated), MWIA_ORDERS (1: take your
 // devices' order events, job results and purchases, Labyrinth attempts, and the 📈 plan), MWIA_LOG_REQUESTS (0: don't log each request; the key is never logged),
-// MWIA_LAB_COMBAT_HOUR (the hour, UTC, of the nightly Labyrinth combat run; default 3), MWIA_LAB_COMBAT_WORKERS (its threads; default 2).
+// MWIA_LAB_COMBAT_HOUR (the hour, UTC, of the nightly Labyrinth combat run; default 3), MWIA_LAB_COMBAT_WORKERS (its threads; default 3 while 500 MB of swap is free, else 2).
 
 import http from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";

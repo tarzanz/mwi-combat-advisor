@@ -2140,7 +2140,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.93.0" : "dev";
+    VERSION = true ? "0.93.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2149,6 +2149,15 @@ var init_version_tag = __esm({
 });
 
 // src/sim-cache.js
+var sim_cache_exports = {};
+__export(sim_cache_exports, {
+  clearMemoryCache: () => clearMemoryCache,
+  jobKey: () => jobKey,
+  memoryCacheSnapshot: () => memoryCacheSnapshot,
+  runCached: () => runCached,
+  seedMemoryCache: () => seedMemoryCache,
+  setMemoryCacheLimit: () => setMemoryCacheLimit
+});
 function hash(text) {
   let h1 = 3735928559;
   let h2 = 1103547991;
@@ -2227,7 +2236,7 @@ async function store2(db, entries) {
       memory.delete(e.key);
       memory.set(e.key, structuredClone(e));
     }
-    while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value);
+    while (memory.size > memoryMax) memory.delete(memory.keys().next().value);
     return;
   }
   const tx = db.transaction(RUNS, "readwrite");
@@ -2293,7 +2302,21 @@ async function runCached(pool, jobs, onProgress) {
   });
   return out;
 }
-var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, opening, request, finished, clock, now;
+function clearMemoryCache() {
+  memory = null;
+}
+function memoryCacheSnapshot() {
+  return { generation: generation(), entries: memory ? [...memory.values()] : [] };
+}
+function setMemoryCacheLimit(n) {
+  memoryMax = Math.max(1, Math.round(n));
+}
+function seedMemoryCache(snapshot) {
+  if (!snapshot || snapshot.generation !== generation() || !Array.isArray(snapshot.entries)) return 0;
+  memory = new Map(snapshot.entries.filter((e) => e?.key && e.result).slice(-memoryMax).map((e) => [e.key, e]));
+  return memory.size;
+}
+var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, memoryMax, opening, request, finished, clock, now;
 var init_sim_cache = __esm({
   "src/sim-cache.js"() {
     init_version_tag();
@@ -2305,6 +2328,7 @@ var init_sim_cache = __esm({
     OLD_STORE = "mwia-sim-cache";
     fingerprint = { tables: null, value: "" };
     memory = null;
+    memoryMax = MAX_ENTRIES;
     opening = null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
@@ -3280,6 +3304,7 @@ var init_labyrinth_combat = __esm({
 import os from "node:os";
 import { readFileSync as readFileSync2, renameSync, writeFileSync } from "node:fs";
 import path2 from "node:path";
+import { gunzipSync as gunzipSync2, gzipSync } from "node:zlib";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 
 // engine/combatUtilities.js
@@ -8829,6 +8854,21 @@ function serveWorker(parentPort2, workerData2, run) {
 }
 
 // pi/labyrinth-combat-entry.js
+var SWAP_FOR_THREE_MB = 500;
+var CACHE_RUNS = 6e4;
+function chooseWorkers(setting, meminfo) {
+  const set = Number(setting);
+  if (set) return Math.max(1, Math.min(4, Math.round(set)));
+  const swapFreeKb = Number(/^SwapFree:\s+(\d+)/m.exec(meminfo || "")?.[1]);
+  return swapFreeKb >= SWAP_FOR_THREE_MB * 1024 ? 3 : 2;
+}
+function readMeminfo() {
+  try {
+    return readFileSync2("/proc/meminfo", "utf8");
+  } catch {
+    return "";
+  }
+}
 async function main() {
   try {
     os.setPriority(19);
@@ -8842,6 +8882,25 @@ async function main() {
   const { marketPricer: marketPricer2 } = await Promise.resolve().then(() => (init_skilling(), skilling_exports));
   const { selfEnhanceCosts: selfEnhanceCosts2 } = await Promise.resolve().then(() => (init_enhancing(), enhancing_exports));
   const { runLabyrinthCombat: runLabyrinthCombat2 } = await Promise.resolve().then(() => (init_labyrinth_combat(), labyrinth_combat_exports));
+  const { memoryCacheSnapshot: memoryCacheSnapshot2, seedMemoryCache: seedMemoryCache2, setMemoryCacheLimit: setMemoryCacheLimit2 } = await Promise.resolve().then(() => (init_sim_cache(), sim_cache_exports));
+  setMemoryCacheLimit2(CACHE_RUNS);
+  const cacheFile = path2.join(path2.dirname(charDir), "sim-cache.json.gz");
+  let cacheKept = 0;
+  try {
+    cacheKept = seedMemoryCache2(JSON.parse(gunzipSync2(readFileSync2(cacheFile)).toString("utf8")));
+  } catch {
+  }
+  let cacheSaved = 0;
+  const saveCache = () => {
+    try {
+      const snapshot = memoryCacheSnapshot2();
+      writeFileSync(cacheFile + ".tmp", gzipSync(JSON.stringify(snapshot)));
+      renameSync(cacheFile + ".tmp", cacheFile);
+      cacheSaved = snapshot.entries.length;
+    } catch (error) {
+      console.error("sim cache not saved:", error?.message || error);
+    }
+  };
   let enhanceCost = null;
   if (request2.who) {
     const market2 = marketPricer2((hrid) => marketEntry2(hrid), data, "bid");
@@ -8859,16 +8918,22 @@ async function main() {
     shown = Date.now();
     write("progress.json", { stage, done, total, at: shown });
   };
-  const workers = Math.max(1, Math.min(4, Number(process.env.MWIA_LAB_COMBAT_WORKERS) || 2));
+  const workers = chooseWorkers(process.env.MWIA_LAB_COMBAT_WORKERS, readMeminfo());
+  base.workers = workers;
+  base.cache = { kept: cacheKept };
   const pool = new ThreadPool(workers, dataFile, import.meta.url);
   await pool.start();
   try {
     const result = await runLabyrinthCombat2(pool, request2, data, {
       enhanceCost,
       onProgress: progress,
-      onStage: (stage, partial) => write("result.json", { ...base, stage, done: false, ...partial })
+      onStage: (stage, partial) => {
+        saveCache();
+        write("result.json", { ...base, stage, done: false, ...partial });
+      }
     });
-    write("result.json", { ...base, stage: "done", done: true, finishedAt: Date.now(), ...result });
+    saveCache();
+    write("result.json", { ...base, stage: "done", done: true, finishedAt: Date.now(), cache: { kept: cacheKept, saved: cacheSaved }, ...result });
   } finally {
     await pool.terminate();
   }

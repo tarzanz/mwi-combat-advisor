@@ -213,14 +213,17 @@ default 3) – or at once with `now`, or when a character has no result yet –
 `npm run build`: the advisor's code and the combat engine bundled for Node) works
 out *Check the rooms*, *What should I improve?* and a *Build a loadout* for each
 loadout in use, in a process of its own (nice 19, 384 MB heap) with
-`MWIA_LAB_COMBAT_WORKERS` threads (default 2, 256 MB heap each; about 180 MB
-in all for a small character), never beside the 📈 plan or the run simulation,
+`MWIA_LAB_COMBAT_WORKERS` threads (when not set 3 while 500 MB of swap is free,
+else 2; 256 MB heap each; about 120 MB in all with 2, a thread more ~40 MB), never beside the 📈 plan or the run simulation,
 and not while the Pi's load is above its cores. Prices are the newest market file
 the Pi fetched. `GET /labyrinth/combat?character=<id>` reads the newest result (written
 as each part is done) and how the run stands (`running` with `progress`, `queued`,
 `error`, `ms`, `requestAt`, `next`).
 
     data/labyrinth/combat/game-data.json.gz        the game's data as a device sent it
+    data/labyrinth/combat/sim-cache.json.gz        the rooms simulated so far (up to 60 000 runs, any character),
+                                                   kept between nights: an unchanged loadout isn't simulated again;
+                                                   another script version or game patch drops it
     data/labyrinth/combat/<character>/request.json  what a device sent last
     data/labyrinth/combat/<character>/result.json   the newest result
     data/labyrinth/combat/<character>/progress.json how far a run has got

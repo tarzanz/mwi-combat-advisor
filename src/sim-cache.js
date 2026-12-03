@@ -19,6 +19,7 @@ const OLD_STORE = "mwia-sim-cache"; // the localStorage cache of v0.69 and earli
 
 let fingerprint = { tables: null, value: "" };
 let memory = null; // Map key -> entry when there is no IndexedDB
+let memoryMax = MAX_ENTRIES; // the Pi keeps a whole night's runs (setMemoryCacheLimit)
 let opening = null;
 
 // cyrb53: a fast 53-bit string hash.
@@ -123,7 +124,7 @@ async function store(db, entries) {
             memory.delete(e.key);
             memory.set(e.key, structuredClone(e));
         }
-        while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value);
+        while (memory.size > memoryMax) memory.delete(memory.keys().next().value);
         return;
     }
     const tx = db.transaction(RUNS, "readwrite");
@@ -201,4 +202,24 @@ export async function runCached(pool, jobs, onProgress) {
 // For tests: forget what is kept in memory.
 export function clearMemoryCache() {
     memory = null;
+}
+
+// Where there is no IndexedDB (the Pi), what is kept in memory can be saved between runs:
+// the runs with the generation they belong to (script version + the game's data, as above),
+// oldest first. The game's data must be loaded first.
+export function memoryCacheSnapshot() {
+    return { generation: generation(), entries: memory ? [...memory.values()] : [] };
+}
+
+// How many runs memory keeps (the oldest used go first). A night on the Pi simulates ~20 000.
+export function setMemoryCacheLimit(n) {
+    memoryMax = Math.max(1, Math.round(n));
+}
+
+// A snapshot taken by an earlier run back into memory; one of another generation (another
+// script version or game patch) is dropped. Returns how many runs it kept.
+export function seedMemoryCache(snapshot) {
+    if (!snapshot || snapshot.generation !== generation() || !Array.isArray(snapshot.entries)) return 0;
+    memory = new Map(snapshot.entries.filter((e) => e?.key && e.result).slice(-memoryMax).map((e) => [e.key, e]));
+    return memory.size;
 }

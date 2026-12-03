@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.93.0" : "dev";
+    VERSION = true ? "0.93.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -602,7 +602,7 @@ async function store2(db, entries) {
       memory.delete(e.key);
       memory.set(e.key, structuredClone(e));
     }
-    while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value);
+    while (memory.size > memoryMax) memory.delete(memory.keys().next().value);
     return;
   }
   const tx = db.transaction(RUNS, "readwrite");
@@ -668,7 +668,7 @@ async function runCached(pool, jobs, onProgress) {
   });
   return out;
 }
-var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, opening, request, finished, clock, now;
+var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, memoryMax, opening, request, finished, clock, now;
 var init_sim_cache = __esm({
   "src/sim-cache.js"() {
     init_version_tag();
@@ -680,6 +680,7 @@ var init_sim_cache = __esm({
     OLD_STORE = "mwia-sim-cache";
     fingerprint = { tables: null, value: "" };
     memory = null;
+    memoryMax = MAX_ENTRIES;
     opening = null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
