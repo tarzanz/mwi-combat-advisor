@@ -40,7 +40,8 @@ const request = {
     character: { id: 1, name: "TestMage" },
     at: 1234,
     version: "test",
-    // The second is the same loadout: the check picks the first for every room, and the second is built only for buildFor.
+    // The second is the same loadout: the check picks the first for every room, but the second is marked for
+    // the Labyrinth (buildFor) and has its style, so only the second is built.
     setups: [{ id: "equipped", name: "Equipped now", profile }, { id: "lab", name: "Lab copy", profile }],
     buildFor: ["lab"],
     crates: { coffee: null, food: null },
@@ -58,8 +59,8 @@ console.log(`ran in ${ms} ms`);
 check("the result is whole and for the request", result.done === true && result.stage === "done" && result.requestAt === 1234 && result.character === "TestMage" && result.dataHash === "test", JSON.stringify({ done: result.done, stage: result.stage, requestAt: result.requestAt }));
 check("Check the rooms: all ten monsters with a curve", result.lab?.monsters?.length === 10 && result.lab.monsters.every((m) => m.curve.length > 3 && m.setupName === "Equipped now"), String(result.lab?.monsters?.length));
 check("What should I improve: changes measured", result.improve?.candidates?.length > 5 && result.improve.candidates.every((c) => Number.isFinite(c.levels)), String(result.improve?.candidates?.length));
-const build = result.builds?.find((b) => b.setupId === "equipped");
-check("Build a loadout for the picked loadout and the one marked for the Labyrinth", result.builds?.length === 2 && result.builds[1].setupId === "lab" && !!result.builds[1].build && build.style === "magic" && build.build && Array.isArray(build.build.picks) && build.build.after.length > 0 && !build.build.profile, JSON.stringify(build && { style: build.style, error: build.error, picks: build.build?.picks?.length }));
+const build = result.builds?.find((b) => b.setupId === "lab");
+check("Build a loadout for the one marked for the Labyrinth – not for the picked one of the same style", result.builds?.length === 1 && build?.style === "magic" && build.build && Array.isArray(build.build.picks) && build.build.after.length > 0 && !build.build.profile, JSON.stringify(result.builds?.map((b) => ({ id: b.setupId, style: b.style, error: b.error, picks: b.build?.picks?.length }))));
 const setup = build?.build?.setup;
 const abilityHrids = (setup?.abilities || []).filter(Boolean).map((a) => a.hrid);
 check("the build says the loadout as built: gear, abilities, their order and every ability's triggers", !!setup && Object.keys(setup.equipment).length > 0 && abilityHrids.length > 0 && setup.order.every((h) => abilityHrids.includes(h)) && abilityHrids.every((h) => Array.isArray(setup.abilityTriggers[h])), JSON.stringify(setup && { abilities: abilityHrids, order: setup.order, triggers: Object.keys(setup.abilityTriggers) }));
@@ -88,6 +89,28 @@ check("the run says its threads and saved its simulated rooms beside the charact
     execFileSync(process.execPath, ["--max-old-space-size=384", path.join(root, "dist/pi-labyrinth-combat.mjs"), charDir, dataFile, path.join(dir, "raw")], { stdio: "inherit", env: { ...process.env, MWIA_LAB_COMBAT_WORKERS: "2" } });
     const third = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
     check("a saved cache of another generation isn't used", third.cache?.kept === 0 && same(third) === same(result), JSON.stringify(third.cache));
+}
+
+// Which loadouts are built, and which build a loadout's box shows (pure).
+{
+    const { buildsWanted } = await import("../src/labyrinth-combat.js");
+    const { labyrinthBuildFor } = await import("../src/labyrinth.js");
+    const { cloneProfile } = await import("../src/profile.js");
+    const fist = cloneProfile(profile);
+    for (const slot of Object.keys(fist.equipment)) if (/hand/.test(slot)) delete fist.equipment[slot]; // a punch: smash
+    const setups = [{ id: "7", profile }, { id: "8", profile }, { id: "9", profile: fist }];
+    const lab = { monsters: [{ setupId: "7" }, { setupId: "9" }, { setupId: "7" }] };
+    const ids = (list) => list.map((s) => s.id).join(",");
+    check("built: the check's picks when nothing is marked", ids(buildsWanted(setups, lab, [], data)) === "7,9");
+    check("built: a marked loadout stands in for the check's pick of its style, others stay", ids(buildsWanted(setups, lab, ["8"], data)) === "9,8", ids(buildsWanted(setups, lab, ["8"], data)));
+    check("built: a pick that is marked itself stays", ids(buildsWanted(setups, lab, ["7", "8"], data)) === "7,9,8");
+    const builds = [{ setupId: "7", setupName: "Magic", style: "magic", build: { setup: { equipment: profile.equipment } } }, { setupId: "9", setupName: "Punch", style: "smash", build: { setup: { equipment: {} } } }];
+    const own = labyrinthBuildFor(builds, "7", profile, data);
+    const twin = labyrinthBuildFor(builds, "8", profile, data);
+    const fists = labyrinthBuildFor(builds, "10", fist, data);
+    check("box: a loadout's own build", own.entry?.setupId === "7" && !own.borrowed);
+    check("box: a new loadout borrows the build of its style", twin.entry?.setupId === "7" && twin.borrowed === true && fists.entry?.setupId === "9" && fists.borrowed);
+    check("box: none of its style, or the profile not loaded yet: none", !labyrinthBuildFor([builds[1]], "8", profile, data).entry && !labyrinthBuildFor(builds, "8", null, data).entry);
 }
 
 // The store: the game's data and a request in, a run at once (no result yet), the nightly schedule.

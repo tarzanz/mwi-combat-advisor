@@ -25,10 +25,7 @@ export async function runLabyrinthCombat(pool, request, data, { enhanceCost = nu
     out.improve = await analyzeImprovements(pool, setups, data, settings, out.lab, (done, total) => onProgress("improve", done, total));
     onStage("improve", out);
 
-    // A build for every loadout the check picked for a monster, in that loadout's style, and for
-    // every loadout marked 🌀 Labyrinth in the game's Loadouts panel (request.buildFor).
-    const wanted = [...out.lab.monsters.map((m) => m.setupId), ...(request.buildFor || []).map(String)];
-    const picked = [...new Set(wanted)].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
+    const picked = buildsWanted(setups, out.lab, request.buildFor, data);
     for (const [i, setup] of picked.entries()) {
         const style = yourStyle(setup.profile, data);
         try {
@@ -43,4 +40,16 @@ export async function runLabyrinthCombat(pool, request, data, { enhanceCost = nu
         onStage("build", out);
     }
     return out;
+}
+
+// The loadouts to build: every loadout marked 🌀 Labyrinth in the game's Loadouts panel
+// (buildFor), and every loadout the check picked for a monster – unless a marked loadout has
+// its style: the marked one is the Labyrinth's then (a copy of the ⚔ plan's loadout made for
+// the Labyrinth, say), and the one it stands in for isn't built.
+export function buildsWanted(setups, lab, buildFor, data) {
+    const marked = new Set((buildFor || []).map(String));
+    const byId = new Map(setups.map((s) => [String(s.id), s]));
+    const markedStyles = new Set([...marked].filter((id) => byId.has(id)).map((id) => yourStyle(byId.get(id).profile, data)));
+    const fromCheck = (lab?.monsters || []).map((m) => String(m.setupId)).filter((id) => byId.has(id) && (marked.has(id) || !markedStyles.has(yourStyle(byId.get(id).profile, data))));
+    return [...new Set([...fromCheck, ...marked])].map((id) => byId.get(id)).filter(Boolean);
 }

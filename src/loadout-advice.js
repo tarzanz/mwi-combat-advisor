@@ -17,6 +17,7 @@ import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
 import { LOADOUT_ROUNDS } from "./analysis.js";
 import { battleAbilityOrder, combatLoadouts, slotCounts } from "./profile.js";
+import { labyrinthBuildFor } from "./labyrinth.js";
 import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 
@@ -420,7 +421,11 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     if (!lab.linked) return head("") + `<div class="mwia-guide-note mwia-guide-dim">The Labyrinth builds are worked out on your Pi – link it in the advisor's settings.</div>`;
     if (!lab.works) return head("") + `<div class="mwia-guide-note mwia-guide-dim">Your Pi doesn't work out the Labyrinth yet – update it (git pull, docker compose up -d --build).</div>`;
     const result = lab.result;
-    const entry = result?.builds?.find((b) => b.setupId === loadout.id);
+    // Its own build, or while the Pi hasn't built it (a loadout just made) that of a loadout of its style.
+    const data0 = getClientData();
+    const profile0 = data0 ? g.deps.profileOf(loadout) : null;
+    if (data0 && !profile0 && result?.builds?.length) g.loading ||= g.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => (g.loading = null));
+    const { entry, borrowed } = labyrinthBuildFor(result?.builds, loadout.id, profile0, data0);
     const name = esc(loadout.name || "Loadout");
     const running = lab.waiting ? `<div class="mwia-guide-note mwia-guide-dim">The Pi is working on it now${lab.status?.progress ? ` (${esc(lab.status.progress.stage)} ${Math.round((100 * lab.status.progress.done) / Math.max(1, lab.status.progress.total))}%)` : ""}.</div>` : "";
     if (!entry || (!entry.build && !entry.error)) {
@@ -432,6 +437,7 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     const rooms = (result.lab?.monsters || []).filter((m) => m.setupId === loadout.id).map((m) => monsterName(m.hrid));
     const targets = (build.targets || []).map(monsterName);
     let html = head(when ? `Pi, ${esc(when)}` : "");
+    if (borrowed) html += `<div class="mwia-guide-note">The Pi hasn't built <b>${name}</b> yet: this is the build of <b>${esc(entry.setupName || "another loadout")}</b>, the same style. The Pi builds ${name} itself ${lab.waiting ? "now" : "tonight, or now"}${loadoutPurpose(loadout) === "labyrinth" ? ` – and no other ${esc(build.style || "")} loadout unless it is marked 🌀 too` : ""}.</div>`;
     html += `<div class="mwia-guide-note">For the ${esc(build.style || "")} rooms: <b>${esc(targets.join(", ") || "–")}</b>. 2-minute duels from full HP and mana – no XP, no loot.</div>`;
     if (!build.setup) {
         return html + `<div class="mwia-guide-note mwia-guide-dim">Built by an older advisor: the abilities' order and triggers come with the Pi's next run.</div>` + running + (lab.waiting ? "" : nowButton("▶ Work it out on the Pi now"));
@@ -478,7 +484,8 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     const gain = (build.picks || []).reduce((sum, p) => sum + (p.levels || 0), 0);
     if (build.picks?.length) html += `<div class="mwia-guide-note mwia-guide-dim">All of it ≈ +${gain.toFixed(1)} room levels on those rooms (${build.picks.length} change${build.picks.length === 1 ? "" : "s"}; the Labyrinth tab lists each).</div>`;
     if (buy.length) html += `<div class="mwia-guide-hours">${cartButton(buy, null)}</div>`;
-    html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : `The room check picks another loadout for every room type now`} – set it for those room types in the game's Labyrinth automation.</div>`;
+    if (borrowed && !lab.waiting) html += `<div class="mwia-guide-hours">${nowButton(`▶ Build ${name} on the Pi now`)}</div>`;
+    html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : borrowed ? `The room check hasn't seen ${name} yet` : `The room check picks another loadout for every room type now`} – set it for those room types in the game's Labyrinth automation.</div>`;
     if (isPlans) html += `<div class="mwia-guide-note mwia-guide-low">${name} is the ⚔ plan's loadout too, and the plan and the Labyrinth want other abilities and triggers: a loadout of its own for the Labyrinth saves switching back and forth.</div>`;
     return html + running + statusHtml();
 }

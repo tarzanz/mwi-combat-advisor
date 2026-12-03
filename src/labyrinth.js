@@ -496,6 +496,25 @@ function applyCandidate(profile, c) {
 
 // The loadout as built, small: gear, abilities in their slots and every ability's triggers as the
 // game would hold them (its defaults where the loadout sets none) – what the Loadouts panel compares with.
+// The Pi's Labyrinth build to show for a loadout: its own, or – while the Pi hasn't built it
+// yet (a loadout just made, say) – the build of another loadout of the same style, the one
+// wearing most of the same gear. builds: the Pi's result.builds; profile: the loadout's.
+// Returns { entry, borrowed } (entry null when there is none).
+export function labyrinthBuildFor(builds, setupId, profile, data) {
+    const own = (builds || []).find((b) => String(b.setupId) === String(setupId));
+    if (own && (own.build || own.error)) return { entry: own, borrowed: false };
+    if (!profile || !data) return { entry: null, borrowed: false };
+    const style = yourStyle(profile, data);
+    const same = (equipment) => Object.entries(equipment || {}).filter(([slot, e]) => e && profile.equipment?.[slot]?.hrid === e.hrid && (profile.equipment[slot].enhancementLevel || 0) === (e.enhancementLevel || 0)).length;
+    let best = null;
+    for (const b of builds || []) {
+        if (!b.build?.setup || b.style !== style) continue;
+        const score = same(b.build.setup.equipment);
+        if (!best || score > best.score) best = { b, score };
+    }
+    return best ? { entry: best.b, borrowed: true } : { entry: null, borrowed: false };
+}
+
 export function builtSetup(profile, data) {
     const abilities = (profile.abilities || []).map((a) => (a ? { hrid: a.hrid, level: a.level } : null));
     return {

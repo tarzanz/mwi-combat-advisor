@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.93.1
+// @version      0.94.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5642,7 +5642,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.93.1" : "dev";
+  var VERSION = true ? "0.94.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9660,562 +9660,6 @@ i.mwia-history-bid { background: #7ee2b0; }
     scheduleScan7();
   }
 
-  // src/loadout-advice.js
-  var SCAN_MS8 = 400;
-  var STORE_KEY = "mwia-loadout-advice";
-  var PURPOSE_KEY = "mwia-loadout-purpose";
-  var LABYRINTH_TYPE = "/action_types/labyrinth";
-  var KEEP = 8;
-  var CART_HOURS = [8, 24];
-  var WAIT_MS = 3e3;
-  var COMBAT_ACTIONS = "/actions/combat/";
-  var g3 = { deps: null, scanTimer: null, running: null, failed: /* @__PURE__ */ new Map(), status: "", retry: null, loading: null, laby: null };
-  var ours2 = (el) => el.closest('[class*="mwia"]');
-  var ownText2 = (el) => [...el.childNodes].filter((n5) => n5.nodeType === 3).map((n5) => n5.textContent).join("").trim();
-  var have4 = (hrid) => state.character ? heldStock(state.character, state.items, hrid).inventory : 0;
-  var n2 = (v) => Math.round(v).toLocaleString("en-US");
-  function startLoadoutAdvice(deps) {
-    g3.deps = deps;
-    onStateChange(() => scheduleScan8());
-    new MutationObserver((records) => {
-      if (records.every((r2) => r2.target.closest?.(".mwia-loadout-box"))) return;
-      scheduleScan8();
-    }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick6, true);
-  }
-  var refreshLoadoutBox = () => g3.deps && scheduleScan8();
-  function scheduleScan8() {
-    if (g3.scanTimer) return;
-    g3.scanTimer = setTimeout(() => {
-      g3.scanTimer = null;
-      try {
-        scan7();
-      } catch (error) {
-        console.warn("[MWI Advisor] loadout panel", error);
-      }
-    }, SCAN_MS8);
-  }
-  function queuedFight(character) {
-    const action = (character?.characterActions || []).find((a) => a?.actionHrid?.startsWith(COMBAT_ACTIONS) && !a.isDone);
-    return action ? { zoneHrid: action.actionHrid, tier: action.difficultyTier || 0, action } : null;
-  }
-  function fightLoadout(character, fight) {
-    const loadouts = combatLoadouts(character);
-    if (!loadouts.length) return null;
-    for (const [key2, value] of Object.entries(fight?.action || {})) {
-      if (!/loadout/i.test(key2) || value === null || value === void 0 || value === "" || value === 0) continue;
-      const named = loadouts.find((l2) => l2.id === String(value));
-      if (named) return { loadout: named, why: "the loadout set for the queued fight" };
-    }
-    const fallback = loadouts.find((l2) => l2.isDefault && l2.actionTypeHrid === "/action_types/combat") || loadouts.find((l2) => l2.isDefault);
-    return fallback ? { loadout: fallback, why: "your default combat loadout" } : { loadout: loadouts[0], why: "your first combat loadout" };
-  }
-  function shownName(root) {
-    const label3 = [...root.querySelectorAll("*")].find((el) => el.children.length === 0 && /^name:?$/i.test(el.textContent.trim()) && !ours2(el));
-    if (!label3) return null;
-    const walker = root.ownerDocument.createTreeWalker(root, 1 | 4);
-    walker.currentNode = label3;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (label3.contains(node)) continue;
-      if (node.nodeType === 1) {
-        if (ours2(node)) return null;
-        if (node.tagName === "BUTTON") return null;
-        if (node.tagName === "INPUT" && node.type !== "checkbox") return node.value.trim() || null;
-        continue;
-      }
-      const text = node.textContent.trim();
-      if (text && !node.parentElement.closest("button")) return text;
-    }
-    return null;
-  }
-  function findLoadoutPanel(doc = document) {
-    const button3 = [...doc.querySelectorAll("button")].find((b) => /^equip loadout$/i.test(b.textContent.trim()) && visible(b) && !ours2(b));
-    if (!button3) return null;
-    const heading = (root2, label3) => [...root2.querySelectorAll("*")].find((el) => ownText2(el).toLowerCase() === label3 && !ours2(el) && visible(el));
-    const listButton = (el) => [...el.querySelectorAll("button")].some((b) => /^(view all loadouts|delete loadout)$/i.test(b.textContent.trim()) && !ours2(b));
-    let root = button3.parentElement;
-    while (root && root !== doc.body && !listButton(root)) root = root.parentElement;
-    if (!root || root === doc.body) root = null;
-    let panel = button3.parentElement;
-    while (panel && panel !== doc.body && panel !== root && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
-    if (!panel || panel === doc.body) return null;
-    const name = shownName(root || panel);
-    if (!(heading(panel, "abilities") && heading(panel, "consumables"))) return { panel, name, abilities: { slots: [] }, consumables: { slots: [] }, combat: false };
-    const abilitiesHead = heading(panel, "abilities");
-    const consumablesHead = heading(panel, "consumables");
-    const data = getClientData();
-    const follows = (a, b) => !!(a.compareDocumentPosition(b) & 4);
-    const known = (kind, hrid) => !data || (kind === "abilities" ? data.abilityDetailMap?.[hrid] : data.itemDetailMap?.[hrid]);
-    const icons = [];
-    for (const use of panel.querySelectorAll("svg use")) {
-      if (ours2(use)) continue;
-      const id = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#")[1];
-      if (!id) continue;
-      const kind = follows(consumablesHead, use) ? "items" : follows(abilitiesHead, use) ? "abilities" : null;
-      if (kind && known(kind, `/${kind}/${id}`)) icons.push({ use, kind, hrid: `/${kind}/${id}` });
-    }
-    const slots = (kind) => icons.filter((icon) => icon.kind === kind).map(({ use, hrid }) => {
-      let el = use.closest("svg");
-      for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
-      return { el, hrid };
-    });
-    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
-  }
-  var loadoutContent = (l2) => [...Object.values(l2.abilityMap || {}), ...l2.foodItemHrids || [], ...l2.drinkItemHrids || []].filter(Boolean).sort().join(",");
-  function shownLoadout(found, character, prefer = null) {
-    const shown = [...found.abilities.slots, ...found.consumables.slots].map((s3) => s3.hrid).filter(Boolean).sort().join(",");
-    const fitsContent = (l2) => found.combat !== false && loadoutContent(l2) === shown;
-    if (found.name) {
-      const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2).map(([id, l2]) => ({ ...l2, id: String(id) }));
-      const named = all.filter((l2) => (l2.name || "").trim().toLowerCase() === found.name.toLowerCase());
-      if (named.length) return named.find((l2) => l2.id === prefer?.id && fitsContent(l2)) || named.find(fitsContent) || named.find((l2) => l2.id === prefer?.id) || named[0];
-    }
-    if (found.combat === false) return null;
-    const fits = combatLoadouts(character).filter(fitsContent);
-    return fits.find((l2) => l2.id === prefer?.id) || fits[0] || null;
-  }
-  function setupSig(profile, fight, settings2) {
-    return JSON.stringify([
-      Object.entries(profile.equipment || {}).sort().map(([slot, e2]) => `${slot}:${e2.hrid}+${e2.enhancementLevel || 0}`),
-      (profile.abilities || []).map((a) => a?.hrid || null),
-      (profile.drinks || []).filter(Boolean).sort(),
-      (profile.food || []).filter(Boolean).sort(),
-      fight.zoneHrid,
-      fight.tier,
-      Number(settings2.goldWeight) || 0,
-      !!settings2.acceptRareDeaths,
-      !!settings2.countLevels
-    ]);
-  }
-  function stored() {
-    try {
-      const list = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
-      return Array.isArray(list) ? list : [];
-    } catch {
-      return [];
-    }
-  }
-  function store4(entry) {
-    const list = [entry, ...stored().filter((e2) => e2.sig !== entry.sig)].slice(0, KEEP);
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(list));
-    } catch {
-    }
-  }
-  function adviceFor2(sig) {
-    const list = stored();
-    const own = list.find((e2) => e2.sig === sig);
-    if (own) return { entry: own, done: false };
-    const reached = list.find((e2) => e2.finalSig === sig);
-    return reached ? { entry: reached, done: true } : null;
-  }
-  var slotsOf = (profile, counts) => ({
-    special: counts.special ? profile.abilities?.[0]?.hrid || null : null,
-    abilities: (profile.abilities || []).slice(1, counts.abilities + 1).map((a) => a?.hrid || null),
-    drinks: (profile.drinks || []).slice(0, counts.drinks),
-    food: (profile.food || []).slice(0, counts.food)
-  });
-  var summary = (r2) => r2 && { xp: r2.xpTotal || 0, profit: r2.profit || 0, deaths: r2.deaths || 0, encounters: r2.encounters || 0, consumables: r2.consumables || {} };
-  function adviceEntry(result, fight, loadout, settings2) {
-    return {
-      sig: setupSig(result.start, fight, settings2),
-      finalSig: setupSig(result.final, fight, settings2),
-      at: Date.now(),
-      zoneHrid: fight.zoneHrid,
-      tier: fight.tier,
-      loadoutId: loadout.id,
-      loadoutName: loadout.name || "Loadout",
-      rounds: result.rounds,
-      start: slotsOf(result.start, slotCounts(result.start, getClientData())),
-      final: slotsOf(result.final, slotCounts(result.final, getClientData())),
-      before: summary(result.before),
-      after: summary(result.after)
-    };
-  }
-  function cartItems(entry, hours2, haveOf = have4) {
-    const wanted = [...entry.final.drinks, ...entry.final.food].filter(Boolean);
-    return wanted.map((hrid) => ({ hrid, quantity: Math.ceil((entry.after.consumables[hrid] || 0) * hours2) - haveOf(hrid) })).filter((i) => i.quantity > 0);
-  }
-  function purposes() {
-    try {
-      const map = JSON.parse(localStorage.getItem(PURPOSE_KEY) || "{}");
-      return map && typeof map === "object" && !Array.isArray(map) ? map : {};
-    } catch {
-      return {};
-    }
-  }
-  function loadoutPurpose(loadout) {
-    if (loadout?.actionTypeHrid === LABYRINTH_TYPE) return "labyrinth";
-    return purposes()[String(loadout?.id)] === "labyrinth" ? "labyrinth" : "fights";
-  }
-  function setPurpose(id, purpose) {
-    const map = purposes();
-    if (purpose === "labyrinth") map[String(id)] = "labyrinth";
-    else delete map[String(id)];
-    try {
-      localStorage.setItem(PURPOSE_KEY, JSON.stringify(map));
-    } catch {
-    }
-    g3.deps.onPurpose?.();
-  }
-  function labyrinthLoadoutIds(character = state.character) {
-    const map = purposes();
-    return combatLoadouts(character).filter((l2) => map[l2.id] === "labyrinth").map((l2) => l2.id);
-  }
-  function labyrinthTriggerAdvice(hrid) {
-    const triggers = g3.laby?.setup?.abilityTriggers?.[hrid];
-    return triggers ? { triggers } : null;
-  }
-  function purposeHtml(loadout) {
-    if (loadout.actionTypeHrid === LABYRINTH_TYPE) return "";
-    const now2 = loadoutPurpose(loadout);
-    const button3 = (value, label3, title) => `<button class="mwia-guide-cart${now2 === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now2 === value ? ' aria-pressed="true"' : ""}>${label3}</button>`;
-    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button3("fights", "\u2694 Fights", "Advice for fighting in a zone: the \u2694 plan's, or a simulation of your next fight")} ${button3("labyrinth", "\u{1F300} Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build \u2013 abilities, their order and triggers, gear")}</div>`;
-  }
-  function scan7() {
-    const found = state.character ? findLoadoutPanel() : null;
-    const marked = /* @__PURE__ */ new Set();
-    let html = null;
-    let at2 = null;
-    const planned = found ? g3.deps.plan?.() || null : null;
-    const fight = found ? queuedFight(state.character) : null;
-    const chosen = fight ? fightLoadout(state.character, fight) : null;
-    const shown = found ? shownLoadout(found, state.character, planned ? { id: planned.setupId } : chosen?.loadout) : null;
-    const planLoadout2 = planned ? combatLoadouts(state.character).find((l2) => l2.id === planned.setupId) : null;
-    const switchable = found?.combat && shown && (!shown.actionTypeHrid || shown.actionTypeHrid === "/action_types/combat" || shown.actionTypeHrid === LABYRINTH_TYPE) ? shown : null;
-    if (found) g3.laby = null;
-    if (switchable && loadoutPurpose(switchable) === "labyrinth") {
-      at2 = found;
-      html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
-    } else if (found && planLoadout2 && (shown?.id === planned.setupId || !shown && found.combat && chosen?.loadout.id === planned.setupId)) {
-      at2 = found;
-      html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout2, marked);
-    } else if (found && fight && chosen) {
-      at2 = found;
-      html = (switchable ? purposeHtml(switchable) : "") + boxHtml2(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
-    } else if (switchable) {
-      at2 = found;
-      html = purposeHtml(switchable);
-    }
-    document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark2(el));
-    document.querySelectorAll(".mwia-loadout-box").forEach((box2) => html && at2 && found.panel.contains(box2) || box2.remove());
-    if (!html || !at2) return;
-    let box = found.panel.querySelector(".mwia-loadout-box");
-    if (!box) {
-      box = document.createElement("div");
-      box.className = "mwia-loadout-box";
-      found.panel.appendChild(box);
-    }
-    if (box.dataset.html !== html) {
-      box.dataset.html = html;
-      box.innerHTML = html;
-    }
-  }
-  var planLine = (html) => `<div class="mwia-guide-note mwia-guide-low">\u2717 ${html}</div>`;
-  function planBoxHtml(found, planned, loadout, marked) {
-    const want = planned.phase.loadout;
-    const data = getClientData();
-    const wantAbilities = new Set((want.abilities || []).map((a) => a?.hrid).filter(Boolean));
-    const wantItems = new Set([...want.drinks || [], ...want.food || []].filter(Boolean));
-    const mark3 = (slots, keep4, label3) => {
-      for (const slot of slots) {
-        if (!slot.hrid) continue;
-        const right = keep4.has(slot.hrid);
-        const value = right ? "right" : "wrong";
-        const title = right ? `${label3(slot.hrid)}: as the \u2694 plan says (MWI Advisor)` : `Take out ${label3(slot.hrid)} \u2013 the \u2694 plan doesn't use it (MWI Advisor)`;
-        if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
-        if (slot.el.title !== title) slot.el.title = title;
-        marked.add(slot.el);
-      }
-    };
-    mark3(found.abilities.slots, wantAbilities, abilityName);
-    mark3(found.consumables.slots, wantItems, itemName);
-    const shownAbilities = new Set(found.abilities.slots.map((s3) => s3.hrid));
-    const shownItems = new Set(found.consumables.slots.map((s3) => s3.hrid));
-    const lines = [];
-    const putIn = [...[...wantAbilities].filter((h3) => !shownAbilities.has(h3)).map(abilityName), ...[...wantItems].filter((h3) => !shownItems.has(h3)).map(itemName)];
-    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.join(", "))}`));
-    const profile = g3.deps.profileOf(loadout);
-    if (profile && data) {
-      const wear = [];
-      for (const [slot, w] of Object.entries(want.equipment || {})) {
-        const has = profile.equipment?.[slot];
-        if (!w || has && has.hrid === w.hrid && (has.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
-        wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
-      }
-      if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
-      const triggers = [...wantAbilities, ...wantItems].filter((hrid) => {
-        const map = hrid.startsWith("/abilities/") ? "abilityTriggers" : "consumableTriggers";
-        const w = want[map]?.[hrid];
-        return w && JSON.stringify(cleanTriggers(w)) !== JSON.stringify(cleanTriggers(profile[map]?.[hrid] || []));
-      });
-      if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map((h3) => h3.startsWith("/abilities/") ? abilityName(h3) : itemName(h3)).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
-    }
-    const zone = planned.phase.zone;
-    const intro = `<div class="mwia-guide-note">The \u2694 plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; red: take it out.</div>`;
-    const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the plan says.</div>`;
-    return `<div class="mwia-guide-head"><b>\u2694 Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
-  }
-  function labyBoxHtml(found, loadout, marked, isPlans) {
-    const head4 = (note2) => `<div class="mwia-guide-head"><b>\u{1F300} Labyrinth build</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
-    const lab = g3.deps.labyrinth?.() || {};
-    const nowButton = (label3) => `<button class="mwia-guide-cart" data-loadout-laby-now="1" ${lab.waiting || lab.sending || g3.deps.busy() ? "disabled" : ""}>${label3}</button>`;
-    if (!lab.linked) return head4("") + `<div class="mwia-guide-note mwia-guide-dim">The Labyrinth builds are worked out on your Pi \u2013 link it in the advisor's settings.</div>`;
-    if (!lab.works) return head4("") + `<div class="mwia-guide-note mwia-guide-dim">Your Pi doesn't work out the Labyrinth yet \u2013 update it (git pull, docker compose up -d --build).</div>`;
-    const result = lab.result;
-    const entry = result?.builds?.find((b) => b.setupId === loadout.id);
-    const name = esc(loadout.name || "Loadout");
-    const running2 = lab.waiting ? `<div class="mwia-guide-note mwia-guide-dim">The Pi is working on it now${lab.status?.progress ? ` (${esc(lab.status.progress.stage)} ${Math.round(100 * lab.status.progress.done / Math.max(1, lab.status.progress.total))}%)` : ""}.</div>` : "";
-    if (!entry || !entry.build && !entry.error) {
-      return head4("") + `<div class="mwia-guide-note">The Pi hasn't built <b>${name}</b> for the Labyrinth yet. It does every night from now on, or now (it takes a while; you can close the game meanwhile).</div>` + running2 + (lab.waiting ? "" : nowButton("\u25B6 Work it out on the Pi now"));
-    }
-    if (entry.error) return head4("") + `<div class="mwia-guide-note mwia-guide-low">The Pi could not build it: ${esc(entry.error)}</div>` + running2 + nowButton("\u25B6 Try again on the Pi");
-    const build = entry.build;
-    const when2 = result.at ? new Date(result.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
-    const rooms = (result.lab?.monsters || []).filter((m2) => m2.setupId === loadout.id).map((m2) => monsterName(m2.hrid));
-    const targets = (build.targets || []).map(monsterName);
-    let html = head4(when2 ? `Pi, ${esc(when2)}` : "");
-    html += `<div class="mwia-guide-note">For the ${esc(build.style || "")} rooms: <b>${esc(targets.join(", ") || "\u2013")}</b>. 2-minute duels from full HP and mana \u2013 no XP, no loot.</div>`;
-    if (!build.setup) {
-      return html + `<div class="mwia-guide-note mwia-guide-dim">Built by an older advisor: the abilities' order and triggers come with the Pi's next run.</div>` + running2 + (lab.waiting ? "" : nowButton("\u25B6 Work it out on the Pi now"));
-    }
-    const want = build.setup;
-    const data = getClientData();
-    const profile = g3.deps.profileOf(loadout);
-    if (!profile || !data) {
-      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
-      return html + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
-    }
-    g3.laby = { loadoutId: loadout.id, setup: want };
-    const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
-    for (const slot of found.abilities.slots) {
-      if (!slot.hrid) continue;
-      const right = wantAbilities.has(slot.hrid);
-      const value = right ? "right" : "wrong";
-      const title = right ? `${abilityName(slot.hrid)}: as the Labyrinth build says (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} \u2013 the Labyrinth build doesn't use it (MWI Advisor)`;
-      if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
-      if (slot.el.title !== title) slot.el.title = title;
-      marked.add(slot.el);
-    }
-    const lines = [];
-    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
-    const putIn = [...wantAbilities].filter((h3) => !has.has(h3));
-    const takeOut = [...has].filter((h3) => !wantAbilities.has(h3));
-    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
-    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    const order = battleAbilityOrder(profile, data).map((e2) => e2.hrid);
-    if (!putIn.length && !takeOut.length && want.order.length > 1 && want.order.join() !== order.join()) {
-      lines.push(planLine(`<b>In this order:</b> ${esc(want.order.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
-    } else if (putIn.length && want.order.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(want.order.map(abilityName).join(" \u2192 "))}</div>`);
-    const triggers = [...wantAbilities].filter((h3) => has.has(h3) && JSON.stringify(cleanTriggers(want.abilityTriggers[h3] || [])) !== JSON.stringify(abilityTriggers(profile, h3, data)));
-    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
-    const wear = [];
-    for (const [slot, w] of Object.entries(want.equipment || {})) {
-      const now2 = profile.equipment?.[slot];
-      if (now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
-      wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
-    }
-    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
-    const buy = labyCart(build);
-    html += lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the Labyrinth build says.</div>`;
-    const gain = (build.picks || []).reduce((sum, p2) => sum + (p2.levels || 0), 0);
-    if (build.picks?.length) html += `<div class="mwia-guide-note mwia-guide-dim">All of it \u2248 +${gain.toFixed(1)} room levels on those rooms (${build.picks.length} change${build.picks.length === 1 ? "" : "s"}; the Labyrinth tab lists each).</div>`;
-    if (buy.length) html += `<div class="mwia-guide-hours">${cartButton3(buy, null)}</div>`;
-    html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : `The room check picks another loadout for every room type now`} \u2013 set it for those room types in the game's Labyrinth automation.</div>`;
-    if (isPlans) html += `<div class="mwia-guide-note mwia-guide-low">${name} is the \u2694 plan's loadout too, and the plan and the Labyrinth want other abilities and triggers: a loadout of its own for the Labyrinth saves switching back and forth.</div>`;
-    return html + running2 + statusHtml2();
-  }
-  function labyCart(build) {
-    const items = [];
-    if (build.starter && !build.starter.owned) items.push({ hrid: build.starter.hrid, quantity: 1, enhancementLevel: build.starter.enhancementLevel || 0 });
-    for (const p2 of build.picks || []) {
-      if (p2.kind === "gear" && !p2.owned && !p2.enhance) items.push({ hrid: p2.hrid, quantity: 1, enhancementLevel: p2.enhancementLevel || 0 });
-      if ((p2.kind === "ability" || p2.kind === "abilityLevel") && p2.cost && p2.bookHrid) items.push({ hrid: p2.bookHrid, quantity: p2.books || 1, enhancementLevel: 0 });
-    }
-    return items;
-  }
-  var fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
-  var head2 = (note2) => `<div class="mwia-guide-head"><b>\u{1F9ED} Loadout for your next fight</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
-  function boxHtml2(found, fight, chosen, shown, marked, isPlans = false) {
-    const { loadout, why } = chosen;
-    const name = esc(loadout.name || "Loadout");
-    if (shown && shown.id !== loadout.id || !found.combat) {
-      return head2(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}${isPlans ? "; the \u2694 combat plan's loadout" : ""}). Open that loadout for ${isPlans ? "what the plan puts in it" : "its abilities, drinks and food"}.</div>`;
-    }
-    const settings2 = g3.deps.settings();
-    const profile = g3.deps.profileOf(loadout);
-    if (!profile) {
-      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
-      return head2(fightName(fight)) + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
-    }
-    const sig = setupSig(profile, fight, settings2);
-    const known = adviceFor2(sig);
-    const read = [...found.abilities.slots.map((s3) => abilityName(s3.hrid)), ...found.consumables.slots.map((s3) => itemName(s3.hrid))];
-    const readText = read.length > 12 ? `${read.slice(0, 12).join(", ")} and ${read.length - 12} more` : read.join(", ");
-    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (${found.name ? `named \u201C${esc(found.name)}\u201D, ` : ""}read: ${esc(readText || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
-    const intro = `<div class="mwia-guide-note">Next fight: <b>${fightName(fight)}</b> with <b>${name}</b> <span class="mwia-guide-dim">(${why})</span></div>`;
-    if (!known) {
-      if (g3.running?.sig === sig) {
-        const pct8 = g3.running.total ? Math.round(100 * g3.running.done / g3.running.total) : 0;
-        return head2("simulating") + intro + unsure + `<div class="mwia-guide-note">Simulating this loadout in ${fightName(fight)}\u2026 round ${Math.min(g3.running.round, LOADOUT_ROUNDS)} of at most ${LOADOUT_ROUNDS}, ${pct8}%</div><div class="mwia-guide-note mwia-guide-dim">A round stops early once nothing more helps. You can keep playing meanwhile.</div>`;
-      }
-      const failed = g3.failed.get(sig);
-      if (failed) return head2("") + intro + unsure + `<div class="mwia-guide-note mwia-guide-low">Could not work it out: ${esc(failed)}</div>` + againButton("Try again");
-      if (!g3.running && !g3.deps.busy()) start(loadout, fight, profile, sig);
-      else waitAndLook();
-      return head2("") + intro + unsure + `<div class="mwia-guide-note mwia-guide-dim">${g3.running ? "Waiting for the other loadout's simulation\u2026" : "Waiting for the advisor's other analysis\u2026"}</div>`;
-    }
-    return head2(ageText(known.entry.at)) + intro + unsure + adviceHtml(known, shown ? found : null, marked) + statusHtml2();
-  }
-  function waitAndLook() {
-    clearTimeout(g3.retry);
-    g3.retry = setTimeout(scheduleScan8, WAIT_MS);
-  }
-  function start(loadout, fight, profile, sig) {
-    g3.running = { sig, done: 0, total: 0, round: 1 };
-    g3.status = "";
-    const settings2 = { ...g3.deps.settings() };
-    g3.deps.analyze(loadout, { zoneHrid: fight.zoneHrid, tier: fight.tier }, (done2, total, round) => {
-      g3.running = { sig, done: done2, total, round };
-      scheduleScan8();
-    }).then((result) => {
-      const entry = adviceEntry(result, fight, loadout, settings2);
-      entry.sig = sig;
-      store4(entry);
-    }).catch((error) => g3.failed.set(sig, error?.message || String(error))).finally(() => {
-      g3.running = null;
-      scheduleScan8();
-    });
-  }
-  var ageText = (at2) => {
-    const hours2 = Math.max(0, (Date.now() - at2) / 36e5);
-    return hours2 < 1 ? "simulated less than an hour ago" : hours2 < 48 ? `simulated ${Math.round(hours2)} h ago` : `simulated ${Math.round(hours2 / 24)} days ago`;
-  };
-  function itemLine2(kind, text, extra = "") {
-    const mark3 = { keep: "\u2713", add: "\u2795 Put in", remove: "\u2796 Take out" }[kind];
-    return `<li class="mwia-guide-${kind}">${mark3} ${text}${extra ? ` <span>${extra}</span>` : ""}</li>`;
-  }
-  function part(title, final, start2, label3, extra = () => "") {
-    const want = final.filter(Boolean);
-    const now2 = start2.filter(Boolean);
-    const lines = [...want.map((h3) => itemLine2(now2.includes(h3) ? "keep" : "add", esc(label3(h3)), extra(h3))), ...now2.filter((h3) => !want.includes(h3)).map((h3) => itemLine2("remove", esc(label3(h3))))];
-    return lines.length ? `<div class="mwia-guide-sub">${title}</div><ul class="mwia-guide-list">${lines.join("")}</ul>` : "";
-  }
-  function gainText(entry) {
-    const { before, after } = entry;
-    if (!before || !after) return "";
-    const pct8 = (a, b) => b > 0 ? Math.round(100 * (a - b) / b) : 0;
-    const xp = pct8(after.xp, before.xp);
-    const profit = after.profit - before.profit;
-    const sign = (v) => v > 0 ? "+" : v < 0 ? "\u2212" : "\xB1";
-    const deaths = after.deaths > 0.05 ? `, ${after.deaths.toFixed(1)} deaths/h` : "";
-    return `<b class="${xp >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(xp)}${Math.abs(xp)}% XP/h</b>, <b class="${profit >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(profit)}${shortCoins(Math.abs(profit))}/h profit</b>${deaths} over the loadout as it is`;
-  }
-  function adviceHtml(known, found, marked) {
-    const { entry, done: done2 } = known;
-    const { start: start2, final } = entry;
-    const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const unchanged = done2 || same2(start2.abilities.filter(Boolean), final.abilities.filter(Boolean)) && same2(start2.special, final.special) && same2(start2.drinks.filter(Boolean).sort(), final.drinks.filter(Boolean).sort()) && same2(start2.food.filter(Boolean).sort(), final.food.filter(Boolean).sort());
-    const perHour = (h3) => entry.after.consumables[h3] || 0;
-    const stock = (h3) => {
-      const need = Math.ceil(perHour(h3) * 8);
-      const text = `${n2(have4(h3))} in inventory${perHour(h3) ? `, ${n2(perHour(h3))}/h` : ""}`;
-      return have4(h3) < need ? `<b class="mwia-guide-low">${text}</b>` : text;
-    };
-    const from = done2 ? final : start2;
-    const order = final.abilities.filter(Boolean);
-    const newOrder = order.length > 1 && !same2(order, from.abilities.filter(Boolean));
-    let html = part("Abilities", [final.special, ...final.abilities], [from.special, ...from.abilities], abilityName) + (newOrder ? `<div class="mwia-guide-note">In this order: <b>${order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b></div>` : "") + part("Drinks", final.drinks, from.drinks, itemName, stock) + part("Food", final.food, from.food, itemName, stock);
-    html += `<div class="mwia-guide-note">${unchanged ? "\u2713 This loadout is the best the advisor found for this fight." : `Change it as above and save the loadout: ${gainText(entry)}.`}</div>`;
-    if (found) markSlots(found, final, marked);
-    const buttons = CART_HOURS.map((hours2) => cartButton3(cartItems(entry, hours2), hours2)).join(" ");
-    html += `<div class="mwia-guide-sub">Drinks and food for <span>\xB7 at the simulated pace, less what you have</span></div><div class="mwia-guide-hours">${buttons}</div>`;
-    return html + againButton("\u21BB Simulate again");
-  }
-  var againButton = (label3) => `<button class="mwia-guide-cart" data-loadout-again="1">${label3}</button>`;
-  var statusHtml2 = () => g3.status ? `<div class="mwia-guide-status">${esc(g3.status)}</div>` : "";
-  function cartButton3(items, hours2) {
-    if (!items.length) return `<button class="mwia-guide-cart" disabled title="You have enough for ${hours2} h">\u2713 ${hours2} h</button>`;
-    const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ");
-    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">\u{1F6D2} ${hours2 === null ? "What to buy" : `${hours2} h`}</button>`;
-  }
-  function markSlots(found, final, marked) {
-    const abilities = new Set([final.special, ...final.abilities].filter(Boolean));
-    const consumables = new Set([...final.drinks, ...final.food].filter(Boolean));
-    const check = (slots, keep4, label3) => {
-      for (const slot of slots) {
-        if (!slot.hrid || keep4.has(slot.hrid)) continue;
-        const title = `Take out ${label3(slot.hrid)} (MWI Advisor)`;
-        if (slot.el.dataset.mwiaSlot !== "wrong") slot.el.dataset.mwiaSlot = "wrong";
-        if (slot.el.title !== title) slot.el.title = title;
-        marked.add(slot.el);
-      }
-    };
-    check(found.abilities.slots, abilities, abilityName);
-    check(found.consumables.slots, consumables, itemName);
-  }
-  function unmark2(el) {
-    delete el.dataset.mwiaSlot;
-    el.removeAttribute("title");
-  }
-  async function onClick6(event) {
-    const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
-    if (purpose) {
-      event.preventDefault();
-      event.stopPropagation();
-      setPurpose(purpose.dataset.loadoutId, purpose.dataset.loadoutPurpose);
-      scheduleScan8();
-      return;
-    }
-    const now2 = event.target.closest?.(".mwia-loadout-box [data-loadout-laby-now]");
-    if (now2) {
-      event.preventDefault();
-      event.stopPropagation();
-      g3.status = "";
-      Promise.resolve(g3.deps.labyrinthNow?.()).catch((error) => g3.status = error?.message || String(error)).finally(scheduleScan8);
-      scheduleScan8();
-      return;
-    }
-    const again = event.target.closest?.(".mwia-loadout-box [data-loadout-again]");
-    if (again) {
-      event.preventDefault();
-      event.stopPropagation();
-      forget();
-      scheduleScan8();
-      return;
-    }
-    const button3 = event.target.closest?.(".mwia-loadout-box [data-loadout-cart]");
-    if (!button3) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
-    try {
-      const outcome = await g3.deps.addToCart(JSON.parse(button3.dataset.loadoutCart));
-      const parts = [];
-      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
-      g3.status = "Cart: " + parts.join("; ") + ".";
-    } catch (error) {
-      g3.status = error.message;
-    }
-    scheduleScan8();
-  }
-  function forget() {
-    const fight = queuedFight(state.character);
-    const chosen = fight ? fightLoadout(state.character, fight) : null;
-    const profile = chosen ? g3.deps.profileOf(chosen.loadout) : null;
-    if (!profile) return;
-    const sig = setupSig(profile, fight, g3.deps.settings());
-    g3.failed.delete(sig);
-    g3.status = "";
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(stored().filter((e2) => e2.sig !== sig && e2.finalSig !== sig)));
-    } catch {
-    }
-  }
-
   // src/labyrinth.js
   var SAFE_WIN = 0.9;
   var RISKY_WIN = 0.5;
@@ -10587,6 +10031,20 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return out;
   }
+  function labyrinthBuildFor(builds, setupId, profile, data) {
+    const own = (builds || []).find((b) => String(b.setupId) === String(setupId));
+    if (own && (own.build || own.error)) return { entry: own, borrowed: false };
+    if (!profile || !data) return { entry: null, borrowed: false };
+    const style = yourStyle(profile, data);
+    const same2 = (equipment) => Object.entries(equipment || {}).filter(([slot, e2]) => e2 && profile.equipment?.[slot]?.hrid === e2.hrid && (profile.equipment[slot].enhancementLevel || 0) === (e2.enhancementLevel || 0)).length;
+    let best = null;
+    for (const b of builds || []) {
+      if (!b.build?.setup || b.style !== style) continue;
+      const score2 = same2(b.build.setup.equipment);
+      if (!best || score2 > best.score) best = { b, score: score2 };
+    }
+    return best ? { entry: best.b, borrowed: true } : { entry: null, borrowed: false };
+  }
   function builtSetup(profile, data) {
     const abilities = (profile.abilities || []).map((a) => a ? { hrid: a.hrid, level: a.level } : null);
     return {
@@ -10741,6 +10199,567 @@ i.mwia-history-bid { background: #7ee2b0; }
       setup: builtSetup(built, data),
       profile: built
     };
+  }
+
+  // src/loadout-advice.js
+  var SCAN_MS8 = 400;
+  var STORE_KEY = "mwia-loadout-advice";
+  var PURPOSE_KEY = "mwia-loadout-purpose";
+  var LABYRINTH_TYPE = "/action_types/labyrinth";
+  var KEEP = 8;
+  var CART_HOURS = [8, 24];
+  var WAIT_MS = 3e3;
+  var COMBAT_ACTIONS = "/actions/combat/";
+  var g3 = { deps: null, scanTimer: null, running: null, failed: /* @__PURE__ */ new Map(), status: "", retry: null, loading: null, laby: null };
+  var ours2 = (el) => el.closest('[class*="mwia"]');
+  var ownText2 = (el) => [...el.childNodes].filter((n5) => n5.nodeType === 3).map((n5) => n5.textContent).join("").trim();
+  var have4 = (hrid) => state.character ? heldStock(state.character, state.items, hrid).inventory : 0;
+  var n2 = (v) => Math.round(v).toLocaleString("en-US");
+  function startLoadoutAdvice(deps) {
+    g3.deps = deps;
+    onStateChange(() => scheduleScan8());
+    new MutationObserver((records) => {
+      if (records.every((r2) => r2.target.closest?.(".mwia-loadout-box"))) return;
+      scheduleScan8();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", onClick6, true);
+  }
+  var refreshLoadoutBox = () => g3.deps && scheduleScan8();
+  function scheduleScan8() {
+    if (g3.scanTimer) return;
+    g3.scanTimer = setTimeout(() => {
+      g3.scanTimer = null;
+      try {
+        scan7();
+      } catch (error) {
+        console.warn("[MWI Advisor] loadout panel", error);
+      }
+    }, SCAN_MS8);
+  }
+  function queuedFight(character) {
+    const action = (character?.characterActions || []).find((a) => a?.actionHrid?.startsWith(COMBAT_ACTIONS) && !a.isDone);
+    return action ? { zoneHrid: action.actionHrid, tier: action.difficultyTier || 0, action } : null;
+  }
+  function fightLoadout(character, fight) {
+    const loadouts = combatLoadouts(character);
+    if (!loadouts.length) return null;
+    for (const [key2, value] of Object.entries(fight?.action || {})) {
+      if (!/loadout/i.test(key2) || value === null || value === void 0 || value === "" || value === 0) continue;
+      const named = loadouts.find((l2) => l2.id === String(value));
+      if (named) return { loadout: named, why: "the loadout set for the queued fight" };
+    }
+    const fallback = loadouts.find((l2) => l2.isDefault && l2.actionTypeHrid === "/action_types/combat") || loadouts.find((l2) => l2.isDefault);
+    return fallback ? { loadout: fallback, why: "your default combat loadout" } : { loadout: loadouts[0], why: "your first combat loadout" };
+  }
+  function shownName(root) {
+    const label3 = [...root.querySelectorAll("*")].find((el) => el.children.length === 0 && /^name:?$/i.test(el.textContent.trim()) && !ours2(el));
+    if (!label3) return null;
+    const walker = root.ownerDocument.createTreeWalker(root, 1 | 4);
+    walker.currentNode = label3;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (label3.contains(node)) continue;
+      if (node.nodeType === 1) {
+        if (ours2(node)) return null;
+        if (node.tagName === "BUTTON") return null;
+        if (node.tagName === "INPUT" && node.type !== "checkbox") return node.value.trim() || null;
+        continue;
+      }
+      const text = node.textContent.trim();
+      if (text && !node.parentElement.closest("button")) return text;
+    }
+    return null;
+  }
+  function findLoadoutPanel(doc = document) {
+    const button3 = [...doc.querySelectorAll("button")].find((b) => /^equip loadout$/i.test(b.textContent.trim()) && visible(b) && !ours2(b));
+    if (!button3) return null;
+    const heading = (root2, label3) => [...root2.querySelectorAll("*")].find((el) => ownText2(el).toLowerCase() === label3 && !ours2(el) && visible(el));
+    const listButton = (el) => [...el.querySelectorAll("button")].some((b) => /^(view all loadouts|delete loadout)$/i.test(b.textContent.trim()) && !ours2(b));
+    let root = button3.parentElement;
+    while (root && root !== doc.body && !listButton(root)) root = root.parentElement;
+    if (!root || root === doc.body) root = null;
+    let panel = button3.parentElement;
+    while (panel && panel !== doc.body && panel !== root && !(heading(panel, "abilities") && heading(panel, "consumables"))) panel = panel.parentElement;
+    if (!panel || panel === doc.body) return null;
+    const name = shownName(root || panel);
+    if (!(heading(panel, "abilities") && heading(panel, "consumables"))) return { panel, name, abilities: { slots: [] }, consumables: { slots: [] }, combat: false };
+    const abilitiesHead = heading(panel, "abilities");
+    const consumablesHead = heading(panel, "consumables");
+    const data = getClientData();
+    const follows = (a, b) => !!(a.compareDocumentPosition(b) & 4);
+    const known = (kind, hrid) => !data || (kind === "abilities" ? data.abilityDetailMap?.[hrid] : data.itemDetailMap?.[hrid]);
+    const icons = [];
+    for (const use of panel.querySelectorAll("svg use")) {
+      if (ours2(use)) continue;
+      const id = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#")[1];
+      if (!id) continue;
+      const kind = follows(consumablesHead, use) ? "items" : follows(abilitiesHead, use) ? "abilities" : null;
+      if (kind && known(kind, `/${kind}/${id}`)) icons.push({ use, kind, hrid: `/${kind}/${id}` });
+    }
+    const slots = (kind) => icons.filter((icon) => icon.kind === kind).map(({ use, hrid }) => {
+      let el = use.closest("svg");
+      for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
+      return { el, hrid };
+    });
+    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
+  }
+  var loadoutContent = (l2) => [...Object.values(l2.abilityMap || {}), ...l2.foodItemHrids || [], ...l2.drinkItemHrids || []].filter(Boolean).sort().join(",");
+  function shownLoadout(found, character, prefer = null) {
+    const shown = [...found.abilities.slots, ...found.consumables.slots].map((s3) => s3.hrid).filter(Boolean).sort().join(",");
+    const fitsContent = (l2) => found.combat !== false && loadoutContent(l2) === shown;
+    if (found.name) {
+      const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2).map(([id, l2]) => ({ ...l2, id: String(id) }));
+      const named = all.filter((l2) => (l2.name || "").trim().toLowerCase() === found.name.toLowerCase());
+      if (named.length) return named.find((l2) => l2.id === prefer?.id && fitsContent(l2)) || named.find(fitsContent) || named.find((l2) => l2.id === prefer?.id) || named[0];
+    }
+    if (found.combat === false) return null;
+    const fits = combatLoadouts(character).filter(fitsContent);
+    return fits.find((l2) => l2.id === prefer?.id) || fits[0] || null;
+  }
+  function setupSig(profile, fight, settings2) {
+    return JSON.stringify([
+      Object.entries(profile.equipment || {}).sort().map(([slot, e2]) => `${slot}:${e2.hrid}+${e2.enhancementLevel || 0}`),
+      (profile.abilities || []).map((a) => a?.hrid || null),
+      (profile.drinks || []).filter(Boolean).sort(),
+      (profile.food || []).filter(Boolean).sort(),
+      fight.zoneHrid,
+      fight.tier,
+      Number(settings2.goldWeight) || 0,
+      !!settings2.acceptRareDeaths,
+      !!settings2.countLevels
+    ]);
+  }
+  function stored() {
+    try {
+      const list = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  function store4(entry) {
+    const list = [entry, ...stored().filter((e2) => e2.sig !== entry.sig)].slice(0, KEEP);
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(list));
+    } catch {
+    }
+  }
+  function adviceFor2(sig) {
+    const list = stored();
+    const own = list.find((e2) => e2.sig === sig);
+    if (own) return { entry: own, done: false };
+    const reached = list.find((e2) => e2.finalSig === sig);
+    return reached ? { entry: reached, done: true } : null;
+  }
+  var slotsOf = (profile, counts) => ({
+    special: counts.special ? profile.abilities?.[0]?.hrid || null : null,
+    abilities: (profile.abilities || []).slice(1, counts.abilities + 1).map((a) => a?.hrid || null),
+    drinks: (profile.drinks || []).slice(0, counts.drinks),
+    food: (profile.food || []).slice(0, counts.food)
+  });
+  var summary = (r2) => r2 && { xp: r2.xpTotal || 0, profit: r2.profit || 0, deaths: r2.deaths || 0, encounters: r2.encounters || 0, consumables: r2.consumables || {} };
+  function adviceEntry(result, fight, loadout, settings2) {
+    return {
+      sig: setupSig(result.start, fight, settings2),
+      finalSig: setupSig(result.final, fight, settings2),
+      at: Date.now(),
+      zoneHrid: fight.zoneHrid,
+      tier: fight.tier,
+      loadoutId: loadout.id,
+      loadoutName: loadout.name || "Loadout",
+      rounds: result.rounds,
+      start: slotsOf(result.start, slotCounts(result.start, getClientData())),
+      final: slotsOf(result.final, slotCounts(result.final, getClientData())),
+      before: summary(result.before),
+      after: summary(result.after)
+    };
+  }
+  function cartItems(entry, hours2, haveOf = have4) {
+    const wanted = [...entry.final.drinks, ...entry.final.food].filter(Boolean);
+    return wanted.map((hrid) => ({ hrid, quantity: Math.ceil((entry.after.consumables[hrid] || 0) * hours2) - haveOf(hrid) })).filter((i) => i.quantity > 0);
+  }
+  function purposes() {
+    try {
+      const map = JSON.parse(localStorage.getItem(PURPOSE_KEY) || "{}");
+      return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+    } catch {
+      return {};
+    }
+  }
+  function loadoutPurpose(loadout) {
+    if (loadout?.actionTypeHrid === LABYRINTH_TYPE) return "labyrinth";
+    return purposes()[String(loadout?.id)] === "labyrinth" ? "labyrinth" : "fights";
+  }
+  function setPurpose(id, purpose) {
+    const map = purposes();
+    if (purpose === "labyrinth") map[String(id)] = "labyrinth";
+    else delete map[String(id)];
+    try {
+      localStorage.setItem(PURPOSE_KEY, JSON.stringify(map));
+    } catch {
+    }
+    g3.deps.onPurpose?.();
+  }
+  function labyrinthLoadoutIds(character = state.character) {
+    const map = purposes();
+    return combatLoadouts(character).filter((l2) => map[l2.id] === "labyrinth").map((l2) => l2.id);
+  }
+  function labyrinthTriggerAdvice(hrid) {
+    const triggers = g3.laby?.setup?.abilityTriggers?.[hrid];
+    return triggers ? { triggers } : null;
+  }
+  function purposeHtml(loadout) {
+    if (loadout.actionTypeHrid === LABYRINTH_TYPE) return "";
+    const now2 = loadoutPurpose(loadout);
+    const button3 = (value, label3, title) => `<button class="mwia-guide-cart${now2 === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now2 === value ? ' aria-pressed="true"' : ""}>${label3}</button>`;
+    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button3("fights", "\u2694 Fights", "Advice for fighting in a zone: the \u2694 plan's, or a simulation of your next fight")} ${button3("labyrinth", "\u{1F300} Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build \u2013 abilities, their order and triggers, gear")}</div>`;
+  }
+  function scan7() {
+    const found = state.character ? findLoadoutPanel() : null;
+    const marked = /* @__PURE__ */ new Set();
+    let html = null;
+    let at2 = null;
+    const planned = found ? g3.deps.plan?.() || null : null;
+    const fight = found ? queuedFight(state.character) : null;
+    const chosen = fight ? fightLoadout(state.character, fight) : null;
+    const shown = found ? shownLoadout(found, state.character, planned ? { id: planned.setupId } : chosen?.loadout) : null;
+    const planLoadout2 = planned ? combatLoadouts(state.character).find((l2) => l2.id === planned.setupId) : null;
+    const switchable = found?.combat && shown && (!shown.actionTypeHrid || shown.actionTypeHrid === "/action_types/combat" || shown.actionTypeHrid === LABYRINTH_TYPE) ? shown : null;
+    if (found) g3.laby = null;
+    if (switchable && loadoutPurpose(switchable) === "labyrinth") {
+      at2 = found;
+      html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+    } else if (found && planLoadout2 && (shown?.id === planned.setupId || !shown && found.combat && chosen?.loadout.id === planned.setupId)) {
+      at2 = found;
+      html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout2, marked);
+    } else if (found && fight && chosen) {
+      at2 = found;
+      html = (switchable ? purposeHtml(switchable) : "") + boxHtml2(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
+    } else if (switchable) {
+      at2 = found;
+      html = purposeHtml(switchable);
+    }
+    document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark2(el));
+    document.querySelectorAll(".mwia-loadout-box").forEach((box2) => html && at2 && found.panel.contains(box2) || box2.remove());
+    if (!html || !at2) return;
+    let box = found.panel.querySelector(".mwia-loadout-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-loadout-box";
+      found.panel.appendChild(box);
+    }
+    if (box.dataset.html !== html) {
+      box.dataset.html = html;
+      box.innerHTML = html;
+    }
+  }
+  var planLine = (html) => `<div class="mwia-guide-note mwia-guide-low">\u2717 ${html}</div>`;
+  function planBoxHtml(found, planned, loadout, marked) {
+    const want = planned.phase.loadout;
+    const data = getClientData();
+    const wantAbilities = new Set((want.abilities || []).map((a) => a?.hrid).filter(Boolean));
+    const wantItems = new Set([...want.drinks || [], ...want.food || []].filter(Boolean));
+    const mark3 = (slots, keep4, label3) => {
+      for (const slot of slots) {
+        if (!slot.hrid) continue;
+        const right = keep4.has(slot.hrid);
+        const value = right ? "right" : "wrong";
+        const title = right ? `${label3(slot.hrid)}: as the \u2694 plan says (MWI Advisor)` : `Take out ${label3(slot.hrid)} \u2013 the \u2694 plan doesn't use it (MWI Advisor)`;
+        if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
+        if (slot.el.title !== title) slot.el.title = title;
+        marked.add(slot.el);
+      }
+    };
+    mark3(found.abilities.slots, wantAbilities, abilityName);
+    mark3(found.consumables.slots, wantItems, itemName);
+    const shownAbilities = new Set(found.abilities.slots.map((s3) => s3.hrid));
+    const shownItems = new Set(found.consumables.slots.map((s3) => s3.hrid));
+    const lines = [];
+    const putIn = [...[...wantAbilities].filter((h3) => !shownAbilities.has(h3)).map(abilityName), ...[...wantItems].filter((h3) => !shownItems.has(h3)).map(itemName)];
+    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.join(", "))}`));
+    const profile = g3.deps.profileOf(loadout);
+    if (profile && data) {
+      const wear = [];
+      for (const [slot, w] of Object.entries(want.equipment || {})) {
+        const has = profile.equipment?.[slot];
+        if (!w || has && has.hrid === w.hrid && (has.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+        wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
+      }
+      if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+      const triggers = [...wantAbilities, ...wantItems].filter((hrid) => {
+        const map = hrid.startsWith("/abilities/") ? "abilityTriggers" : "consumableTriggers";
+        const w = want[map]?.[hrid];
+        return w && JSON.stringify(cleanTriggers(w)) !== JSON.stringify(cleanTriggers(profile[map]?.[hrid] || []));
+      });
+      if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map((h3) => h3.startsWith("/abilities/") ? abilityName(h3) : itemName(h3)).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
+    }
+    const zone = planned.phase.zone;
+    const intro = `<div class="mwia-guide-note">The \u2694 plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; red: take it out.</div>`;
+    const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the plan says.</div>`;
+    return `<div class="mwia-guide-head"><b>\u2694 Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
+  }
+  function labyBoxHtml(found, loadout, marked, isPlans) {
+    const head4 = (note2) => `<div class="mwia-guide-head"><b>\u{1F300} Labyrinth build</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
+    const lab = g3.deps.labyrinth?.() || {};
+    const nowButton = (label3) => `<button class="mwia-guide-cart" data-loadout-laby-now="1" ${lab.waiting || lab.sending || g3.deps.busy() ? "disabled" : ""}>${label3}</button>`;
+    if (!lab.linked) return head4("") + `<div class="mwia-guide-note mwia-guide-dim">The Labyrinth builds are worked out on your Pi \u2013 link it in the advisor's settings.</div>`;
+    if (!lab.works) return head4("") + `<div class="mwia-guide-note mwia-guide-dim">Your Pi doesn't work out the Labyrinth yet \u2013 update it (git pull, docker compose up -d --build).</div>`;
+    const result = lab.result;
+    const data0 = getClientData();
+    const profile0 = data0 ? g3.deps.profileOf(loadout) : null;
+    if (data0 && !profile0 && result?.builds?.length) g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+    const { entry, borrowed } = labyrinthBuildFor(result?.builds, loadout.id, profile0, data0);
+    const name = esc(loadout.name || "Loadout");
+    const running2 = lab.waiting ? `<div class="mwia-guide-note mwia-guide-dim">The Pi is working on it now${lab.status?.progress ? ` (${esc(lab.status.progress.stage)} ${Math.round(100 * lab.status.progress.done / Math.max(1, lab.status.progress.total))}%)` : ""}.</div>` : "";
+    if (!entry || !entry.build && !entry.error) {
+      return head4("") + `<div class="mwia-guide-note">The Pi hasn't built <b>${name}</b> for the Labyrinth yet. It does every night from now on, or now (it takes a while; you can close the game meanwhile).</div>` + running2 + (lab.waiting ? "" : nowButton("\u25B6 Work it out on the Pi now"));
+    }
+    if (entry.error) return head4("") + `<div class="mwia-guide-note mwia-guide-low">The Pi could not build it: ${esc(entry.error)}</div>` + running2 + nowButton("\u25B6 Try again on the Pi");
+    const build = entry.build;
+    const when2 = result.at ? new Date(result.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const rooms = (result.lab?.monsters || []).filter((m2) => m2.setupId === loadout.id).map((m2) => monsterName(m2.hrid));
+    const targets = (build.targets || []).map(monsterName);
+    let html = head4(when2 ? `Pi, ${esc(when2)}` : "");
+    if (borrowed) html += `<div class="mwia-guide-note">The Pi hasn't built <b>${name}</b> yet: this is the build of <b>${esc(entry.setupName || "another loadout")}</b>, the same style. The Pi builds ${name} itself ${lab.waiting ? "now" : "tonight, or now"}${loadoutPurpose(loadout) === "labyrinth" ? ` \u2013 and no other ${esc(build.style || "")} loadout unless it is marked \u{1F300} too` : ""}.</div>`;
+    html += `<div class="mwia-guide-note">For the ${esc(build.style || "")} rooms: <b>${esc(targets.join(", ") || "\u2013")}</b>. 2-minute duels from full HP and mana \u2013 no XP, no loot.</div>`;
+    if (!build.setup) {
+      return html + `<div class="mwia-guide-note mwia-guide-dim">Built by an older advisor: the abilities' order and triggers come with the Pi's next run.</div>` + running2 + (lab.waiting ? "" : nowButton("\u25B6 Work it out on the Pi now"));
+    }
+    const want = build.setup;
+    const data = getClientData();
+    const profile = g3.deps.profileOf(loadout);
+    if (!profile || !data) {
+      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+      return html + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
+    }
+    g3.laby = { loadoutId: loadout.id, setup: want };
+    const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
+    for (const slot of found.abilities.slots) {
+      if (!slot.hrid) continue;
+      const right = wantAbilities.has(slot.hrid);
+      const value = right ? "right" : "wrong";
+      const title = right ? `${abilityName(slot.hrid)}: as the Labyrinth build says (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} \u2013 the Labyrinth build doesn't use it (MWI Advisor)`;
+      if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
+      if (slot.el.title !== title) slot.el.title = title;
+      marked.add(slot.el);
+    }
+    const lines = [];
+    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
+    const putIn = [...wantAbilities].filter((h3) => !has.has(h3));
+    const takeOut = [...has].filter((h3) => !wantAbilities.has(h3));
+    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
+    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
+    const order = battleAbilityOrder(profile, data).map((e2) => e2.hrid);
+    if (!putIn.length && !takeOut.length && want.order.length > 1 && want.order.join() !== order.join()) {
+      lines.push(planLine(`<b>In this order:</b> ${esc(want.order.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && want.order.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(want.order.map(abilityName).join(" \u2192 "))}</div>`);
+    const triggers = [...wantAbilities].filter((h3) => has.has(h3) && JSON.stringify(cleanTriggers(want.abilityTriggers[h3] || [])) !== JSON.stringify(abilityTriggers(profile, h3, data)));
+    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
+    const wear = [];
+    for (const [slot, w] of Object.entries(want.equipment || {})) {
+      const now2 = profile.equipment?.[slot];
+      if (now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+      wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
+    }
+    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    const buy = labyCart(build);
+    html += lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the Labyrinth build says.</div>`;
+    const gain = (build.picks || []).reduce((sum, p2) => sum + (p2.levels || 0), 0);
+    if (build.picks?.length) html += `<div class="mwia-guide-note mwia-guide-dim">All of it \u2248 +${gain.toFixed(1)} room levels on those rooms (${build.picks.length} change${build.picks.length === 1 ? "" : "s"}; the Labyrinth tab lists each).</div>`;
+    if (buy.length) html += `<div class="mwia-guide-hours">${cartButton3(buy, null)}</div>`;
+    if (borrowed && !lab.waiting) html += `<div class="mwia-guide-hours">${nowButton(`\u25B6 Build ${name} on the Pi now`)}</div>`;
+    html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : borrowed ? `The room check hasn't seen ${name} yet` : `The room check picks another loadout for every room type now`} \u2013 set it for those room types in the game's Labyrinth automation.</div>`;
+    if (isPlans) html += `<div class="mwia-guide-note mwia-guide-low">${name} is the \u2694 plan's loadout too, and the plan and the Labyrinth want other abilities and triggers: a loadout of its own for the Labyrinth saves switching back and forth.</div>`;
+    return html + running2 + statusHtml2();
+  }
+  function labyCart(build) {
+    const items = [];
+    if (build.starter && !build.starter.owned) items.push({ hrid: build.starter.hrid, quantity: 1, enhancementLevel: build.starter.enhancementLevel || 0 });
+    for (const p2 of build.picks || []) {
+      if (p2.kind === "gear" && !p2.owned && !p2.enhance) items.push({ hrid: p2.hrid, quantity: 1, enhancementLevel: p2.enhancementLevel || 0 });
+      if ((p2.kind === "ability" || p2.kind === "abilityLevel") && p2.cost && p2.bookHrid) items.push({ hrid: p2.bookHrid, quantity: p2.books || 1, enhancementLevel: 0 });
+    }
+    return items;
+  }
+  var fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
+  var head2 = (note2) => `<div class="mwia-guide-head"><b>\u{1F9ED} Loadout for your next fight</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
+  function boxHtml2(found, fight, chosen, shown, marked, isPlans = false) {
+    const { loadout, why } = chosen;
+    const name = esc(loadout.name || "Loadout");
+    if (shown && shown.id !== loadout.id || !found.combat) {
+      return head2(fightName(fight)) + `<div class="mwia-guide-note">Your next fight, <b>${fightName(fight)}</b>, uses <b>${name}</b> (${why}${isPlans ? "; the \u2694 combat plan's loadout" : ""}). Open that loadout for ${isPlans ? "what the plan puts in it" : "its abilities, drinks and food"}.</div>`;
+    }
+    const settings2 = g3.deps.settings();
+    const profile = g3.deps.profileOf(loadout);
+    if (!profile) {
+      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+      return head2(fightName(fight)) + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
+    }
+    const sig = setupSig(profile, fight, settings2);
+    const known = adviceFor2(sig);
+    const read = [...found.abilities.slots.map((s3) => abilityName(s3.hrid)), ...found.consumables.slots.map((s3) => itemName(s3.hrid))];
+    const readText = read.length > 12 ? `${read.slice(0, 12).join(", ")} and ${read.length - 12} more` : read.join(", ");
+    const unsure = shown ? "" : `<div class="mwia-guide-note mwia-guide-dim">Can't tell which saved loadout this is (${found.name ? `named \u201C${esc(found.name)}\u201D, ` : ""}read: ${esc(readText || "nothing")}); the advice is for <b>${name}</b> as saved.</div>`;
+    const intro = `<div class="mwia-guide-note">Next fight: <b>${fightName(fight)}</b> with <b>${name}</b> <span class="mwia-guide-dim">(${why})</span></div>`;
+    if (!known) {
+      if (g3.running?.sig === sig) {
+        const pct8 = g3.running.total ? Math.round(100 * g3.running.done / g3.running.total) : 0;
+        return head2("simulating") + intro + unsure + `<div class="mwia-guide-note">Simulating this loadout in ${fightName(fight)}\u2026 round ${Math.min(g3.running.round, LOADOUT_ROUNDS)} of at most ${LOADOUT_ROUNDS}, ${pct8}%</div><div class="mwia-guide-note mwia-guide-dim">A round stops early once nothing more helps. You can keep playing meanwhile.</div>`;
+      }
+      const failed = g3.failed.get(sig);
+      if (failed) return head2("") + intro + unsure + `<div class="mwia-guide-note mwia-guide-low">Could not work it out: ${esc(failed)}</div>` + againButton("Try again");
+      if (!g3.running && !g3.deps.busy()) start(loadout, fight, profile, sig);
+      else waitAndLook();
+      return head2("") + intro + unsure + `<div class="mwia-guide-note mwia-guide-dim">${g3.running ? "Waiting for the other loadout's simulation\u2026" : "Waiting for the advisor's other analysis\u2026"}</div>`;
+    }
+    return head2(ageText(known.entry.at)) + intro + unsure + adviceHtml(known, shown ? found : null, marked) + statusHtml2();
+  }
+  function waitAndLook() {
+    clearTimeout(g3.retry);
+    g3.retry = setTimeout(scheduleScan8, WAIT_MS);
+  }
+  function start(loadout, fight, profile, sig) {
+    g3.running = { sig, done: 0, total: 0, round: 1 };
+    g3.status = "";
+    const settings2 = { ...g3.deps.settings() };
+    g3.deps.analyze(loadout, { zoneHrid: fight.zoneHrid, tier: fight.tier }, (done2, total, round) => {
+      g3.running = { sig, done: done2, total, round };
+      scheduleScan8();
+    }).then((result) => {
+      const entry = adviceEntry(result, fight, loadout, settings2);
+      entry.sig = sig;
+      store4(entry);
+    }).catch((error) => g3.failed.set(sig, error?.message || String(error))).finally(() => {
+      g3.running = null;
+      scheduleScan8();
+    });
+  }
+  var ageText = (at2) => {
+    const hours2 = Math.max(0, (Date.now() - at2) / 36e5);
+    return hours2 < 1 ? "simulated less than an hour ago" : hours2 < 48 ? `simulated ${Math.round(hours2)} h ago` : `simulated ${Math.round(hours2 / 24)} days ago`;
+  };
+  function itemLine2(kind, text, extra = "") {
+    const mark3 = { keep: "\u2713", add: "\u2795 Put in", remove: "\u2796 Take out" }[kind];
+    return `<li class="mwia-guide-${kind}">${mark3} ${text}${extra ? ` <span>${extra}</span>` : ""}</li>`;
+  }
+  function part(title, final, start2, label3, extra = () => "") {
+    const want = final.filter(Boolean);
+    const now2 = start2.filter(Boolean);
+    const lines = [...want.map((h3) => itemLine2(now2.includes(h3) ? "keep" : "add", esc(label3(h3)), extra(h3))), ...now2.filter((h3) => !want.includes(h3)).map((h3) => itemLine2("remove", esc(label3(h3))))];
+    return lines.length ? `<div class="mwia-guide-sub">${title}</div><ul class="mwia-guide-list">${lines.join("")}</ul>` : "";
+  }
+  function gainText(entry) {
+    const { before, after } = entry;
+    if (!before || !after) return "";
+    const pct8 = (a, b) => b > 0 ? Math.round(100 * (a - b) / b) : 0;
+    const xp = pct8(after.xp, before.xp);
+    const profit = after.profit - before.profit;
+    const sign = (v) => v > 0 ? "+" : v < 0 ? "\u2212" : "\xB1";
+    const deaths = after.deaths > 0.05 ? `, ${after.deaths.toFixed(1)} deaths/h` : "";
+    return `<b class="${xp >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(xp)}${Math.abs(xp)}% XP/h</b>, <b class="${profit >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(profit)}${shortCoins(Math.abs(profit))}/h profit</b>${deaths} over the loadout as it is`;
+  }
+  function adviceHtml(known, found, marked) {
+    const { entry, done: done2 } = known;
+    const { start: start2, final } = entry;
+    const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const unchanged = done2 || same2(start2.abilities.filter(Boolean), final.abilities.filter(Boolean)) && same2(start2.special, final.special) && same2(start2.drinks.filter(Boolean).sort(), final.drinks.filter(Boolean).sort()) && same2(start2.food.filter(Boolean).sort(), final.food.filter(Boolean).sort());
+    const perHour = (h3) => entry.after.consumables[h3] || 0;
+    const stock = (h3) => {
+      const need = Math.ceil(perHour(h3) * 8);
+      const text = `${n2(have4(h3))} in inventory${perHour(h3) ? `, ${n2(perHour(h3))}/h` : ""}`;
+      return have4(h3) < need ? `<b class="mwia-guide-low">${text}</b>` : text;
+    };
+    const from = done2 ? final : start2;
+    const order = final.abilities.filter(Boolean);
+    const newOrder = order.length > 1 && !same2(order, from.abilities.filter(Boolean));
+    let html = part("Abilities", [final.special, ...final.abilities], [from.special, ...from.abilities], abilityName) + (newOrder ? `<div class="mwia-guide-note">In this order: <b>${order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b></div>` : "") + part("Drinks", final.drinks, from.drinks, itemName, stock) + part("Food", final.food, from.food, itemName, stock);
+    html += `<div class="mwia-guide-note">${unchanged ? "\u2713 This loadout is the best the advisor found for this fight." : `Change it as above and save the loadout: ${gainText(entry)}.`}</div>`;
+    if (found) markSlots(found, final, marked);
+    const buttons = CART_HOURS.map((hours2) => cartButton3(cartItems(entry, hours2), hours2)).join(" ");
+    html += `<div class="mwia-guide-sub">Drinks and food for <span>\xB7 at the simulated pace, less what you have</span></div><div class="mwia-guide-hours">${buttons}</div>`;
+    return html + againButton("\u21BB Simulate again");
+  }
+  var againButton = (label3) => `<button class="mwia-guide-cart" data-loadout-again="1">${label3}</button>`;
+  var statusHtml2 = () => g3.status ? `<div class="mwia-guide-status">${esc(g3.status)}</div>` : "";
+  function cartButton3(items, hours2) {
+    if (!items.length) return `<button class="mwia-guide-cart" disabled title="You have enough for ${hours2} h">\u2713 ${hours2} h</button>`;
+    const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ");
+    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">\u{1F6D2} ${hours2 === null ? "What to buy" : `${hours2} h`}</button>`;
+  }
+  function markSlots(found, final, marked) {
+    const abilities = new Set([final.special, ...final.abilities].filter(Boolean));
+    const consumables = new Set([...final.drinks, ...final.food].filter(Boolean));
+    const check = (slots, keep4, label3) => {
+      for (const slot of slots) {
+        if (!slot.hrid || keep4.has(slot.hrid)) continue;
+        const title = `Take out ${label3(slot.hrid)} (MWI Advisor)`;
+        if (slot.el.dataset.mwiaSlot !== "wrong") slot.el.dataset.mwiaSlot = "wrong";
+        if (slot.el.title !== title) slot.el.title = title;
+        marked.add(slot.el);
+      }
+    };
+    check(found.abilities.slots, abilities, abilityName);
+    check(found.consumables.slots, consumables, itemName);
+  }
+  function unmark2(el) {
+    delete el.dataset.mwiaSlot;
+    el.removeAttribute("title");
+  }
+  async function onClick6(event) {
+    const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
+    if (purpose) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPurpose(purpose.dataset.loadoutId, purpose.dataset.loadoutPurpose);
+      scheduleScan8();
+      return;
+    }
+    const now2 = event.target.closest?.(".mwia-loadout-box [data-loadout-laby-now]");
+    if (now2) {
+      event.preventDefault();
+      event.stopPropagation();
+      g3.status = "";
+      Promise.resolve(g3.deps.labyrinthNow?.()).catch((error) => g3.status = error?.message || String(error)).finally(scheduleScan8);
+      scheduleScan8();
+      return;
+    }
+    const again = event.target.closest?.(".mwia-loadout-box [data-loadout-again]");
+    if (again) {
+      event.preventDefault();
+      event.stopPropagation();
+      forget();
+      scheduleScan8();
+      return;
+    }
+    const button3 = event.target.closest?.(".mwia-loadout-box [data-loadout-cart]");
+    if (!button3) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
+    try {
+      const outcome = await g3.deps.addToCart(JSON.parse(button3.dataset.loadoutCart));
+      const parts = [];
+      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
+      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
+      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
+      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+      g3.status = "Cart: " + parts.join("; ") + ".";
+    } catch (error) {
+      g3.status = error.message;
+    }
+    scheduleScan8();
+  }
+  function forget() {
+    const fight = queuedFight(state.character);
+    const chosen = fight ? fightLoadout(state.character, fight) : null;
+    const profile = chosen ? g3.deps.profileOf(chosen.loadout) : null;
+    if (!profile) return;
+    const sig = setupSig(profile, fight, g3.deps.settings());
+    g3.failed.delete(sig);
+    g3.status = "";
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(stored().filter((e2) => e2.sig !== sig && e2.finalSig !== sig)));
+    } catch {
+    }
   }
 
   // src/labyrinth-skilling.js
@@ -16229,7 +16248,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.93.1" : "dev";
+  var VERSION3 = true ? "0.94.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

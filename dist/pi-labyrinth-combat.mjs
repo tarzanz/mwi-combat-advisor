@@ -2140,7 +2140,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.93.1" : "dev";
+    VERSION = true ? "0.94.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3254,6 +3254,7 @@ var init_labyrinth = __esm({
 // src/labyrinth-combat.js
 var labyrinth_combat_exports = {};
 __export(labyrinth_combat_exports, {
+  buildsWanted: () => buildsWanted,
   runLabyrinthCombat: () => runLabyrinthCombat
 });
 async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, onStage = () => {
@@ -3272,8 +3273,7 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
   onStage("check", out);
   out.improve = await analyzeImprovements(pool, setups, data, settings, out.lab, (done, total) => onProgress("improve", done, total));
   onStage("improve", out);
-  const wanted = [...out.lab.monsters.map((m) => m.setupId), ...(request2.buildFor || []).map(String)];
-  const picked = [...new Set(wanted)].map((id) => setups.find((s) => s.id === id)).filter(Boolean);
+  const picked = buildsWanted(setups, out.lab, request2.buildFor, data);
   for (const [i, setup] of picked.entries()) {
     const style = yourStyle(setup.profile, data);
     try {
@@ -3293,6 +3293,13 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
     onStage("build", out);
   }
   return out;
+}
+function buildsWanted(setups, lab, buildFor, data) {
+  const marked = new Set((buildFor || []).map(String));
+  const byId = new Map(setups.map((s) => [String(s.id), s]));
+  const markedStyles = new Set([...marked].filter((id) => byId.has(id)).map((id) => yourStyle(byId.get(id).profile, data)));
+  const fromCheck = (lab?.monsters || []).map((m) => String(m.setupId)).filter((id) => byId.has(id) && (marked.has(id) || !markedStyles.has(yourStyle(byId.get(id).profile, data))));
+  return [.../* @__PURE__ */ new Set([...fromCheck, ...marked])].map((id) => byId.get(id)).filter(Boolean);
 }
 var init_labyrinth_combat = __esm({
   "src/labyrinth-combat.js"() {

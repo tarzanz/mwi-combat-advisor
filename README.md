@@ -338,9 +338,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     trigger window's ▶ Fill in fills in the build's), the gear to wear and 🛒 for what to buy – compared with the
     loadout as it is now, so it turns green as you change it; drinks and food aren't used there (only the crates).
     The Pi builds every loadout marked 🌀 every night, whatever room types the check picks it for; the box says which
-    those are, to set in the game's Labyrinth automation. A loadout that is also the ⚔ plan's is said to be: the
-    plan and the Labyrinth want other abilities and triggers, so a loadout of its own for the Labyrinth saves
-    switching back and forth. A Labyrinth-type loadout is always for the Labyrinth.
+    those are, to set in the game's Labyrinth automation. A loadout marked 🌀 is *the* Labyrinth loadout of its attack
+    style: another loadout of that style the check picks isn't built (mark the old one ⚔ Fights and only the new one is
+    worked out). A loadout the Pi hasn't built yet (one just made) shows the build of a loadout of its style – the one
+    wearing most of the same gear – said to be borrowed, with ▶ to build it on the Pi now. A loadout that is also the
+    ⚔ plan's is said to be: the plan and the Labyrinth want other abilities and triggers, so a loadout of its own for
+    the Labyrinth saves switching back and forth. A Labyrinth-type loadout is always for the Labyrinth.
 - **📈 Plan (N days ahead, worked out on your Pi)** – which order of 8-hour skilling jobs leaves your character
   worth the most in 30 days (7 to 90): keep to what earns most now (say Tailoring), or first level another skill
   towards a job or a tool that unlocks soon. The browser sends your character (levels, XP, buffs, teas, tools,
