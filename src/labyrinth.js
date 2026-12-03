@@ -494,8 +494,6 @@ function applyCandidate(profile, c) {
     return out;
 }
 
-// The loadout as built, small: gear, abilities in their slots and every ability's triggers as the
-// game would hold them (its defaults where the loadout sets none) – what the Loadouts panel compares with.
 // The Pi's Labyrinth build to show for a loadout: its own, or – while the Pi hasn't built it
 // yet (a loadout just made, say) – the build of another loadout of the same style, the one
 // wearing most of the same gear. builds: the Pi's result.builds; profile: the loadout's.
@@ -515,6 +513,8 @@ export function labyrinthBuildFor(builds, setupId, profile, data) {
     return best ? { entry: best.b, borrowed: true } : { entry: null, borrowed: false };
 }
 
+// The loadout as built, small: gear, abilities in their slots and every ability's triggers as the
+// game would hold them (its defaults where the loadout sets none) – what the Loadouts panel compares with.
 export function builtSetup(profile, data) {
     const abilities = (profile.abilities || []).map((a) => (a ? { hrid: a.hrid, level: a.level } : null));
     return {
