@@ -26,7 +26,8 @@ const LABELS = { match: "Match", wall: "Wall" };
 const label = (s) => (s.kind === "horizon" ? `<${s.horizon}h` : LABELS[s.kind]);
 
 // clicked: the last price button used, { key: side|item|level, kind } – it goes with the order to the Pi.
-const l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null };
+// note: a line from Sell all · 8 h price (setListingNote).
+const l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
 
 const num = (n) => Math.round(n).toLocaleString("en-US");
 // The last number in a text ("Best Sell Offer: 1 096" -> 1096), or null.
@@ -143,10 +144,11 @@ function context(modal) {
     // (which wins over a shortened "121K", as it holds the exact limits).
     const range = (m.range?.rounded && book?.range) || m.range || book?.range || null;
     const own = ownListings(m.hrid, m.side, m.level);
+    const ownOther = ownListings(m.hrid, m.side === "sell" ? "buy" : "sell", m.level);
     // The horizons go through a week of hours: worked out again only when something they rest on changes.
-    const key = JSON.stringify([m.side, m.hrid, m.level, m.quantity, m.best, range, book?.at, own, historyVersion()]);
+    const key = JSON.stringify([m.side, m.hrid, m.level, m.quantity, m.best, range, book?.at, own, ownOther, historyVersion()]);
     if (l.cache.key !== key) {
-        l.cache = { key, prices: listingPrices({ side: m.side, book, own, best: m.best, range, summary: priceSummary(m.hrid, m.level), hours: recentHours(m.hrid, m.level), quantity: m.quantity }) };
+        l.cache = { key, prices: listingPrices({ side: m.side, book, own, ownOther, best: m.best, range, summary: priceSummary(m.hrid, m.level), hours: recentHours(m.hrid, m.level), quantity: m.quantity }) };
     }
     return { ...m, book, range, ...l.cache.prices, limit: m.side === "buy" && m.level === 0 ? profitLimit(m.hrid, range, book) : null };
 }
@@ -213,9 +215,11 @@ function boxHtml(c) {
     const sell = c.side === "sell";
     const buttons = c.suggestions.map((s, i) => {
         const shown = s.price === null ? "—" : s.kind === "wall" || s.under ? `${sell ? "<" : ">"} ${shortCoins(s.price)}` : shortCoins(s.price);
-        return `<button type="button" data-listprice="${i}"${s.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s, c))}"><b>${label(s)}</b><small>${shown}</small></button>`;
+        // Too many for the horizon: first in line, with about how long all of it takes.
+        const slow = s.slow ? `<small class="mwia-slow">${s.hoursAll ? `≈${hoursText(s.hoursAll)}` : "slow"}</small>` : "";
+        return `<button type="button" data-listprice="${i}"${s.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s, c))}"><b>${label(s)}</b><small>${shown}</small>${slow}</button>`;
     });
-    return `${limitHtml(c)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c)}</div>`;
+    return `${noteHtml(c)}${limitHtml(c)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c)}</div>`;
 }
 
 function limitHtml(c) {
@@ -245,7 +249,8 @@ function titleFor(s, c) {
 // What the buttons say, for an order placed from this window (see order-log.js).
 function prediction(c) {
     const key = `${c.side}|${c.hrid}|${c.level}`;
-    const button = (s) => (s.kind === "horizon" ? { h: s.horizon, price: s.price, under: !!s.under, chance: s.chance ?? null, windows: s.windows ?? null, need: s.need ?? null, why: s.why ?? null } : { kind: s.kind, price: s.price });
+    // model 2: the horizons from the week's moves laid on today's offer (v0.95).
+    const button = (s) => (s.kind === "horizon" ? { h: s.horizon, price: s.price, under: !!s.under, chance: s.chance ?? null, windows: s.windows ?? null, need: s.need ?? null, why: s.why ?? null, slow: !!s.slow, instant: s.instant ?? null, model: 2 } : { kind: s.kind, price: s.price });
     return {
         side: c.side,
         item: c.hrid,
@@ -258,23 +263,33 @@ function prediction(c) {
         usual: c.usual,
         buttons: c.suggestions.map(button),
         clicked: l.clicked?.key === key && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.kind : null,
+        via: l.clicked?.key === key && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.via : null,
     };
 }
+
+// "14 h", "2.5 d".
+const hoursText = (h) => (h >= 48 ? `${(h / 24).toFixed(h >= 240 ? 0 : 1)} d` : `${h >= 10 ? Math.round(h) : h.toFixed(1)} h`);
 
 // What a horizon button rests on, or why it has no price.
 function horizonTitle(s, c) {
     const sell = c.side === "sell";
     const goes = sell ? "sells" : "is bought";
     const pct = (share) => `${Math.round(share * 100)}%`;
-    const rate = c.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
+    const pace = c.taken && Math.abs(c.taken.scale - 1) >= 0.1 ? ` (lately ${num(c.taken.recent)} an hour – ${c.taken.scale > 1 ? "busier" : "quieter"} than over the week)` : "";
+    const rate = c.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings${pace}.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
+    const how = `Worked out from how the best ${sell ? "ask" : "bid"} moved in the week's stretches of ${s.horizon} h, laid on today's (the last two days count most), never ${sell ? "under the best bid" : "over the best ask"}.`;
     if (s.price === null) {
-        if (s.why === "quantity") return `${num(c.quantity)} is about ${num(c.quantity / c.taken.perHour)} h of what ${sell ? "buyers take" : "sellers fill"} (${num(c.taken.perHour)} an hour): ${pct(FILLED)} of it can't go within ${s.horizon} h at any price.`;
         if (s.why === "history") return `Needs more hourly prices: ${s.windows} of the 12 stretches of ${s.horizon} h it looks back on so far.`;
-        if (s.need > 1) return `${pct(FILLED)} of ${num(c.quantity)} takes about ${num(s.need)} h first in line (${num(c.taken.perHour)} an hour): no price was first in line that long in ${pct(CONFIDENCE)} of past stretches of ${s.horizon} h.`;
         return `No price ${goes} within ${s.horizon} h often enough.`;
     }
+    const instant = s.instant > 0 ? ` ${num(s.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s.price)} (at your price).` : "";
+    if (s.slow) {
+        const all = s.hoursAll ? ` All ${num(c.quantity)} take about ${hoursText(s.hoursAll)} first in line at the recent pace.` : "";
+        const why = s.why === "quantity" ? `${num(c.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s.horizon} h at any price` : `No price ${goes} ${pct(FILLED)} of it within ${s.horizon} h in ${pct(CONFIDENCE)} of the stretches`;
+        return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s.price)}).${instant}${all} ${rate} ${how}`;
+    }
     const where = s.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s.price)}): first in line now.` : `At ${num(s.price)}.`;
-    return `${where} A ${pct(CONFIDENCE)} chance that ${pct(FILLED)} of ${num(c.quantity)} ${goes} within ${s.horizon} h – it did in ${pct(s.chance)} of ${s.windows} past stretches of ${s.horizon} h. ${rate}`;
+    return `${where}${instant} A ${pct(CONFIDENCE)} chance that ${pct(FILLED)} of ${num(c.quantity)} ${goes} within ${s.horizon} h – it did in ${pct(s.chance)} of ${s.windows} past stretches of ${s.horizon} h, the newest counting most. ${rate} ${how}`;
 }
 
 // Where the price in the box stands: what is offered in front of it, and against the usual price.
@@ -291,6 +306,7 @@ function infoHtml(c) {
         const top = (sell ? c.book.asks : c.book.bids)[0]?.price;
         if (c.best > 0 && top > 0 && top !== c.best) parts.push(`the order book's best (${num(top)}) isn't the window's – open ${esc(itemName(c.hrid))}${c.level ? ` +${c.level}` : ""} on the market again`);
     } else if (!c.book) parts.push(`open ${esc(itemName(c.hrid))}${c.level ? ` +${c.level}` : ""} on the market for the order book`);
+    if (c.move !== null && Math.abs(c.move) >= 0.02) parts.push(`${sell ? "ask" : "bid"} ${c.move > 0 ? "↑" : "↓"}${Math.abs(Math.round(c.move * 100))}% in 24 h`);
     const vs = price > 0 ? versusUsual(price, c.usual) : null;
     if (vs) parts.push(`${vs.diff >= 0 ? "+" : "−"}${Math.abs(Math.round(vs.diff * 100))}% vs usual ${sell ? "ask" : "bid"} (${num(c.usual)})`);
     else if (!c.usual) parts.push(`usual price after 12 h of prices${c.hours ? ` (${c.hours} so far)` : ""}`);
@@ -302,6 +318,45 @@ function priceIn(c) {
     if (c.input) return numberIn(c.input.value);
     const text = [...c.inputs.childNodes].filter((node) => node.nodeName !== "BUTTON").map((node) => node.textContent).join(" ");
     return numberIn(text);
+}
+
+// A line at the top of the box from another part of the script (Sell all · 8 h price), for one item:
+// { hrid, level, html, warn }, or null to clear it.
+export function setListingNote(note) {
+    l.note = note && { ...note, at: Date.now() };
+    scheduleScan();
+}
+
+function noteHtml(c) {
+    const n = l.note;
+    if (!n || n.hrid !== c.hrid || n.level !== c.level || Date.now() - n.at > 10 * 60 * 1000) return "";
+    return `<div class="mwia-listprice-note${n.warn ? " mwia-warn" : ""}">${n.html}</div>`;
+}
+
+// The listing window open for an item and side, or null.
+export function listingWindow(hrid, level = 0, side = "sell") {
+    for (const modal of listingModals()) {
+        const m = readModal(modal);
+        if (m && !m.error && m.hrid === hrid && m.level === level && m.side === side) return modal;
+    }
+    return null;
+}
+
+// What a listing window's price buttons say now (null when it can't be read).
+export function listingContext(modal) {
+    if (!getClientData()) return null;
+    const c = context(modal);
+    return c && !c.error ? c : null;
+}
+
+// Puts a horizon's price in the window as its button would. The suggestion (price null: none), or null.
+export async function fillHorizon(modal, horizon) {
+    const c = listingContext(modal);
+    const index = c ? c.suggestions.findIndex((s) => s.kind === "horizon" && s.horizon === horizon) : -1;
+    if (index < 0) return null;
+    const s = c.suggestions[index];
+    if (s.price !== null) await apply(modal, index, "sell-all");
+    return s;
 }
 
 function controls(c) {
@@ -348,11 +403,11 @@ async function stepTo(c, b, target, up = false) {
 
 // Puts a suggestion in the price box: Min/Max at the tradable range's ends,
 // otherwise the game's −/+ step by step (or typed in, where the box takes typing).
-async function apply(modal, index) {
+async function apply(modal, index, via = null) {
     const c = context(modal);
     const s = index === "limit" ? c?.limit && { kind: "profit", price: c.limit.price, capped: c.limit.capped, step: 0 } : c?.suggestions?.[index];
     if (!s || s.price === null || l.applying) return;
-    l.clicked = { key: `${c.side}|${c.hrid}|${c.level}`, kind: s.kind === "horizon" ? `<${s.horizon}h` : s.kind, at: Date.now() };
+    l.clicked = { key: `${c.side}|${c.hrid}|${c.level}`, kind: s.kind === "horizon" ? `<${s.horizon}h` : s.kind, at: Date.now(), via };
     l.applying = true;
     try {
         const b = controls(c);

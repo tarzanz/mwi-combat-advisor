@@ -246,22 +246,81 @@ try {
     }));
     await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice button").length === 5, { timeout: 4000 }).catch(() => null);
     const horizons = await listing();
-    check("listing window: match, wall and the prices for 1, 8 and 24 h", JSON.stringify(horizons.buttons) === JSON.stringify(["Match 1,040", "Wall < 1,080", "<1h < 1,040", "<8h 1,040", "<24h 1,040"]), JSON.stringify(horizons.buttons));
-    check("a horizon says what it rests on", /^One step under the best offer \(1,040\): first in line now\. A 70% chance that 70% of 20 sells within 1 h – it did in 100% of \d+ past stretches of 1 h\. Buyers take about \d+ an hour/.test(horizons.titles[2]), horizons.titles[2]);
+    // The ask stands at 1,040, a peak: in the hours that started there it was back at 1,000 the next hour.
+    check("listing window: match, wall and the prices for 1, 8 and 24 h", JSON.stringify(horizons.buttons) === JSON.stringify(["Match 1,040", "Wall < 1,080", "<1h 1,000", "<8h 1,040", "<24h 1,040"]), JSON.stringify(horizons.buttons));
+    check("a horizon says what it rests on", /^At 1,000\. A 75% chance that 70% of 20 sells within 1 h – it did in \d+% of \d+ past stretches of 1 h, the newest counting most\. Buyers take about \d+ an hour .*laid on today's/.test(horizons.titles[2]), horizons.titles[2]);
     const rows = await page.$eval(".listing-modal .mwia-listprice-buttons", (n) => new Set([...n.children].map((b) => Math.round(b.getBoundingClientRect().top))).size);
     check("five buttons fit one row at phone width", rows === 1, `${rows} rows`);
     await page.screenshot({ path: path.join(shotDir, "history-3-listing.png") });
     await page.click('.listing-modal [data-listprice="2"]');
-    await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1030", { timeout: 4000 }).catch(() => null);
-    check("<1h: one step under the best offer", (await listing()).price === "1030", (await listing()).price);
-    // 2,000 is far more than buyers take in a day: no price, and why.
+    await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1000", { timeout: 4000 }).catch(() => null);
+    check("<1h: stepped to its price", (await listing()).price === "1000", (await listing()).price);
+    // 2,000 is far more than buyers take in a day: first in line, with how long all of it takes;
+    // in 24 h the best bid (960) – its 100 go at once, the rest first in line.
     await page.evaluate(() => (document.querySelector(".listing-modal .qty").value = "2000"));
-    await page.waitForFunction(() => /<1h —/.test(document.querySelector(".listing-modal .mwia-listprice")?.textContent.replace(/\s+/g, " ") || "x"), { timeout: 4000 }).catch(() => null);
+    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-slow").length === 2, { timeout: 4000 }).catch(() => null);
     const tooMany = await listing();
-    check("too many to sell in time: no price, and why", JSON.stringify(tooMany.buttons.slice(2)) === JSON.stringify(["<1h —", "<8h —", "<24h —"]) && /^2,000 is about \d+ h of what buyers take .*: 70% of it can't go within 1 h at any price\.$/.test(tooMany.titles[2]) && /^70% of 2,000 takes about \d+ h first in line .*in 70% of past stretches of 24 h\.$/.test(tooMany.titles[4]), JSON.stringify(tooMany));
-    await page.click('.listing-modal [data-listprice="2"]');
-    const tip = await page.$eval(".mwia-tip-pop", (n) => n.textContent).catch(() => "");
-    check("a button without a price shows why when tapped", /can't go within 1 h at any price/.test(tip) && (await listing()).price === "1030", tip);
+    const slow = await page.$$eval(".listing-modal .mwia-slow", (n) => n.map((s) => s.textContent));
+    check("too many to sell in time: first in line, and about how long", JSON.stringify(tooMany.buttons.slice(2)) === JSON.stringify(["<1h < 1,040", "<8h < 1,040", "<24h 960"]) && slow.length === 2 && slow.every((s) => /^≈\d+ h$/.test(s)) && /^2,000 is more than buyers take in 8 h at any price: first in line, one step under the best offer \(1,040\)\. All 2,000 take about \d+ h/.test(tooMany.titles[3]) && /^At 960\. 100 go at once to the buy orders at 960 \(at your price\)\./.test(tooMany.titles[4]), JSON.stringify({ tooMany, slow }));
+    await page.screenshot({ path: path.join(shotDir, "history-4-slow.png") });
+    await page.click('.listing-modal [data-listprice="3"]');
+    await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1030", { timeout: 4000 }).catch(() => null);
+    check("a slow price is still put in: one step under the best offer", (await listing()).price === "1030", (await listing()).price);
+    await page.evaluate(() => document.querySelector(".listing-modal").remove());
+
+    // Sell all · 8 h price: an item's menu → its marketplace → a new sell listing → Max → the <8h price.
+    await page.evaluate(() => {
+        // Like the game: the item gets Item_selected and its menu opens in a popover elsewhere in the page.
+        document.body.insertAdjacentHTML("beforeend", `<div class="Inventory_items__x" style="position:fixed;top:10px;right:10px"><div class="Item_itemContainer__x"><div class="Item_item__x Item_clickable__x" id="fabric-item"><svg width="30" height="30"><use href="/sprites/items.svg#linen_fabric"></use></svg><div class="Item_count__x">20</div></div></div></div>`);
+        const item = document.getElementById("fabric-item");
+        const sellWindow = () => {
+            document.body.insertAdjacentHTML("beforeend", `<div class="listing-modal Modal_modalContainer__3B80m" style="position:fixed;top:40px;left:50px;z-index:99;width:280px;background:#111;padding:8px"><div class="MarketplacePanel_header__yahJo">Sell Listing</div>
+                <div><svg><use href="/sprites/items.svg#linen_fabric"></use></svg></div><div>Tradable range: 900 – 1.2K</div><div>Price (Best Sell Offer: <span class="MarketplacePanel_bestPrice__x">1 040</span>)</div>
+                <div class="MarketplacePanel_priceInputs__x"><button>Min</button><button>-</button><div class="field">1 040</div><button>+</button><button>Max</button></div>
+                <div>Quantity (You Have: 20)</div><div class="MarketplacePanel_quantityInputs__x"><button>1</button><input class="qty" value="1"><button>Max</button></div>
+                <button>Post Sell Listing</button></div>`);
+            const field = document.querySelector(".listing-modal .field");
+            const [priceMin, minus, plus, priceMax] = document.querySelectorAll(".listing-modal .MarketplacePanel_priceInputs__x button");
+            const value = () => Number(field.firstChild.nodeValue.replace(/\s/g, ""));
+            const set = (v) => (field.firstChild.nodeValue = String(v).replace(/\B(?=(\d{3})+(?!\d))/g, " "));
+            minus.onclick = () => set(Math.ceil(value() / 10) * 10 - 10);
+            plus.onclick = () => set(Math.floor(value() / 10) * 10 + 10);
+            priceMin.onclick = () => set(900);
+            priceMax.onclick = () => set(1200);
+            const qty = document.querySelector(".listing-modal .qty");
+            document.querySelector(".listing-modal .MarketplacePanel_quantityInputs__x button:last-child").onclick = () => (qty.value = "20");
+        };
+        item.onclick = () => {
+            item.classList.add("Item_selected__x");
+            document.body.insertAdjacentHTML("beforeend", `<div class="MuiPopper-root" style="position:fixed;top:60px;right:10px;width:200px;background:#222"><div class="Item_actionMenu__x"><div class="Item_itemInfo__x"><span class="Item_count__x">20</span><span class="Item_name__x"> Linen Fabric </span><span class="Item_enhancementLevel__x"></span></div>
+                <button class="Button_button__x Button_fullWidth__x" id="view-market">View Marketplace</button><button class="Button_button__x Button_fullWidth__x">Link To Chat</button></div></div>`);
+            document.getElementById("view-market").onclick = () => {
+                window.viewedMarket = Date.now();
+                document.querySelector(".MuiPopper-root").remove();
+                item.classList.remove("Item_selected__x");
+                document.getElementById("market").innerHTML = '<div class="MarketplacePanel_marketplacePanel__x" style="width:360px;height:400px"><div style="display:flex"><button id="new-sell">+ New Sell Listing</button>' +
+                    '<div class="MarketplacePanel_currentItem__x"><svg width="40" height="40"><use href="/sprites/items.svg#linen_fabric"></use></svg></div><button>+ New Buy Listing</button></div></div>';
+                document.getElementById("new-sell").onclick = sellWindow;
+            };
+        };
+    });
+    await page.click("#fabric-item");
+    await page.waitForSelector(".Item_actionMenu__x .mwia-quicksell", { timeout: 4000 }).catch(() => null);
+    const menu = await page.$$eval(".Item_actionMenu__x button", (b) => b.map((x) => ({ text: x.textContent, cls: x.className })));
+    check("the item menu has Sell all · 8 h price just under View Marketplace, in the game's button style", menu[1]?.text === "🧭 Sell all · 8 h price" && menu[0]?.text === "View Marketplace" && menu[1].cls.startsWith(menu[0].cls), JSON.stringify(menu));
+    await page.click(".mwia-quicksell");
+    // The game sends the fresh order book after the marketplace opens the item.
+    await page.waitForFunction(() => window.viewedMarket, { timeout: 4000 }).catch(() => null);
+    for (const socket of sockets) socket.send(JSON.stringify(fabricBook));
+    await page.waitForFunction(() => /Post Sell Listing/.test(document.querySelector(".listing-modal .mwia-listprice-note")?.textContent || ""), { timeout: 10000 }).catch(() => null);
+    const sold = await page.evaluate(() => ({
+        note: document.querySelector(".listing-modal .mwia-listprice-note")?.textContent.replace(/\s+/g, " ").trim(),
+        qty: document.querySelector(".listing-modal .qty")?.value,
+        price: document.querySelector(".listing-modal .field")?.textContent.replace(/\s/g, ""),
+        menuGone: !document.querySelector(".Item_actionMenu__x"),
+    }));
+    check("Sell all: the marketplace, a new sell listing, Max and the <8h price filled in", sold.menuGone && sold.qty === "20" && sold.price === "1040" && sold.note === "Sell all 20 at 1,040. Check and tap Post Sell Listing.", JSON.stringify(sold));
+    await page.screenshot({ path: path.join(shotDir, "history-5-sell-all.png") });
     await page.evaluate(() => document.querySelector(".listing-modal").remove());
 
     // Closing the market removes the box.

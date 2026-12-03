@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.94.0
+// @version      0.95.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -204,7 +204,7 @@
   var QUEST_GONE = /* @__PURE__ */ new Set(["/quest_status/claimed", "/quest_status/discarded"]);
   function mergeQuests(updates) {
     if (!state.character || !Array.isArray(updates)) return;
-    const quests = new Map((state.character.characterQuests || []).map((q) => [q.id, q]));
+    const quests = new Map((state.character.characterQuests || []).map((q2) => [q2.id, q2]));
     for (const quest of updates) {
       if (QUEST_GONE.has(quest.status)) quests.delete(quest.id);
       else quests.set(quest.id, quest);
@@ -944,7 +944,7 @@
     const speed = fraction("/buff_types/action_speed") + levelSpeed;
     return { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds: BASE_SECONDS2 / (1 + speed) };
   }
-  function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score: score2 = (r2) => r2.goldPerDay, target: fixedTarget = null, finish = () => null } = {}) {
+  function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score: score2 = (r2) => r2.goldPerDay, target: fixedTarget = null, finish: finish2 = () => null } = {}) {
     const itemLevel = action.levelRequirement.level;
     const detail = data.itemDetailMap[action.itemHrid];
     const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
@@ -1048,12 +1048,12 @@
     };
     const results = [];
     const xpPer = rates.map((r2, L2) => (r2 + FAIL_XP2 * (1 - r2)) * xpAt[L2]);
-    const atZero = finish(action.itemHrid, 0);
+    const atZero = finish2(action.itemHrid, 0);
     for (let target = 1; target <= MAX_TARGET; target++) {
       const attempts = cycles.attempts[target];
       if (!Number.isFinite(attempts) || attempts <= 0) break;
       const sold = resale ? resale(action.itemHrid, target) : { price: 0, source: "none", level: null };
-      const decomposed = finish(action.itemHrid, target);
+      const decomposed = finish2(action.itemHrid, target);
       const fin = decomposed && decomposed.value > sold.price ? { ...decomposed, itemFloor: Math.max(0, atZero?.value || 0) } : null;
       const ways = [{ cycle: { attempts, xp: cycles.xp[target], protections: 0 }, protect: null }];
       for (let from = MIN_PROTECT; guard && from < target; from++) {
@@ -1166,7 +1166,7 @@
       for (const hrid of frontier) {
         if (seen.has(hrid) || seen.size >= MAX_ITEMS) continue;
         seen.add(hrid);
-        for (const step of steps(hrid)) for (const o2 of step.outputs) if (o2.itemHrid !== COIN2 && !seen.has(o2.itemHrid)) next.push(o2.itemHrid);
+        for (const step2 of steps(hrid)) for (const o2 of step2.outputs) if (o2.itemHrid !== COIN2 && !seen.has(o2.itemHrid)) next.push(o2.itemHrid);
       }
       frontier = next;
     }
@@ -1181,11 +1181,11 @@
       for (const h3 of items) {
         let best = sell(h3);
         let pick3 = null;
-        for (const step of steps(h3)) {
-          const v = (step.outputs.reduce((sum, o2) => sum + o2.count * value(o2.itemHrid), 0) - step.paid - (teaPerHour + charge) * step.hours) / step.net;
+        for (const step2 of steps(h3)) {
+          const v = (step2.outputs.reduce((sum, o2) => sum + o2.count * value(o2.itemHrid), 0) - step2.paid - (teaPerHour + charge) * step2.hours) / step2.net;
           if (v > best + 1e-9) {
             best = v;
-            pick3 = step;
+            pick3 = step2;
           }
         }
         moved = Math.max(moved, Math.abs(best - worth.get(h3)) / Math.max(1, Math.abs(best)));
@@ -1211,11 +1211,11 @@
     for (let sweep = 0; sweep < SWEEPS; sweep++) {
       let moved = 0;
       for (const h3 of items) {
-        const step = choice.get(h3);
-        if (!step) continue;
-        const g4 = (step.outputs.reduce((sum, o2) => sum + o2.count * val(gold, o2.itemHrid, sell), 0) - step.paid) / step.net;
-        const t5 = (step.hours + step.outputs.reduce((sum, o2) => sum + o2.count * val(hours2, o2.itemHrid, none), 0)) / step.net;
-        const x = (step.xp + step.outputs.reduce((sum, o2) => sum + o2.count * val(xp, o2.itemHrid, none), 0)) / step.net;
+        const step2 = choice.get(h3);
+        if (!step2) continue;
+        const g4 = (step2.outputs.reduce((sum, o2) => sum + o2.count * val(gold, o2.itemHrid, sell), 0) - step2.paid) / step2.net;
+        const t5 = (step2.hours + step2.outputs.reduce((sum, o2) => sum + o2.count * val(hours2, o2.itemHrid, none), 0)) / step2.net;
+        const x = (step2.xp + step2.outputs.reduce((sum, o2) => sum + o2.count * val(xp, o2.itemHrid, none), 0)) / step2.net;
         moved = Math.max(moved, Math.abs(g4 - gold.get(h3)) / Math.max(1, Math.abs(g4)), Math.abs(t5 - hours2.get(h3)) / Math.max(1e-9, t5));
         gold.set(h3, g4);
         hours2.set(h3, t5);
@@ -1236,15 +1236,15 @@
         const n5 = amount2.get(h3);
         if (n5 < 1e-12) continue;
         amount2.set(h3, 0);
-        const step = choice.get(h3);
-        if (!step) {
+        const step2 = choice.get(h3);
+        if (!step2) {
           sold.set(h3, (sold.get(h3) || 0) + n5);
           continue;
         }
         pushed = true;
-        const times = n5 / step.net;
-        actions.set(h3, { step, count: (actions.get(h3)?.count || 0) + times });
-        for (const o2 of step.outputs) if (o2.itemHrid !== COIN2) amount2.set(o2.itemHrid, (amount2.get(o2.itemHrid) || 0) + o2.count * times);
+        const times = n5 / step2.net;
+        actions.set(h3, { step: step2, count: (actions.get(h3)?.count || 0) + times });
+        for (const o2 of step2.outputs) if (o2.itemHrid !== COIN2) amount2.set(o2.itemHrid, (amount2.get(o2.itemHrid) || 0) + o2.count * times);
       }
       if (!pushed) break;
     }
@@ -1287,7 +1287,7 @@
     const { revenue, hours: hours2, xp, profitPerHour, choice, f } = result;
     const flow = flows(entry, items, choice);
     const actionsPerHour = 1 / hours2;
-    const further = flow.actions.map(({ step, count: count4 }) => ({ itemHrid: step.itemHrid, kind: step.kind, name: `${ALCHEMY_KINDS[step.kind].name} ${data.itemDetailMap[step.itemHrid]?.name || step.itemHrid}`, count: count4, hours: count4 * step.hours, catalyst: step.catalyst, successRate: step.successRate })).sort((a, b) => b.hours - a.hours);
+    const further = flow.actions.map(({ step: step2, count: count4 }) => ({ itemHrid: step2.itemHrid, kind: step2.kind, name: `${ALCHEMY_KINDS[step2.kind].name} ${data.itemDetailMap[step2.itemHrid]?.name || step2.itemHrid}`, count: count4, hours: count4 * step2.hours, catalyst: step2.catalyst, successRate: step2.successRate })).sort((a, b) => b.hours - a.hours);
     const outputs = entry.outputs.map((o2) => choice.get(o2.itemHrid) ? { ...o2, chainValue: f.gold(o2.itemHrid), chainHours: f.hours(o2.itemHrid) } : o2);
     const goldPerDay = profitPerHour * 24;
     const xpPerHour = xp * actionsPerHour;
@@ -1968,7 +1968,7 @@
           cost: (inner.cost + r2.teaPerHour / r2.actionsPerHour - (r2.revenuePerAction - out.value)) / out.count,
           ownHours,
           hours: ownHours + inner.hours / out.count,
-          steps: inner.steps.map((step) => ({ ...step, count: step.count / out.count }))
+          steps: inner.steps.map((step2) => ({ ...step2, count: step2.count / out.count }))
         };
         if (!best || unit.hours < best.hours) best = unit;
       }
@@ -1995,27 +1995,27 @@
       return { cost, hours: hours2, steps };
     };
     const timeShares = (steps, factor, out) => {
-      for (const step of steps) {
-        if (!step.made) continue;
-        const share2 = out.get(step.itemHrid) || { itemHrid: step.itemHrid, action: step.made.action, count: 0, hours: 0 };
-        share2.count += step.count * factor;
-        share2.hours += step.made.ownHours * step.count * factor;
-        out.set(step.itemHrid, share2);
-        timeShares(step.made.steps, step.count * factor, out);
+      for (const step2 of steps) {
+        if (!step2.made) continue;
+        const share2 = out.get(step2.itemHrid) || { itemHrid: step2.itemHrid, action: step2.made.action, count: 0, hours: 0 };
+        share2.count += step2.count * factor;
+        share2.hours += step2.made.ownHours * step2.count * factor;
+        out.set(step2.itemHrid, share2);
+        timeShares(step2.made.steps, step2.count * factor, out);
       }
       return out;
     };
     const boughtItems = (steps, out) => {
-      for (const step of steps) {
-        if (step.made) boughtItems(step.made.steps, out);
-        else out.add(step.itemHrid);
+      for (const step2 of steps) {
+        if (step2.made) boughtItems(step2.made.steps, out);
+        else out.add(step2.itemHrid);
       }
       return out;
     };
     return (entry) => {
       if (entry.action.function !== "/action_functions/production" || !entry.valid) return null;
       const inner = materials2(entry, /* @__PURE__ */ new Set([entry.action.outputItems?.[0]?.itemHrid]));
-      if (!inner || !inner.steps.some((step) => step.made)) return null;
+      if (!inner || !inner.steps.some((step2) => step2.made)) return null;
       const craftHours = 1 / entry.actionsPerHour;
       const hours2 = craftHours + inner.hours;
       const profit = entry.revenuePerAction - inner.cost - entry.teaPerHour / entry.actionsPerHour;
@@ -2126,10 +2126,10 @@
     var _a;
     const xpOf = levelProgress(who, data, countLevels);
     const alchemyOptions = { plusBuy: levelingOptions2.plusBuy, plusHeld: levelingOptions2.plusHeld };
-    const finish = decomposeFinisher(who, data, market);
+    const finish2 = decomposeFinisher(who, data, market);
     const evaluator = (action, level) => {
       const target = levelingOptions2.fixed?.hrid === action.hrid ? levelingOptions2.fixed.target : null;
-      if (action.function === ENHANCE_FUNCTION) return (teas, score3) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions2, score: score3, target, finish });
+      if (action.function === ENHANCE_FUNCTION) return (teas, score3) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions2, score: score3, target, finish: finish2 });
       if (action.function === ALCHEMY_FUNCTION) return (teas, score3) => evaluateAlchemy(action, who, data, market, teas, { ...alchemyOptions, score: score3 });
       return (teas) => daily(evaluateAction(action, who, data, market, teas, level));
     };
@@ -2323,8 +2323,8 @@
     const owned = (hrid) => leveling2.owned?.(hrid, 0) || 0;
     const action = actionHrid && (enhancing ? enhancingActions(data, market, owned) : alchemyActions(data, market, leveling2.plusLevels)).find((a) => a.hrid === actionHrid);
     if (!action) return null;
-    const finish = enhancing ? decomposeFinisher(who, data, market) : null;
-    const evaluate = (w, teas, score2) => enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling2.resale, owned, score: score2, finish }) : evaluateAlchemy(action, w, data, market, teas, { score: score2, plusBuy: leveling2.plusBuy, plusHeld: leveling2.plusHeld });
+    const finish2 = enhancing ? decomposeFinisher(who, data, market) : null;
+    const evaluate = (w, teas, score2) => enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling2.resale, owned, score: score2, finish: finish2 }) : evaluateAlchemy(action, w, data, market, teas, { score: score2, plusBuy: leveling2.plusBuy, plusHeld: leveling2.plusHeld });
     const plain = evaluate(who, who.drinks[action.type] || [], (r2) => -(r2.coinsPerXp ?? Infinity));
     const xpPrice = Math.max(0, leveling2.xpPrice ?? plain.coinsPerXp ?? 0);
     const worth = (r2) => r2.goldPerDay + xpPrice * r2.xpPerDay;
@@ -2424,8 +2424,8 @@
     const room = Object.values(data.houseRoomDetailMap || {}).find((r2) => r2.skillHrid === "/skills/" + skill);
     const level = room ? houseLevels[room.hrid] || 0 : MAX_HOUSE_LEVEL;
     if (room && level < MAX_HOUSE_LEVEL) {
-      const step = [...room.actionBuffs || [], ...room.globalBuffs || []].map((b) => ({ typeHrid: b.typeHrid, flatBoost: (level === 0 ? b.flatBoost : b.flatBoostLevelBonus) || 0, ratioBoost: (level === 0 ? b.ratioBoost : b.ratioBoostLevelBonus) || 0 }));
-      const after = m2.day(withBuffs(step));
+      const step2 = [...room.actionBuffs || [], ...room.globalBuffs || []].map((b) => ({ typeHrid: b.typeHrid, flatBoost: (level === 0 ? b.flatBoost : b.flatBoostLevelBonus) || 0, ratioBoost: (level === 0 ? b.ratioBoost : b.ratioBoostLevelBonus) || 0 }));
+      const after = m2.day(withBuffs(step2));
       const costs = room.upgradeCostsMap?.[String(level + 1)] || [];
       const priced = costs.map((c4) => ({ itemHrid: c4.itemHrid, count: c4.count, price: market.buy(c4.itemHrid) }));
       const price = priced.some((c4) => c4.price === null) ? null : priced.reduce((sum, c4) => sum + c4.count * c4.price, 0);
@@ -2637,14 +2637,14 @@
     }
     return list[list.length - 1][0];
   }
-  function quantile(pairs, q) {
+  function quantile(pairs, q2) {
     const list = pairs.filter(([v, w]) => Number.isFinite(v) && w > 0).sort((x, y) => x[0] - y[0]);
     const total = list.reduce((sum, [, w]) => sum + w, 0);
     if (!total) return null;
     let seen = 0;
     for (const [v, w] of list) {
       seen += w;
-      if (seen >= q * total) return v;
+      if (seen >= q2 * total) return v;
     }
     return list[list.length - 1][0];
   }
@@ -3294,9 +3294,9 @@
       return `<details class="mwia-skill-sec" data-open="${esc(key2)}"${view.open.has(key2) ? " open" : ""}><summary><b>${title}</b> ${summary2}</summary>${body.map((line) => `<p>${line}</p>`).join("")}</details>`;
     };
     const sections = [];
-    const buttons = upcoming ? "" : actionButtons(e2);
+    const buttons2 = upcoming ? "" : actionButtons(e2);
     const warnings = e2.warnings.map((warning) => `<p class="mwia-warn">\u26A0 ${esc(warningText(warning))}</p>`).join("");
-    if (isEnhance(e2)) return buttons + warnings + enhanceSections(e2, section).join("");
+    if (isEnhance(e2)) return buttons2 + warnings + enhanceSections(e2, section).join("");
     if (isAlchemy(e2)) sections.push(section("\u{1F3AF} Odds", `${pct(e2.successRate).replace("+", "")} success`, [alchemyOddsHtml(e2)]));
     const speed = e2.speed ? ` \u2192 ${dec(e2.cycleSeconds, 2)} s with ${pct(e2.speed)} speed${e2.cycleSeconds <= 3 + 1e-9 ? " (3 s is the floor)" : ""}` : "";
     const buffEfficiency = e2.efficiency - e2.levelEfficiency;
@@ -3334,7 +3334,7 @@
     sections.push(section("\u2728 XP", `${coins(e2.xpPerHour)}/h`, [`${dec(e2.xpPerAction, 1)} per action \xD7 ${dec(e2.actionsPerHour, 0)} = ${coins(e2.xpPerHour)}/h${hours2} = <b>${coins(e2.xpPerDay)}/day</b>`]));
     if (!upcoming && e2.suggestion) sections.push(section("\u{1F4E6} How many", suggestionSummary(e2.suggestion), [suggestionHtml(e2)]));
     if (!upcoming) sections.push(section("\u{1F375} Teas", teaSummary(e2), [teaHtml(e2)]));
-    return buttons + warnings + sections.join("");
+    return buttons2 + warnings + sections.join("");
   }
   function alchemyOddsHtml(e2) {
     const parts = [e2.catalyst.itemHrid && `catalyst ${pct(e2.catalyst.bonus)} (${esc(itemName(e2.catalyst.itemHrid))})`, e2.successBuff && `teas and buffs ${pct(e2.successBuff)}`, e2.penalty && `<span class="mwia-warn">item level ${e2.requiredLevel} over your ${dec(e2.effectiveLevel, 0)}: ${pct(e2.penalty)}</span>`].filter(Boolean);
@@ -3753,9 +3753,9 @@
     const cart = u.owned ? "" : `<button class="mwia-cart-btn" data-action="skilling-cart" data-teas="${esc(JSON.stringify([{ hrid: u.itemHrid, quantity: 1, enhancementLevel: u.enhancementLevel }]))}" title="Adds it to the MWITools cart">\u{1F6D2} Add</button>`;
     const resale = !u.owned && u.resale > 1 ? ` <span class="mwia-dim">(${resaleText(u)})</span>` : "";
     const st = u.step;
-    const step = st ? `<small class="mwia-dim">+${st.from} \u2192 +${u.enhancementLevel}: ${st.price >= 0 ? "+" : "\u2212"}${coins(Math.abs(st.price))} for +${coins(st.gainPerDay)}/day${st.paybackDays === null ? " \u2013 adds nothing" : st.paybackDays === 0 ? " \u2013 no extra cost after resale" : ` \u2013 the step pays back in ${hoursText(st.paybackDays * 24)}`}</small>` : "";
+    const step2 = st ? `<small class="mwia-dim">+${st.from} \u2192 +${u.enhancementLevel}: ${st.price >= 0 ? "+" : "\u2212"}${coins(Math.abs(st.price))} for +${coins(st.gainPerDay)}/day${st.paybackDays === null ? " \u2013 adds nothing" : st.paybackDays === 0 ? " \u2013 no extra cost after resale" : ` \u2013 the step pays back in ${hoursText(st.paybackDays * 24)}`}</small>` : "";
     return `<div class="mwia-upgrade"><div><b>${name}</b> <span class="mwia-dim">${u.owned ? "you own it" : coins(u.price)}</span>${resale}
-        <small>${gain} \xB7 ${payback} \xB7 ${replaces}${slotsText(u)}</small>${step}</div>${cart}</div>`;
+        <small>${gain} \xB7 ${payback} \xB7 ${replaces}${slotsText(u)}</small>${step2}</div>${cart}</div>`;
   }
   function levelingGainText(u, base) {
     const gold = Math.abs(u.goldPerDay) >= 1 ? `${u.goldPerDay >= 0 ? "+" : "\u2212"}${coins(Math.abs(u.goldPerDay))} gold` : null;
@@ -4428,28 +4428,28 @@
       g.loading || (g.loading = g.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] action window", error)).finally(() => g.loading = null));
       return;
     }
-    for (const { panel, name, buttons } of panels) {
+    for (const { panel, name, buttons: buttons2 } of panels) {
       const action = actionByName(name);
       if (!action) continue;
       if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
       const html = action.type === COMBAT ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
-      if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
+      if (html) shown.add(placeBox(panel, buttons2, action.hrid, html));
     }
-    for (const { panel, kind, itemHash, target, tab, buttons } of leveling2) {
+    for (const { panel, kind, itemHash, target, tab, buttons: buttons2 } of leveling2) {
       const itemHrid = itemOfHash(itemHash);
       if (!itemHrid || !state.character || kind === "alchemy" && !tab) continue;
       const actionHrid = kind === "enhancing" ? "/actions/enhancing/enhance" : `/actions/alchemy/${tab.toLowerCase()}`;
       const html = skillingHtml(skillingAdvice(actionHrid, g.deps.settings(), { itemHrid, target, level: levelOfHash(itemHash) }));
-      if (html) shown.add(placeBox(panel, buttons, `${actionHrid}#${itemHrid}+${target ?? ""}`, html));
+      if (html) shown.add(placeBox(panel, buttons2, `${actionHrid}#${itemHrid}+${target ?? ""}`, html));
     }
     document.querySelectorAll(".mwia-guide-box").forEach((box) => shown.has(box) || box.remove());
   }
-  function placeBox(panel, buttons, key2, html) {
+  function placeBox(panel, buttons2, key2, html) {
     let box = panel.querySelector(".mwia-guide-box");
     if (!box) {
       box = document.createElement("div");
       box.className = "mwia-guide-box";
-      if (buttons) buttons.insertAdjacentElement("beforebegin", box);
+      if (buttons2) buttons2.insertAdjacentElement("beforebegin", box);
       else panel.appendChild(box);
     }
     const status2 = g.statuses.get(key2);
@@ -4549,8 +4549,8 @@
     const analysed = setup.tier || 0;
     if (tier !== null && tier !== analysed) return `<div class="mwia-guide-note mwia-guide-dim">The advice is for T${analysed}. Pick T${tier} as the zone's tier under <b>Upgrades</b> and analyze it for drinks, food and fight counts at T${tier}.</div>`;
     const picked = g.hours.get(action.hrid);
-    const buttons = FIGHT_HOURS.map((h3) => `<button class="mwia-guide-hour${h3 === picked ? " mwia-guide-picked" : ""}" data-guide-hours="${h3}" title="${Math.max(1, Math.round(rate3 * h3)).toLocaleString("en-US")} fights">${h3}</button>`).join("");
-    return `<div class="mwia-guide-sub">Fights for hours <span>\xB7 ${Math.round(rate3).toLocaleString("en-US")} an hour</span></div><div class="mwia-guide-hours">${buttons}</div>`;
+    const buttons2 = FIGHT_HOURS.map((h3) => `<button class="mwia-guide-hour${h3 === picked ? " mwia-guide-picked" : ""}" data-guide-hours="${h3}" title="${Math.max(1, Math.round(rate3 * h3)).toLocaleString("en-US")} fights">${h3}</button>`).join("");
+    return `<div class="mwia-guide-sub">Fights for hours <span>\xB7 ${Math.round(rate3).toLocaleString("en-US")} an hour</span></div><div class="mwia-guide-hours">${buttons2}</div>`;
   }
   function combatHtml(action, tier = null) {
     const setup = combatSetups()[action.hrid];
@@ -4665,11 +4665,11 @@
           let left = qty2;
           let sum = 0;
           for (const o2 of asks) {
-            let q = o2.quantity;
-            const s3 = Math.min(skip, q);
+            let q2 = o2.quantity;
+            const s3 = Math.min(skip, q2);
             skip -= s3;
-            q -= s3;
-            const take = Math.min(left, q);
+            q2 -= s3;
+            const take = Math.min(left, q2);
             sum += take * o2.price;
             left -= take;
             if (left <= 0) break;
@@ -5642,7 +5642,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.94.0" : "dev";
+  var VERSION = true ? "0.95.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6330,8 +6330,8 @@
     }
     let picked = front;
     if (front.length > MAX_LEVELS) {
-      const step = (front.length - 1) / (MAX_LEVELS - 1);
-      picked = Array.from({ length: MAX_LEVELS }, (_, i) => front[Math.round(i * step)]);
+      const step2 = (front.length - 1) / (MAX_LEVELS - 1);
+      picked = Array.from({ length: MAX_LEVELS }, (_, i) => front[Math.round(i * step2)]);
     }
     return [...options, ...picked];
   }
@@ -6397,8 +6397,8 @@
       const price = book && askPrice(book.hrid, 0);
       if (!xpPerBook || !price) return;
       const xpNow = profile.abilityExperience[entry.hrid] ?? table[entry.level] ?? 0;
-      for (const step of LEVEL_STEPS) {
-        const target = entry.level + step;
+      for (const step2 of LEVEL_STEPS) {
+        const target = entry.level + step2;
         if (table[target] === void 0) break;
         const count4 = Math.max(1, Math.ceil((table[target] - xpNow) / xpPerBook));
         if (count4 * price > budget) break;
@@ -6490,11 +6490,11 @@
     for (const skill of COMBAT_SKILLS) {
       if (["melee", "ranged", "magic"].includes(skill) && skill !== style) continue;
       const from = profile.levels[skill];
-      for (const step of SKILL_STEPS) {
-        if (from + step > top) break;
+      for (const step2 of SKILL_STEPS) {
+        if (from + step2 > top) break;
         const variant = cloneProfile(profile);
-        variant.levels[skill] = from + step;
-        candidates.push({ kind: "skillLevel", slot: "skill:" + skill, hrid: skill, fromLevel: from, level: from + step, cost: 0, owned: true, replaces: null, profile: variant });
+        variant.levels[skill] = from + step2;
+        candidates.push({ kind: "skillLevel", slot: "skill:" + skill, hrid: skill, fromLevel: from, level: from + step2, cost: 0, owned: true, replaces: null, profile: variant });
       }
     }
     return candidates;
@@ -6830,22 +6830,22 @@
     const usedAbilities = /* @__PURE__ */ new Set();
     let spent = 0;
     let outlay = 0;
-    for (const step of steps) {
-      if (blocked.has(step.group)) continue;
-      const isNewAbility = step.group.startsWith("new-ability:");
-      const stepOutlay = outlayOf(step.to) - outlayOf(chosen.get(step.group));
-      if (spent + step.cost > budget || outlay + stepOutlay > cash || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step.to.hrid)) {
-        blocked.add(step.group);
+    for (const step2 of steps) {
+      if (blocked.has(step2.group)) continue;
+      const isNewAbility = step2.group.startsWith("new-ability:");
+      const stepOutlay = outlayOf(step2.to) - outlayOf(chosen.get(step2.group));
+      if (spent + step2.cost > budget || outlay + stepOutlay > cash || isNewAbility && !freeAbilitySlots.length || usedAbilities.has(step2.to.hrid)) {
+        blocked.add(step2.group);
         continue;
       }
-      spent += step.cost;
+      spent += step2.cost;
       outlay += stepOutlay;
       if (isNewAbility) {
-        chosen.set(step.group, { ...step.to, slot: "ability" + freeAbilitySlots.shift() });
+        chosen.set(step2.group, { ...step2.to, slot: "ability" + freeAbilitySlots.shift() });
       } else {
-        chosen.set(step.group, step.to);
+        chosen.set(step2.group, step2.to);
       }
-      if (step.to.kind === "ability") usedAbilities.add(step.to.hrid);
+      if (step2.to.kind === "ability") usedAbilities.add(step2.to.hrid);
     }
     let picks = [...chosen.values()];
     if (picks.some((p2) => p2.slot === "two_hand")) picks = picks.filter((p2) => p2.slot !== "off_hand");
@@ -7293,6 +7293,10 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-listprice-limit small { font-weight: 400; font-size: 11px; color: #9fcfbd; }
 .mwia-listprice-limit.mwia-off { opacity: .5; cursor: help; }
 .mwia-listprice-info { margin-top: 4px; color: #9aa3cf; font-size: 11px; text-align: center; }
+.mwia-listprice-buttons button small.mwia-slow { color: #e8b86a; }
+.mwia-listprice-note { margin-bottom: 5px; padding: 4px 6px; border-radius: 4px; background: #24324f; color: #cfe0ff; font-size: 12px; text-align: center; }
+.mwia-listprice-note.mwia-warn { background: #4a3520; color: #ffd9a0; }
+.mwia-quicksell { margin-top: 2px; }
 .mwia-guide-hours { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
 .mwia-guide-hour { min-width: 32px; padding: 4px 6px; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; font: 600 12px sans-serif; cursor: pointer; }
 .mwia-guide-hour.mwia-guide-picked { background: #4a5bb8; border-color: #8a98e8; }
@@ -7796,7 +7800,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return false;
     }
     queue.push({ uid, at: now2, late: !!late, labyrinth, ...stateContext(character) });
-    let size = queue.reduce((sum, q) => sum + (q.chars || (q.chars = JSON.stringify(q).length)), 0);
+    let size = queue.reduce((sum, q2) => sum + (q2.chars || (q2.chars = JSON.stringify(q2).length)), 0);
     while (queue.length > 1 && size > MAX_QUEUE_CHARS) size -= queue.shift().chars;
     save2();
     for (const fn of s2.listeners) fn();
@@ -7806,7 +7810,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var statesForPi = () => load2().map(({ chars: _chars, ...state2 }) => state2);
   function statesSentToPi(uids) {
     const sent = new Set(uids);
-    s2.queue = load2().filter((q) => !sent.has(q.uid));
+    s2.queue = load2().filter((q2) => !sent.has(q2.uid));
     save2();
   }
 
@@ -8409,9 +8413,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function exportHtml(piButtons = "") {
     const e2 = h.exported;
-    const buttons = e2 ? `<span>${e2.items} items \xB7 ${e2.hours} hours \xB7 ${e2.days} days \xB7 ${(e2.csv.length / 1024).toFixed(0)} kB</span>
+    const buttons2 = e2 ? `<span>${e2.items} items \xB7 ${e2.hours} hours \xB7 ${e2.days} days \xB7 ${(e2.csv.length / 1024).toFixed(0)} kB</span>
            <button data-history-export="download">\u2B07 Download CSV</button><button data-history-export="copy">\u{1F4CB} Copy</button>` : `<button data-history-export="prepare">\u2B07 Export</button>`;
-    return `<div class="mwia-history-ranges mwia-history-export">${piButtons}${buttons}</div>${h.status ? `<div class="mwia-history-note">${esc(h.status)}</div>` : ""}`;
+    return `<div class="mwia-history-ranges mwia-history-export">${piButtons}${buttons2}</div>${h.status ? `<div class="mwia-history-note">${esc(h.status)}</div>` : ""}`;
   }
   async function onExport(kind) {
     if (kind === "prepare") {
@@ -8572,8 +8576,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const bins = volumeBins(points, VOLUME_BARS, t0, t1);
     const most = Math.max(0, ...bins.filter((v) => v !== null));
     const VH = 18;
-    const step = (W - 4) / VOLUME_BARS;
-    const bars = most > 0 ? bins.map((v, k) => v > 0 ? `<rect x="${(2 + k * step + step * 0.15).toFixed(1)}" y="${(VH - v / most * VH).toFixed(1)}" width="${(step * 0.7).toFixed(1)}" height="${(v / most * VH).toFixed(1)}"/>` : "").join("") : "";
+    const step2 = (W - 4) / VOLUME_BARS;
+    const bars = most > 0 ? bins.map((v, k) => v > 0 ? `<rect x="${(2 + k * step2 + step2 * 0.15).toFixed(1)}" y="${(VH - v / most * VH).toFixed(1)}" width="${(step2 * 0.7).toFixed(1)}" height="${(v / most * VH).toFixed(1)}"/>` : "").join("") : "";
     const volume = bars ? `<div class="mwia-history-scale mwia-history-y mwia-history-vol-scale"><span title="The most sold a day in one bar">${esc(shortCoins(most))}/d</span></div>
         <svg class="mwia-history-volume" viewBox="0 0 ${W} ${VH}" preserveAspectRatio="none">${bars}</svg>` : "";
     return `<div class="mwia-history-plot"><div class="mwia-history-scale mwia-history-y"><span>${esc(shortCoins(high))}</span><span>${esc(shortCoins(low))}</span></div>
@@ -8957,7 +8961,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var COIN11 = "/items/coin";
   var TASK_TOKEN = "/items/task_token";
   function randomTasks(character) {
-    return (character?.characterQuests || []).filter((q) => q?.category === RANDOM_TASK && !GONE.has(q.status)).sort((a, b) => a.id > b.id ? -1 : a.id < b.id ? 1 : 0);
+    return (character?.characterQuests || []).filter((q2) => q2?.category === RANDOM_TASK && !GONE.has(q2.status)).sort((a, b) => a.id > b.id ? -1 : a.id < b.id ? 1 : 0);
   }
   function taskRewards(quest) {
     let list = [];
@@ -8985,13 +8989,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     const left = [...quests];
     return cards.map((card) => {
       const text = String(card.name || "").toLowerCase();
-      const fits = (q, strict) => {
-        const subject = taskSubject(q, data);
+      const fits = (q2, strict) => {
+        const subject = taskSubject(q2, data);
         if (!subject || !text.includes(subject.toLowerCase())) return false;
-        if (card.goal !== null && card.goal !== void 0 && Number(q.goalCount) !== card.goal) return false;
-        return !strict || card.current === null || card.current === void 0 || Number(q.currentCount) === card.current;
+        if (card.goal !== null && card.goal !== void 0 && Number(q2.goalCount) !== card.goal) return false;
+        return !strict || card.current === null || card.current === void 0 || Number(q2.currentCount) === card.current;
       };
-      const pick3 = (strict) => left.filter((q) => fits(q, strict)).sort((a, b) => (taskSubject(b, data) || "").length - (taskSubject(a, data) || "").length)[0];
+      const pick3 = (strict) => left.filter((q2) => fits(q2, strict)).sort((a, b) => (taskSubject(b, data) || "").length - (taskSubject(a, data) || "").length)[0];
       const quest = pick3(true) || pick3(false) || null;
       if (quest) left.splice(left.indexOf(quest), 1);
       return quest;
@@ -9169,12 +9173,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ${minutes % 60 ? `${minutes % 60} min` : ""}`.trim();
     return `${(hours2 / 24).toFixed(1)} days`;
   }
-  var taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}`;
-  var checkOf = (q) => {
-    const c4 = t2.checks.get(String(q.id));
-    return c4 && c4.key === taskKey(q) ? c4 : null;
+  var taskKey = (q2) => `${q2.id}|${q2.monsterHrid || q2.actionHrid || ""}|${q2.goalCount}`;
+  var checkOf = (q2) => {
+    const c4 = t2.checks.get(String(q2.id));
+    return c4 && c4.key === taskKey(q2) ? c4 : null;
   };
-  var failedOf = (q) => t2.failed.has(taskKey(q));
+  var failedOf = (q2) => t2.failed.has(taskKey(q2));
   function loadChecks() {
     try {
       const saved = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
@@ -9184,7 +9188,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   function saveChecks() {
-    const live = new Set(randomTasks(state.character).map((q) => String(q.id)));
+    const live = new Set(randomTasks(state.character).map((q2) => String(q2.id)));
     for (const id of [...t2.checks.keys()]) if (state.character && !live.has(id)) t2.checks.delete(id);
     try {
       localStorage.setItem(CHECK_KEY, JSON.stringify(Object.fromEntries(t2.checks)));
@@ -9271,7 +9275,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         box.innerHTML = html;
       }
     });
-    const fights = quests.filter((q) => q?.type === MONSTER_TASK && remainingOf(q) > 0 && monsterZones(data, q.monsterHrid).length);
+    const fights = quests.filter((q2) => q2?.type === MONSTER_TASK && remainingOf(q2) > 0 && monsterZones(data, q2.monsterHrid).length);
     showBar(cards[0], fights);
     autoCheck(fights);
   }
@@ -9287,7 +9291,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       bar.className = "mwia-task-bar";
       list.before(bar);
     }
-    const waiting = fights.filter((q) => !checkOf(q) && !failedOf(q)).length;
+    const waiting = fights.filter((q2) => !checkOf(q2) && !failedOf(q2)).length;
     const state_ = t2.running ? `checking ${t2.running.done}/${t2.running.total || "?"}` : t2.auto && waiting ? `${waiting} to check` : "";
     const html = `<label><input type="checkbox" data-task-auto ${t2.auto ? "checked" : ""}> \u2694 Check fights automatically</label>${state_ ? ` <span class="mwia-dim">${state_}</span>` : ""}`;
     if (bar.dataset.html !== html) {
@@ -9297,12 +9301,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function autoCheck(fights) {
     if (!t2.auto || t2.running || t2.autoTimer || t2.deps.busy?.()) return;
-    const next = fights.find((q) => !checkOf(q) && !failedOf(q));
+    const next = fights.find((q2) => !checkOf(q2) && !failedOf(q2));
     if (!next) return;
     t2.autoTimer = setTimeout(() => {
       t2.autoTimer = null;
       const still = t2.auto && !t2.running && !t2.deps.busy?.() && [...document.querySelectorAll(CARD)].some(visible);
-      const now2 = randomTasks(state.character).find((q) => q.id === next.id);
+      const now2 = randomTasks(state.character).find((q2) => q2.id === next.id);
       if (still && now2?.type === MONSTER_TASK && !checkOf(now2)) runCheck(now2, true);
     }, AUTO_DELAY_MS);
   }
@@ -9432,7 +9436,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return;
     }
     if (t2.running) return;
-    const quest = randomTasks(state.character).find((q) => String(q.id) === check.dataset.taskCheck);
+    const quest = randomTasks(state.character).find((q2) => String(q2.id) === check.dataset.taskCheck);
     if (quest) runCheck(quest, false);
   }
   async function runCheck(quest, auto) {
@@ -10674,8 +10678,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     let html = part("Abilities", [final.special, ...final.abilities], [from.special, ...from.abilities], abilityName) + (newOrder ? `<div class="mwia-guide-note">In this order: <b>${order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b></div>` : "") + part("Drinks", final.drinks, from.drinks, itemName, stock) + part("Food", final.food, from.food, itemName, stock);
     html += `<div class="mwia-guide-note">${unchanged ? "\u2713 This loadout is the best the advisor found for this fight." : `Change it as above and save the loadout: ${gainText(entry)}.`}</div>`;
     if (found) markSlots(found, final, marked);
-    const buttons = CART_HOURS.map((hours2) => cartButton3(cartItems(entry, hours2), hours2)).join(" ");
-    html += `<div class="mwia-guide-sub">Drinks and food for <span>\xB7 at the simulated pace, less what you have</span></div><div class="mwia-guide-hours">${buttons}</div>`;
+    const buttons2 = CART_HOURS.map((hours2) => cartButton3(cartItems(entry, hours2), hours2)).join(" ");
+    html += `<div class="mwia-guide-sub">Drinks and food for <span>\xB7 at the simulated pace, less what you have</span></div><div class="mwia-guide-hours">${buttons2}</div>`;
     return html + againButton("\u21BB Simulate again");
   }
   var againButton = (label3) => `<button class="mwia-guide-cart" data-loadout-again="1">${label3}</button>`;
@@ -11391,10 +11395,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return out;
   }
-  function quantile2(values, q) {
+  function quantile2(values, q2) {
     const sorted = Float64Array.from(values).sort();
     if (!sorted.length) return null;
-    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
+    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q2 * sorted.length) - 1))];
   }
   function enhancePlan({ itemHrid, start: start2 = 0, who, data, market, seed = 1 }) {
     const detail = data.itemDetailMap[itemHrid];
@@ -11437,9 +11441,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (const pick3 of list) {
         const { attempts, protections } = tries[pick3.target];
         const costs = attempts.map((a, i) => a * attemptCost + (pick3.guarded ? protections[i] * guard.price : 0));
-        const at2 = (q) => {
-          const n5 = quantile2(attempts, q);
-          return { attempts: n5, protections: pick3.guarded ? quantile2(protections, q) : 0, cost: quantile2(costs, q), hours: n5 * cycleSeconds / 3600 };
+        const at2 = (q2) => {
+          const n5 = quantile2(attempts, q2);
+          return { attempts: n5, protections: pick3.guarded ? quantile2(protections, q2) : 0, cost: quantile2(costs, q2), hours: n5 * cycleSeconds / 3600 };
         };
         spread.set(pick3.target, { typical: at2(TYPICAL), unlucky: at2(UNLUCKY), runs });
       }
@@ -11864,7 +11868,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const plan = readPlanningTab(document, data);
     const signature2 = JSON.stringify([plan.goals, [...plan.policies], pricesAge() !== null && Date.now() - pricesAge()]);
     const fresh = signature2 === c.signature && Date.now() - c.at < RECOMPUTE_MS;
-    const missing = [...steps].some((step) => !step.querySelector(".mwia-plan-cost")) || document.querySelector(".planning-calculate-bar") && !document.querySelector(".mwia-plan-costs");
+    const missing = [...steps].some((step2) => !step2.querySelector(".mwia-plan-cost")) || document.querySelector(".planning-calculate-bar") && !document.querySelector(".mwia-plan-costs");
     if (fresh && !missing) return;
     c.signature = signature2;
     c.at = Date.now();
@@ -11896,8 +11900,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       });
     }
     const byName = new Map(Object.values(data.itemDetailMap).map((item) => [item.name, item.hrid]));
-    for (const step of steps) {
-      const summary2 = step.querySelector(":scope > summary") || step;
+    for (const step2 of steps) {
+      const summary2 = step2.querySelector(":scope > summary") || step2;
       const use = summary2.querySelector(".planning-row-icon use");
       const bare = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
       const hrid = bare ? "/items/" + bare : byName.get(summary2.querySelector(".planning-step-name")?.textContent.trim());
@@ -12017,10 +12021,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (opened) fillPanel();
     else setNotice("warn", `Could not open ${stop.actionName} automatically. Open it yourself (${cap(stop.skill)}) and the count is filled in.`, action ? navDiagnostics() : `${stop.actionHrid} not in game data`);
   }
-  function advance(step = 1) {
+  function advance(step2 = 1) {
     if (!t4.train) return;
     clearTimeout(t4.queueClickTimer);
-    t4.train.index = Math.max(0, Math.min(t4.train.stops.length, t4.train.index + step));
+    t4.train.index = Math.max(0, Math.min(t4.train.stops.length, t4.train.index + step2));
     t4.notice = null;
     save4();
     render();
@@ -12476,14 +12480,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       </div>
       <div class="mwia-train-now">${headline}</div>`;
     if (L.notice) html += `<div class="mwia-notice mwia-notice-${L.notice.kind}">${esc(L.notice.text)}${L.notice.diag ? `<div class="mwia-notice-diag">${esc(L.notice.diag)}</div>` : ""}</div>`;
-    const buttons = [];
-    if (st.phase === "queue") buttons.push(button3("next", `\u25B6 Next ${item}`, `Opens Enhancing with a +0 ${itemName(loop.itemHrid)} and the target ${plus2}`));
-    if (st.phase === "decompose") buttons.push(button3("decompose", `\u{1F9EA} Decompose ${n4(st.heldTarget)} \xD7 ${plus2}`, `Opens Decompose with the ${n4(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus2} you have`));
+    const buttons2 = [];
+    if (st.phase === "queue") buttons2.push(button3("next", `\u25B6 Next ${item}`, `Opens Enhancing with a +0 ${itemName(loop.itemHrid)} and the target ${plus2}`));
+    if (st.phase === "decompose") buttons2.push(button3("decompose", `\u{1F9EA} Decompose ${n4(st.heldTarget)} \xD7 ${plus2}`, `Opens Decompose with the ${n4(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus2} you have`));
     if (["done", "empty", "short"].includes(st.phase)) {
-      if (st.heldZero > 0) buttons.push(button3("again", `\u{1F501} Again (${n4(st.heldZero)})`, `A new loop with the ${n4(st.heldZero)} +0 you have`));
-      if (loop.perItem?.length) buttons.push(button3("cart", `\u{1F6D2} ${n4(loop.total)} more`, `Adds what ${n4(loop.total)} more take to the MWITools cart, less what you have`));
+      if (st.heldZero > 0) buttons2.push(button3("again", `\u{1F501} Again (${n4(st.heldZero)})`, `A new loop with the ${n4(st.heldZero)} +0 you have`));
+      if (loop.perItem?.length) buttons2.push(button3("cart", `\u{1F6D2} ${n4(loop.total)} more`, `Adds what ${n4(loop.total)} more take to the MWITools cart, less what you have`));
     }
-    if (buttons.length) html += `<div class="mwia-train-buttons">${buttons.join("")}</div>`;
+    if (buttons2.length) html += `<div class="mwia-train-buttons">${buttons2.join("")}</div>`;
     if (!L.collapsed) {
       const help = {
         queue: `Click the game's <b>Add to queue</b> (or <b>Start</b>) \u2013 again for each ${item} while the window stays open. The game stops each one at ${plus2}.`,
@@ -12824,7 +12828,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startTriggerWindow(deps) {
     let timer = null;
-    const scan11 = () => {
+    const scan12 = () => {
       timer = null;
       const { box } = triggerWindow();
       if (!box || box.querySelector(".mwia-trig-bar")) return;
@@ -12871,7 +12875,7 @@ ${triggerWindowReport()}`, false);
     };
     new MutationObserver((records) => {
       if (timer || records.every((r2) => r2.target.closest?.(".mwia-trig-bar"))) return;
-      timer = setTimeout(scan11, 200);
+      timer = setTimeout(scan12, 200);
     }).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -12901,69 +12905,152 @@ ${triggerWindowReport()}`, false);
     return { better: better2, same: same2 };
   }
   var HORIZONS = [1, 8, 24];
-  var CONFIDENCE = 0.7;
+  var CONFIDENCE = 0.75;
   var FILLED = 0.7;
   var COVERAGE = 0.5;
   var MIN_WINDOWS = 12;
   var USUAL_TOP = 0.9;
+  var HALF_LIFE = 48;
+  var VOLUME_HALF_LIFE = 24;
+  var VOLUME_SCALE = 3;
+  var SIMILAR = 0.02;
+  var SIMILAR_FLOOR = 0.05;
+  function takenIn(hours2, side) {
+    const count4 = (r2) => Number.isFinite(r2.v) ? r2.v : 0;
+    const cap5 = SPIKE * (median(hours2.filter((r2) => r2.sold && count4(r2) > 0).map((r2) => [count4(r2), 1])) ?? 0);
+    return (r2) => {
+      if (!r2?.sold) return 0;
+      const askShare = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
+      return Math.min(count4(r2), cap5) * (side === "sell" ? askShare : 1 - askShare);
+    };
+  }
   function takenPerHour(hours2, side = "sell") {
     const sold = hours2.filter((r2) => r2.sold);
     if (sold.length < MIN_HOURS) return null;
-    const count4 = (r2) => Number.isFinite(r2.v) ? r2.v : 0;
-    const cap5 = SPIKE * (median(sold.filter((r2) => count4(r2) > 0).map((r2) => [count4(r2), 1])) ?? 0);
+    const take = takenIn(sold, side);
+    const newest = sold[sold.length - 1].hour;
     let taken = 0;
+    let weighted = 0;
+    let weights = 0;
     for (const r2 of sold) {
-      const askShare = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
-      taken += Math.min(count4(r2), cap5) * (side === "sell" ? askShare : 1 - askShare);
+      const t5 = take(r2);
+      const w = 0.5 ** ((newest - r2.hour) / VOLUME_HALF_LIFE);
+      taken += t5;
+      weighted += w * t5;
+      weights += w;
     }
-    return { hours: sold.length, perHour: taken / sold.length };
+    const perHour = taken / sold.length;
+    const recent = weighted / weights;
+    const scale = perHour > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour)) : 1;
+    return { hours: sold.length, perHour, recent, scale };
   }
-  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels = [], range = null, taken = null }) {
+  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels = [], range = null, taken = null, cross = null, crossLevels = [] }) {
     const sell = side === "sell";
     const key2 = sell ? "a" : "b";
-    const need = taken?.perHour > 0 ? FILLED * quantity / taken.perHour : 0;
-    if (need > horizon) return { price: null, why: "quantity", need };
-    const byHour = new Map(hours2.map((r2) => [r2.hour, r2[key2]]));
-    const newest = hours2.length ? hours2[hours2.length - 1].hour : 0;
-    const starts = hours2.filter((r2) => r2.hour + horizon <= newest).map((r2) => r2.hour);
-    const windows = [];
-    for (const start2 of starts) {
+    const better2 = (x, y) => sell ? x < y : x > y;
+    const need = FILLED * quantity;
+    const perHour = taken?.perHour > 0 ? taken.perHour : 0;
+    const scale = taken?.scale || 1;
+    const hoursNeed = perHour ? need / (perHour * scale) : 0;
+    if (!hours2.length) return { price: null, why: "history", windows: 0 };
+    const byHour = new Map(hours2.map((r2) => [r2.hour, r2]));
+    const newest = hours2[hours2.length - 1].hour;
+    const day = hours2.filter((r2) => newest - r2.hour < 24 && r2[key2] > 0).map((r2) => r2[key2]);
+    let anchor = best > 0 ? best : [...hours2].reverse().find((r2) => r2[key2] > 0)?.[key2];
+    if (!(anchor > 0)) return { price: null, why: "history", windows: 0 };
+    if (day.length) anchor = sell ? Math.min(anchor, Math.max(...day)) : Math.max(anchor, Math.min(...day));
+    const take = takenIn(hours2, side);
+    const dayMedian = (hour) => {
       const seen = [];
-      for (let k = 1; k <= horizon; k++) if (byHour.has(start2 + k)) seen.push([k, byHour.get(start2 + k)]);
-      if (seen.length >= Math.max(1, COVERAGE * horizon)) windows.push(seen);
+      for (let k = 1; k <= 24; k++) {
+        const r2 = byHour.get(hour - k);
+        if (r2?.[key2] > 0) seen.push([r2[key2], 1]);
+      }
+      return seen.length >= 8 ? median(seen) : null;
+    };
+    const standNow = (() => {
+      const m2 = dayMedian(newest + 1);
+      return m2 ? Math.log(anchor / m2) : null;
+    })();
+    const likeNow = (r0) => {
+      if (standNow === null) return 1;
+      const m2 = dayMedian(r0.hour);
+      if (!m2) return 0.2;
+      return Math.exp(-0.5 * ((Math.log(r0[key2] / m2) - standNow) / SIMILAR) ** 2) + SIMILAR_FLOOR;
+    };
+    const windows = [];
+    for (const r0 of hours2) {
+      if (!(r0[key2] > 0) || r0.hour + horizon > newest) continue;
+      const path = [];
+      for (let k = 1; k <= horizon; k++) {
+        const r2 = byHour.get(r0.hour + k);
+        if (r2) path.push([k, r2[key2] > 0 ? r2[key2] / r0[key2] : sell ? Infinity : 0, take(r2) * scale]);
+      }
+      if (path.length >= Math.max(1, COVERAGE * horizon)) windows.push({ w: 0.5 ** ((newest - r0.hour) / HALF_LIFE) * likeNow(r0), path, stretch: horizon / path.length });
     }
     if (windows.length < MIN_WINDOWS) return { price: null, why: "history", windows: windows.length };
-    const better2 = (x, y) => sell ? x < y : x > y;
+    const total = windows.reduce((sum, x) => sum + x.w, 0);
     const inRange = (price) => !range || price >= range.min && price <= range.max;
-    const prices2 = new Set([...hours2.map((r2) => r2[key2]), ...levels.map((level) => level.price)].filter((p2) => p2 > 0 && inRange(p2)));
-    const sorted = [...prices2].sort((x, y) => x - y);
-    const gap = Math.min(...sorted.slice(1).map((price, i) => price - sorted[i]));
-    const past = best > 0 && Number.isFinite(gap) ? sell ? best - gap : best + gap : best;
-    const candidates = [...prices2].map((price) => ({ price, under: false }));
-    if (best > 0 && inRange(past)) candidates.push({ price: best, under: true });
-    const rank = (c4) => sell ? c4.price - (c4.under ? 0.5 : 0) : -(c4.price + (c4.under ? 0.5 : 0));
-    candidates.sort((x, y) => rank(y) - rank(x));
+    const crossing = (price) => cross > 0 && (sell ? price <= cross : price >= cross);
+    const allowed = (price) => price > 0 && inRange(price) && !(cross > 0 && (sell ? price < cross : price > cross));
+    const known = [...new Set([...hours2.map((r2) => r2[key2]), ...levels.map((level) => level.price), anchor].filter((p2) => p2 > 0))].sort((x, y) => x - y);
+    const gap = Math.min(...known.slice(1).map((price, i) => price - known[i]));
+    const past = Number.isFinite(gap) ? sell ? anchor - gap : anchor + gap : anchor;
+    const prices2 = new Set(known);
+    const snap = (v) => {
+      let found = null;
+      for (const p2 of known) if (sell ? p2 <= v : p2 >= v) found = sell ? p2 : found ?? p2;
+      return found !== null && Math.abs(found / v - 1) <= 0.01 ? found : Math.round(v);
+    };
+    for (const x of windows) for (const [, rel] of x.path) if (Number.isFinite(rel) && rel > 0) prices2.add(snap(anchor * rel));
+    if (cross > 0) prices2.add(cross);
+    const candidates = [...prices2].filter((price) => allowed(price) && (sell ? price <= anchor * 1.5 : price >= anchor / 1.5)).map((price) => ({ price, under: false }));
+    if (allowed(past) && better2(past, anchor)) candidates.push({ price: anchor, under: true, at: past });
+    const value = (c4) => c4.at ?? c4.price;
+    candidates.sort((x, y) => sell ? value(y) - value(x) : value(x) - value(y));
     const top = quantile(hours2.map((r2) => [r2[key2], 1]), sell ? USUAL_TOP : 1 - USUAL_TOP);
     const usual = (price) => top === null || !better2(top, price);
-    for (const c4 of candidates) {
-      const firstNow = best > 0 && (c4.under ? usual(past) : better2(c4.price, best) && usual(c4.price));
-      let sold = 0;
-      for (const seen of windows) {
-        let front = 0;
-        for (const [k, other] of seen) {
-          const value = !Number.isFinite(other) ? 1 : c4.under ? better2(other, c4.price) ? 0 : 1 : better2(other, c4.price) ? 0 : other === c4.price ? 0.5 : 1;
-          front += firstNow && k === 1 ? 1 : value;
+    const instantAt = (price) => crossing(price) ? crossLevels.filter((level) => sell ? level.price >= price : level.price <= price).reduce((sum, level) => sum + level.quantity, 0) : 0;
+    const chanceOf = (c4) => {
+      const price = value(c4);
+      const firstNow = crossing(price) || better2(price, anchor) && usual(price);
+      const instant2 = Math.min(quantity, instantAt(price));
+      const ahead = levels.reduce((sum, level) => sum + (better2(level.price, price) ? level.quantity : level.price === price ? level.quantity / 2 : 0), 0);
+      let ok2 = 0;
+      for (const x of windows) {
+        let sold = 0;
+        let gone = 0;
+        for (const [k, rel, t5] of x.path) {
+          const other = anchor * rel;
+          const front = firstNow && k === 1 ? 1 : better2(other, price) ? 0 : Math.abs(other - price) <= 1e-9 * price ? 0.5 : 1;
+          const free = Math.max(0, Math.min(t5, gone + t5 - ahead));
+          gone += t5;
+          sold += front * free;
         }
-        front *= horizon / seen.length;
-        if (firstNow && seen[0][0] !== 1) front = Math.min(horizon, front + 1);
-        if (front > 0 && front >= need) sold++;
+        const goes = perHour ? instant2 + sold * x.stretch >= need : instant2 >= need || sold > 0 || firstNow && x.path.length > 0;
+        if (goes) ok2 += x.w;
       }
-      const chance = sold / windows.length;
-      if (chance >= CONFIDENCE) return { price: c4.price, under: c4.under, chance, windows: windows.length, need };
+      return { chance: ok2 / total, instant: instant2 };
+    };
+    for (const c4 of candidates) {
+      const { chance: chance2, instant: instant2 } = chanceOf(c4);
+      if (chance2 >= CONFIDENCE) return { price: c4.price, under: c4.under, chance: chance2, windows: windows.length, need: hoursNeed, instant: instant2 };
     }
-    return { price: null, why: "none", windows: windows.length, need };
+    const first = candidates.find((c4) => c4.under) || candidates.find((c4) => !better2(anchor, value(c4)));
+    if (!first) return { price: null, why: "none", windows: windows.length, need: hoursNeed };
+    const { chance, instant } = chanceOf(first);
+    const hoursAll = perHour ? Math.max(0, quantity - instant) / (perHour * scale) : null;
+    return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: hoursNeed > horizon ? "quantity" : "none" };
   }
-  function listingPrices({ side, book = null, own = [], best = null, range = null, summary: summary2 = null, hours: hours2 = [], quantity = 1 }) {
+  function dayMove(hours2, side = "sell") {
+    const key2 = side === "sell" ? "a" : "b";
+    if (!hours2.length) return null;
+    const newest = hours2[hours2.length - 1].hour;
+    const now2 = [...hours2].reverse().find((r2) => r2[key2] > 0 && newest - r2.hour < 3)?.[key2];
+    const then = median(hours2.filter((r2) => r2[key2] > 0 && newest - r2.hour >= 20 && newest - r2.hour <= 28).map((r2) => [r2[key2], 1]));
+    return now2 > 0 && then > 0 ? now2 / then - 1 : null;
+  }
+  function listingPrices({ side, book = null, own = [], ownOther = [], best = null, range = null, summary: summary2 = null, hours: hours2 = [], quantity = 1 }) {
     const sell = side === "sell";
     const levels = otherLevels(book ? sell ? book.asks : book.bids : [], own, range, side);
     const clamp = (price) => {
@@ -12977,12 +13064,15 @@ ${triggerWindowReport()}`, false);
     if (wall) out.push({ kind: "wall", price: wall.price, capped: null, step: sell ? -1 : 1, wall });
     const othersBest = book ? levels[0]?.price ?? null : best;
     const taken = takenPerHour(hours2, side);
+    const crossLevels = book ? otherLevels(sell ? book.bids : book.asks, ownOther, range, sell ? "buy" : "sell") : [];
+    const lastHour = [...hours2].reverse().find((r2) => r2[sell ? "b" : "a"] > 0);
+    const cross = book ? crossLevels[0]?.price ?? null : lastHour?.[sell ? "b" : "a"] ?? null;
     for (const horizon of HORIZONS) {
-      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels, range, taken });
+      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels, range, taken, cross, crossLevels });
       out.push({ kind: "horizon", horizon, ...h3, capped: null, step: h3.under ? sell ? -1 : 1 : 0 });
     }
     const history = summary2 && summary2.hours7 >= MIN_HOURS ? summary2[sell ? "a" : "b"] : null;
-    return { levels, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity };
+    return { levels, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours2, side) };
   }
 
   // src/market.js
@@ -16248,7 +16338,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.94.0" : "dev";
+  var VERSION3 = true ? "0.95.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -16649,7 +16739,7 @@ ${triggerWindowReport()}`, false);
   var BOOK_OLD_MS = 10 * 60 * 1e3;
   var LABELS = { match: "Match", wall: "Wall" };
   var label2 = (s3) => s3.kind === "horizon" ? `<${s3.horizon}h` : LABELS[s3.kind];
-  var l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null };
+  var l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
   var num = (n5) => Math.round(n5).toLocaleString("en-US");
   var numberIn = (text) => {
     const found = String(text).match(/\d[\d\s,.]*[kmb]?/gi);
@@ -16737,9 +16827,10 @@ ${triggerWindowReport()}`, false);
     const book = orderBookAt(m2.hrid, m2.level);
     const range = m2.range?.rounded && book?.range || m2.range || book?.range || null;
     const own = ownListings(m2.hrid, m2.side, m2.level);
-    const key2 = JSON.stringify([m2.side, m2.hrid, m2.level, m2.quantity, m2.best, range, book?.at, own, historyVersion()]);
+    const ownOther = ownListings(m2.hrid, m2.side === "sell" ? "buy" : "sell", m2.level);
+    const key2 = JSON.stringify([m2.side, m2.hrid, m2.level, m2.quantity, m2.best, range, book?.at, own, ownOther, historyVersion()]);
     if (l.cache.key !== key2) {
-      l.cache = { key: key2, prices: listingPrices({ side: m2.side, book, own, best: m2.best, range, summary: priceSummary(m2.hrid, m2.level), hours: recentHours(m2.hrid, m2.level), quantity: m2.quantity }) };
+      l.cache = { key: key2, prices: listingPrices({ side: m2.side, book, own, ownOther, best: m2.best, range, summary: priceSummary(m2.hrid, m2.level), hours: recentHours(m2.hrid, m2.level), quantity: m2.quantity }) };
     }
     return { ...m2, book, range, ...l.cache.prices, limit: m2.side === "buy" && m2.level === 0 ? profitLimit(m2.hrid, range, book) : null };
   }
@@ -16794,11 +16885,12 @@ ${triggerWindowReport()}`, false);
   }
   function boxHtml4(c4) {
     const sell = c4.side === "sell";
-    const buttons = c4.suggestions.map((s3, i) => {
+    const buttons2 = c4.suggestions.map((s3, i) => {
       const shown = s3.price === null ? "\u2014" : s3.kind === "wall" || s3.under ? `${sell ? "<" : ">"} ${shortCoins(s3.price)}` : shortCoins(s3.price);
-      return `<button type="button" data-listprice="${i}"${s3.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s3, c4))}"><b>${label2(s3)}</b><small>${shown}</small></button>`;
+      const slow = s3.slow ? `<small class="mwia-slow">${s3.hoursAll ? `\u2248${hoursText4(s3.hoursAll)}` : "slow"}</small>` : "";
+      return `<button type="button" data-listprice="${i}"${s3.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s3, c4))}"><b>${label2(s3)}</b><small>${shown}</small>${slow}</button>`;
     });
-    return `${limitHtml(c4)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>`;
+    return `${noteHtml2(c4)}${limitHtml(c4)}${buttons2.length ? `<div class="mwia-listprice-buttons">${buttons2.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>`;
   }
   function limitHtml(c4) {
     const t5 = c4.limit;
@@ -16823,7 +16915,7 @@ ${triggerWindowReport()}`, false);
   }
   function prediction(c4) {
     const key2 = `${c4.side}|${c4.hrid}|${c4.level}`;
-    const button3 = (s3) => s3.kind === "horizon" ? { h: s3.horizon, price: s3.price, under: !!s3.under, chance: s3.chance ?? null, windows: s3.windows ?? null, need: s3.need ?? null, why: s3.why ?? null } : { kind: s3.kind, price: s3.price };
+    const button3 = (s3) => s3.kind === "horizon" ? { h: s3.horizon, price: s3.price, under: !!s3.under, chance: s3.chance ?? null, windows: s3.windows ?? null, need: s3.need ?? null, why: s3.why ?? null, slow: !!s3.slow, instant: s3.instant ?? null, model: 2 } : { kind: s3.kind, price: s3.price };
     return {
       side: c4.side,
       item: c4.hrid,
@@ -16835,22 +16927,30 @@ ${triggerWindowReport()}`, false);
       takenPerHour: c4.taken?.perHour ?? null,
       usual: c4.usual,
       buttons: c4.suggestions.map(button3),
-      clicked: l.clicked?.key === key2 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.kind : null
+      clicked: l.clicked?.key === key2 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.kind : null,
+      via: l.clicked?.key === key2 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.via : null
     };
   }
+  var hoursText4 = (h3) => h3 >= 48 ? `${(h3 / 24).toFixed(h3 >= 240 ? 0 : 1)} d` : `${h3 >= 10 ? Math.round(h3) : h3.toFixed(1)} h`;
   function horizonTitle(s3, c4) {
     const sell = c4.side === "sell";
     const goes = sell ? "sells" : "is bought";
     const pct8 = (share2) => `${Math.round(share2 * 100)}%`;
-    const rate3 = c4.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
+    const pace = c4.taken && Math.abs(c4.taken.scale - 1) >= 0.1 ? ` (lately ${num(c4.taken.recent)} an hour \u2013 ${c4.taken.scale > 1 ? "busier" : "quieter"} than over the week)` : "";
+    const rate3 = c4.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings${pace}.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
+    const how = `Worked out from how the best ${sell ? "ask" : "bid"} moved in the week's stretches of ${s3.horizon} h, laid on today's (the last two days count most), never ${sell ? "under the best bid" : "over the best ask"}.`;
     if (s3.price === null) {
-      if (s3.why === "quantity") return `${num(c4.quantity)} is about ${num(c4.quantity / c4.taken.perHour)} h of what ${sell ? "buyers take" : "sellers fill"} (${num(c4.taken.perHour)} an hour): ${pct8(FILLED)} of it can't go within ${s3.horizon} h at any price.`;
       if (s3.why === "history") return `Needs more hourly prices: ${s3.windows} of the 12 stretches of ${s3.horizon} h it looks back on so far.`;
-      if (s3.need > 1) return `${pct8(FILLED)} of ${num(c4.quantity)} takes about ${num(s3.need)} h first in line (${num(c4.taken.perHour)} an hour): no price was first in line that long in ${pct8(CONFIDENCE)} of past stretches of ${s3.horizon} h.`;
       return `No price ${goes} within ${s3.horizon} h often enough.`;
     }
+    const instant = s3.instant > 0 ? ` ${num(s3.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s3.price)} (at your price).` : "";
+    if (s3.slow) {
+      const all = s3.hoursAll ? ` All ${num(c4.quantity)} take about ${hoursText4(s3.hoursAll)} first in line at the recent pace.` : "";
+      const why = s3.why === "quantity" ? `${num(c4.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s3.horizon} h at any price` : `No price ${goes} ${pct8(FILLED)} of it within ${s3.horizon} h in ${pct8(CONFIDENCE)} of the stretches`;
+      return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s3.price)}).${instant}${all} ${rate3} ${how}`;
+    }
     const where2 = s3.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s3.price)}): first in line now.` : `At ${num(s3.price)}.`;
-    return `${where2} A ${pct8(CONFIDENCE)} chance that ${pct8(FILLED)} of ${num(c4.quantity)} ${goes} within ${s3.horizon} h \u2013 it did in ${pct8(s3.chance)} of ${s3.windows} past stretches of ${s3.horizon} h. ${rate3}`;
+    return `${where2}${instant} A ${pct8(CONFIDENCE)} chance that ${pct8(FILLED)} of ${num(c4.quantity)} ${goes} within ${s3.horizon} h \u2013 it did in ${pct8(s3.chance)} of ${s3.windows} past stretches of ${s3.horizon} h, the newest counting most. ${rate3} ${how}`;
   }
   function infoHtml(c4) {
     const sell = c4.side === "sell";
@@ -16864,6 +16964,7 @@ ${triggerWindowReport()}`, false);
       const top = (sell ? c4.book.asks : c4.book.bids)[0]?.price;
       if (c4.best > 0 && top > 0 && top !== c4.best) parts.push(`the order book's best (${num(top)}) isn't the window's \u2013 open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market again`);
     } else if (!c4.book) parts.push(`open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market for the order book`);
+    if (c4.move !== null && Math.abs(c4.move) >= 0.02) parts.push(`${sell ? "ask" : "bid"} ${c4.move > 0 ? "\u2191" : "\u2193"}${Math.abs(Math.round(c4.move * 100))}% in 24 h`);
     const vs = price > 0 ? versusUsual(price, c4.usual) : null;
     if (vs) parts.push(`${vs.diff >= 0 ? "+" : "\u2212"}${Math.abs(Math.round(vs.diff * 100))}% vs usual ${sell ? "ask" : "bid"} (${num(c4.usual)})`);
     else if (!c4.usual) parts.push(`usual price after 12 h of prices${c4.hours ? ` (${c4.hours} so far)` : ""}`);
@@ -16874,9 +16975,38 @@ ${triggerWindowReport()}`, false);
     const text = [...c4.inputs.childNodes].filter((node) => node.nodeName !== "BUTTON").map((node) => node.textContent).join(" ");
     return numberIn(text);
   }
+  function setListingNote(note2) {
+    l.note = note2 && { ...note2, at: Date.now() };
+    scheduleScan12();
+  }
+  function noteHtml2(c4) {
+    const n5 = l.note;
+    if (!n5 || n5.hrid !== c4.hrid || n5.level !== c4.level || Date.now() - n5.at > 10 * 60 * 1e3) return "";
+    return `<div class="mwia-listprice-note${n5.warn ? " mwia-warn" : ""}">${n5.html}</div>`;
+  }
+  function listingWindow(hrid, level = 0, side = "sell") {
+    for (const modal of listingModals()) {
+      const m2 = readModal(modal);
+      if (m2 && !m2.error && m2.hrid === hrid && m2.level === level && m2.side === side) return modal;
+    }
+    return null;
+  }
+  function listingContext(modal) {
+    if (!getClientData()) return null;
+    const c4 = context(modal);
+    return c4 && !c4.error ? c4 : null;
+  }
+  async function fillHorizon(modal, horizon) {
+    const c4 = listingContext(modal);
+    const index = c4 ? c4.suggestions.findIndex((s4) => s4.kind === "horizon" && s4.horizon === horizon) : -1;
+    if (index < 0) return null;
+    const s3 = c4.suggestions[index];
+    if (s3.price !== null) await apply(modal, index, "sell-all");
+    return s3;
+  }
   function controls(c4) {
-    const buttons = [...c4.inputs.querySelectorAll("button")];
-    const by = (pattern) => buttons.find((b) => pattern.test(b.textContent.trim()));
+    const buttons2 = [...c4.inputs.querySelectorAll("button")];
+    const by = (pattern) => buttons2.find((b) => pattern.test(b.textContent.trim()));
     return { minus: by(/^[-−]$/), plus: by(/^\+$/), min: by(/^min$/i), max: by(/^max$/i) };
   }
   var MAX_STEPS = 400;
@@ -16908,11 +17038,11 @@ ${triggerWindowReport()}`, false);
     }
     return price;
   }
-  async function apply(modal, index) {
+  async function apply(modal, index, via = null) {
     const c4 = context(modal);
     const s3 = index === "limit" ? c4?.limit && { kind: "profit", price: c4.limit.price, capped: c4.limit.capped, step: 0 } : c4?.suggestions?.[index];
     if (!s3 || s3.price === null || l.applying) return;
-    l.clicked = { key: `${c4.side}|${c4.hrid}|${c4.level}`, kind: s3.kind === "horizon" ? `<${s3.horizon}h` : s3.kind, at: Date.now() };
+    l.clicked = { key: `${c4.side}|${c4.hrid}|${c4.level}`, kind: s3.kind === "horizon" ? `<${s3.horizon}h` : s3.kind, at: Date.now(), via };
     l.applying = true;
     try {
       const b = controls(c4);
@@ -16942,6 +17072,158 @@ ${triggerWindowReport()}`, false);
     apply(listingModals().find((modal) => modal.contains(button3)), index === "limit" ? index : Number(index));
   }
 
+  // src/quick-sell.js
+  var HORIZON = 8;
+  var LABEL3 = "\u{1F9ED} Sell all \xB7 8 h price";
+  var MENU2 = '[class*="Item_actionMenu"]';
+  var SELECTED = '[class*="Item_item"][class*="Item_selected"]';
+  var CURRENT_ITEM2 = '[class*="MarketplacePanel_currentItem"]';
+  var QUANTITY_INPUTS = '[class*="MarketplacePanel_quantityInputs"]';
+  var VIEW = /^view marketplace$/i;
+  var NEW_SELL = /^\+?\s*new sell listing$/i;
+  var STEP_MS = 150;
+  var STAGE_MS = 8e3;
+  var BOOK_MS = 4e3;
+  var q = { win: null, run: null, scanTimer: null };
+  var clean6 = (text) => String(text || "").replace(/\s+/g, " ").trim();
+  var buttons = (root) => [...root.querySelectorAll("button")];
+  var byText = (root, pattern) => buttons(root).find((b) => pattern.test(clean6(b.textContent)) && visible(b));
+  var iconItem2 = (el) => [...el?.querySelectorAll("svg use") || []].map((use) => "/items/" + (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#").pop()).find((hrid) => getClientData()?.itemDetailMap?.[hrid] && hrid !== "/items/coin") || null;
+  function startQuickSell(win2) {
+    q.win = win2;
+    new MutationObserver((records) => {
+      if (records.every((r2) => r2.target.closest?.(".mwia-quicksell"))) return;
+      scheduleScan13();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", onClick12, true);
+  }
+  function scheduleScan13() {
+    if (q.scanTimer) return;
+    q.scanTimer = setTimeout(() => {
+      q.scanTimer = null;
+      try {
+        scan11();
+      } catch (error) {
+        console.warn("[MWI Advisor] sell all", error);
+      }
+    }, 100);
+  }
+  function menuItem(menu) {
+    const name = clean6(menu.querySelector('[class*="Item_name"]')?.textContent);
+    const levelText2 = clean6(menu.querySelector('[class*="Item_enhancementLevel"]')?.textContent);
+    const level = Number(levelText2.replace(/\D/g, "")) || 0;
+    const items = getClientData()?.itemDetailMap || {};
+    const selected = [...document.querySelectorAll(SELECTED)].filter(visible);
+    for (const el of selected) {
+      const hrid2 = iconItem2(el);
+      if (hrid2 && (!name || itemName(hrid2) === name)) return { hrid: hrid2, level, name: name || itemName(hrid2) };
+    }
+    const hrid = Object.keys(items).find((key2) => itemName(key2) === name);
+    return hrid ? { hrid, level, name } : null;
+  }
+  function scan11() {
+    for (const menu of document.querySelectorAll(MENU2)) {
+      if (menu.querySelector(".mwia-quicksell")) continue;
+      const view3 = byText(menu, VIEW);
+      if (!view3) continue;
+      const button3 = document.createElement("button");
+      button3.type = "button";
+      button3.className = `${view3.className} mwia-quicksell`;
+      button3.textContent = LABEL3;
+      button3.title = "Opens the item on the marketplace with a new sell listing for all you have, priced to sell within 8 hours (the listing window's <8h price). You check it and tap Post Sell Listing.";
+      view3.insertAdjacentElement("afterend", button3);
+    }
+  }
+  function onClick12(event) {
+    const button3 = event.target.closest?.(".mwia-quicksell");
+    if (!button3) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const menu = button3.closest(MENU2);
+    if (!getClientData()) {
+      loadClientData(q.win).catch(() => {
+      });
+    }
+    const item = menu && getClientData() ? menuItem(menu) : null;
+    const view3 = menu && byText(menu, VIEW);
+    if (!item) {
+      view3?.click();
+      return;
+    }
+    const run = { ...item, started: Date.now(), stage: "market", stageAt: Date.now(), clicked: false };
+    q.run = run;
+    setListingNote(null);
+    if (view3) view3.click();
+    else openMarketplace(q.win, item.hrid, item.level);
+    step(run);
+  }
+  function finish(run, html, warn = false) {
+    if (q.run !== run) return;
+    q.run = null;
+    setListingNote({ hrid: run.hrid, level: run.level, html, warn });
+  }
+  async function step(run) {
+    if (q.run !== run) return;
+    const late = Date.now() - run.stageAt > STAGE_MS;
+    const next = (stage) => Object.assign(run, { stage, stageAt: Date.now() });
+    try {
+      if (run.stage === "market") {
+        const modal = listingWindow(run.hrid, run.level, "sell");
+        if (modal) next("quantity");
+        else {
+          const panel = [...document.querySelectorAll(CURRENT_ITEM2)].find((el) => visible(el) && iconItem2(el) === run.hrid);
+          const button3 = panel && byText(panel.closest('[class*="MarketplacePanel_marketplacePanel"]') || document.body, NEW_SELL);
+          if (button3 && !button3.disabled) {
+            button3.click();
+            next("quantity");
+          } else if (late) {
+            const why = button3?.disabled ? "the game doesn't allow a new sell listing now (listing limit?)" : "the marketplace didn't show the item's + New Sell Listing";
+            return finish(run, `Sell all: ${esc(why)}.`, true);
+          }
+        }
+      }
+      if (run.stage === "quantity") {
+        const modal = listingWindow(run.hrid, run.level, "sell");
+        if (modal) {
+          const max = quantityMax(modal);
+          if (max) max.click();
+          next("price");
+        } else if (late) return finish(run, "Sell all: the sell listing window didn't open.", true);
+      }
+      if (run.stage === "price") {
+        const modal = listingWindow(run.hrid, run.level, "sell");
+        if (!modal) return finish(run, "Sell all: the sell listing window was closed.", true);
+        const book = orderBookAt(run.hrid, run.level);
+        const fresh = book && book.at >= run.started - 1e3;
+        const c4 = listingContext(modal);
+        if (c4 && (fresh || Date.now() - run.stageAt > BOOK_MS)) {
+          const s3 = await fillHorizon(modal, HORIZON);
+          return finish(run, noteFor(s3, listingContext(modal) || c4, fresh));
+        }
+        if (late) return finish(run, "Sell all: the listing window couldn't be read.", true);
+      }
+    } catch (error) {
+      return finish(run, `Sell all: ${esc(String(error?.message || error))}`, true);
+    }
+    setTimeout(() => step(run), STEP_MS);
+  }
+  function quantityMax(modal) {
+    const box = modal.querySelector(QUANTITY_INPUTS);
+    if (box) return byText(box, /^max$/i) || null;
+    const label3 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && /^quantity\b/i.test(clean6(el.textContent)));
+    return label3 ? buttons(modal).find((b) => /^max$/i.test(clean6(b.textContent)) && label3.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) || null : null;
+  }
+  function noteFor(s3, c4, fresh) {
+    const stale2 = fresh ? "" : " (without a fresh order book \u2013 check the best offer)";
+    if (!s3 || s3.price === null) {
+      const why = s3?.why === "history" ? "too few hourly prices for it yet" : "no 8 h price";
+      return `Sell all ${esc(c4.quantity.toLocaleString("en-US"))}: ${why} \u2013 the quantity is in, set the price yourself.`;
+    }
+    const price = `${s3.under ? "one step under " : ""}${shortCoins(s3.price)}`;
+    const slow = s3.slow && s3.hoursAll ? ` \u2013 more than goes in 8 h: first in line, about ${Math.round(s3.hoursAll)} h for all` : "";
+    return `Sell all ${esc(c4.quantity.toLocaleString("en-US"))} at ${price}${slow}${stale2}. Check and tap <b>Post Sell Listing</b>.`;
+  }
+
   // src/main.js
   var win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   installSocketHook(win);
@@ -16959,6 +17241,7 @@ ${triggerWindowReport()}`, false);
     mountEnhanceLoop(win);
     startPriceHistory(win);
     startListingPrices(win);
+    startQuickSell(win);
     startVersionTag();
     startExportButton(win);
   }

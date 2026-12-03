@@ -227,6 +227,10 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-listprice-limit small { font-weight: 400; font-size: 11px; color: #9fcfbd; }
 .mwia-listprice-limit.mwia-off { opacity: .5; cursor: help; }
 .mwia-listprice-info { margin-top: 4px; color: #9aa3cf; font-size: 11px; text-align: center; }
+.mwia-listprice-buttons button small.mwia-slow { color: #e8b86a; }
+.mwia-listprice-note { margin-bottom: 5px; padding: 4px 6px; border-radius: 4px; background: #24324f; color: #cfe0ff; font-size: 12px; text-align: center; }
+.mwia-listprice-note.mwia-warn { background: #4a3520; color: #ffd9a0; }
+.mwia-quicksell { margin-top: 2px; }
 .mwia-guide-hours { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
 .mwia-guide-hour { min-width: 32px; padding: 4px 6px; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; font: 600 12px sans-serif; cursor: pointer; }
 .mwia-guide-hour.mwia-guide-picked { background: #4a5bb8; border-color: #8a98e8; }

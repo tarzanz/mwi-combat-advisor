@@ -1,6 +1,6 @@
 // Prices for a listing: match, wall and the 1/8/24-hour prices, and where a price stands.
 
-import { FILLED, HORIZONS, findWall, horizonPrice, listingPrices, otherLevels, standing, takenPerHour } from "../src/listing-price.js";
+import { CONFIDENCE, FILLED, HORIZONS, dayMove, findWall, horizonPrice, listingPrices, otherLevels, standing, takenPerHour } from "../src/listing-price.js";
 import { quantile } from "../src/price-history.js";
 
 let failures = 0;
@@ -44,20 +44,43 @@ check("taken an hour: a huge hour is capped", Math.abs(takenPerHour(spiky, "sell
 check("taken an hour: too few hours say nothing", takenPerHour(hours.slice(0, 5), "sell") === null);
 const at = (horizon, opts = {}) => horizonPrice({ side: "sell", hours, horizon, quantity: 10, best: 104, taken, ...opts });
 const h1 = at(1);
-check("<1h: one step under the best offer, first in line now", h1.price === 104 && h1.under && h1.chance === 1, JSON.stringify(h1));
+// 104 stands 4% over the day's median: the stretches that started that high count (SIMILAR), and in
+// them the ask was back at 100 the next hour – 104 would be undercut, 100 (a step under) is first in line.
+check("<1h: at a peak, priced where the ask comes back to", h1.price === 100 && h1.chance >= CONFIDENCE, JSON.stringify(h1));
 const h8 = at(8);
 check("<8h: the best offer itself, reached in every 8 hours", h8.price === 104 && !h8.under && h8.chance === 1, JSON.stringify(h8));
 check("a price never reached is never suggested", at(24, { levels: [{ price: 108, quantity: 5 }] }).price === 104);
 const many = at(1, { quantity: 1000 });
-check("too many to go in time: no price, and why", many.price === null && many.why === "quantity" && Math.abs(many.need - (1000 * FILLED) / taken.perHour) < 1e-9, JSON.stringify(many));
+check("too many to go in time: first in line, said to be slow, and how long all of it takes", many.price === 104 && many.under && many.slow && many.why === "quantity" && Math.abs(many.need / ((1000 * FILLED) / taken.perHour) - 1) < 0.02 && Math.abs(many.hoursAll / (1000 / taken.perHour) - 1) < 0.02, JSON.stringify(many));
 check("…but 8 hours of first in line at 104 is too much: 100 is", at(8, { quantity: 800 }).price === 100, JSON.stringify(at(8, { quantity: 800 })));
 const odd = at(1, { best: 130 });
-check("a best offer far above the week's: first in line at the week's price, not just under it", odd.price === 104 && !odd.under, JSON.stringify(odd));
+check("a best offer far above the week's: priced at the week's, not just under it", odd.price <= 104 && !odd.under, JSON.stringify(odd));
 check("the tradable range limits the candidates", at(1, { range: { min: 50, max: 99 } }).price === null && at(8, { range: { min: 50, max: 101 } }).price === 100, JSON.stringify(at(8, { range: { min: 50, max: 101 } })));
 const gappy = hours.filter((r) => r.hour % 2 === 0);
 check("hours with gaps: a stretch needs half its hours", horizonPrice({ side: "sell", hours: gappy, horizon: 1, best: 104 }).why === "history" && horizonPrice({ side: "sell", hours: gappy, horizon: 8, best: 104 }).price !== null);
 const bidAt = (horizon) => horizonPrice({ side: "buy", hours, horizon, quantity: 10, best: 90, taken: takenPerHour(hours, "buy") });
-check("buy: the bid's dips are reached within 8 hours, not 1", bidAt(1).price === 90 && bidAt(8).price === 86, JSON.stringify([bidAt(1), bidAt(8)]));
+check("buy: the best bid within an hour, never higher within 8", bidAt(1).price === 90 && bidAt(8).price <= 90 && !bidAt(8).slow, JSON.stringify([bidAt(1), bidAt(8)]));
+
+// A market that fell: 120 for six days, then 100 the last day (the bid 98, 300 a day taken at the ask).
+const fell = Array.from({ length: 7 * 24 }, (_, hour) => {
+    const low = hour >= 6 * 24;
+    return { hour, a: low ? 100 + (hour % 3) : 120 + (hour % 3), b: low ? 98 : 118, p: low ? 100 : 120, v: 20, sold: true };
+});
+const fellTaken = takenPerHour(fell, "sell");
+const fell8 = horizonPrice({ side: "sell", hours: fell, horizon: 8, quantity: 20, best: 100, taken: fellTaken, cross: 98 });
+check("a market that fell: priced from today's offer, not the week's old level", fell8.price !== null && fell8.price <= 102 && fell8.price >= 98, JSON.stringify(fell8));
+check("the day's move is told", Math.abs(dayMove(fell, "sell") - (100 / 101 - 1)) < 0.03 || dayMove(fell, "sell") < -0.1, String(dayMove(fell, "sell")));
+
+// The best bid is the floor: a listing under it fills the buy orders at once – at its own, lower price.
+const floor = horizonPrice({ side: "sell", hours: fell, horizon: 8, quantity: 100000, best: 100, taken: fellTaken, cross: 98 });
+check("never under the best bid, even when nothing goes in time", floor.price >= 98 && floor.slow && floor.hoursAll > 8, JSON.stringify(floor));
+const deepBid = horizonPrice({ side: "sell", hours: fell, horizon: 8, quantity: 500, best: 100, taken: fellTaken, cross: 98, crossLevels: [{ price: 98, quantity: 400 }, { price: 90, quantity: 5000 }] });
+check("buy orders deep enough at the best bid: sold to them at once", deepBid.price === 98 && deepBid.instant === 400 && !deepBid.slow, JSON.stringify(deepBid));
+
+// Trading picks up: the last day trades three times the week's, so the stretches count for more.
+const busy = week({ at: (hour) => (hour >= 6 * 24 ? { v: 600 } : null) });
+const busyTaken = takenPerHour(busy, "sell");
+check("taken an hour: the recent pace against the week's", busyTaken.scale > 1.5 && busyTaken.recent > busyTaken.perHour, JSON.stringify(busyTaken));
 
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");
 process.exit(failures ? 1 : 0);

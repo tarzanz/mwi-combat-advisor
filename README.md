@@ -664,14 +664,26 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Listing prices** – the game's *Sell Listing* and *Buy Listing* windows get price buttons under the price box:
   **Match** (the best offer now), **Wall** (one price step in front of the first level in the order book holding a
   fifth of everything others offer within the tradable range – passing the small undercuts, staying in front of the
-  big pile), and **<1h**, **<8h** and **<24h**: the best price at which, with a 70% chance, at least 70% of the
-  quantity in the window has sold (been bought, for a buy listing) by then. Each looks back over the week's hourly
-  prices: in how many past stretches of that length a listing at that price would have been first in line – nobody
-  else offering better – long enough for what buyers take an hour (the hour's trades, the share at the ask told by
-  their average price; at the bid for buy listings) to cover 70% of it. A price better than everyone's now is first in
-  line at once, if it lies within the week's usual prices; "<" means one step under the best offer (">" over). A
-  quantity too big for the time, or too little history (12 stretches of each length, at least half their hours with
-  prices), shows "—" and says why when tapped. Match and Wall are kept within the tradable range (read with the game's shortening, "98800 – 121K", even where its text runs on into the next label; the order book's exact range wins over a shortened one, and a range read upside down is left out). The game's own −/+
+  big pile), and **<1h**, **<8h** and **<24h**: the best price at which, with a 75% chance, at least 70% of the
+  quantity in the window has sold (been bought, for a buy listing) by then. Each reads the week's hourly prices as
+  *moves*: every past stretch of that length says how the best offer moved from where it stood (+3% after two hours,
+  −1% after five …), and those moves are laid on the best offer *now* – so a market that has fallen isn't priced at
+  the week's old level. The last two days count most (half the weight every 48 h), and so do the stretches that
+  started as far above or below their day's median as the offer is now (a peak isn't read as a new level). In each
+  stretch a price is first in line in the hours others' moved offer is worse than it, and sells when what buyers took
+  in those hours (the hour's trades, the share at the ask told by their average price; at the bid for buy listings –
+  scaled by how much busier or quieter the last day is than the week) covers 70% of it; what others list cheaper in
+  the order book now is bought before it. A price better than everyone's now is first in line at once, if it lies
+  within the week's usual prices; "<" means one step under the best offer (">" over). Never under the best bid (over
+  the best ask, buying): a sell listing at or under it fills those buy orders at once – at your own, lower price –
+  so the best bid is the floor, and at it the bids there count as sold at once. When no price makes it (too many for
+  the time) the button is first in line with **≈N h** in orange – about how long all of it takes at the recent
+  pace; too little history (12 stretches of each length, at least half their hours with prices) shows "—". The line
+  under the buttons also says how far the best offer moved in 24 h. Backtested on 36 days of hourly market files
+  (6,000 random item-hours, the next hours as the outcome): the old way (absolute prices of the week, no floor) sold
+  in time 59% of the time for a small pile against 84% now (58% against 79% for 40% of 8 hours of trading), at a higher price (99.1% of the ask against 98.3%), and
+  priced under the best bid in up to 16% of big piles; following the last day's trend made it worse, so the price
+  doesn't chase it. Match and Wall are kept within the tradable range (read with the game's shortening, "98800 – 121K", even where its text runs on into the next label; the order book's exact range wins over a shortened one, and a range read upside down is left out). The game's own −/+
   make the steps, so the price is always one the game takes. A line says how many others offer a better price than
   the one in the box and how it compares with the usual price (after 12 hours of prices). +N items use that
   level's order book, history and tradable range (the range the game sends with the order book when the window
@@ -680,6 +692,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   bigger margin on a swinging price): what is listed up to it is bought at once, the rest waits as a buy order at
   that price. It follows the job whose *🛒 Materials* you tapped last, else the highest-ranked job using the
   material (open the Skilling tab first).
+- **🧭 Sell all · 8 h price** – in an item's menu (the one with *View Marketplace*, e.g. tapping it in the
+  inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the
+  quantity at Max and the price at the window's **<8h** price, with a line on top saying what was filled in
+  ("Sell all 2,262 at 2,216. Check and tap Post Sell Listing." – or first in line and about how many hours, when
+  it's more than goes in 8 h). You check it and tap the game's own *Post Sell Listing*. *View Marketplace* is
+  clicked in the same tap, so the order book it asks for goes out as yours; the price waits up to 4 s for that
+  fresh book. The order sent to the Pi says it came this way (`via: "sell-all"`).
 - **Job results in the Loot & XP Log** – the game's own log of your last jobs gets a **🧭** line under each finished
   skilling job (not Enhancing; fights below): profit, coins per hour and margin against the advice, tap for the rest. It
   takes the log's actions, time and drops – counted by the game, also while the page slept – and adds what they

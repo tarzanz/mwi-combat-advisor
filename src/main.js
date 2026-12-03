@@ -5,6 +5,7 @@ import { mountPlanTrain } from "./train-ui.js";
 import { mountEnhanceLoop } from "./enhance-loop-ui.js";
 import { startPriceHistory } from "./price-history-ui.js";
 import { startListingPrices } from "./listing-price-ui.js";
+import { startQuickSell } from "./quick-sell.js";
 import { readPairing } from "./pi-sync.js";
 import { startOrderLog } from "./order-log.js";
 import { startVersionTag } from "./version-tag.js";
@@ -33,6 +34,7 @@ function mount() {
     mountEnhanceLoop(win);
     startPriceHistory(win);
     startListingPrices(win);
+    startQuickSell(win);
     startVersionTag();
     startExportButton(win);
 }
