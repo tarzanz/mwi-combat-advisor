@@ -1340,6 +1340,75 @@ try {
         await page.evaluate(() => document.querySelector(".lvl")?.remove());
     } else console.log("NOTE no enhancing row decomposes its +target: no loop tested");
 
+    // 🔍 Read order books: each tap opens the next material of the top Alchemy
+    // jobs on the market and comes back as soon as its order book has come.
+    {
+        const send = async (message) => { for (const socket of sockets) socket.send(JSON.stringify(message)); await new Promise((r) => setTimeout(r, 300)); };
+        await page.evaluate(() => document.querySelectorAll('[class*="MarketplacePanel_marketplacePanel"]').forEach((n) => n.remove()));
+        if (await page.$eval(".mwia-panel", (n) => n.classList.contains("mwia-hidden"))) await page.click(".mwia-launcher");
+        await page.click('[data-tab="skilling"]');
+        await select(page, "skillingSkill", "all");
+        await select(page, "skillingSkill", "alchemy");
+        const bookBtn = () => page.evaluate(() => {
+            const b = document.querySelector('.mwia-book-check [data-action="book-check"]');
+            return b ? { item: b.dataset.item, level: b.dataset.level, text: b.textContent } : { done: document.querySelector(".mwia-book-check")?.textContent || null };
+        });
+        const first = await bookBtn();
+        const firstAt = first.text?.match(/\((\d+) of (\d+)\)/);
+        check("🔍 Read order books: a button for the next material of the top Alchemy jobs to read", !!first.item && !!firstAt && Number(firstAt[1]) <= Number(firstAt[2]), JSON.stringify(first));
+        if (first.item) {
+            await page.evaluate(() => { window.marketOpened = undefined; });
+            await page.click('.mwia-book-check [data-action="book-check"]');
+            const opened = await page.evaluate(() => ({ market: window.marketOpened, hidden: document.querySelector(".mwia-panel").classList.contains("mwia-hidden") }));
+            check("…the tap opens it on the market", opened.market === `${first.item}+${first.level}` && opened.hidden, JSON.stringify(opened));
+            await new Promise((r) => setTimeout(r, 500));
+            check("…and waits there for its order book", await page.$eval(".mwia-panel", (n) => n.classList.contains("mwia-hidden")));
+            const ask = marketData[first.item]?.[0]?.a || 100;
+            await send({ type: "market_item_order_books_updated", marketItemOrderBooks: { itemHrid: first.item, orderBooks: { [Number(first.level) || 0]: { asks: [{ price: ask, quantity: 1e6 }], bids: [] } } } });
+            await page.waitForFunction(() => !document.querySelector(".mwia-panel").classList.contains("mwia-hidden"), { timeout: 3000 }).catch(() => null);
+            const next = await bookBtn();
+            const shown = await page.$eval(".mwia-panel", (n) => !n.classList.contains("mwia-hidden"));
+            check("…back once the book has come, on to the next material", shown && next.item !== first.item && (next.item ? Number(next.text.match(/\((\d+) of/)?.[1]) === Number(firstAt?.[1]) + 1 : /✓ Order books read/.test(next.done || "")), JSON.stringify(next));
+            await page.screenshot({ path: path.join(shotDir, "skilling-14-read-order-books.png") });
+            await page.evaluate(() => document.querySelectorAll('[class*="MarketplacePanel_marketplacePanel"]').forEach((n) => n.remove()));
+        }
+        // Catalysts: the cart and How many both buy enough for 90% of jobs.
+        const withCatalyst = await page.evaluate(() => {
+            for (const row of document.querySelectorAll(".mwia-skill-row")) {
+                const detail = row.querySelector(".mwia-skill-detail")?.textContent || "";
+                const m = detail.match(/([\d,]+) (Catalyst[^·(]*?) 🔴[^·]*?\(enough in 90% of jobs; ≈([\d,]+) are used on average/);
+                if (!m) continue;
+                const cart = row.querySelector('[data-action="skilling-cart"][data-job]');
+                const items = cart ? JSON.parse(cart.dataset.teas || "[]") : [];
+                const name = m[2].trim().toLowerCase().replace(/ /g, "_");
+                return { hrid: row.dataset.hrid, toBuy: Number(m[1].replace(/,/g, "")), used: Number(m[3].replace(/,/g, "")), quantity: items.find((i) => i.hrid === "/items/" + name)?.quantity ?? null, text: m[0] };
+            }
+            return null;
+        });
+        if (withCatalyst) {
+            check("catalysts: How many buys enough for 90% of jobs, the cart the same", withCatalyst.toBuy === withCatalyst.quantity && withCatalyst.toBuy >= withCatalyst.used, JSON.stringify(withCatalyst));
+        } else console.log("NOTE no alchemy row buys a catalyst: catalyst count not tested");
+        // Focus per skill: the slider sets the picked skill's own focus; All skills keeps the shared one.
+        const focusState = () => page.evaluate(() => ({ value: document.querySelector('[data-setting="skillingGold"]').value, label: document.querySelector(".mwia-focus").textContent.replace(/\s+/g, " ").trim(), saved: JSON.parse(localStorage.getItem("mwia-settings") || "{}") }));
+        const shared = (await focusState()).value;
+        await page.$eval('[data-setting="skillingFocusPerSkill"]', (b) => { b.checked = true; b.dispatchEvent(new Event("change", { bubbles: true })); });
+        await new Promise((r) => setTimeout(r, 100));
+        const other = shared === "0" ? "100" : "0";
+        await page.$eval('[data-setting="skillingGold"]', (input, v) => { input.value = v; input.dispatchEvent(new Event("change", { bubbles: true })); }, other);
+        await new Promise((r) => setTimeout(r, 100));
+        const alchemyFocus = await focusState();
+        await select(page, "skillingSkill", "all");
+        const allFocus = await focusState();
+        await select(page, "skillingSkill", "alchemy");
+        const backFocus = await focusState();
+        check("focus per skill: Alchemy keeps its own focus, All skills the shared one",
+            alchemyFocus.saved.skillingFocusPerSkill === true && alchemyFocus.saved.skillingGoldBySkill?.alchemy === Number(other) && String(alchemyFocus.saved.skillingGold) === shared && /^Focus \(Alchemy\)/.test(alchemyFocus.label) && allFocus.value === shared && /^Focus \(the rest\)/.test(allFocus.label) && backFocus.value === other,
+            JSON.stringify({ shared, alchemyFocus: [alchemyFocus.value, alchemyFocus.label], allFocus: [allFocus.value, allFocus.label], backFocus: backFocus.value }));
+        await page.$eval('[data-setting="skillingFocusPerSkill"]', (b) => { b.checked = false; b.dispatchEvent(new Event("change", { bubbles: true })); });
+        await new Promise((r) => setTimeout(r, 100));
+        check("focus per skill off: the shared focus again", (await focusState()).value === shared);
+    }
+
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

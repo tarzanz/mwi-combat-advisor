@@ -125,7 +125,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   market in the last 12 hours is bought up its order book from the lowest ask while the last action still makes the
   plan's margin (*Away*: 5% and the price's usual swing; *Medium* and *Active*: a profit), and the batch counts what
   each unit costs there – the ranking too, so a job that has to buy far up the book ranks lower; what is listed up to that price (plus what you have) caps the job – worth a look for a 🔴
-  material before buying a lot of it. The game only trades within a price band
+  material before buying a lot of it. **🔍 Read order books** (at the top of *Best now*) reads those books for the materials the top 10 jobs buy:
+  each tap opens the next one without a book from the last 30 minutes on the market and brings the panel back as soon as its
+  book has come (*Pathfinder Lodestone (3 of 7)*); the list re-ranks with what is for sale, and a job that moves into the top 10 adds
+  its materials, so it goes on until all are read (*✓ Order books read for …*). One tap per item: the game marks a request a
+  script sends outside a real click as automated, so it never opens the next one by itself. The game only trades within a price band
   (*Tradable range*) the order book doesn't include, so listings near the top of it may not be buyable. The list is ranked by what the planned hours
   give, so a job your coins or your stock keep short ranks lower, and an item you already hold a whole job of goes
   last. Such a row (Alchemy's too) shows the gold and XP a day for the planned hours (what it is ranked by), with *full 8 h: …/day*
@@ -138,7 +142,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   coins – so a fortune your coins can't buy materials for doesn't shrink everything else – not with the teas in your
   slots, so following the advice doesn't change it); a craft that loses gold is planned within your coins too, so its
   XP counts only for what you can afford; the best teas follow it, picked within the action's own skill so they are
-  the same whichever skill the list shows, so an XP focus picks Wisdom Tea. **⛓ Yourself** compares buying the materials with making every one your levels
+  the same whichever skill the list shows, so an XP focus picks Wisdom Tea. **Focus per skill** (tick it) gives each skill a focus of its own – Alchemy for XP, Foraging for gold: pick the skill and set its slider; *All skills* sets the focus of the skills without one (the label says *the rest*) and ranks every action with its own skill's focus, and its teas are picked with it (the 🍵 window too). **⛓ Yourself** compares buying the materials with making every one your levels
   allow (gathered or crafted, each step with that skill's teas): gold per hour of the whole chain and how the hour
   splits between the steps; a row says when it beats buying. When the chain pays at least as well as buying, **🚂 Train
   N** starts an advisor train for it: the raw materials gathered, the crafted materials made, then the item – N sized
@@ -218,7 +222,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     20 s / (1 + speed) with efficiency +1% per level above the item; the bulk size (10 essences at once), the coins it
     costs (decompose 5 × (10 + item level), transmute max(50, sell price / 5)), XP 1.0 / 1.4 / 1.6 × (10 + item level),
     a tenth on a failure, Alchemy Essence ((100 + item level) / 1800) and Artisan's Crates. The catalyst (none, the
-    action's own or Prime) that suits the focus is picked; it is used up only on a success. A transmute that gives the
+    action's own or Prime) that suits the focus is picked; it is used up only on a success, so the count is binomial and
+    the average runs short in half of all jobs: 🛒 Materials and *How many* buy enough for 90% of jobs (2,265 Jade coinified
+    at 80.5%: 1,847 rather than 1,824), while the batch counts the average used (the rest is kept for the next job). A transmute that gives the
     item back saves buying one. *Plan*, the market's rating and *How many* work as for crafting; **▶ Coinify N**
     (Decompose, Transmute) opens that tab with the item from your inventory and the count filled in.
     **⛓ Chains:** what an action gives may be worth more processed further than sold (Pearl → … → Sunstone → Star

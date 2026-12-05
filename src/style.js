@@ -160,6 +160,8 @@ export const CSS = `
 .mwia-skill-detail p { margin: 4px 0; }
 .mwia-skill-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
 .mwia-skill-buttons .mwia-btn { margin: 0; }
+.mwia-book-check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 8px; }
+.mwia-book-check .mwia-btn { margin: 0; }
 .mwia-btn-quiet { background: #2a3150; border: 1px solid #3c4677; }
 .mwia-upgrade { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid #262d4d; }
 .mwia-upgrade small { display: block; color: #8189b0; font-size: 11px; }

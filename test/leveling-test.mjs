@@ -4,7 +4,7 @@
 // Usage: node test/leveling-test.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { alchemyActions, alchemyHrid, coinCost, decomposeAction, decomposeEssence, evaluateAlchemy, levelPenalty } from "../src/alchemy.js";
+import { alchemyActions, alchemyHrid, catalystsFor, coinCost, decomposeAction, decomposeEssence, evaluateAlchemy, levelPenalty } from "../src/alchemy.js";
 import { BASE_RATES, MAX_TARGET, MIN_PROTECT, cheapestProtection, enhanceCycles, enhancingActions, evaluateEnhance, levelBonus, protectedCycle, selfEnhanceCosts } from "../src/enhancing.js";
 import { alchemyChain } from "../src/alchemy-chain.js";
 import { PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling } from "../src/skilling.js";
@@ -420,6 +420,23 @@ for (const skill of ["enhancing", "alchemy"]) {
     const house = [{ typeHrid: "/buff_types/wisdom", flatBoost: 0.0005, ratioBoost: 0 }, { typeHrid: "/buff_types/rare_find", flatBoost: 0.002, ratioBoost: 0 }];
     const both = worth([speed, success, ...house]) - worth([]);
     check("Observatory: its success counts too", observatory && near(observatory.gainPerDay, both, 1e-6 * Math.abs(both)) && both > worth([speed, ...house]) - worth([]) + 1e-9, `${observatory?.gainPerDay} vs ${both}`);
+}
+
+// Catalysts: one per success – enough for 90% of jobs, not the average (which runs short half the time).
+{
+    // Exact binomial on a small job: 10 at 50% – P(X ≤ 7) = 0.945, P(X ≤ 6) = 0.828.
+    check("catalysts: 10 actions at 50% need 7 for 90% of jobs", catalystsFor(10, 0.5) === 7, `${catalystsFor(10, 0.5)}`);
+    // The Jade job: 2,265 coinifies at 80.5% – 1,824 on average, ~1,847 for 90%.
+    const jade = catalystsFor(2265, 0.805);
+    check("catalysts: 2,265 at 80.5% need ~1,847 (the average 1,824 runs short half the time)", jade >= 1845 && jade <= 1849, `${jade}`);
+    // The normal approximation agrees with the exact count where both apply.
+    let worst = 0;
+    for (const n of [50, 200, 400]) for (const p of [0.3, 0.7, 0.9]) {
+        const mean = n * p;
+        worst = Math.max(worst, Math.abs(catalystsFor(n, p) - Math.ceil(mean + 1.2815515655446004 * Math.sqrt(mean * (1 - p)) - 0.5)));
+    }
+    check("catalysts: exact and normal agree within one", worst <= 1, `${worst}`);
+    check("catalysts: none for no actions, all at 100%, the mean over 1 per action", catalystsFor(0, 0.8) === 0 && catalystsFor(30, 1) === 30 && catalystsFor(10, 1.6) === 16 && catalystsFor(1, 0.95) === 1);
 }
 
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");

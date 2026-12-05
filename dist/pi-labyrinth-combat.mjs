@@ -228,6 +228,26 @@ var init_levels = __esm({
 });
 
 // src/alchemy.js
+function catalystsFor(n, perAction) {
+  const actions = Math.max(0, Math.ceil(n - 1e-9));
+  const p = Number(perAction) || 0;
+  if (!actions || p <= 0) return 0;
+  if (p >= 1) return Math.ceil(actions * p - 1e-9);
+  const logFail = Math.log1p(-p);
+  if (actions * logFail > -700) {
+    let pmf = Math.exp(actions * logFail);
+    let cdf = pmf;
+    let k = 0;
+    while (cdf < CATALYST_CHANCE - 1e-12 && k < actions) {
+      pmf *= (actions - k) / (k + 1) * (p / (1 - p));
+      k++;
+      cdf += pmf;
+    }
+    return k;
+  }
+  const mean = actions * p;
+  return Math.min(actions, Math.ceil(mean + CATALYST_Z * Math.sqrt(mean * (1 - p)) - 0.5 - 1e-9));
+}
 function levelPenalty(level, itemLevel) {
   return level < itemLevel && itemLevel > 0 ? 0.9 / itemLevel * (level - itemLevel) : 0;
 }
@@ -404,7 +424,7 @@ function evaluateAlchemy(action, who, data, market, teas, { score = (r) => r.gol
   }
   return best;
 }
-var ALCHEMY, TYPE, SKILL, ALCHEMY_FUNCTION, BASE_SECONDS, MIN_CYCLE_SECONDS, FAIL_XP, COIN, ESSENCE, ENHANCING_ESSENCE, ALCHEMY_KINDS, PRIME, CATALYST_BONUS, bulkOf, meanCount, decomposesEnhanced, alchemyHrid, decomposeAction;
+var ALCHEMY, TYPE, SKILL, ALCHEMY_FUNCTION, BASE_SECONDS, MIN_CYCLE_SECONDS, FAIL_XP, COIN, ESSENCE, ENHANCING_ESSENCE, ALCHEMY_KINDS, PRIME, CATALYST_BONUS, CATALYST_CHANCE, CATALYST_Z, bulkOf, meanCount, decomposesEnhanced, alchemyHrid, decomposeAction;
 var init_alchemy = __esm({
   "src/alchemy.js"() {
     init_skilling();
@@ -425,6 +445,8 @@ var init_alchemy = __esm({
     };
     PRIME = "/items/prime_catalyst";
     CATALYST_BONUS = { kind: 0.15, prime: 0.25 };
+    CATALYST_CHANCE = 0.9;
+    CATALYST_Z = 1.2815515655446004;
     bulkOf = (detail) => Math.max(1, Math.floor(detail.alchemyDetail?.bulkMultiplier || 1));
     meanCount = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
     decomposesEnhanced = (detail) => !!(detail?.equipmentDetail && detail.enhancementCosts?.length && detail.alchemyDetail?.decomposeItems?.length);
@@ -1418,6 +1440,7 @@ function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours
     return {
       itemHrid: input.itemHrid,
       perAction: input.count,
+      ...input.catalyst ? { catalyst: true } : {},
       price: input.price,
       liquidity: market.liquidity || null,
       nearAsks: listed,
@@ -1518,8 +1541,9 @@ function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours
     productLiquidity: product,
     ratedBy,
     inputs: inputs.map(({ asks: asks2, ...input }) => {
-      const units2 = Math.max(0, Math.ceil(input.perAction * count - have(input.itemHrid, input.enhancementLevel) - 1e-9));
-      return { ...input, toBuy: units2, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null };
+      const need = input.catalyst ? catalystsFor(count, input.perAction) : input.perAction * count;
+      const units2 = Math.max(0, Math.ceil(need - have(input.itemHrid, input.enhancementLevel) - 1e-9));
+      return { ...input, toBuy: units2, ...input.catalyst ? { used: input.perAction * count } : {}, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null };
     }),
     minMargin,
     limitMargin,
@@ -1779,12 +1803,13 @@ function shortlist(candidates, keep = () => false) {
 }
 function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, leveling: levelingOptions = {} } = {}) {
   const xpOf = levelProgress(who, data, countLevels);
+  const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
   const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
   const finish = decomposeFinisher(who, data, market);
   const evaluator = (action, level) => {
     const target = levelingOptions.fixed?.hrid === action.hrid ? levelingOptions.fixed.target : null;
-    if (action.function === ENHANCE_FUNCTION) return (teas, score2) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions, score: score2, target, finish });
-    if (action.function === ALCHEMY_FUNCTION) return (teas, score2) => evaluateAlchemy(action, who, data, market, teas, { ...alchemyOptions, score: score2 });
+    if (action.function === ENHANCE_FUNCTION) return (teas, score) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions, score, target, finish });
+    if (action.function === ALCHEMY_FUNCTION) return (teas, score) => evaluateAlchemy(action, who, data, market, teas, { ...alchemyOptions, score });
     return (teas) => daily(evaluateAction(action, who, data, market, teas, level));
   };
   const wanted = (action) => skill === "all" || action.type === skillType(skill);
@@ -1825,13 +1850,12 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       if (leveling(action)) r.cost = Math.min(r.cost, coinsPer(gold, xpOf));
     }
   }
-  const scoreFor = (r) => levelingList ? timeMoneyScore(goldWeight, r, xpOf) : focusScore(goldWeight, r, xpOf);
-  const score = scoreFor(refs);
+  const scoreFor = (r, type) => levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf);
   const chain = chainBuilder(who, data, market, teaMode);
   const chainCaches = /* @__PURE__ */ new Map();
   const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
   const available = doable.map(({ action, evaluate }) => {
-    const teaScore = scoreFor(skillRefs[action.type]);
+    const teaScore = scoreFor(skillRefs[action.type], action.type);
     const current = evaluate(who.drinks[action.type] || [], teaScore);
     const best = bestTeas(action, who, data, market, evaluate, teaScore);
     let shown = teaMode === "best" ? best.result : current;
@@ -1864,7 +1888,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       plannedGoldPerDay: shown.goldPerDay * fill2 - upTheBook,
       // A train that makes the materials too, when that pays at least as well as buying them.
       chainSuggestion: plan && chained && chained.profitPerHour >= shown.profitPerHour ? suggestChainCount(shown, chained, { ...plan, stock: plan.stock(shown.action), price, liquidity }) : null,
-      score: score({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill2 - upTheBook, xpPerDay: shown.xpPerDay * fill2 }),
+      score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill2 - upTheBook, xpPerDay: shown.xpPerDay * fill2 }),
       levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
       thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
       teaSlots: who.slots[action.type],
@@ -2140,7 +2164,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.95.0" : "dev";
+    VERSION = true ? "0.96.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

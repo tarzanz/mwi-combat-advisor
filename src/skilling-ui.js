@@ -7,9 +7,10 @@ import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter } from "./skilling.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
-import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, bulkOf, decomposeEssence } from "./alchemy.js";
+import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
 import { MIN_HOURS, historyVersion, priceSummary, versusUsual } from "./price-history.js";
+import { booksToCheck } from "./book-check.js";
 
 const SHORT_LIST = 25;
 const RATING = { stable: "🟢 stable market", ok: "🟡 ok market", thin: "🔴 thin market" };
@@ -28,6 +29,17 @@ const names = (teas) => teas.map(itemName).join(", ");
 const planMode = (s) => (PLAN_MODES[s.skillingMode] ? s.skillingMode : "away");
 const goldShare = (s) => (s.skillingGold === undefined || s.skillingGold === "" ? 100 : Number(s.skillingGold));
 const focusLabel = (gold) => (gold === 0 ? "XP only" : gold === 100 ? "Gold only" : `${100 - gold}% XP · ${gold}% gold`);
+// One skill's focus (gold share 0–100): its own when "Focus per skill" is on
+// and one was set for it, else the shared one.
+export function focusFor(s, skill) {
+    const own = s.skillingFocusPerSkill ? s.skillingGoldBySkill?.[skill] : undefined;
+    return own === undefined || own === null || own === "" ? goldShare(s) : Number(own);
+}
+// The skills with a focus of their own, as [skill, gold share].
+const ownFocuses = (s) => (s.skillingFocusPerSkill ? Object.entries(s.skillingGoldBySkill || {}).filter(([, v]) => v !== undefined && v !== null && v !== "") : []);
+const focusKey = (s) => `${goldShare(s)}|${JSON.stringify(ownFocuses(s))}`;
+// The slider edits the shown skill's own focus when focus per skill is on, else the shared one.
+const editsOwnFocus = (s) => !!s.skillingFocusPerSkill && s.skillingSkill && s.skillingSkill !== "all";
 
 function hoursText(hours) {
     if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
@@ -42,9 +54,11 @@ export function skillingSettingsHtml(s) {
       <label title="Products are listed at the cheapest ask (you wait for a buyer) or sold instantly to the best bid. The 4% market tax is taken off either way.">Sell at <select data-setting="skillingSellAt">${option("ask", "Ask (list it)", s.skillingSellAt)}${option("bid", "Bid (sell now)", s.skillingSellAt)}</select></label>
       <label title="Rank with the teas you have in the skill's drink slots now, or with the setup that earns the most.">Teas <select data-setting="skillingTeas">${option("current", "My current teas", s.skillingTeas)}${option("best", "Best teas", s.skillingTeas)}</select></label>
       <label title="Away: a careful job of about ${hoursText(PLAN_MODES.away.hours)}, little of your coins unless the market is stable, thin margins left out. Medium: ${hoursText(PLAN_MODES.medium.hours)} jobs while you look in now and then. Active: ${hoursText(PLAN_MODES.active.hours)} jobs while you play, the most of your coins. Medium and Active show thin margins.">Plan <select data-setting="skillingMode">${[["away", "Away"], ["medium", "Medium"], ["active", "Active"]].map(([mode, name]) => option(mode, `${name} (${hoursText(PLAN_MODES[mode].hours)})`, planMode(s))).join("")}</select></label>
-      <label class="mwia-focus" title="Rank by gold per day, XP per day, or a mix. Each counts as a share of the most any action in the list gives. The best teas follow the same focus.">
-        Focus: <span class="mwia-focus-text">${focusLabel(goldShare(s))}</span>
-        <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${goldShare(s)}" data-setting="skillingGold"> Gold</span></label>
+      <label class="mwia-focus" title="Rank by gold per day, XP per day, or a mix. Each counts as a share of the most any action in the list gives. The best teas follow the same focus.${s.skillingFocusPerSkill ? " With focus per skill on, the slider sets the focus of the skill picked (with All skills: of every skill without one of its own)." : ""}">
+        Focus${editsOwnFocus(s) ? ` (${skillLabel(s.skillingSkill)})` : s.skillingFocusPerSkill ? " (the rest)" : ""}: <span class="mwia-focus-text">${focusLabel(editsOwnFocus(s) ? focusFor(s, s.skillingSkill) : goldShare(s))}</span>
+        <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${editsOwnFocus(s) ? focusFor(s, s.skillingSkill) : goldShare(s)}" data-setting="skillingGold"> Gold</span></label>
+      <label title="Each skill keeps its own XP–gold focus – e.g. Alchemy for XP, Foraging for gold – and its teas are picked with it. Pick a skill and set its slider; All skills ranks each action with its own skill's focus.">
+        Per skill <span class="mwia-focus-row"><input type="checkbox" data-setting="skillingFocusPerSkill" ${s.skillingFocusPerSkill ? "checked" : ""}> Focus per skill</span>${ownFocuses(s).length ? `<span class="mwia-dim">${ownFocuses(s).map(([k, v]) => `${skillLabel(k)}: ${focusLabel(Number(v))}`).join(" · ")}</span>` : ""}</label>
       <label title="Count the XP as the levels it gives the skill from where it is now: a low skill's levels are cheap, so this is the fastest way up in total level. Counted over a day of training.">
         Total level <span class="mwia-focus-row"><input type="checkbox" data-setting="countLevels" ${s.countLevels ? "checked" : ""}> Count levels, not XP</span></label>
     </div>`;
@@ -56,7 +70,7 @@ const KEPT_RANKINGS = 4;
 
 // fixed: { hrid, target } – an Enhancing or Alchemy action always listed, at the target set in the game.
 function ranking(settings, fixed = null) {
-    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), goldShare(settings), !!settings.countLevels, historyVersion(), JSON.stringify(fixed)].join("|");
+    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, historyVersion(), JSON.stringify(fixed)].join("|");
     if (!rankings.has(key)) {
         rankings.set(key, computeRanking(settings, fixed));
         while (rankings.size > KEPT_RANKINGS) rankings.delete(rankings.keys().next().value);
@@ -108,7 +122,7 @@ function computeRanking(settings, fixed = null) {
             inputMarket: (hrid, level = 0) => ({ liquidity: liquidityRating(priceSummary(hrid, level)), book: level ? orderBookAt(hrid, level) : state.orderBooks.get(hrid) || null }),
         };
         const leveling = { ...levelingOptions(settings, data), fixed };
-        const result = rankSkilling(who, data, market, { skill: settings.skillingSkill, teaMode: settings.skillingTeas, plan, goldWeight: goldShare(settings) / 100, countLevels: !!settings.countLevels, leveling });
+        const result = rankSkilling(who, data, market, { skill: settings.skillingSkill, teaMode: settings.skillingTeas, plan, goldWeight: (type) => focusFor(settings, String(type).split("/").pop()) / 100, countLevels: !!settings.countLevels, leveling });
         for (const entry of [...result.available, ...result.upcoming]) {
             entry.warnings = [...entry.warnings, ...(isEnhance(entry) ? enhanceWarnings(entry) : priceWarnings(entry)), ...rollWarnings(entry)];
             if (isAlchemy(entry) && entry.suggestion) entry.suggestion.verb = ALCHEMY_KINDS[entry.action.kind].name.toLowerCase();
@@ -270,6 +284,7 @@ export function renderSkilling(settings) {
     const shown = view.showAll ? available : listed.slice(0, SHORT_LIST);
     const mode = PLAN_MODES[planMode(settings)];
     html += `<section><h3>Best now</h3><p class="mwia-dim">${settings.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode.hours)} job gives: the amount is what your coins, your stock and the market allow – no need to open the market.`}</p>`;
+    html += bookCheckHtml(shown);
     if (!available.length) html += `<p class="mwia-dim">Nothing to do in this skill at your level.</p>`;
     html += `<div class="mwia-skill-list">${shown.map((entry, i) => rowHtml(entry, i === 0 && entry.valid && entry.profitPerHour > 0 && !entry.thinMargin, false, i === 0)).join("")}</div>`;
     if (available.length > shown.length || view.showAll) {
@@ -283,6 +298,20 @@ export function renderSkilling(settings) {
           <div class="mwia-skill-list">${upcoming.map((entry) => rowHtml(entry, false, true)).join("")}</div></section>`;
     }
     return html;
+}
+
+// 🔍 Read order books (book-check.js): the next material of the top jobs
+// without a fresh order book, one tap each, until all are read.
+function bookCheckHtml(shown) {
+    const check = booksToCheck(shown, orderBookAt);
+    if (!check.materials.length) return "";
+    const total = check.materials.length;
+    const intro = `the ${total} material${total === 1 ? "" : "s"} the top ${check.jobs} job${check.jobs === 1 ? "" : "s"} buy`;
+    if (!check.next) return `<p class="mwia-book-check mwia-dim">✓ Order books read for ${intro} (oldest ${ago(check.oldest)} ago) – the amounts count what is for sale.</p>`;
+    const m = check.next;
+    const name = `${esc(itemName(m.itemHrid))}${m.level ? ` +${m.level}` : ""}`;
+    return `<div class="mwia-book-check"><button class="mwia-btn" data-action="book-check" data-item="${esc(m.itemHrid)}" data-level="${m.level}" title="Opens ${name} on the market (for ${esc(m.job)}) to read how many are for sale at each price, then comes back here. One tap per item: the game treats requests a script sends on its own as automated.">🔍 Read order books · ${name} (${total - check.missing.length + 1} of ${total})</button>
+      <span class="mwia-dim">How many are for sale isn't known without the market: each tap reads the next of ${intro} and the list re-ranks – a job that moves up may add one more.</span></div>`;
 }
 
 function warningText(warning) {
@@ -557,7 +586,7 @@ function levelingButtons(e) {
         const catalyst = e.catalyst?.itemHrid ? ` data-catalyst="${esc(e.catalyst.itemHrid)}"` : "";
         open = `<button class="mwia-btn" data-action="skilling-level" data-kind="alchemy" data-item="${esc(item)}"${plus ? ` data-level="${plus}"` : ""} data-label="${esc(k.name)}" data-value="${n}"${catalyst} title="Opens ${k.name} with ${esc(itemName(item))}${plus ? ` +${plus}` : ""} (from your inventory)${n ? ` and ${n} actions` : ""}${e.catalyst?.itemHrid ? `, with ${esc(itemName(e.catalyst.itemHrid))}` : ""}">▶ ${k.name}${n ? ` ${n.toLocaleString("en-US")}` : ""}</button>`;
         // An enhanced item only you have can't be bought.
-        const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, Math.ceil(i.count * n) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
+        const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? catalystsFor(n, i.count) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
         buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
     }
     const cart = buy ? `<button class="mwia-btn mwia-btn-quiet" data-action="skilling-cart" data-job="${esc(e.hrid)}" data-teas="${esc(JSON.stringify(buy.items))}" title="${esc(buy.title)}">🛒 Materials</button>` : "";
@@ -770,6 +799,7 @@ function materialsText(s) {
         let text = `${i.toBuy.toLocaleString("en-US")} ${esc(itemName(i.itemHrid))} ${RATING[rating.rating]}${rating.known ? "" : " (too little history)"}`;
         if (i.bookAt) text += ` – ${i.nearAsks.toLocaleString("en-US")} listed at ≤ ${coins(i.maxPrice)} ${ago(i.bookAt)} ago${i.averagePrice > i.lowestAsk * 1.0005 ? `, ${coins(i.averagePrice)} each on average (lowest ${coins(i.lowestAsk)})` : ""}`;
         else if (rating.rating !== "stable") text += ` – <i>open it on the market to see how many are for sale</i>`;
+        if (i.catalyst && i.used > 0) text += ` <span class="mwia-dim">(enough in ${Math.round(CATALYST_CHANCE * 100)}% of jobs; ≈${Math.round(i.used).toLocaleString("en-US")} are used on average – one per success)</span>`;
         return i.itemHrid === s.ratedBy || i.itemHrid === s.limitedByBook ? `<span class="mwia-warn">${text}</span>` : text;
     });
     const by = s.ratedBy ? ` <span class="mwia-dim">The coins follow the thinnest market: ${esc(itemName(s.ratedBy))}.</span>` : "";
@@ -840,7 +870,7 @@ export function topActionHrid(settings, skill) {
 }
 
 // What the top action depends on, for caches.
-export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), goldShare(settings), !!settings.countLevels, historyVersion()].join("|");
+export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, historyVersion()].join("|");
 
 // Enhancing and Alchemy: the top row of the list, earning gold or not.
 const topLevelingEntry = (settings, skill) => ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid) || null;
@@ -960,7 +990,7 @@ export function skillingExportLines(settings, count = 10) {
     const { available } = ranking(settings);
     const mode = PLAN_MODES[planMode(settings)];
     const n = (x) => Math.round(x).toLocaleString("en-US");
-    const lines = [`Skill ${settings.skillingSkill} · sell at ${settings.skillingSellAt} · teas ${settings.skillingTeas} · plan ${planMode(settings)} (${hoursText(mode.hours)}) · focus ${goldShare(settings)}% gold${settings.countLevels ? " · counting levels" : ""}`];
+    const lines = [`Skill ${settings.skillingSkill} · sell at ${settings.skillingSellAt} · teas ${settings.skillingTeas} · plan ${planMode(settings)} (${hoursText(mode.hours)}) · focus ${editsOwnFocus(settings) ? focusFor(settings, settings.skillingSkill) : goldShare(settings)}% gold${ownFocuses(settings).length && !editsOwnFocus(settings) ? ` (own: ${ownFocuses(settings).map(([k, v]) => `${k} ${v}%`).join(", ")})` : ""}${settings.countLevels ? " · counting levels" : ""}`];
     available.filter((e) => e.valid).slice(0, count).forEach((e, i) => {
         const fill = e.fill ?? 1;
         const head = `${i + 1}. ${adviceName(e)} – ${skillLabel(skillOf(e))} ${e.action.levelRequirement.level} · ranked on ${coins(e.goldPerDay * fill)}/day${fill < 1 ? ` (${coins(e.goldPerDay)}/day running all ${hoursText(mode.hours)}, the job fills ${Math.round(fill * 100)}%)` : ""} · ${coins(e.xpPerDay * fill)} XP/day · score ${dec(e.score, 3)}`;

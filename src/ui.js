@@ -1407,6 +1407,30 @@ function returnAfterMarket() {
     }, MARKET_POLL_MS);
 }
 
+// 🔍 Read order books: back to the panel (at the button, for the next tap) as
+// soon as the item's order book has come, or the market is closed; without a
+// book in BOOK_WAIT_MS, back with a note.
+const BOOK_WAIT_MS = 8000;
+function returnAfterBook(itemHrid, since) {
+    clearInterval(ui.marketWatch);
+    let seen = false;
+    const back = (notice = null) => {
+        clearInterval(ui.marketWatch);
+        ui.notice = notice;
+        ui.returnRow = null;
+        showPanel();
+        ui.root.querySelector(".mwia-book-check")?.scrollIntoView({ block: "center" });
+    };
+    ui.marketWatch = setInterval(() => {
+        if (!ui.root.classList.contains("mwia-hidden")) return clearInterval(ui.marketWatch);
+        if ((state.orderBooks.get(itemHrid)?.at || 0) >= since) return back();
+        const open = [...document.querySelectorAll(MARKET_PANEL)].some(visible);
+        if (open) seen = true;
+        else if (seen) return back();
+        if (Date.now() - since > BOOK_WAIT_MS) back({ level: "warn", text: `No order book came for ${itemName(itemHrid)} – open it on the market yourself (the advice reads it then), or tap again.` });
+    }, MARKET_POLL_MS);
+}
+
 function showPanel() {
     ui.root.classList.remove("mwia-hidden");
     render();
@@ -1656,6 +1680,20 @@ function act(target) {
                 render();
             }
             break;
+        case "book-check": {
+            // Opened in this real tap, so the order book request goes out as the player's.
+            const item = target.dataset.item;
+            const level = Number(target.dataset.level) || 0;
+            const tapped = Date.now();
+            if (openMarketplace(ui.win, item, level)) {
+                ui.root.classList.add("mwia-hidden");
+                returnAfterBook(item, tapped);
+            } else {
+                ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
+                render();
+            }
+            break;
+        }
         case "export":
             exportClicked(target);
             break;
@@ -1698,8 +1736,11 @@ function onChange(event) {
         if (value === null) return;
         ui.settings.budget = value;
         event.target.value = coinsInput(value);
-    } else if (key === "acceptRareDeaths" || key === "countLevels" || key === "cplanCharms") {
+    } else if (key === "acceptRareDeaths" || key === "countLevels" || key === "cplanCharms" || key === "skillingFocusPerSkill") {
         ui.settings[key] = event.target.checked;
+    } else if (key === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
+        // Focus per skill: the slider sets the shown skill's own focus.
+        ui.settings.skillingGoldBySkill = { ...(ui.settings.skillingGoldBySkill || {}), [ui.settings.skillingSkill]: Number(event.target.value) };
     } else if (key === "goldWeight") {
         ui.settings.goldWeight = Number(event.target.value) / 100;
     } else {

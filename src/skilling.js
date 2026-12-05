@@ -6,7 +6,7 @@
 // when picked.
 
 import { experienceOf, levelsPerDay } from "./levels.js";
-import { ALCHEMY, ALCHEMY_FUNCTION, alchemyActions, decomposeAction, decomposesEnhanced, evaluateAlchemy } from "./alchemy.js";
+import { ALCHEMY, ALCHEMY_FUNCTION, alchemyActions, catalystsFor, decomposeAction, decomposesEnhanced, evaluateAlchemy } from "./alchemy.js";
 import { ENHANCE_FUNCTION, ENHANCING, enhancingActions, evaluateEnhance } from "./enhancing.js";
 import { alchemyChain } from "./alchemy-chain.js";
 
@@ -597,6 +597,7 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
         return {
             itemHrid: input.itemHrid,
             perAction: input.count,
+            ...(input.catalyst ? { catalyst: true } : {}),
             price: input.price,
             liquidity: market.liquidity || null,
             nearAsks: listed,
@@ -705,8 +706,10 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
         productLiquidity: product,
         ratedBy,
         inputs: inputs.map(({ asks, ...input }) => {
-            const units = Math.max(0, Math.ceil(input.perAction * count - have(input.itemHrid, input.enhancementLevel) - 1e-9));
-            return { ...input, toBuy: units, averagePrice: units > 0 ? cost(input, units) / units : null };
+            // A catalyst: enough for CATALYST_CHANCE of jobs, not just the average (the batch still counts the average used).
+            const need = input.catalyst ? catalystsFor(count, input.perAction) : input.perAction * count;
+            const units = Math.max(0, Math.ceil(need - have(input.itemHrid, input.enhancementLevel) - 1e-9));
+            return { ...input, toBuy: units, ...(input.catalyst ? { used: input.perAction * count } : {}), averagePrice: units > 0 ? cost(input, units) / units : null };
         }),
         minMargin,
         limitMargin,
@@ -1019,8 +1022,10 @@ function shortlist(candidates, keep = () => false) {
 // The Skilling tab: what the character can do now, ranked by gold, and what unlocks soon.
 // Enhancing and Alchemy are listed only when picked. leveling: { resale(hrid, level),
 // owned(hrid), fixed: { hrid, target } – an action always listed, at the target set in the game }.
+// goldWeight: one focus for all, or a function of the action type ("/action_types/alchemy") – a focus per skill.
 export function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, leveling: levelingOptions = {} } = {}) {
     const xpOf = levelProgress(who, data, countLevels);
+    const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
     const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
     const finish = decomposeFinisher(who, data, market);
     const evaluator = (action, level) => {
@@ -1080,13 +1085,14 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             if (leveling(action)) r.cost = Math.min(r.cost, coinsPer(gold, xpOf));
         }
     }
-    const scoreFor = (r) => (levelingList ? timeMoneyScore(goldWeight, r, xpOf) : focusScore(goldWeight, r, xpOf));
-    const score = scoreFor(refs);
+    // Each action is scored with its own skill's focus: its teas against its
+    // skill's best, its place in the list against the whole list's.
+    const scoreFor = (r, type) => (levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf));
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = new Map();
     const heldPrice = (hrid, level = 0) => (level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid));
     const available = doable.map(({ action, evaluate }) => {
-        const teaScore = scoreFor(skillRefs[action.type]);
+        const teaScore = scoreFor(skillRefs[action.type], action.type);
         const current = evaluate(who.drinks[action.type] || [], teaScore);
         const best = bestTeas(action, who, data, market, evaluate, teaScore);
         let shown = teaMode === "best" ? best.result : current;
@@ -1128,7 +1134,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             plannedGoldPerDay: shown.goldPerDay * fill - upTheBook,
             // A train that makes the materials too, when that pays at least as well as buying them.
             chainSuggestion: plan && chained && chained.profitPerHour >= shown.profitPerHour ? suggestChainCount(shown, chained, { ...plan, stock: plan.stock(shown.action), price, liquidity }) : null,
-            score: score({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill - upTheBook, xpPerDay: shown.xpPerDay * fill }),
+            score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill - upTheBook, xpPerDay: shown.xpPerDay * fill }),
             levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],

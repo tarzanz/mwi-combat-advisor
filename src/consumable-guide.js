@@ -9,7 +9,7 @@ import { esc, shortCoins } from "./format.js";
 import { findActionPanel, levelingPanels, openActionPanels, panelCount, setReactInput } from "./game-nav.js";
 import { evaluateAction, heldStock, skillingCharacter } from "./skilling.js";
 import { jobMaterials, queueUse } from "./job-materials.js";
-import { adviceName, itemOfHash, levelOfHash, skillingAdvice, slotsLine } from "./skilling-ui.js";
+import { adviceName, focusFor, itemOfHash, levelOfHash, skillingAdvice, slotsLine } from "./skilling-ui.js";
 
 const SCAN_MS = 400;
 const COMBAT = "/action_types/combat";
@@ -239,7 +239,7 @@ function skillingHtml(entry, count = null) {
     const plan = entry.teaPlan;
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have(hrid) < perDay).map((hrid) => ({ hrid, quantity: perDay - have(hrid) }));
     const label = plan?.items.length ? `🛒 Teas for ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "🛒 Teas for 1 day";
-    const focus = Number(settings.skillingGold ?? 100);
+    const focus = focusFor(settings, String(entry.skill || "").split("/").pop());
     return (
         head("🍵 Teas", `MWI Advisor${entry.action.itemHrid ? ` · ${esc(adviceName(entry))}` : ""} · ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}`) +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +

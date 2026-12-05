@@ -6,6 +6,8 @@ import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { rankUpgrades } from "../src/skilling-upgrades.js";
 import { PLAN_MODES, REUSED_MARKET, SKILLING_SKILLS, daily, decomposeCraft, evaluateAction, liquidityRating, marketPricer, rankSkilling, skillingCharacter, suggestChainCount, suggestCount, thinMargin } from "../src/skilling.js";
+import { BOOK_CHECK_FRESH_MS, BOOK_CHECK_TOP, booksToCheck } from "../src/book-check.js";
+import { catalystsFor } from "../src/alchemy.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -282,6 +284,72 @@ check("a +level's step over the next lower one", n5?.step && n5.step.from === 3 
     const plan = { ...PLAN_MODES.away, stock: () => ({ inventory: 99, listed: 0, listings: [] }), book: () => null, coins: 1e9, have: () => 0, liquidity: () => ({ rating: "thin", known: true }) };
     const row = rankSkilling(who, data, m, { skill: "cheesesmithing", goldWeight: 1, plan }).available.find((e) => e.hrid === dirk.hrid);
     check("ranking: the loop is the row, planned without the dirk's market", row?.decomposeCraft && row.suggestion.productLiquidity === REUSED_MARKET && row.suggestion.held === 0 && row.chain === null, JSON.stringify(row && { d: !!row.decomposeCraft, l: row.suggestion?.productLiquidity }));
+}
+
+// Focus per skill: each skill ranked (and its teas picked) with its own focus,
+// the same as ranking it alone with that focus.
+{
+    const who = skillingCharacter(character, items, data);
+    const own = { "/action_types/foraging": 0, "/action_types/tailoring": 1 };
+    const mixed = rankSkilling(who, data, market, { skill: "all", goldWeight: (type) => own[type] ?? 0.5 }).available;
+    let same = 0;
+    const off = [];
+    for (const [type, weight] of Object.entries(own)) {
+        const alone = rankSkilling(who, data, market, { skill: type.split("/").pop(), goldWeight: weight }).available;
+        for (const entry of alone) {
+            const m = mixed.find((e) => e.hrid === entry.hrid);
+            if (m && m.best.result.teas.join() === entry.best.result.teas.join()) same++;
+            else off.push(entry.action.name);
+        }
+        const order = mixed.filter((e) => e.action.type === type).map((e) => e.hrid);
+        const aloneOrder = alone.filter((e) => order.includes(e.hrid)).map((e) => e.hrid);
+        check(`focus per skill: ${type.split("/").pop()} keeps its own order in All skills`, order.join() === aloneOrder.join());
+    }
+    check("focus per skill: teas picked with the skill's own focus", same > 0 && !off.length, off.slice(0, 5).join(", "));
+    const fixed = rankSkilling(who, data, market, { skill: "all", goldWeight: 0.5 }).available;
+    const byFn = rankSkilling(who, data, market, { skill: "all", goldWeight: () => 0.5 }).available;
+    check("focus per skill: one focus for every skill ranks as before", fixed.map((e) => e.hrid).join() === byFn.map((e) => e.hrid).join());
+}
+
+// 🔍 Read order books: the top jobs' materials to buy, once each, until all are fresh.
+{
+    const job = (name, inputs, count = 10) => ({ valid: true, hrid: name, action: { name }, suggestion: { count, inputs } });
+    const list = [
+        job("A", [{ itemHrid: "/items/jade", toBuy: 5 }, { itemHrid: "/items/catalyst_of_coinification", toBuy: 4 }]),
+        job("B", [{ itemHrid: "/items/catalyst_of_coinification", toBuy: 2 }, { itemHrid: "/items/pearl", toBuy: 0 }]),
+        job("C", [{ itemHrid: "/items/sword", enhancementLevel: 3, toBuy: 1 }]),
+        job("D", [{ itemHrid: "/items/amber", toBuy: 1 }], 0),
+    ];
+    const now = 1e12;
+    const books = { "/items/jade": now - 60e3, "/items/catalyst_of_coinification": now - BOOK_CHECK_FRESH_MS - 1 };
+    const c = booksToCheck(list, (hrid) => (books[hrid] ? { at: books[hrid] } : null), now);
+    check("read order books: materials of the top jobs, each once, none for a job of 0 or nothing to buy", c.materials.map((m) => `${m.itemHrid}#${m.level}`).join() === "/items/jade#0,/items/catalyst_of_coinification#0,/items/sword#3", JSON.stringify(c.materials));
+    check("read order books: a stale book is read again, the next is the first missing", c.missing.length === 2 && c.next.itemHrid === "/items/catalyst_of_coinification" && c.oldest === now - 60e3);
+    const done = booksToCheck(list, () => ({ at: now }), now);
+    check("read order books: done when all are fresh", !done.next && done.missing.length === 0);
+    check("read order books: only the top ten", booksToCheck(Array.from({ length: 12 }, (_, i) => job(`J${i}`, [{ itemHrid: `/items/x${i}`, toBuy: 1 }])), () => null, now).materials.length === BOOK_CHECK_TOP);
+}
+
+// Catalysts in How many: the Jade job buys enough for 90% of jobs, the batch still counts the average used.
+{
+    const catalyst = "/items/catalyst_of_coinification";
+    const entry = {
+        action: { function: "/action_functions/alchemy" },
+        valid: true,
+        mainCount: 1,
+        actionsPerHour: 483,
+        teaPerHour: 0,
+        inputs: [{ itemHrid: "/items/jade", count: 1, price: 27500, value: 27500 }, { itemHrid: catalyst, count: 0.805, price: 6025, value: 0.805 * 6025, catalyst: true }],
+        outputs: [{ itemHrid: "/items/coin", kind: "product", count: 32200, price: 1, value: 32200 }],
+        revenuePerAction: 32200,
+        costPerAction: 27500 + 0.805 * 6025,
+    };
+    entry.profitPerHour = entry.actionsPerHour * (entry.revenuePerAction - entry.costPerAction);
+    entry.margin = entry.profitPerHour / (entry.actionsPerHour * entry.revenuePerAction);
+    const s = suggestCount(entry, { stock: { inventory: 0, listed: 0, listings: [] }, hours: 8, coinShare: { stable: 1, ok: 1, thin: 1 }, liquidity: { rating: "stable", known: true } });
+    const cat = s.inputs.find((i) => i.itemHrid === catalyst);
+    check("How many: catalysts for 90% of jobs, the average used beside them", cat.toBuy === catalystsFor(s.count, 0.805) && cat.toBuy > Math.ceil(0.805 * s.count) && near(cat.used, 0.805 * s.count) && s.inputs.find((i) => i.itemHrid === "/items/jade").toBuy === s.count, `${s.count} actions: ${cat.toBuy} vs ${cat.used}`);
+    check("How many: the batch's cost counts the catalysts used, not the spare ones", near(s.batch.materials, s.count * entry.costPerAction));
 }
 
 check("thin margin under 5%", thinMargin({ costPerAction: 1, profitPerHour: 1, margin: 0.03 }) && !thinMargin({ costPerAction: 1, profitPerHour: 1, margin: 0.2 }));

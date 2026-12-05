@@ -32,6 +32,35 @@ export const ALCHEMY_KINDS = {
 const PRIME = "/items/prime_catalyst";
 const CATALYST_BONUS = { kind: 0.15, prime: 0.25 };
 
+// Catalysts to buy for n actions: one is used up per success, so the count is
+// binomial – the expected count runs short in half of all jobs. This many
+// suffice in CATALYST_CHANCE of jobs: the binomial quantile, exact for small
+// jobs, else the normal approximation (with the continuity correction).
+// perAction: the catalyst's use per action (the success rate); a chain's
+// summed use over 1 isn't one roll, so it is counted at its mean.
+export const CATALYST_CHANCE = 0.9;
+const CATALYST_Z = 1.2815515655446004; // the standard normal's 90% quantile
+export function catalystsFor(n, perAction) {
+    const actions = Math.max(0, Math.ceil(n - 1e-9));
+    const p = Number(perAction) || 0;
+    if (!actions || p <= 0) return 0;
+    if (p >= 1) return Math.ceil(actions * p - 1e-9);
+    const logFail = Math.log1p(-p);
+    if (actions * logFail > -700) {
+        let pmf = Math.exp(actions * logFail);
+        let cdf = pmf;
+        let k = 0;
+        while (cdf < CATALYST_CHANCE - 1e-12 && k < actions) {
+            pmf *= ((actions - k) / (k + 1)) * (p / (1 - p));
+            k++;
+            cdf += pmf;
+        }
+        return k;
+    }
+    const mean = actions * p;
+    return Math.min(actions, Math.ceil(mean + CATALYST_Z * Math.sqrt(mean * (1 - p)) - 0.5 - 1e-9));
+}
+
 // The success bonus (negative) for an item above your level.
 export function levelPenalty(level, itemLevel) {
     return level < itemLevel && itemLevel > 0 ? (0.9 / itemLevel) * (level - itemLevel) : 0;
