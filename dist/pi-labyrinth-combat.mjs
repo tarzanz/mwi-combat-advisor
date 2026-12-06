@@ -915,6 +915,29 @@ function follow(items, sell, choice, gross = false) {
   }
   return { gold: (h) => val(gold, h, sell), hours: (h) => val(hours, h, none), xp: (h) => val(xp, h, none) };
 }
+function catalystsDown(items, choice) {
+  const kinds = /* @__PURE__ */ new Set();
+  for (const step of choice.values()) for (const x of step?.extras || []) if (x.catalyst) kinds.add(x.itemHrid);
+  const per = new Map(items.map((h) => [h, {}]));
+  for (const cat of kinds) {
+    const use = new Map(items.map((h) => [h, 0]));
+    const at = (h) => use.get(h) || 0;
+    for (let sweep = 0; sweep < SWEEPS; sweep++) {
+      let moved = 0;
+      for (const h of items) {
+        const step = choice.get(h);
+        if (!step) continue;
+        const own = step.extras.filter((x) => x.catalyst && x.itemHrid === cat).reduce((sum, x) => sum + x.count, 0);
+        const u = (own + step.outputs.reduce((sum, o) => sum + o.count * at(o.itemHrid), 0)) / step.net;
+        moved = Math.max(moved, Math.abs(u - at(h)));
+        use.set(h, u);
+      }
+      if (moved < 1e-12) break;
+    }
+    for (const h of items) if (at(h) > 1e-12) per.get(h)[cat] = at(h);
+  }
+  return { per, at: (h, cat) => per.get(h)?.[cat] || 0, kinds };
+}
 function flows(entry, items, choice) {
   const amount = /* @__PURE__ */ new Map();
   for (const o of entry.outputs) if (o.itemHrid !== COIN2) amount.set(o.itemHrid, (amount.get(o.itemHrid) || 0) + o.count);
@@ -997,6 +1020,16 @@ function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map
   const outputs = entry.outputs.map((o) => choice.get(o.itemHrid) ? { ...o, chainValue: g.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o);
   const grossRevenue = revenue + furtherPaid;
   const costPerAction = ownCost + furtherPaid;
+  const down = catalystsDown(items, choice);
+  const catalystsPerUnit = {};
+  const ownNet = entry.inputs[0]?.count || 1;
+  const ownCatalysts = {};
+  for (const i of entry.inputs.slice(1)) if (i.catalyst) ownCatalysts[i.itemHrid] = (ownCatalysts[i.itemHrid] || 0) + i.count;
+  for (const cat of /* @__PURE__ */ new Set([...down.kinds, ...Object.keys(ownCatalysts)])) {
+    const use = ((ownCatalysts[cat] || 0) + entry.outputs.reduce((sum, o) => sum + o.count * down.at(o.itemHrid, cat), 0)) / ownNet;
+    if (use > 1e-12) (catalystsPerUnit[entry.action.itemHrid] ||= {})[cat] = use;
+  }
+  for (const fs of further) if (!catalystsPerUnit[fs.itemHrid] && Object.keys(down.per.get(fs.itemHrid) || {}).length) catalystsPerUnit[fs.itemHrid] = { ...down.per.get(fs.itemHrid) };
   const goldPerDay = profitPerHour * 24;
   const xpPerHour = xp * actionsPerHour;
   return {
@@ -1022,7 +1055,8 @@ function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map
       singleGoldPerDay: entry.goldPerDay,
       singleXpPerDay: entry.xpPerDay,
       xpValue: v,
-      furtherPaid
+      furtherPaid,
+      catalystsPerUnit
     }
   };
 }
@@ -2194,7 +2228,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.97.1" : "dev";
+    VERSION = true ? "0.97.2" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

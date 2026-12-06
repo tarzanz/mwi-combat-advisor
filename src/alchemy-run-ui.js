@@ -14,6 +14,7 @@ import { ALCHEMY_KINDS } from "./alchemy.js";
 import { findActionPanel, inventoryItemHash, moveQueuedAction, navDiagnostics, openAction, openAlchemy, openMarketplace, setUnlimitedCount } from "./game-nav.js";
 import { findReserve, newRun, runMarks, runStatus } from "./alchemy-run.js";
 import { enableTapTips, makeDraggable } from "./touch.js";
+import { addToCart } from "./mwitools-cart.js";
 
 const STORE_PREFIX = "mwia-achain:";
 const LEFT_PREFIX = "mwia-achain-left:";
@@ -214,8 +215,15 @@ function render() {
     if (st.move) buttons.push(button("order", st.move.type === "front" ? `⇅ Start ${esc(itemName(st.move.itemHrid))} before ${reserveName}` : `⇅ Put ${reserveName} last`, "One move in the game's queue, in this tap: your endless job behind the chain's jobs"));
     if (st.phase === "reserve") buttons.push(button("reserve", `▶ ${reserveName} ∞`, "Opens your endless job without a count – tap the game's Add to queue"));
     if (buttons.length) html += `<div class="mwia-train-buttons">${buttons.join("")}</div>`;
+    // The catalysts what you hold of the chain still uses – the books you had before it too.
+    for (const c of st.catalysts) {
+        if (!c.short && R.collapsed) continue;
+        const cart = c.short ? ` <button class="mwia-cart-btn" data-achain="cart" data-item="${esc(c.itemHrid)}" data-count="${c.short}" title="Adds ${n(c.short)} ${esc(itemName(c.itemHrid))} to the MWITools cart">🛒 ${n(c.short)}</button>` : "";
+        html += `<div class="${c.short ? "mwia-notice mwia-notice-warn" : "mwia-dim"}">${esc(itemName(c.itemHrid))}: ${n(c.have)} · what you hold of the chain uses ~${n(c.need)}${c.short ? ` – ${n(c.short)} short (the jobs go on without, at lower odds)` : ""}${cart}</div>`;
+    }
     if (!R.collapsed) {
-        const rows = st.steps.map((s) => {
+        const order = [...st.steps].sort((a, b) => b.queued - a.queued || b.held - a.held);
+        const rows = order.map((s) => {
             const mark = s.queued ? "✓ queued" : s.held > 0 ? (st.toQueue.includes(s) ? "▶ to queue" : "waits for a slot") : "⏳ none yet";
             const tap = !s.queued && s.held > 0 ? ` <button class="mwia-link" data-achain="open" data-item="${esc(s.itemHrid)}" title="Open it in Alchemy now">▶</button>` : "";
             return `<li>🟣 ${esc(stepName(s))} · ${n(s.held)} · <span class="mwia-dim">${mark}</span>${tap}</li>`;
@@ -223,7 +231,7 @@ function render() {
         html += `<ol class="mwia-plan">${rows.join("")}</ol>`;
         const sells = st.sold.filter((s) => s.held > 0).map((s) => `<li>🟠 ${esc(itemName(s.itemHrid))} · ${n(s.held)} <button class="mwia-link" data-achain="market" data-item="${esc(s.itemHrid)}" title="Open it on the marketplace (or 🧭 Sell all in its menu in the inventory)">🏪</button></li>`);
         html += sells.length ? `<p><b>To sell</b></p><ul class="mwia-plan">${sells.join("")}</ul>` : `<p class="mwia-dim">To sell (when they come): ${st.sold.map((s) => esc(itemName(s.itemHrid))).join(", ") || "–"}.</p>`;
-        html += `<p class="mwia-dim">Queue ${n(cap() - st.free)}/${n(cap())}. Reserve: ${reserveName ? `${reserveName} (kept last)` : "none – queue an endless job last and it becomes the reserve"}. Every item is a job without a count: it runs until the item is used up, those the chain makes meanwhile too. An item the chain hasn't made yet shows up after a minute or so. What is left when you end stays in the inventory (🟣) for the next batch.</p>`;
+        html += `<p class="mwia-dim">Queue ${n(cap() - st.free)}/${n(cap())}. Reserve: ${reserveName ? `${reserveName} (kept last)` : "none – queue an endless job last and it becomes the reserve"}. Every item is a job without a count: it runs until the item is used up – those the chain makes meanwhile, and those you had before it, too; the one you have most of is queued first. An item the chain hasn't made yet shows up after a minute or so. What is left when you end stays in the inventory (🟣) for the next batch.</p>`;
     }
     R.root.innerHTML = html;
 }
@@ -258,7 +266,13 @@ function onClick(event) {
     else if (action === "open") openStep(R.run.steps.find((s) => s.itemHrid === button.dataset.item));
     else if (action === "order") orderQueue();
     else if (action === "reserve") openReserve();
-    else if (action === "market") {
+    else if (action === "cart") {
+        const item = { hrid: button.dataset.item, quantity: Number(button.dataset.count) || 0, enhancementLevel: 0 };
+        if (!(item.quantity > 0)) return;
+        addToCart(R.win, [item])
+            .then((outcome) => setNotice(outcome.failed.length ? "warn" : "ok", outcome.failed.length ? "Couldn't add it to the MWITools cart." : `Cart: ${n(item.quantity)} ${itemName(item.hrid)}.`))
+            .catch((error) => setNotice("bad", error.message));
+    } else if (action === "market") {
         if (!openMarketplace(R.win, button.dataset.item, 0)) setNotice("warn", "Could not open the marketplace – open it yourself.");
     }
 }

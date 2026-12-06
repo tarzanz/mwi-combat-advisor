@@ -1433,7 +1433,7 @@ try {
         await sendAll({ type: "items_updated", endCharacterItems: [inv(FA, 766), inv(POLLEN, 3), inv(RING, 1, 4)] });
         await sendAll({ type: "actions_updated", endCharacterActions: [reserve] });
         await sendAll({ type: "loadouts_updated", characterLoadoutMap: { 7: { name: "Magic", useExactEnhancement: true, wearableMap: { "/item_locations/ring": `1::/item_locations/inventory::${RING}::4` } } } });
-        const spec = { title: "Transmute Flame Arrow", steps: [{ itemHrid: FA, kind: "transmute", catalyst: null }, { itemHrid: HEAL, kind: "transmute", catalyst: null }], sold: [POLLEN], count: 766 };
+        const spec = { title: "Transmute Flame Arrow", steps: [{ itemHrid: FA, kind: "transmute", catalyst: null, catalysts: { "/items/catalyst_of_transmutation": 0.76 } }, { itemHrid: HEAL, kind: "transmute", catalyst: null }], sold: [POLLEN], count: 766 };
         await page.evaluate((json) => {
             for (const k of ["alchemyCall", "alchemyUnlimited", "alchemyTab", "moveFront", "moveAfter"]) window[k] = undefined;
             const b = document.createElement("button");
@@ -1445,7 +1445,7 @@ try {
         await page.evaluate(() => document.getElementById("chain-start").click());
         await page.waitForFunction(() => window.alchemyUnlimited === true, { timeout: 8000 }).catch(() => null);
         const started = await page.evaluate(() => ({ call: window.alchemyCall, tab: document.querySelector('.lvl [aria-selected="true"]')?.textContent, unlimited: window.alchemyUnlimited, panel: document.querySelector(".mwia-achain:not(.mwia-hidden)")?.textContent || "" }));
-        check("⛓ Run chain: the panel, and Transmute Flame Arrow opened without a count", started.call === `1::/item_locations/inventory::${FA}::0` && started.tab === "Transmute" && started.unlimited && /⛓ Transmute Flame Arrow/.test(started.panel) && /1 to queue now/.test(started.panel) && /Asteroid Belt \(kept last\)/i.test(started.panel), JSON.stringify(started).slice(0, 400));
+        check("⛓ Run chain: the panel, and Transmute Flame Arrow opened without a count", started.call === `1::/item_locations/inventory::${FA}::0` && started.tab === "Transmute" && started.unlimited && /⛓ Transmute Flame Arrow/.test(started.panel) && /1 to queue now/.test(started.panel) && /Asteroid Belt \(kept last\)/i.test(started.panel) && /Catalyst Of Transmutation: 50 · what you hold of the chain uses ~\d+ – \d+ short/.test(started.panel) && /🛒 \d+/.test(started.panel), JSON.stringify(started).slice(0, 600));
         // Queued behind the running endless job: one tap starts it first.
         await sendAll({ type: "actions_updated", endCharacterActions: [{ id: 9001, actionHrid: "/actions/alchemy/transmute", primaryItemHash: `1::/item_locations/inventory::${FA}::0`, hasMaxCount: false, isDone: false, ordinal: 1 }] });
         const order = await page.evaluate(() => [...document.querySelectorAll('.mwia-achain [data-achain="order"]')].map((b) => b.textContent));

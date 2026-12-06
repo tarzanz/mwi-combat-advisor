@@ -143,6 +143,32 @@ function follow(items, sell, choice, gross = false) {
     return { gold: (h) => val(gold, h, sell), hours: (h) => val(hours, h, none), xp: (h) => val(xp, h, none) };
 }
 
+// Catalysts one unit of each item uses down the chain (its own step and the
+// steps its outputs go on to): itemHrid -> { catalystHrid: count }.
+function catalystsDown(items, choice) {
+    const kinds = new Set();
+    for (const step of choice.values()) for (const x of step?.extras || []) if (x.catalyst) kinds.add(x.itemHrid);
+    const per = new Map(items.map((h) => [h, {}]));
+    for (const cat of kinds) {
+        const use = new Map(items.map((h) => [h, 0]));
+        const at = (h) => use.get(h) || 0;
+        for (let sweep = 0; sweep < SWEEPS; sweep++) {
+            let moved = 0;
+            for (const h of items) {
+                const step = choice.get(h);
+                if (!step) continue;
+                const own = step.extras.filter((x) => x.catalyst && x.itemHrid === cat).reduce((sum, x) => sum + x.count, 0);
+                const u = (own + step.outputs.reduce((sum, o) => sum + o.count * at(o.itemHrid), 0)) / step.net;
+                moved = Math.max(moved, Math.abs(u - at(h)));
+                use.set(h, u);
+            }
+            if (moved < 1e-12) break;
+        }
+        for (const h of items) if (at(h) > 1e-12) per.get(h)[cat] = at(h);
+    }
+    return { per, at: (h, cat) => per.get(h)?.[cat] || 0, kinds };
+}
+
 // How many of each further action, and of each item sold, one action of the row leads to.
 function flows(entry, items, choice) {
     const amount = new Map();
@@ -241,6 +267,17 @@ export function alchemyChain(entry, who, data, market, caches = new Map(), { xpV
     const outputs = entry.outputs.map((o) => (choice.get(o.itemHrid) ? { ...o, chainValue: g.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o));
     const grossRevenue = revenue + furtherPaid;
     const costPerAction = ownCost + furtherPaid;
+    // Catalysts a unit of each item of the chain uses from there on – the row's own item included (the panel's need for what you hold).
+    const down = catalystsDown(items, choice);
+    const catalystsPerUnit = {};
+    const ownNet = entry.inputs[0]?.count || 1;
+    const ownCatalysts = {};
+    for (const i of entry.inputs.slice(1)) if (i.catalyst) ownCatalysts[i.itemHrid] = (ownCatalysts[i.itemHrid] || 0) + i.count;
+    for (const cat of new Set([...down.kinds, ...Object.keys(ownCatalysts)])) {
+        const use = ((ownCatalysts[cat] || 0) + entry.outputs.reduce((sum, o) => sum + o.count * down.at(o.itemHrid, cat), 0)) / ownNet;
+        if (use > 1e-12) (catalystsPerUnit[entry.action.itemHrid] ||= {})[cat] = use;
+    }
+    for (const fs of further) if (!catalystsPerUnit[fs.itemHrid] && Object.keys(down.per.get(fs.itemHrid) || {}).length) catalystsPerUnit[fs.itemHrid] = { ...down.per.get(fs.itemHrid) };
     const goldPerDay = profitPerHour * 24;
     const xpPerHour = xp * actionsPerHour;
     return {
@@ -267,6 +304,7 @@ export function alchemyChain(entry, who, data, market, caches = new Map(), { xpV
             singleXpPerDay: entry.xpPerDay,
             xpValue: v,
             furtherPaid,
+            catalystsPerUnit,
         },
     };
 }

@@ -10,17 +10,18 @@
 // inventory and queue size (characterInfo.actionQueueCap, the running job
 // included).
 
-import { ALCHEMY_KINDS } from "./alchemy.js";
+import { ALCHEMY_KINDS, catalystsFor } from "./alchemy.js";
 import { hashItem } from "./enhance-loop.js";
 
 const ALCHEMY_PREFIX = "/actions/alchemy/";
 
 // A run from the ⛓ Run chain button's spec: { title, steps: [{ itemHrid, kind,
-// catalyst }], sold: [itemHrid], count }. The reserve is your last endless job
+// catalyst, catalysts: { catalystHrid: used a unit down the chain } }],
+// sold: [itemHrid], count }. The reserve is your last endless job
 // in the queue now, if there is one.
 export function newRun(spec, actions = [], now = Date.now()) {
     const seen = new Set();
-    const steps = (spec.steps || []).filter((s) => s?.itemHrid && ALCHEMY_KINDS[s.kind] && !seen.has(s.itemHrid) && seen.add(s.itemHrid)).map((s) => ({ itemHrid: s.itemHrid, kind: s.kind, catalyst: s.catalyst || null }));
+    const steps = (spec.steps || []).filter((s) => s?.itemHrid && ALCHEMY_KINDS[s.kind] && !seen.has(s.itemHrid) && seen.add(s.itemHrid)).map((s) => ({ itemHrid: s.itemHrid, kind: s.kind, catalyst: s.catalyst || null, catalysts: s.catalysts || {} }));
     const run = { title: spec.title || "Alchemy chain", steps, sold: [...new Set(spec.sold || [])].filter((h) => !seen.has(h)), count: spec.count || 0, started: now, reserve: null };
     run.reserve = findReserve(run, actions);
     return run;
@@ -76,7 +77,8 @@ export function runStatus(run, { actions = [], held = () => 0, cap = 0 } = {}) {
     const reserveJob = queue.find((a) => isReserve(run, a)) || null;
     const free = Math.max(0, (cap || 0) - queue.length);
     const steps = run.steps.map((s) => ({ ...s, held: held(s.itemHrid), queued: queued.has(s.itemHrid) }));
-    const ready = steps.filter((s) => !s.queued && s.held > 0);
+    // The item you have most of first: its job runs longest (a big pile known by the end of a batch).
+    const ready = steps.filter((s) => !s.queued && s.held > 0).sort((a, b) => b.held - a.held);
     // A slot is kept for the reserve while it isn't in the queue.
     const room = Math.max(0, free - (run.reserve && !reserveJob ? 1 : 0));
     const toQueue = ready.slice(0, room);
@@ -90,9 +92,11 @@ export function runStatus(run, { actions = [], held = () => 0, cap = 0 } = {}) {
     else if (chainJobs) phase = "running";
     else phase = "done";
     const sold = run.sold.map((itemHrid) => ({ itemHrid, held: held(itemHrid) }));
+    const catalysts = catalystNeed(run, held);
     return {
         phase,
-        alert: phase === "queue" || phase === "order" || phase === "reserve",
+        alert: phase === "queue" || phase === "order" || phase === "reserve" || (phase !== "done" && catalysts.some((c) => c.short > 0)),
+        catalysts,
         steps,
         toQueue,
         ready,
@@ -105,6 +109,23 @@ export function runStatus(run, { actions = [], held = () => 0, cap = 0 } = {}) {
         sold,
         toSell: sold.filter((s) => s.held > 0),
     };
+}
+
+// The catalysts what you hold of the chain still uses (each item to the end of
+// the chain, enough for 9 of 10 batches), against what you have:
+// [{ itemHrid, need, have, short }]. Every item you hold is used – ones you had
+// before the chain too, as its jobs have no count.
+export function catalystNeed(run, held = () => 0) {
+    const need = new Map();
+    for (const step of run.steps) {
+        const units = held(step.itemHrid);
+        if (!(units > 0)) continue;
+        for (const [cat, perUnit] of Object.entries(step.catalysts || {})) need.set(cat, (need.get(cat) || 0) + catalystsFor(units, perUnit));
+    }
+    return [...need].map(([itemHrid, n]) => {
+        const have = held(itemHrid);
+        return { itemHrid, need: Math.ceil(n), have, short: Math.max(0, Math.ceil(n) - have) };
+    });
 }
 
 // The items the inventory's dots mark: 🟣 to alchemise (the chain's steps), 🟠 to sell (what it makes).

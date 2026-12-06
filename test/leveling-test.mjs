@@ -139,6 +139,15 @@ check("a catalyst is used only on a success", !withCatalyst || near(withCatalyst
     const furtherPaid = chain.alchemyChain.further.reduce((sum, f) => sum + f.extras.reduce((t, x) => t + x.value, 0), 0);
     const marked = chain.inputs.filter((i) => i.further);
     check("chain: the further steps' coins and catalysts are inputs of the row", furtherPaid > 0 && marked.length > 0 && near(chain.costPerAction, pearl.costPerAction + furtherPaid, 1e-6 * chain.costPerAction) && near(chain.alchemyChain.furtherPaid, furtherPaid, 1e-6 * furtherPaid) && chain.inputs[0].itemHrid === pearl.inputs[0].itemHrid && pearl.inputs.every((i) => !i.further), JSON.stringify(marked.map((i) => [i.itemHrid, i.count, i.further])));
+    // Catalysts a unit uses down the chain: the row's own item at least its own action's, every catalyst-using step's item some.
+    const per = chain.alchemyChain.catalystsPerUnit;
+    const ownCat = pearl.inputs.find((i) => i.catalyst);
+    const ownUse = ownCat ? per[pearl.action.itemHrid]?.[ownCat.itemHrid] || 0 : 0;
+    check("chain: catalysts a unit of each item uses to the end of the chain", (!ownCat || ownUse >= ownCat.count / pearl.inputs[0].count - 1e-9) && chain.alchemyChain.further.filter((f) => f.catalyst).every((f) => (per[f.itemHrid]?.[f.catalyst] || 0) > 0), JSON.stringify(per).slice(0, 300));
+    // Per action of the row, the units and their catalysts add up to the row's catalyst inputs.
+    const catInputs = chain.inputs.filter((i) => i.catalyst).reduce((sum, i) => sum + i.count, 0);
+    const ownAll = Object.values(per[pearl.action.itemHrid] || {}).reduce((a, b) => a + b, 0) * pearl.inputs[0].count;
+    check("chain: the row's item's catalysts down the chain are the row's catalyst inputs", near(ownAll, catInputs, 1e-6 * Math.max(1, catInputs)), `${ownAll} vs ${catInputs}`);
     check("chain: every further step says what continuing its item costs an XP", chain.alchemyChain.further.every((f) => f.costPerXp === null || Number.isFinite(f.costPerXp)));
     // XP worth coins: the chain may keep steps that lose gold, never fewer XP a day.
     const lev = alchemyChain(pearl, pro, data, cm, new Map(), { xpValue: 1e4 });

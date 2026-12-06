@@ -241,8 +241,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     then), and the skill's focus picks among them. *How many* plans it for the chain's hours.
     **⛓ Run chain** (▶ is then the row's own action alone) opens a small panel that keeps the action queue filled
     with the chain: every item of it is a job without a count (∞) – it runs until that item is used up, the ones the
-    chain makes meanwhile too, and the next job takes over. **▶ Transmute Heal ∞ (12)** opens Alchemy with the next
-    item you have, its catalyst and ∞; you tap the game's *Add to queue*. An item the chain hasn't made yet shows up
+    chain makes meanwhile and the ones you had before it too, and the next job takes over. **▶ Transmute Heal ∞ (12)**
+    opens Alchemy with the item you have most of (its job runs longest), its catalyst and ∞; you tap the game's *Add
+    to queue*. Since every book of the chain you have is used, the panel counts the catalysts they take to the end of
+    the chain (enough for 9 batches in 10) against what you have – red with **🛒 N** when short – and 🛒 Materials on
+    the row adds those for the books you already have too. An item the chain hasn't made yet shows up
     a minute or so in. Your endless job (Asteroid Belt foraging, …; the last job without a count when the chain
     starts, or the first queued later) is the reserve: a slot is kept for it, **▶ Asteroid Belt ∞** puts it back when
     it's gone, and since the game adds a job at the end, **⇅ Put Asteroid Belt last** moves it behind the chain's jobs

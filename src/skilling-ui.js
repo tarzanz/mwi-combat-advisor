@@ -564,7 +564,7 @@ function chainButton(e) {
     const ac = e.alchemyChain;
     const spec = {
         title: e.action.name,
-        steps: [{ itemHrid: e.action.itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null }, ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null }))],
+        steps: [{ itemHrid: e.action.itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null }, ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null }))].map((st) => ({ ...st, catalysts: ac.catalystsPerUnit?.[st.itemHrid] || {} })),
         sold: ac.sold.map((x) => x.itemHrid),
         count: e.suggestion?.count || 0,
     };
@@ -600,7 +600,15 @@ function levelingButtons(e) {
         const catalyst = e.catalyst?.itemHrid ? ` data-catalyst="${esc(e.catalyst.itemHrid)}"` : "";
         open = `<button class="mwia-btn" data-action="skilling-level" data-kind="alchemy" data-item="${esc(item)}"${plus ? ` data-level="${plus}"` : ""} data-label="${esc(k.name)}" data-value="${n}"${catalyst} title="Opens ${k.name} with ${esc(itemName(item))}${plus ? ` +${plus}` : ""} (from your inventory)${n ? ` and ${n} actions` : ""}${e.catalyst?.itemHrid ? `, with ${esc(itemName(e.catalyst.itemHrid))}` : ""}">▶ ${k.name}${n ? ` ${n.toLocaleString("en-US")}` : ""}</button>`;
         // An enhanced item only you have can't be bought.
-        const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? catalystsFor(n, i.count) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
+        // A chain run with ⛓ takes every book of it you have (its jobs have no count): their catalysts too.
+        const chainCatalysts = (hrid) => {
+            const per = e.alchemyChain?.catalystsPerUnit;
+            if (!per || plus) return 0;
+            let sum = 0;
+            for (const [item, use] of Object.entries(per)) if (use[hrid]) sum += catalystsFor(item === e.action.itemHrid ? Math.max(n, have(item, 0)) : have(item, 0), use[hrid]);
+            return Math.ceil(sum);
+        };
+        const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? Math.max(catalystsFor(n, i.count), chainCatalysts(i.itemHrid)) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
         buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use${e.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
         // A chain: ⛓ Run chain is the way to start it, ▶ the first action alone.
         if (e.alchemyChain && !plus) open = chainButton(e) + open.replace('class="mwia-btn"', 'class="mwia-btn mwia-btn-quiet"');

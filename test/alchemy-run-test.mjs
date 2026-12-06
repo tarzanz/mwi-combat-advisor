@@ -1,7 +1,8 @@
 // ⛓ Run chain: which chain jobs to queue, where the endless job (reserve)
 // goes, the phases, and the inventory's loadout dots.
 
-import { findReserve, newRun, nextMove, runMarks, runStatus, stepOf } from "../src/alchemy-run.js";
+import { catalystNeed, findReserve, newRun, nextMove, runMarks, runStatus, stepOf } from "../src/alchemy-run.js";
+import { catalystsFor } from "../src/alchemy.js";
 import { loadoutGear } from "../src/item-marks.js";
 
 let failures = 0;
@@ -56,7 +57,11 @@ check("chain first, reserve last: running", st.phase === "running" && !st.alert 
 // A minute on: the books have come – three slots free.
 have = { flame_arrow: 700, heal: 12, sweep: 9, impale: 4, toxic_pollen: 3 };
 st = runStatus(run, { actions: queue, held, cap: 5 });
-check("the books come: up to the free slots queued, in the chain's order", st.phase === "queue" && st.toQueue.map((s) => s.itemHrid.split("/").pop()).join() === "heal,sweep,impale" && st.free === 3);
+check("the books come: up to the free slots queued, the most first", st.phase === "queue" && st.toQueue.map((s) => s.itemHrid.split("/").pop()).join() === "heal,sweep,impale" && st.free === 3);
+have = { flame_arrow: 700, heal: 2, sweep: 40, impale: 15 };
+st = runStatus(run, { actions: [job(3, "flame_arrow"), forage(2), job(4, "heal")], held, cap: 4 });
+check("one slot: the item you have most of goes in (sweep 40, not impale 15)", st.toQueue.map((s) => s.itemHrid).join() === "/items/sweep", JSON.stringify(st.toQueue));
+have = { flame_arrow: 700, heal: 12, sweep: 9, impale: 4, toxic_pollen: 3 };
 
 // Queued after the reserve (the game adds at the end): the reserve goes after the last chain job.
 queue = [job(3, "flame_arrow"), forage(2), job(4, "heal"), job(5, "sweep"), job(6, "impale")];
@@ -82,6 +87,17 @@ have = { toxic_pollen: 9, rain_of_arrows: 0 };
 st = runStatus(run, { actions: [forage(2)], held, cap: 5 });
 check("done: what to sell", st.phase === "done" && st.toSell.map((s) => s.itemHrid).join() === "/items/toxic_pollen" && !st.alert);
 check("marks: chain items to alchemise, its products to sell", JSON.stringify(runMarks(run)) === JSON.stringify({ alchemy: run.steps.map((s) => s.itemHrid), sell: run.sold }) && runMarks(null).alchemy.length === 0);
+
+// Catalysts: what you hold of the chain uses, books you had before it too.
+const CAT = "/items/catalyst_of_transmutation";
+const catRun = newRun({ steps: [{ itemHrid: "/items/flame_arrow", kind: "transmute", catalyst: CAT, catalysts: { [CAT]: 0.76 } }, { itemHrid: "/items/heal", kind: "transmute", catalyst: CAT, catalysts: { [CAT]: 0.33 } }], sold: [] });
+have = { flame_arrow: 766, heal: 61, catalyst_of_transmutation: 500 };
+const need = catalystNeed(catRun, held);
+const expected = Math.ceil(catalystsFor(766, 0.76) + catalystsFor(61, 0.33));
+check("catalysts: what every book you hold uses down the chain, against what you have", need.length === 1 && need[0].itemHrid === CAT && need[0].need === expected && need[0].have === 500 && need[0].short === expected - 500, JSON.stringify(need) + " vs " + expected);
+st = runStatus(catRun, { actions: [job(3, "flame_arrow"), job(4, "heal"), forage(2)], held, cap: 5 });
+check("catalysts short: the panel alerts, though nothing is to queue", st.phase !== "queue" && st.alert && st.catalysts[0].short > 0, JSON.stringify({ phase: st.phase, alert: st.alert }));
+check("a step without its catalysts per unit (a run from before) needs none", catalystNeed(newRun({ steps: [{ itemHrid: "/items/heal", kind: "transmute" }] }), held).length === 0);
 
 // Loadout dots: a loadout without exact enhancement takes the highest you have.
 const items = [
