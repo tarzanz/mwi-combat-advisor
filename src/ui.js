@@ -63,6 +63,7 @@ import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlc
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { startTrain } from "./train-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
+import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
 import { startTriggerWindow, triggerWindowReport, watchTriggerClicks } from "./trigger-window.js";
 import { marketAlerts, renderMarket, toggleKeep, toggleShowAllMarket } from "./market-ui.js";
@@ -1657,6 +1658,11 @@ function act(target) {
             clearNotice();
             ui.root.classList.add("mwia-hidden");
             return startLoop(JSON.parse(target.dataset.loop));
+        case "alchemy-chain":
+            ui.returnRow = target.closest(".mwia-skill-row")?.dataset.hrid || null;
+            clearNotice();
+            ui.root.classList.add("mwia-hidden");
+            return startChain(JSON.parse(target.dataset.chain));
         case "copy-notice":
             return copyNotice(target);
         case "skilling-train": {

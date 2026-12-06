@@ -10,6 +10,14 @@
 // of the chain those choices make, until the choices settle. An hour is never
 // charged below 0 – a chain that loses gold doesn't get to spend time on
 // Alchemy just to lose less an hour.
+//
+// xpValue (coins an XP is worth, 0 by default) makes it a levelling chain: a
+// step that loses a little gold is still taken when the XP it gives is worth
+// more at that price; skilling.js tries a few prices and keeps the chain that
+// suits the skill's focus best.
+//
+// The coins and catalysts the further steps use are the row's inputs too
+// (marked further), so How many, 🛒 Materials and "N in" buy them with the row.
 
 import { ALCHEMY_KINDS, alchemyHrid, evaluateAlchemy } from "./alchemy.js";
 
@@ -38,13 +46,15 @@ function stepsFor(itemHrid, who, data, market, teas, cache) {
             const r = evaluateAlchemy(action, who, data, market, teas, { itemPrice: 0 });
             const net = r.inputs[0]?.count || 0;
             if (!r.successRate || !(net > 1e-9) || !(r.actionsPerHour > 0)) continue;
-            const paid = r.inputs.slice(1).reduce((sum, i) => sum + i.value, 0);
+            const extras = r.inputs.slice(1).map((i) => ({ itemHrid: i.itemHrid, count: i.count, price: i.price, value: i.value, ...(i.catalyst ? { catalyst: true } : {}) }));
+            const paid = extras.reduce((sum, i) => sum + i.value, 0);
             steps.push({
                 kind,
                 itemHrid,
                 net,
                 outputs: r.outputs.map((o) => ({ itemHrid: o.itemHrid, count: o.count })),
                 paid,
+                extras,
                 hours: 1 / r.actionsPerHour,
                 xp: r.xpPerAction,
                 catalyst: r.catalyst?.itemHrid || null,
@@ -73,8 +83,8 @@ function reachable(entry, steps) {
 }
 
 // With the hour charged at `charge`: each item's worth (sold or processed
-// further) and the step chosen for it (null: sold).
-function choose(items, sell, steps, charge, teaPerHour) {
+// further, its XP at xpValue a point) and the step chosen for it (null: sold).
+function choose(items, sell, steps, charge, teaPerHour, xpValue = 0) {
     const worth = new Map(items.map((h) => [h, sell(h)]));
     const value = (h) => (h === COIN ? 1 : worth.has(h) ? worth.get(h) : sell(h));
     const choice = new Map();
@@ -84,7 +94,7 @@ function choose(items, sell, steps, charge, teaPerHour) {
             let best = sell(h);
             let pick = null;
             for (const step of steps(h)) {
-                const v = (step.outputs.reduce((sum, o) => sum + o.count * value(o.itemHrid), 0) - step.paid - (teaPerHour + charge) * step.hours) / step.net;
+                const v = (step.outputs.reduce((sum, o) => sum + o.count * value(o.itemHrid), 0) - step.paid + xpValue * step.xp - (teaPerHour + charge) * step.hours) / step.net;
                 if (v > best + 1e-9) {
                     best = v;
                     pick = step;
@@ -102,9 +112,9 @@ function choose(items, sell, steps, charge, teaPerHour) {
 }
 
 // With the steps chosen: per unit of each item, the gold it brings (no teas,
-// no hours charged), the hours and the XP it takes further, and how many of
-// each further action one unit leads to.
-function follow(items, sell, choice) {
+// no hours charged; gross: before the coins and catalysts of the steps), the
+// hours and the XP it takes further.
+function follow(items, sell, choice, gross = false) {
     const gold = new Map();
     const hours = new Map();
     const xp = new Map();
@@ -120,7 +130,7 @@ function follow(items, sell, choice) {
         for (const h of items) {
             const step = choice.get(h);
             if (!step) continue;
-            const g = (step.outputs.reduce((sum, o) => sum + o.count * val(gold, o.itemHrid, sell), 0) - step.paid) / step.net;
+            const g = (step.outputs.reduce((sum, o) => sum + o.count * val(gold, o.itemHrid, sell), 0) - (gross ? 0 : step.paid)) / step.net;
             const t = (step.hours + step.outputs.reduce((sum, o) => sum + o.count * val(hours, o.itemHrid, none), 0)) / step.net;
             const x = (step.xp + step.outputs.reduce((sum, o) => sum + o.count * val(xp, o.itemHrid, none), 0)) / step.net;
             moved = Math.max(moved, Math.abs(g - gold.get(h)) / Math.max(1, Math.abs(g)), Math.abs(t - hours.get(h)) / Math.max(1e-9, t));
@@ -167,7 +177,7 @@ function flows(entry, items, choice) {
 // of them takes the chain's hours; revenuePerAction values each output at what
 // the chain makes of it. single: the row as it was (one step, every output sold).
 // caches: a Map shared between rows (the further steps, by tea setup).
-export function alchemyChain(entry, who, data, market, caches = new Map()) {
+export function alchemyChain(entry, who, data, market, caches = new Map(), { xpValue = 0 } = {}) {
     if (!entry?.valid || !(entry.actionsPerHour > 0)) return null;
     const teaKey = entry.teas.join(",");
     if (!caches.has(teaKey)) caches.set(teaKey, new Map());
@@ -183,11 +193,14 @@ export function alchemyChain(entry, who, data, market, caches = new Map()) {
     if (!items.some((h) => steps(h).length)) return null;
     const ownHours = 1 / entry.actionsPerHour;
     const ownCost = entry.costPerAction;
-    let rate = Math.max(0, entry.profitPerHour);
+    const v = Math.max(0, xpValue || 0);
+    // The rate is gold an hour with the XP at v a point (plain gold when v is 0).
+    const singleRate = entry.profitPerHour + v * entry.xpPerAction * entry.actionsPerHour;
+    let rate = Math.max(0, singleRate);
     let result = null;
     let last = null;
     for (let round = 0; round < ROUNDS; round++) {
-        const choice = choose(items, sell, steps, Math.max(0, rate), entry.teaPerHour);
+        const choice = choose(items, sell, steps, Math.max(0, rate), entry.teaPerHour, v);
         if (!choice) return null;
         const key = items.map((h) => choice.get(h)?.kind || "").join("|");
         if (key === last) break;
@@ -197,30 +210,51 @@ export function alchemyChain(entry, who, data, market, caches = new Map()) {
         const hours = ownHours + entry.outputs.reduce((sum, o) => sum + o.count * f.hours(o.itemHrid), 0);
         const xp = entry.xpPerAction + entry.outputs.reduce((sum, o) => sum + o.count * f.xp(o.itemHrid), 0);
         const profitPerHour = (revenue - ownCost) / hours - entry.teaPerHour;
-        result = { choice, revenue, hours, xp, profitPerHour, f };
-        rate = profitPerHour;
+        const scoreRate = profitPerHour + (v * xp) / hours;
+        result = { choice, revenue, hours, xp, profitPerHour, scoreRate, f };
+        rate = scoreRate;
     }
-    if (!result || ![...result.choice.values()].some(Boolean) || !(result.profitPerHour > entry.profitPerHour + 1e-9)) return null;
+    if (!result || ![...result.choice.values()].some(Boolean) || !(result.scoreRate > singleRate + 1e-9)) return null;
     const { revenue, hours, xp, profitPerHour, choice, f } = result;
     const flow = flows(entry, items, choice);
     const actionsPerHour = 1 / hours;
+    // What continuing an item costs a point of XP: the gold it brings down the
+    // chain against selling it, over the XP it gives (negative: it earns).
+    const costPerXp = (h) => (f.xp(h) > 0 ? (sell(h) - f.gold(h)) / f.xp(h) : null);
     const further = flow.actions
-        .map(({ step, count }) => ({ itemHrid: step.itemHrid, kind: step.kind, name: `${ALCHEMY_KINDS[step.kind].name} ${data.itemDetailMap[step.itemHrid]?.name || step.itemHrid}`, count, hours: count * step.hours, catalyst: step.catalyst, successRate: step.successRate }))
+        .map(({ step, count }) => ({ itemHrid: step.itemHrid, kind: step.kind, name: `${ALCHEMY_KINDS[step.kind].name} ${data.itemDetailMap[step.itemHrid]?.name || step.itemHrid}`, count, hours: count * step.hours, catalyst: step.catalyst, successRate: step.successRate, costPerXp: costPerXp(step.itemHrid), extras: step.extras.map((x) => ({ ...x, count: x.count * count, value: x.value * count })) }))
         .sort((a, b) => b.hours - a.hours);
-    // Each output processed further: what the chain makes of one (its gold, before the teas and the hours).
-    const outputs = entry.outputs.map((o) => (choice.get(o.itemHrid) ? { ...o, chainValue: f.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o));
+    // The coins and catalysts the further steps use, per action of the row: inputs of the row (marked further).
+    const inputs = entry.inputs.map((i) => ({ ...i }));
+    let furtherPaid = 0;
+    for (const x of further.flatMap((s) => s.extras)) {
+        furtherPaid += x.value;
+        const same = inputs.find((i, index) => index > 0 && i.itemHrid === x.itemHrid);
+        if (same) {
+            same.count += x.count;
+            same.value += x.value;
+            same.further = (same.further || 0) + x.count;
+        } else inputs.push({ itemHrid: x.itemHrid, count: x.count, price: x.price, value: x.value, ...(x.catalyst ? { catalyst: true } : {}), further: x.count });
+    }
+    // Each output processed further: what the chain makes of one before those coins and catalysts (they are inputs now).
+    const g = follow(items, sell, choice, true);
+    const outputs = entry.outputs.map((o) => (choice.get(o.itemHrid) ? { ...o, chainValue: g.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o));
+    const grossRevenue = revenue + furtherPaid;
+    const costPerAction = ownCost + furtherPaid;
     const goldPerDay = profitPerHour * 24;
     const xpPerHour = xp * actionsPerHour;
     return {
         ...entry,
         single: entry,
         outputs,
+        inputs,
         actionsPerHour,
         ownActionsPerHour: entry.actionsPerHour,
-        revenuePerAction: revenue,
+        revenuePerAction: grossRevenue,
+        costPerAction,
         profitPerHour,
         goldPerDay,
-        margin: revenue > 0 ? (revenue - ownCost - entry.teaPerHour * hours) / revenue : null,
+        margin: grossRevenue > 0 ? (grossRevenue - costPerAction - entry.teaPerHour * hours) / grossRevenue : null,
         xpPerAction: xp,
         xpPerHour,
         xpPerDay: xpPerHour * 24,
@@ -230,6 +264,9 @@ export function alchemyChain(entry, who, data, market, caches = new Map()) {
             further,
             sold: flow.sold.filter((s) => s.count > 1e-9).sort((a, b) => b.count * sell(b.itemHrid) - a.count * sell(a.itemHrid)),
             singleGoldPerDay: entry.goldPerDay,
+            singleXpPerDay: entry.xpPerDay,
+            xpValue: v,
+            furtherPaid,
         },
     };
 }

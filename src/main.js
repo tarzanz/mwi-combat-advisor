@@ -3,6 +3,8 @@ import { installSocketHook } from "./game-state.js";
 import { mountUI } from "./ui.js";
 import { mountPlanTrain } from "./train-ui.js";
 import { mountEnhanceLoop } from "./enhance-loop-ui.js";
+import { mountAlchemyRun } from "./alchemy-run-ui.js";
+import { startItemDots } from "./item-dots.js";
 import { startPriceHistory } from "./price-history-ui.js";
 import { startListingPrices } from "./listing-price-ui.js";
 import { startQuickSell } from "./quick-sell.js";
@@ -32,9 +34,11 @@ function mount() {
     mountUI(win, WORKER_SOURCE);
     mountPlanTrain(win);
     mountEnhanceLoop(win);
+    mountAlchemyRun(win);
     startPriceHistory(win);
     startListingPrices(win);
     startQuickSell(win);
+    startItemDots();
     startVersionTag();
     startExportButton(win);
 }

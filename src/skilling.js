@@ -377,6 +377,11 @@ export function bestTeas(action, who, data, market, evaluate, score = (r) => r.g
     return { result: best, worth };
 }
 
+// The coins an XP may be worth when an alchemy chain is chosen: 0 is the most
+// gold; the higher ones let a step that loses a little gold but gives XP in.
+// The skill's focus (scoreFor) picks among the chains they give.
+export const CHAIN_XP_VALUES = [0, 3, 10, 30, 100];
+
 // XP ↔ gold focus: each counts as a share of the most any action in the list gives.
 // xpOf: XP a day, or the levels it gives (see levelProgress).
 const XP_PER_DAY = (r) => r.xpPerDay;
@@ -1097,9 +1102,13 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         const best = bestTeas(action, who, data, market, evaluate, teaScore);
         let shown = teaMode === "best" ? best.result : current;
         // Alchemy: what it gives may be worth more processed further (a chain) – when that suits the focus better.
+        // Levelling at a price: with the XP worth something, a step that loses a little gold can still be the better chain.
         if (action.function === ALCHEMY_FUNCTION) {
-            const chained = alchemyChain(shown, who, data, market, chainCaches);
-            if (chained && teaScore(chained) > teaScore(shown) + 1e-12) shown = chained;
+            const single = shown;
+            for (const xpValue of CHAIN_XP_VALUES) {
+                const chained = alchemyChain(single, who, data, market, chainCaches, { xpValue });
+                if (chained && teaScore(chained) > teaScore(shown) + 1e-12) shown = chained;
+            }
         }
         // Crafting: decomposing what you make to use its materials again – when that suits the focus better.
         const recycled = decomposeCraft(shown, who, data, market);

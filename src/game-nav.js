@@ -463,13 +463,39 @@ export async function openAlchemy(itemHash, tabLabel, count, catalyst = null, ti
     steps.push(`slot held ${component.state?.primaryItemHash ? "an item" : "nothing"}`);
     if (component.state?.primaryItemHash !== itemHash) component.selectAlchemyItemHandler(itemHash);
     await sleep(150);
-    if (count > 0 && typeof component.maxActionCountChanged === "function") component.maxActionCountChanged({ target: { value: String(count) } });
-    steps.push(count > 0 ? (typeof component.maxActionCountChanged === "function" ? `count ${count} set` : "no count box") : "no count");
+    if (count === Infinity) {
+        // A job without a count: the game's own ∞ button (it only sets the window).
+        const ok = typeof component.unlimitedActionCountClicked === "function";
+        if (ok) component.unlimitedActionCountClicked();
+        steps.push(ok ? "count ∞ set" : "no ∞");
+    } else {
+        if (count > 0 && typeof component.maxActionCountChanged === "function") component.maxActionCountChanged({ target: { value: String(count) } });
+        steps.push(count > 0 ? (typeof component.maxActionCountChanged === "function" ? `count ${count} set` : "no count box") : "no count");
+    }
     if (!catalyst) return done("item");
     await sleep(150);
     const slot = await fillSlot(component, /catalyst/i, "catalyst", catalyst.hash);
     steps.push(slot.step);
     return done(slot.ok ? "item" : "partial");
+}
+
+// An action window on screen set to no count (∞), as its ∞ button does. True when set.
+export function setUnlimitedCount(panel) {
+    const component = componentWith(panel, "unlimitedActionCountClicked");
+    if (!component) return false;
+    component.unlimitedActionCountClicked();
+    return true;
+}
+
+// Moves a queued job – one message to the game, so call it only in the
+// player's own tap (the game marks a message a script sends by itself as
+// automated): "front" starts it now (the running job waits behind it),
+// "after" puts it right after another queued job. Returns whether the game's
+// handler was found.
+export function moveQueuedAction(move) {
+    const result = move.type === "front" ? callReactHandler(["handleMoveCharacterActionToFront"], [move.id]) : callReactHandler(["handleMoveCharacterAction"], [move.id, move.after]);
+    lastDiagnostics = result;
+    return /called/.test(result);
 }
 
 // Opens the marketplace on an item: through MWITools' public API when it is

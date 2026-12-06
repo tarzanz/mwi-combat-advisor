@@ -134,7 +134,16 @@ check("a catalyst is used only on a success", !withCatalyst || near(withCatalyst
     check("chain: its hours are the row's plus every further action's", near(1 / chain.actionsPerHour, own + furtherHours, 1e-9), `${1 / chain.actionsPerHour} vs ${own + furtherHours}`);
     // By hand: gold an hour = (each output at what the chain makes of it − the row's cost) over the chain's hours, less the teas.
     const made = chain.outputs.reduce((sum, o) => sum + o.count * (o.chainValue ?? o.price), 0);
-    check("chain: gold an hour over the whole chain", near(chain.profitPerHour, (made - pearl.costPerAction) * chain.actionsPerHour - pearl.teaPerHour, 1e-6 * Math.abs(chain.profitPerHour)) && near(chain.revenuePerAction, made, 1e-6 * made));
+    check("chain: gold an hour over the whole chain", near(chain.profitPerHour, (made - chain.costPerAction) * chain.actionsPerHour - pearl.teaPerHour, 1e-6 * Math.abs(chain.profitPerHour)) && near(chain.revenuePerAction, made, 1e-6 * made));
+    // The further steps' coins and catalysts are the row's inputs (marked further), on top of its own.
+    const furtherPaid = chain.alchemyChain.further.reduce((sum, f) => sum + f.extras.reduce((t, x) => t + x.value, 0), 0);
+    const marked = chain.inputs.filter((i) => i.further);
+    check("chain: the further steps' coins and catalysts are inputs of the row", furtherPaid > 0 && marked.length > 0 && near(chain.costPerAction, pearl.costPerAction + furtherPaid, 1e-6 * chain.costPerAction) && near(chain.alchemyChain.furtherPaid, furtherPaid, 1e-6 * furtherPaid) && chain.inputs[0].itemHrid === pearl.inputs[0].itemHrid && pearl.inputs.every((i) => !i.further), JSON.stringify(marked.map((i) => [i.itemHrid, i.count, i.further])));
+    check("chain: every further step says what continuing its item costs an XP", chain.alchemyChain.further.every((f) => f.costPerXp === null || Number.isFinite(f.costPerXp)));
+    // XP worth coins: the chain may keep steps that lose gold, never fewer XP a day.
+    const lev = alchemyChain(pearl, pro, data, cm, new Map(), { xpValue: 1e4 });
+    check("chain: with an XP worth a lot, the chain gives at least as many XP a day", lev && lev.xpPerDay >= chain.xpPerDay - 1e-6 && lev.alchemyChain.xpValue === 1e4, lev ? `${lev.xpPerDay} vs ${chain.xpPerDay}; ${lev.alchemyChain.further.map((f) => f.name)}` : "none");
+    check("chain: xpValue 0 is the gold chain", JSON.stringify(alchemyChain(pearl, pro, data, cm, new Map(), { xpValue: 0 })?.alchemyChain.further.map((f) => f.name)) === JSON.stringify(chain.alchemyChain.further.map((f) => f.name)));
     const sunOut = chain.outputs.find((o) => o.itemHrid === "/items/sunstone");
     check("chain: a Sunstone counts at what transmuting it makes", sunOut.chainValue > cm.sell("/items/sunstone").price);
     check("chain: Moonstone (sells well) is sold", !chain.alchemyChain.further.some((f) => f.itemHrid === "/items/moonstone") && chain.alchemyChain.sold.some((x) => x.itemHrid === "/items/moonstone"));

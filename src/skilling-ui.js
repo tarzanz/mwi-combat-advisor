@@ -425,7 +425,7 @@ function detailHtml(e, upcoming) {
     const boosts = [e.quantity && `quantity ${pct(e.quantity)}`, e.processing && `processing ${pct(e.processing)}`].filter(Boolean).join(", ");
     gold.push(`<b>Each action gives</b>${boosts ? ` (${boosts})` : ""}: ${outputs.join(" · ")} = ${coins(e.revenuePerAction)}`);
     if (e.inputs.length) {
-        const inputs = e.inputs.map((i) => `${count(i.count)} × ${esc(itemName(i.itemHrid))} @ ${i.price === null ? "–" : coins(i.price)}`);
+        const inputs = e.inputs.map((i) => `${count(i.count)} × ${esc(itemName(i.itemHrid))} @ ${i.price === null ? "–" : coins(i.price)}${i.further ? ` <span class="mwia-dim">(⛓ ${i.further === i.count ? "all" : count(i.further)} for the further steps)</span>` : ""}`);
         gold.push(`<b>Each action uses</b>${e.artisan ? ` (artisan ${pct(-e.artisan)})` : ""}: ${inputs.join(" · ")} = ${coins(e.costPerAction)}`);
     }
     if (e.teas.length) {
@@ -520,12 +520,14 @@ function decomposeCraftHtml(e) {
 function alchemyChainHtml(e) {
     const ac = e.alchemyChain;
     const perHour = (f) => f.count * e.actionsPerHour;
-    const steps = ac.further.map((f) => `${esc(f.name)}: ${count(perHour(f))} an hour <span class="mwia-dim">(${dec((f.hours * e.actionsPerHour) * 100, 0)}% of the time, ${dec(f.successRate * 100, 0)}% success${f.catalyst ? `, ${esc(itemName(f.catalyst))}` : ""})</span>`);
+    const perXp = (c) => (c === null || c === undefined ? "" : c >= 0 ? `, ${dec(c, 1)} c/XP` : `, earns ${dec(-c, 1)}/XP`);
+    const steps = ac.further.map((f) => `${esc(f.name)}: ${count(perHour(f))} an hour <span class="mwia-dim">(${dec((f.hours * e.actionsPerHour) * 100, 0)}% of the time, ${dec(f.successRate * 100, 0)}% success${f.catalyst ? `, ${esc(itemName(f.catalyst))}` : ""}${perXp(f.costPerXp)})</span>`);
     const sold = ac.sold.map((x) => `${count(x.count * e.actionsPerHour)} ${esc(itemName(x.itemHrid))}`);
+    const xpWorth = ac.xpValue > 0 ? ` With your Alchemy focus an XP counts as ${coins(ac.xpValue)} coins here, so a step that loses a little gold but gives XP is kept (c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted).` : " c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted.";
     return `What this action gives is worth more processed further than sold. Of each hour ${dec(ac.share * 100, 0)}% is ${esc(e.action.name)}; then:<br>${steps.join("<br>")}
         ${sold.length ? `<br>Sold, an hour: ${sold.join(" · ")}.` : ""}
-        <br>Gold an hour of the whole chain: <b>${coins(e.profitPerHour)}/h = ${coins(e.goldPerDay)}/day</b>, against ${coins(ac.singleGoldPerDay)}/day selling all it gives.
-        <span class="mwia-dim">Each further step is chosen when it gives more than selling, counting its hours at the chain's own gold an hour; all with this row's teas. ▶ starts this action only – queue the further steps as their outputs come in.</span>`;
+        <br>Gold an hour of the whole chain: <b>${coins(e.profitPerHour)}/h = ${coins(e.goldPerDay)}/day</b> and ${coins(e.xpPerDay)} XP/day, against ${coins(ac.singleGoldPerDay)}/day and ${coins(ac.singleXpPerDay)} XP/day selling all it gives.
+        <span class="mwia-dim">Each further step is chosen when it gives more than selling, counting its hours at the chain's own rate; all with this row's teas.${xpWorth} The coins and catalysts of the further steps are in <i>Each action uses</i> (⛓), so How many and 🛒 Materials buy them too. ⛓ Run chain keeps your queue filled: every item of the chain as a job without a count, your endless job last.</span>`;
 }
 
 // What decomposing an item gives: its outputs at their prices, less the coins and the catalyst.
@@ -555,6 +557,18 @@ function chainTrainText(e) {
     const coinsText = e.chain.cashPerAction > 0 ? ` What it buys may take ${Math.round(t.coinShare * 100)}% of your coins (${coins(t.budget)}) for a ${rating}${t.limitedByCoins ? " – that caps it" : ""}.` : "";
     if (!t.count) return `<br>🚂 Nothing to train: ${t.heldOff ? "you already hold a day of sales" : "your coins don't stretch to one"}.${coinsText}`;
     return `<br>🚂 <b>Train ${t.count.toLocaleString("en-US")}</b>: the whole chain in about ${hoursText(t.hours)}${t.heldOff ? `, less the ${t.heldOff.toLocaleString("en-US")} you hold` : ""}${t.cash > 1 ? `, ${coins(t.cash)} of materials to buy` : ""}.${coinsText}`;
+}
+
+// ⛓ Run chain: the chain panel (alchemy-run-ui.js) with the row's item and every further step.
+function chainButton(e) {
+    const ac = e.alchemyChain;
+    const spec = {
+        title: e.action.name,
+        steps: [{ itemHrid: e.action.itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null }, ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null }))],
+        sold: ac.sold.map((x) => x.itemHrid),
+        count: e.suggestion?.count || 0,
+    };
+    return `<button class="mwia-btn" data-action="alchemy-chain" data-chain="${esc(JSON.stringify(spec))}" title="Opens a panel that keeps your action queue filled with this chain: ${esc(spec.steps.map((st) => `${ALCHEMY_KINDS[st.kind].name} ${itemName(st.itemHrid)}`).join(", "))} – each a job without a count, as soon as you have the item, your endless job kept last">⛓ Run chain</button>`;
 }
 
 // Enhancing and Alchemy: ▶ opens the game's page with the item, 🛒 buys what
@@ -587,7 +601,9 @@ function levelingButtons(e) {
         open = `<button class="mwia-btn" data-action="skilling-level" data-kind="alchemy" data-item="${esc(item)}"${plus ? ` data-level="${plus}"` : ""} data-label="${esc(k.name)}" data-value="${n}"${catalyst} title="Opens ${k.name} with ${esc(itemName(item))}${plus ? ` +${plus}` : ""} (from your inventory)${n ? ` and ${n} actions` : ""}${e.catalyst?.itemHrid ? `, with ${esc(itemName(e.catalyst.itemHrid))}` : ""}">▶ ${k.name}${n ? ` ${n.toLocaleString("en-US")}` : ""}</button>`;
         // An enhanced item only you have can't be bought.
         const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? catalystsFor(n, i.count) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
-        buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
+        buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use${e.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
+        // A chain: ⛓ Run chain is the way to start it, ▶ the first action alone.
+        if (e.alchemyChain && !plus) open = chainButton(e) + open.replace('class="mwia-btn"', 'class="mwia-btn mwia-btn-quiet"');
     }
     const cart = buy ? `<button class="mwia-btn mwia-btn-quiet" data-action="skilling-cart" data-job="${esc(e.hrid)}" data-teas="${esc(JSON.stringify(buy.items))}" title="${esc(buy.title)}">🛒 Materials</button>` : "";
     const plan = e.teaPlan;

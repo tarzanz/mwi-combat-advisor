@@ -140,6 +140,8 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   gameRoot["__reactContainer$t"] = { current: { stateNode: {
     handleEnhanceItem: (hash) => { window.enhanceCall = hash; setTimeout(() => levelPanel("enhancing", hash), 50); },
     handleAlchemizeItem: (hash) => { window.alchemyCall = hash; setTimeout(() => levelPanel("alchemy", hash), 50); },
+    handleMoveCharacterActionToFront: (id) => { window.moveFront = id; },
+    handleMoveCharacterAction: (id, after) => { window.moveAfter = [id, after]; },
   } } };
   function levelPanel(kind, hash) {
     document.querySelector(".lvl")?.remove();
@@ -154,6 +156,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
       // Changing the tab empties the slot, as a fresh window would.
       selectAlchemyItemHandler: (h) => { comp.state.primaryItemHash = h; window.alchemyItem = h; },
       maxActionCountChanged: (e) => { window.alchemyCount = e.target.value; },
+      unlimitedActionCountClicked: () => { window.alchemyUnlimited = true; },
       // The extra slots, under names like the game's own (the real ones are found by name).
       selectProtectionItemHandler: (h) => { comp.state.protectionItemHash = h; window.protectionItem = h; },
       enhancingProtectionMinLevelChanged: (e) => { comp.state.enhancingProtectionMinLevel = Number(e.target.value); window.protectFrom = e.target.value; } };
@@ -966,7 +969,9 @@ try {
         const hints = await page.evaluate((h) => [...[...document.querySelectorAll(".mwia-skill-row")].find((x) => x.dataset.hrid === h).querySelectorAll(".mwia-skill-hint")].map((n) => n.textContent), e.hrid);
         check("a chain row says what it processes next", hints.some((t) => t.startsWith(`⛓ then ${e.alchemyChain.further[0].name}`)), `${hints.join(" | ")} vs ${e.alchemyChain.further[0].name}`);
         const detail = await page.evaluate((h) => { const r = [...document.querySelectorAll(".mwia-skill-row")].find((x) => x.dataset.hrid === h); r.open = true; return r.querySelector(".mwia-skill-detail").textContent; }, e.hrid);
-        check("…and its detail the further steps, against selling it all", detail.includes("⛓ Further") && detail.includes(`against ${coinText(e.alchemyChain.singleGoldPerDay)}/day selling all it gives`) && detail.includes("processed further; sells for"), detail.slice(detail.indexOf("⛓ Further"), detail.indexOf("⛓ Further") + 300));
+        const chainBtn = await page.evaluate((h) => { const b = [...document.querySelectorAll(".mwia-skill-row")].find((x) => x.dataset.hrid === h).querySelector('[data-action="alchemy-chain"]'); return b ? JSON.parse(b.dataset.chain) : null; }, e.hrid);
+        check("…with ⛓ Run chain: the row's item and every further step", chainBtn && chainBtn.steps[0].itemHrid === e.action.itemHrid && chainBtn.steps.length === 1 + e.alchemyChain.further.length, JSON.stringify(chainBtn));
+        check("…and its detail the further steps, against selling it all", detail.includes("⛓ Further") && detail.includes(`against ${coinText(e.alchemyChain.singleGoldPerDay)}/day and `) && detail.includes("XP/day selling all it gives") && detail.includes("processed further; sells for"), detail.slice(detail.indexOf("⛓ Further"), detail.indexOf("⛓ Further") + 300));
         await page.evaluate((h) => { [...document.querySelectorAll(".mwia-skill-row")].find((x) => x.dataset.hrid === h).open = false; }, e.hrid);
     } else console.log("NOTE no chain row among the shown alchemy rows");
     const above = expAlc.find((e) => e.requiredLevel > e.effectiveLevel);
@@ -1407,6 +1412,70 @@ try {
         await page.$eval('[data-setting="skillingFocusPerSkill"]', (b) => { b.checked = false; b.dispatchEvent(new Event("change", { bubbles: true })); });
         await new Promise((r) => setTimeout(r, 100));
         check("focus per skill off: the shared focus again", (await focusState()).value === shared);
+    }
+
+    // ⛓ Run chain: the panel fills the queue with the chain's items (∞), keeps the endless job last, and the inventory gets its dots.
+    {
+        const FA = "/items/flame_arrow";
+        const HEAL = "/items/heal";
+        const POLLEN = "/items/toxic_pollen";
+        const RING = "/items/ring_of_rare_find";
+        const inv = (itemHrid, count, level = 0) => ({ itemHrid, itemLocationHrid: "/item_locations/inventory", count, enhancementLevel: level, hash: `1::/item_locations/inventory::${itemHrid}::${level}` });
+        const sendAll = async (msg) => {
+            for (const socket of sockets) socket.send(JSON.stringify(msg));
+            await page.waitForFunction((t) => window.lastType === t, {}, msg.type);
+            await new Promise((r) => setTimeout(r, 150));
+        };
+        // The queue the tests above left: gone.
+        await sendAll({ type: "actions_updated", endCharacterActions: Array.from({ length: 1000 }, (_, id) => ({ id, isDone: true })) });
+        const reserve = { id: 9000, actionHrid: "/actions/foraging/asteroid_belt", hasMaxCount: false, isDone: false, ordinal: 0 };
+        await sendAll({ type: "character_info_updated", characterInfo: { characterID: 1, actionQueueCap: 5 } });
+        await sendAll({ type: "items_updated", endCharacterItems: [inv(FA, 766), inv(POLLEN, 3), inv(RING, 1, 4)] });
+        await sendAll({ type: "actions_updated", endCharacterActions: [reserve] });
+        await sendAll({ type: "loadouts_updated", characterLoadoutMap: { 7: { name: "Magic", useExactEnhancement: true, wearableMap: { "/item_locations/ring": `1::/item_locations/inventory::${RING}::4` } } } });
+        const spec = { title: "Transmute Flame Arrow", steps: [{ itemHrid: FA, kind: "transmute", catalyst: null }, { itemHrid: HEAL, kind: "transmute", catalyst: null }], sold: [POLLEN], count: 766 };
+        await page.evaluate((json) => {
+            for (const k of ["alchemyCall", "alchemyUnlimited", "alchemyTab", "moveFront", "moveAfter"]) window[k] = undefined;
+            const b = document.createElement("button");
+            b.dataset.action = "alchemy-chain";
+            b.dataset.chain = json;
+            b.id = "chain-start";
+            document.querySelector(".mwia-panel .mwia-body").appendChild(b);
+        }, JSON.stringify(spec));
+        await page.evaluate(() => document.getElementById("chain-start").click());
+        await page.waitForFunction(() => window.alchemyUnlimited === true, { timeout: 8000 }).catch(() => null);
+        const started = await page.evaluate(() => ({ call: window.alchemyCall, tab: document.querySelector('.lvl [aria-selected="true"]')?.textContent, unlimited: window.alchemyUnlimited, panel: document.querySelector(".mwia-achain:not(.mwia-hidden)")?.textContent || "" }));
+        check("⛓ Run chain: the panel, and Transmute Flame Arrow opened without a count", started.call === `1::/item_locations/inventory::${FA}::0` && started.tab === "Transmute" && started.unlimited && /⛓ Transmute Flame Arrow/.test(started.panel) && /1 to queue now/.test(started.panel) && /Asteroid Belt \(kept last\)/i.test(started.panel), JSON.stringify(started).slice(0, 400));
+        // Queued behind the running endless job: one tap starts it first.
+        await sendAll({ type: "actions_updated", endCharacterActions: [{ id: 9001, actionHrid: "/actions/alchemy/transmute", primaryItemHash: `1::/item_locations/inventory::${FA}::0`, hasMaxCount: false, isDone: false, ordinal: 1 }] });
+        const order = await page.evaluate(() => [...document.querySelectorAll('.mwia-achain [data-achain="order"]')].map((b) => b.textContent));
+        await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="order"]').click());
+        const moved = await page.evaluate(() => window.moveFront);
+        check("⇅: the chain job goes before the running endless job, in the tap", order.length === 1 && /Start Flame Arrow before Asteroid Belt/i.test(order[0]) && moved === 9001, JSON.stringify({ order, moved }));
+        // The books come, queued after the endless job: ⇅ puts it after the last chain job.
+        await sendAll({ type: "items_updated", endCharacterItems: [inv(HEAL, 12)] });
+        const healBtn = await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="open"]')?.textContent || "");
+        await sendAll({ type: "actions_updated", endCharacterActions: [{ id: 9001, actionHrid: "/actions/alchemy/transmute", primaryItemHash: `1::/item_locations/inventory::${FA}::0`, hasMaxCount: false, isDone: false, ordinal: -1 }, { id: 9002, actionHrid: "/actions/alchemy/transmute", primaryItemHash: `1::/item_locations/inventory::${HEAL}::0`, hasMaxCount: false, isDone: false, ordinal: 2 }] });
+        await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="order"]').click());
+        const after = await page.evaluate(() => window.moveAfter);
+        check("the next item to queue, then ⇅ puts the endless job last", /Transmute Heal ∞/.test(healBtn) && JSON.stringify(after) === "[9000,9002]", JSON.stringify({ healBtn, after }));
+        // The inventory: 🟢 loadout gear, 🟣 chain items, 🟠 what it makes.
+        await page.evaluate((items) => {
+            const grid = document.createElement("div");
+            grid.className = "Inventory_itemGrid__t";
+            grid.innerHTML = items.map(([id, level]) => `<div class="Item_itemContainer__t"><div class="Item_item__t Item_clickable__t" data-id="${id}"><div class="Item_iconContainer__t"><svg><use href="/sprites/items.svg#${id}"></use></svg></div>${level ? `<div class="Item_enhancementLevel__t">+${level}</div>` : ""}<div class="Item_count__t">1</div></div></div>`).join("");
+            document.body.appendChild(grid);
+        }, [["flame_arrow", 0], ["toxic_pollen", 0], ["ring_of_rare_find", 4], ["heal", 0], ["cheese", 0]]);
+        await page.waitForFunction(() => document.querySelectorAll(".Inventory_itemGrid__t .mwia-dot").length >= 4, { timeout: 5000 }).catch(() => null);
+        const dots = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".Inventory_itemGrid__t [data-id]")].map((t) => [t.dataset.id, [...t.querySelectorAll(".mwia-dot")].map((d) => d.className.replace(/mwia-dot /, "")).join()])));
+        check("inventory dots: 🟢 loadout gear, 🟣 the chain's items, 🟠 what it makes, none on the rest", dots.flame_arrow === "mwia-dot-alchemy" && dots.heal === "mwia-dot-alchemy" && dots.toxic_pollen === "mwia-dot-sell" && dots.ring_of_rare_find === "mwia-dot-keep" && dots.cheese === "", JSON.stringify(dots));
+        // Ended: what you still have stays marked; the panel is gone.
+        await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="end"]').click());
+        await sendAll({ type: "items_updated", endCharacterItems: [{ ...inv(HEAL, 0) }] });
+        await new Promise((r) => setTimeout(r, 400));
+        const left = await page.evaluate(() => ({ hidden: document.querySelector(".mwia-achain").classList.contains("mwia-hidden"), fa: document.querySelector('.Inventory_itemGrid__t [data-id="flame_arrow"] .mwia-dot')?.className || "", heal: document.querySelector('.Inventory_itemGrid__t [data-id="heal"] .mwia-dot')?.className || "" }));
+        check("ended: the panel goes, what you still have stays marked (none once used up)", left.hidden && /alchemy/.test(left.fa) && left.heal === "", JSON.stringify(left));
+        await page.evaluate(() => document.querySelector(".Inventory_itemGrid__t")?.remove());
     }
 
     check("no page errors", errors.length === 0, errors.join(" | "));

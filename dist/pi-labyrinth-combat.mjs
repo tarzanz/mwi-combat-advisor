@@ -829,13 +829,15 @@ function stepsFor(itemHrid, who, data, market, teas, cache) {
       const r = evaluateAlchemy(action, who, data, market, teas, { itemPrice: 0 });
       const net = r.inputs[0]?.count || 0;
       if (!r.successRate || !(net > 1e-9) || !(r.actionsPerHour > 0)) continue;
-      const paid = r.inputs.slice(1).reduce((sum, i) => sum + i.value, 0);
+      const extras = r.inputs.slice(1).map((i) => ({ itemHrid: i.itemHrid, count: i.count, price: i.price, value: i.value, ...i.catalyst ? { catalyst: true } : {} }));
+      const paid = extras.reduce((sum, i) => sum + i.value, 0);
       steps.push({
         kind,
         itemHrid,
         net,
         outputs: r.outputs.map((o) => ({ itemHrid: o.itemHrid, count: o.count })),
         paid,
+        extras,
         hours: 1 / r.actionsPerHour,
         xp: r.xpPerAction,
         catalyst: r.catalyst?.itemHrid || null,
@@ -860,7 +862,7 @@ function reachable(entry, steps) {
   }
   return [...seen];
 }
-function choose(items, sell, steps, charge, teaPerHour) {
+function choose(items, sell, steps, charge, teaPerHour, xpValue = 0) {
   const worth = new Map(items.map((h) => [h, sell(h)]));
   const value = (h) => h === COIN2 ? 1 : worth.has(h) ? worth.get(h) : sell(h);
   const choice = /* @__PURE__ */ new Map();
@@ -870,7 +872,7 @@ function choose(items, sell, steps, charge, teaPerHour) {
       let best = sell(h);
       let pick = null;
       for (const step of steps(h)) {
-        const v = (step.outputs.reduce((sum, o) => sum + o.count * value(o.itemHrid), 0) - step.paid - (teaPerHour + charge) * step.hours) / step.net;
+        const v = (step.outputs.reduce((sum, o) => sum + o.count * value(o.itemHrid), 0) - step.paid + xpValue * step.xp - (teaPerHour + charge) * step.hours) / step.net;
         if (v > best + 1e-9) {
           best = v;
           pick = step;
@@ -885,7 +887,7 @@ function choose(items, sell, steps, charge, teaPerHour) {
   for (const v of worth.values()) if (!Number.isFinite(v) || v > 1e15) return null;
   return choice;
 }
-function follow(items, sell, choice) {
+function follow(items, sell, choice, gross = false) {
   const gold = /* @__PURE__ */ new Map();
   const hours = /* @__PURE__ */ new Map();
   const xp = /* @__PURE__ */ new Map();
@@ -901,7 +903,7 @@ function follow(items, sell, choice) {
     for (const h of items) {
       const step = choice.get(h);
       if (!step) continue;
-      const g = (step.outputs.reduce((sum, o) => sum + o.count * val(gold, o.itemHrid, sell), 0) - step.paid) / step.net;
+      const g = (step.outputs.reduce((sum, o) => sum + o.count * val(gold, o.itemHrid, sell), 0) - (gross ? 0 : step.paid)) / step.net;
       const t = (step.hours + step.outputs.reduce((sum, o) => sum + o.count * val(hours, o.itemHrid, none), 0)) / step.net;
       const x = (step.xp + step.outputs.reduce((sum, o) => sum + o.count * val(xp, o.itemHrid, none), 0)) / step.net;
       moved = Math.max(moved, Math.abs(g - gold.get(h)) / Math.max(1, Math.abs(g)), Math.abs(t - hours.get(h)) / Math.max(1e-9, t));
@@ -938,7 +940,7 @@ function flows(entry, items, choice) {
   }
   return { actions: [...actions.values()], sold: [...sold].map(([itemHrid, count]) => ({ itemHrid, count })) };
 }
-function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map()) {
+function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map(), { xpValue = 0 } = {}) {
   if (!entry?.valid || !(entry.actionsPerHour > 0)) return null;
   const teaKey = entry.teas.join(",");
   if (!caches.has(teaKey)) caches.set(teaKey, /* @__PURE__ */ new Map());
@@ -954,11 +956,13 @@ function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map
   if (!items.some((h) => steps(h).length)) return null;
   const ownHours = 1 / entry.actionsPerHour;
   const ownCost = entry.costPerAction;
-  let rate2 = Math.max(0, entry.profitPerHour);
+  const v = Math.max(0, xpValue || 0);
+  const singleRate = entry.profitPerHour + v * entry.xpPerAction * entry.actionsPerHour;
+  let rate2 = Math.max(0, singleRate);
   let result = null;
   let last = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const choice2 = choose(items, sell, steps, Math.max(0, rate2), entry.teaPerHour);
+    const choice2 = choose(items, sell, steps, Math.max(0, rate2), entry.teaPerHour, v);
     if (!choice2) return null;
     const key = items.map((h) => choice2.get(h)?.kind || "").join("|");
     if (key === last) break;
@@ -968,27 +972,45 @@ function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map
     const hours2 = ownHours + entry.outputs.reduce((sum, o) => sum + o.count * f2.hours(o.itemHrid), 0);
     const xp2 = entry.xpPerAction + entry.outputs.reduce((sum, o) => sum + o.count * f2.xp(o.itemHrid), 0);
     const profitPerHour2 = (revenue2 - ownCost) / hours2 - entry.teaPerHour;
-    result = { choice: choice2, revenue: revenue2, hours: hours2, xp: xp2, profitPerHour: profitPerHour2, f: f2 };
-    rate2 = profitPerHour2;
+    const scoreRate = profitPerHour2 + v * xp2 / hours2;
+    result = { choice: choice2, revenue: revenue2, hours: hours2, xp: xp2, profitPerHour: profitPerHour2, scoreRate, f: f2 };
+    rate2 = scoreRate;
   }
-  if (!result || ![...result.choice.values()].some(Boolean) || !(result.profitPerHour > entry.profitPerHour + 1e-9)) return null;
+  if (!result || ![...result.choice.values()].some(Boolean) || !(result.scoreRate > singleRate + 1e-9)) return null;
   const { revenue, hours, xp, profitPerHour, choice, f } = result;
   const flow = flows(entry, items, choice);
   const actionsPerHour = 1 / hours;
-  const further = flow.actions.map(({ step, count }) => ({ itemHrid: step.itemHrid, kind: step.kind, name: `${ALCHEMY_KINDS[step.kind].name} ${data.itemDetailMap[step.itemHrid]?.name || step.itemHrid}`, count, hours: count * step.hours, catalyst: step.catalyst, successRate: step.successRate })).sort((a, b) => b.hours - a.hours);
-  const outputs = entry.outputs.map((o) => choice.get(o.itemHrid) ? { ...o, chainValue: f.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o);
+  const costPerXp = (h) => f.xp(h) > 0 ? (sell(h) - f.gold(h)) / f.xp(h) : null;
+  const further = flow.actions.map(({ step, count }) => ({ itemHrid: step.itemHrid, kind: step.kind, name: `${ALCHEMY_KINDS[step.kind].name} ${data.itemDetailMap[step.itemHrid]?.name || step.itemHrid}`, count, hours: count * step.hours, catalyst: step.catalyst, successRate: step.successRate, costPerXp: costPerXp(step.itemHrid), extras: step.extras.map((x) => ({ ...x, count: x.count * count, value: x.value * count })) })).sort((a, b) => b.hours - a.hours);
+  const inputs = entry.inputs.map((i) => ({ ...i }));
+  let furtherPaid = 0;
+  for (const x of further.flatMap((s) => s.extras)) {
+    furtherPaid += x.value;
+    const same = inputs.find((i, index) => index > 0 && i.itemHrid === x.itemHrid);
+    if (same) {
+      same.count += x.count;
+      same.value += x.value;
+      same.further = (same.further || 0) + x.count;
+    } else inputs.push({ itemHrid: x.itemHrid, count: x.count, price: x.price, value: x.value, ...x.catalyst ? { catalyst: true } : {}, further: x.count });
+  }
+  const g = follow(items, sell, choice, true);
+  const outputs = entry.outputs.map((o) => choice.get(o.itemHrid) ? { ...o, chainValue: g.gold(o.itemHrid), chainHours: f.hours(o.itemHrid) } : o);
+  const grossRevenue = revenue + furtherPaid;
+  const costPerAction = ownCost + furtherPaid;
   const goldPerDay = profitPerHour * 24;
   const xpPerHour = xp * actionsPerHour;
   return {
     ...entry,
     single: entry,
     outputs,
+    inputs,
     actionsPerHour,
     ownActionsPerHour: entry.actionsPerHour,
-    revenuePerAction: revenue,
+    revenuePerAction: grossRevenue,
+    costPerAction,
     profitPerHour,
     goldPerDay,
-    margin: revenue > 0 ? (revenue - ownCost - entry.teaPerHour * hours) / revenue : null,
+    margin: grossRevenue > 0 ? (grossRevenue - costPerAction - entry.teaPerHour * hours) / grossRevenue : null,
     xpPerAction: xp,
     xpPerHour,
     xpPerDay: xpPerHour * 24,
@@ -997,7 +1019,10 @@ function alchemyChain(entry, who, data, market, caches = /* @__PURE__ */ new Map
       share: ownHours / hours,
       further,
       sold: flow.sold.filter((s) => s.count > 1e-9).sort((a, b) => b.count * sell(b.itemHrid) - a.count * sell(a.itemHrid)),
-      singleGoldPerDay: entry.goldPerDay
+      singleGoldPerDay: entry.goldPerDay,
+      singleXpPerDay: entry.xpPerDay,
+      xpValue: v,
+      furtherPaid
     }
   };
 }
@@ -1018,6 +1043,7 @@ var skilling_exports = {};
 __export(skilling_exports, {
   ASK_WINDOW: () => ASK_WINDOW,
   CALM_SWING: () => CALM_SWING,
+  CHAIN_XP_VALUES: () => CHAIN_XP_VALUES,
   DRINKS_PER_HOUR: () => DRINKS_PER_HOUR,
   INPUT_BOOK_HOURS: () => INPUT_BOOK_HOURS,
   LEVELING_SKILLS: () => LEVELING_SKILLS,
@@ -1860,8 +1886,11 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     const best = bestTeas(action, who, data, market, evaluate, teaScore);
     let shown = teaMode === "best" ? best.result : current;
     if (action.function === ALCHEMY_FUNCTION) {
-      const chained2 = alchemyChain(shown, who, data, market, chainCaches);
-      if (chained2 && teaScore(chained2) > teaScore(shown) + 1e-12) shown = chained2;
+      const single = shown;
+      for (const xpValue of CHAIN_XP_VALUES) {
+        const chained2 = alchemyChain(single, who, data, market, chainCaches, { xpValue });
+        if (chained2 && teaScore(chained2) > teaScore(shown) + 1e-12) shown = chained2;
+      }
     }
     const recycled = decomposeCraft(shown, who, data, market);
     if (recycled && teaScore(recycled) > teaScore(shown) + 1e-12) shown = recycled;
@@ -1919,7 +1948,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, XP_PER_DAY, coinsPerXp, coinsPer, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -1967,6 +1996,7 @@ var init_skilling = __esm({
     teasByData = /* @__PURE__ */ new WeakMap();
     meanCount2 = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
     daily = (result) => ({ ...result, goldPerDay: result.profitPerHour * HOURS_PER_DAY, xpPerDay: result.xpPerHour * HOURS_PER_DAY });
+    CHAIN_XP_VALUES = [0, 3, 10, 30, 100];
     XP_PER_DAY = (r) => r.xpPerDay;
     coinsPerXp = (r) => coinsPer(r, XP_PER_DAY);
     coinsPer = (r, xpOf) => r.valid && xpOf(r) > 0 ? -r.goldPerDay / xpOf(r) : Infinity;
@@ -2164,7 +2194,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.96.0" : "dev";
+    VERSION = true ? "0.97.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3700,7 +3730,7 @@ var EnemyRespawnEvent = class _EnemyRespawnEvent extends combatEvent_default {
 };
 var enemyRespawnEvent_default = EnemyRespawnEvent;
 
-// ../../../node_modules/heap-js/dist/heap-js.es5.js
+// node_modules/heap-js/dist/heap-js.es5.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve) {

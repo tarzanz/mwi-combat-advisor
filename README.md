@@ -234,7 +234,22 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     hour (solved until the choices settle; an hour is never counted below 0, so a chain that loses gold doesn't spend
     time just to lose less). When the chain suits the focus better, the row is ranked by it: gold and XP per hour of
     the whole chain, *⛓ then Transmute Sunstone, …* under its name, and *⛓ Further* lists each step an hour, what is
-    sold, and the gold against selling it all. ▶ starts the row's own action; *How many* plans it for the chain's hours.
+    sold, the gold and XP against selling it all, and what continuing each item costs a point of XP against selling
+    it (c/XP). The further steps' coins and catalysts are inputs of the row (*⛓ for the further steps* in *Each
+    action uses*), so *How many*, its coins in and 🛒 Materials cover the whole chain. Levelling at a price: the chain
+    is also worked out with an XP worth 3, 10, 30 and 100 coins (a step that loses a little gold but gives XP counts
+    then), and the skill's focus picks among them. *How many* plans it for the chain's hours.
+    **⛓ Run chain** (▶ is then the row's own action alone) opens a small panel that keeps the action queue filled
+    with the chain: every item of it is a job without a count (∞) – it runs until that item is used up, the ones the
+    chain makes meanwhile too, and the next job takes over. **▶ Transmute Heal ∞ (12)** opens Alchemy with the next
+    item you have, its catalyst and ∞; you tap the game's *Add to queue*. An item the chain hasn't made yet shows up
+    a minute or so in. Your endless job (Asteroid Belt foraging, …; the last job without a count when the chain
+    starts, or the first queued later) is the reserve: a slot is kept for it, **▶ Asteroid Belt ∞** puts it back when
+    it's gone, and since the game adds a job at the end, **⇅ Put Asteroid Belt last** moves it behind the chain's jobs
+    (when it runs first, **⇅ Start Flame Arrow before Asteroid Belt**) – one move a tap, sent in that tap. The queue's
+    size is the game's (the running job counts). The panel shrinks to a ⛓ icon (➖) with the chain's jobs in the
+    queue and a red dot when there is something to do; when the chain has run dry it lists what to sell (🏪). What is
+    left when you end it (✕) stays in the inventory for the next batch.
     **Enhanced items:** equipment you have, or can buy, at +1 and up is decomposed as a row of its own (*Decompose
     Cheese Sword +5*): the same materials, plus round(2 × (0.5 + 0.1 × 1.05^item level) × 2^+level) Enhancing Essence
     on a success (the game client's formula). One for sale is bought at its ask at that +level – until you have opened it on the
@@ -698,6 +713,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   bigger margin on a swinging price): what is listed up to it is bought at once, the rest waits as a buy order at
   that price. It follows the job whose *🛒 Materials* you tapped last, else the highest-ranked job using the
   material (open the Skilling tab first).
+- **Dots in the inventory**, top right of an item: 🟢 gear one of your loadouts wears (at the saved +level with
+  exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
+  what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
+  in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
 - **🧭 Sell all · 8 h price** – in an item's menu (the one with *View Marketplace*, e.g. tapping it in the
   inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the
   quantity at Max and the price at the window's **<8h** price, with a line on top saying what was filled in
