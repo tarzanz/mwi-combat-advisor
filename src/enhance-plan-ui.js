@@ -187,7 +187,7 @@ function detailHtml(plan, t) {
     });
     const cart = (outcome, label) => {
         const list = outcome ? outcome.list.filter((n) => n.itemHrid !== COIN && n.short > 0).map((n) => ({ hrid: n.itemHrid, quantity: n.short })) : [];
-        return list.length ? `<button class="mwia-guide-cart" data-plan-cart="${esc(JSON.stringify(list))}" title="Adds to the MWITools cart: ${esc(list.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label}</button>` : "";
+        return list.length ? `<button class="mwia-guide-cart" data-plan-cart="${esc(JSON.stringify(list))}" title="Adds to the 🛒 cart: ${esc(list.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label}</button>` : "";
     };
     const protectHave = t.protect ? base.list.find((n) => n.protection)?.have || 0 : 0;
     const set = `<button class="mwia-guide-cart" data-plan-set="${t.target}"${t.protect && protectHave > 0 ? ` data-protect="${esc(t.protect.itemHrid)}" data-from="${t.protect.from}"` : ""}>▶ Set +${t.target}${t.protect ? (protectHave > 0 ? ` and protection from +${t.protect.from}` : "") : ""}</button>`;

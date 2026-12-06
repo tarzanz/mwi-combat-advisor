@@ -25,3 +25,5 @@
 !pi/combat-plan-store.mjs
 !dist/pi-labyrinth-combat.mjs
 !dist/pi-combat-plan.mjs
+!src/cart.js
+!pi/cart-store.mjs

@@ -125,7 +125,7 @@ const ui = {
     workerSource: null,
     win: null,
     notice: null,
-    cartItems: new Map(), // button id -> items for the MWITools cart (rebuilt on every render)
+    cartItems: new Map(), // button id -> items for the 🛒 cart (rebuilt on every render)
     skillingLoad: null, // { loading, error } while the Skilling tab fetches game data and prices
     returnRow: null, // Skilling row to scroll back to when the panel opens again
     marketWatch: null, // timer waiting for the marketplace to close
@@ -510,7 +510,7 @@ async function addPlanToCart(items) {
     try {
         const outcome = await addToCart(ui.win, items);
         const n = outcome.added.length + outcome.updated.length;
-        ui.notice = { level: outcome.failed.length ? "warn" : "info", text: `${n} added to the MWITools cart${outcome.present.length ? `, ${outcome.present.length} already there` : ""}${outcome.failed.length ? `, ${outcome.failed.length} failed` : ""}.` };
+        ui.notice = { level: outcome.failed.length ? "warn" : "info", text: `${n} added to the 🛒 cart${outcome.present.length ? `, ${outcome.present.length} already there` : ""}${outcome.failed.length ? `, ${outcome.failed.length} failed` : ""}.` };
     } catch (error) {
         ui.notice = { level: "warn", text: error.message || String(error) };
     }
@@ -953,7 +953,7 @@ function upgradeNotes(c, base) {
     return notes.join(" ");
 }
 
-// ---------- MWITools shopping cart ----------
+// ---------- 🛒 cart ----------
 
 // What to put in the cart for one suggestion. Consumables: enough for a day of combat.
 function cartItems(c) {
@@ -1025,7 +1025,7 @@ function cartButton(items, label = "🛒 Add") {
     if (!items.length) return "";
     const id = String(ui.cartItems.size + 1);
     ui.cartItems.set(id, items);
-    return `<button class="mwia-cart-btn" data-action="cart-add" data-cart="${id}" title="Add to the MWITools shopping cart: ${esc(items.map(cartLabel).join(", "))}">${label}</button>`;
+    return `<button class="mwia-cart-btn" data-action="cart-add" data-cart="${id}" title="Add to the 🛒 cart: ${esc(items.map(cartLabel).join(", "))}">${label}</button>`;
 }
 
 async function sendToCart(id) {

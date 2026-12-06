@@ -218,7 +218,7 @@ function render() {
     // The catalysts what you hold of the chain still uses – the books you had before it too.
     for (const c of st.catalysts) {
         if (!c.short && R.collapsed) continue;
-        const cart = c.short ? ` <button class="mwia-cart-btn" data-achain="cart" data-item="${esc(c.itemHrid)}" data-count="${c.short}" title="Adds ${n(c.short)} ${esc(itemName(c.itemHrid))} to the MWITools cart">🛒 ${n(c.short)}</button>` : "";
+        const cart = c.short ? ` <button class="mwia-cart-btn" data-achain="cart" data-item="${esc(c.itemHrid)}" data-count="${c.short}" title="Adds ${n(c.short)} ${esc(itemName(c.itemHrid))} to the 🛒 cart">🛒 ${n(c.short)}</button>` : "";
         html += `<div class="${c.short ? "mwia-notice mwia-notice-warn" : "mwia-dim"}">${esc(itemName(c.itemHrid))}: ${n(c.have)} · what you hold of the chain uses ~${n(c.need)}${c.short ? ` – ${n(c.short)} short (the jobs go on without, at lower odds)` : ""}${cart}</div>`;
     }
     if (!R.collapsed) {
@@ -270,7 +270,7 @@ function onClick(event) {
         const item = { hrid: button.dataset.item, quantity: Number(button.dataset.count) || 0, enhancementLevel: 0 };
         if (!(item.quantity > 0)) return;
         addToCart(R.win, [item])
-            .then((outcome) => setNotice(outcome.failed.length ? "warn" : "ok", outcome.failed.length ? "Couldn't add it to the MWITools cart." : `Cart: ${n(item.quantity)} ${itemName(item.hrid)}.`))
+            .then((outcome) => setNotice(outcome.failed.length ? "warn" : "ok", outcome.failed.length ? "Couldn't add it to the 🛒 cart." : `Cart: ${n(item.quantity)} ${itemName(item.hrid)}.`))
             .catch((error) => setNotice("bad", error.message));
     } else if (action === "market") {
         if (!openMarketplace(R.win, button.dataset.item, 0)) setNotice("warn", "Could not open the marketplace – open it yourself.");

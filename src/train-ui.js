@@ -264,7 +264,7 @@ function render() {
         };
         if (buyable.length) {
             html += `<p><b>Missing materials:</b> ${buyable.map((s) => `${esc(s.name)} ×${n(s.need)}${gatherButton(s)}`).join(", ")}
-              <button class="mwia-cart-btn" data-train="cart" title="Add the missing materials to the MWITools shopping cart">🛒 Add to cart</button></p>`;
+              <button class="mwia-cart-btn" data-train="cart" title="Add the missing materials to the 🛒 cart">🛒 Add to cart</button></p>`;
         }
         if (coins) html += `<p class="mwia-warn">Coins short: ${n(coins.need)}</p>`;
         for (const warning of train.warnings) html += `<p class="mwia-warn">⚠ ${esc(warning)}</p>`;

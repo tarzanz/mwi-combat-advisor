@@ -256,7 +256,7 @@ export function adviceEntry(result, fight, loadout, settings) {
     };
 }
 
-// What to put in the MWITools cart for that many hours: every advised drink and food at
+// What to put in the 🛒 cart for that many hours: every advised drink and food at
 // the pace the simulation used it, less what you have.
 export function cartItems(entry, hours, haveOf = have) {
     const wanted = [...entry.final.drinks, ...entry.final.food].filter(Boolean);
@@ -626,7 +626,7 @@ const statusHtml = () => (g.status ? `<div class="mwia-guide-status">${esc(g.sta
 function cartButton(items, hours) {
     if (!items.length) return `<button class="mwia-guide-cart" disabled title="You have enough for ${hours} h">✓ ${hours} h</button>`;
     const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ");
-    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">🛒 ${hours === null ? "What to buy" : `${hours} h`}</button>`;
+    return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(title)}">🛒 ${hours === null ? "What to buy" : `${hours} h`}</button>`;
 }
 
 // Red: an ability, drink or food in the panel that the advice takes out.

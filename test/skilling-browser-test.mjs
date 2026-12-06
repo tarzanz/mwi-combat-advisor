@@ -11,6 +11,7 @@ import { fixtureCharacter } from "./fixture-character.js";
 import { NEAR_LEVELS, PLAN_MODES, RISKY_MARGIN, heldStock, levelProgress, liquidityRating, marketPricer, rankSkilling, skillingCharacter, usableTeas } from "../src/skilling.js";
 import { rankUpgrades, toolTiers } from "../src/skilling-upgrades.js";
 import { shortCoins } from "../src/format.js";
+import { CART_SHIM } from "./cart-shim.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const [shotDir = "/tmp"] = process.argv.slice(2);
@@ -103,7 +104,7 @@ const coinText = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const rowGold = (e) => `${coinText(e.goldPerDay * (e.suggestion?.count && e.fill < 1 ? e.fill : 1))}/day`;
 
 const MOBILE = !!process.env.MOBILE;
-const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script>
+const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script><script>${CART_SHIM}</script>
 <style>body{background:#0b0e1a;color:#ddd;font-family:sans-serif}</style></head><body>
 <script>
   const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
@@ -649,7 +650,7 @@ try {
     await page.evaluate(() => (window.cart = []));
     await page.evaluate(() => [...document.querySelectorAll("#equipment .mwia-tool-list li")].find((li) => /Azure Needle/.test(li.textContent)).querySelector("button").click());
     await page.waitForFunction(() => /Cart: added Azure Needle/.test(document.querySelector(".mwia-tool-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);
-    check("a tool goes to the cart", JSON.stringify(await page.evaluate(() => window.cart)) === JSON.stringify([{ itemHrid: "/items/azure_needle", enhancementLevel: 0, quantity: 1, source: "manual" }]));
+    check("a tool goes to the cart", JSON.stringify(await page.evaluate(() => window.cart)) === JSON.stringify([{ itemHrid: "/items/azure_needle", enhancementLevel: 0, quantity: 1 }]));
     await page.$eval("#equipment", (n) => n.scrollIntoView()).catch(() => null);
     await page.screenshot({ path: path.join(shotDir, "skilling-9-tools.png") });
     await page.evaluate(() => document.getElementById("equipment").remove());

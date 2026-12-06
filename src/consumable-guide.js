@@ -1,7 +1,7 @@
 // A box in the game's action window: which teas (skilling, Enhancing and
 // Alchemy – for the item in the slot) or coffees and food (combat) to have in
 // the slots for this action, as the advisor worked them out, with a button
-// that puts what you lack in the MWITools cart.
+// that puts what you lack in the 🛒 cart.
 
 import { actionName, getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
@@ -153,7 +153,7 @@ function itemLine(kind, hrid, extra = "") {
 function cartButton(items, label) {
     if (!items.length) return "";
     const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", ");
-    return `<button class="mwia-guide-cart" data-guide-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(title)}">${label}</button>`;
+    return `<button class="mwia-guide-cart" data-guide-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(title)}">${label}</button>`;
 }
 
 // The materials and teas for count actions with the advised teas, less what you

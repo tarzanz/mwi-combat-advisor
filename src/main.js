@@ -4,6 +4,7 @@ import { mountUI } from "./ui.js";
 import { mountPlanTrain } from "./train-ui.js";
 import { mountEnhanceLoop } from "./enhance-loop-ui.js";
 import { mountAlchemyRun } from "./alchemy-run-ui.js";
+import { mountCart } from "./cart-ui.js";
 import { startItemDots } from "./item-dots.js";
 import { startPriceHistory } from "./price-history-ui.js";
 import { startListingPrices } from "./listing-price-ui.js";
@@ -35,6 +36,7 @@ function mount() {
     mountPlanTrain(win);
     mountEnhanceLoop(win);
     mountAlchemyRun(win);
+    mountCart(win);
     startPriceHistory(win);
     startListingPrices(win);
     startQuickSell(win);

@@ -140,6 +140,15 @@ For a log entry the result that saw more of the job wins (more actions, a later 
 for a buy order the one that saw more of it filled. `GET /jobs?after=<seq>` sends the
 ones kept since (each kept record gets the next `seq`).
 
+## The 🛒 cart
+
+Switched on with the orders (`MWIA_ORDERS=1`). Each linked device sends its whole
+cart (`POST /cart` with `character` and `cart`) a few seconds after a change and
+when the cart is opened; the Pi merges it with what it has and sends the result
+back, item by item – the later change wins, and a removed item stays a month as a
+tombstone so the removal reaches every device. `GET /cart?character=<id>` reads it.
+Kept in `data/cart.json`, one cart per character (at most 20).
+
 ## Labyrinth attempts
 
 Switched on with the orders (`MWIA_ORDERS=1`). Every room you fight or skill in the

@@ -32,6 +32,7 @@ import { MAX_SNAPSHOT_BYTES, openPlanStore } from "./plan-store.mjs";
 import { MAX_SIM_BYTES, openLabyrinthSim } from "./labyrinth-sim-store.mjs";
 import { MAX_COMBAT_BYTES, MAX_COMBAT_DATA_BYTES, openLabyrinthCombat } from "./labyrinth-combat-store.mjs";
 import { oneAtATime } from "./one-at-a-time.mjs";
+import { MAX_CART_BYTES, openCartStore } from "./cart-store.mjs";
 import { MAX_COMBAT_PLAN_BYTES, openCombatPlan } from "./combat-plan-store.mjs";
 
 const DATA = process.env.MWIA_DATA || "/data";
@@ -99,6 +100,7 @@ function serve() {
     const orders = ORDERS ? openOrderStore(DATA) : null;
     const jobs = ORDERS ? openJobStore(DATA) : null;
     const labyrinth = ORDERS ? openLabyrinthStore(DATA) : null;
+    const carts = ORDERS ? openCartStore(DATA) : null;
     // The heavy jobs (the plan, the Labyrinth runs) go one at a time.
     const plans = ORDERS ? openPlanStore(DATA, { typical: store.typical, log, gate: oneAtATime }) : null;
     const labyrinthSim = ORDERS ? openLabyrinthSim(DATA, { log, gate: oneAtATime }) : null;
@@ -258,6 +260,15 @@ function serve() {
                 res.mwiaEvents = result.ok ? `combat plan${result.started ? " run" : ""}` : "bad";
                 return send(result.ok ? 200 : 400, result);
             }
+            // A device's 🛒 cart: merged with what the Pi has, and the result sent back (switched on with the orders).
+            if (req.method === "POST" && url.pathname === "/cart" && carts) {
+                if (!authorized(req)) return send(401, { error: "wrong or missing key" });
+                const body = await readJson(req, MAX_CART_BYTES);
+                if (!body) return send(413, { error: "too big" });
+                const result = carts.put(body);
+                res.mwiaEvents = result.ok ? `cart${result.changed ? " changed" : ""}` : "bad";
+                return send(result.ok ? 200 : 400, result);
+            }
             // What a device sees of your character, for the 📈 plan (switched on with the orders).
             if (req.method === "POST" && url.pathname === "/snapshot" && plans) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
@@ -267,7 +278,7 @@ function serve() {
                 res.mwiaEvents = result.ok ? `snapshot${body.data ? "+data" : ""}${body.run ? "+run" : ""}` : "bad";
                 return send(result.ok ? 200 : 400, result);
             }
-            if (req.method !== "GET") return send(405, { error: ORDERS ? "GET, or POST to /orders, /jobs, /labyrinth, /labyrinth/states, /labyrinth/sim, /labyrinth/combat, /labyrinth/combat/data, /combat-plan or /snapshot" : "GET only" });
+            if (req.method !== "GET") return send(405, { error: ORDERS ? "GET, or POST to /orders, /jobs, /labyrinth, /labyrinth/states, /labyrinth/sim, /labyrinth/combat, /labyrinth/combat/data, /combat-plan, /cart or /snapshot" : "GET only" });
             if (url.pathname === "/plan" && plans) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
                 return send(200, plans.get(url.searchParams.get("character")));
@@ -288,6 +299,10 @@ function serve() {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
                 return send(200, labyrinth.since(url.searchParams.get("after")));
             }
+            if (url.pathname === "/cart" && carts) {
+                if (!authorized(req)) return send(401, { error: "wrong or missing key" });
+                return send(200, carts.get(url.searchParams.get("character")));
+            }
             if (url.pathname === "/jobs" && jobs) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
                 return send(200, jobs.since(url.searchParams.get("after")));
@@ -296,7 +311,7 @@ function serve() {
             if (url.pathname === "/status") return send(200, { ok: true, newest: store.status().newest, lastError: health.lastError });
             if (url.pathname !== "/history") return send(404, { error: "not found" });
             if (!authorized(req)) return send(401, { error: "wrong or missing key" });
-            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, plan: plans ? plans.status() : null } });
+            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, cart: !!carts, plan: plans ? plans.status() : null } });
         } catch (error) {
             if (error.status === 400) return send(400, { error: "not JSON" });
             log("request failed:", error);

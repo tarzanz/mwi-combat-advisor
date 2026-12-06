@@ -1,7 +1,7 @@
 // The Task Board in a real browser: three task cards as the game draws them (Cooking - Donut,
 // Milking - Cow, Defeat - Fly). The production and gathering cards get a box with the time
 // left, what to buy, what it sells for, the reward and the balance; 🛒 puts the missing
-// materials in the MWITools cart (a stand-in) straight from the card's line; a quests_updated
+// materials in the 🛒 cart straight from the card's line; a quests_updated
 // moves the progress. The combat card checks the loadouts against the Fly by itself, says
 // whether to fight or reroll and keeps the check across a reload; with the switch above the
 // list off, a new fight waits for a tap.
@@ -12,6 +12,7 @@ import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
+import { CART_SHIM } from "./cart-shim.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const [shotDir] = process.argv.slice(2);
@@ -52,7 +53,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   window.MWITools = { shopping: { ready: true, cart: [],
     getCartItem(hrid, level) { return this.cart.find((i) => i.itemHrid === hrid && i.enhancementLevel === level) || null; },
     addToCart(list) { for (const i of list) { const had = this.getCartItem(i.itemHrid, i.enhancementLevel); if (had) had.quantity += i.quantity; else this.cart.push({ ...i }); } return { ok: true }; } } };
-</script><script src="/advisor.user.js"></script></head>
+</script><script src="/advisor.user.js"></script><script>${CART_SHIM}</script></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">Tasks${board}</div>
 <script>
   const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
@@ -128,7 +129,7 @@ try {
     await page.evaluate(() => document.querySelector(".mwia-task-box summary").click());
     await page.evaluate(() => document.querySelector(".mwia-task-box .mwia-task-row > [data-task-cart]").click());
     await page.waitForFunction(() => /Cart:/.test(document.querySelector(".mwia-task-box")?.innerText || ""), { timeout: 5000 });
-    const cart = await page.evaluate(() => window.MWITools.shopping.cart.map((i) => [i.itemHrid, i.quantity]));
+    const cart = await page.evaluate(() => window.cart.map((i) => [i.itemHrid, i.quantity]));
     const want = { "/items/egg": 80, "/items/wheat": 180, "/items/sugar": 720 };
     check("🛒 puts what you lack in the cart", cart.length === 3 && cart.every(([h, q]) => want[h] === q), JSON.stringify(cart));
 

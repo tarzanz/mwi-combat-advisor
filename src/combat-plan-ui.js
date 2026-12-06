@@ -75,7 +75,7 @@ export function consumablesToBuy(phase, have) {
     });
 }
 
-// Everything the first combat phase needs that you don't have yet, for the MWITools cart.
+// Everything the first combat phase needs that you don't have yet, for the 🛒 cart.
 export function missingForCart(phase, have) {
     const items = [];
     for (const b of phase.buys || []) {
@@ -200,7 +200,7 @@ function nextHtml(result, setups) {
     parts.push(`<div class="mwia-cp-next">`);
     parts.push(`<p><b>Then fight in ${zoneText(fight.zone)}</b> for ${dayText(fight.to - fight.from)} days – ${fight.rates.levelsPerDay.toFixed(2)} levels a day, ${coins(fight.rates.profitPerHour)}/h.</p>`);
     parts.push(head(1, "Buy", buys) + (buys.length ? `<ul class="mwia-cp-list">${buys.join("")}</ul>` : `<p class="mwia-dim">Nothing to buy.</p>`));
-    if (cart.length) parts.push(`<button class="mwia-btn" data-action="cplan-cart" title="${esc(cart.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", "))}">🛒 Add the ${cart.length} missing to the MWITools cart</button>`);
+    if (cart.length) parts.push(`<button class="mwia-btn" data-action="cplan-cart" title="${esc(cart.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", "))}">🛒 Add the ${cart.length} missing to the 🛒 cart</button>`);
     parts.push(head(2, `Loadout ${game ? `“${esc(game.name)}”` : ""}`, loadout) + (game ? `<ul class="mwia-cp-list">${loadout.join("")}</ul>` : `<p class="mwia-warn">The loadout the plan was made for isn't among yours any more – pick one under Loadout.</p>`));
     parts.push(head(3, "Triggers", triggers) + (triggers.length ? `<ul class="mwia-cp-list">${triggers.join("")}</ul><p class="mwia-dim">The loadout's ⚙ in the game opens its trigger window; ▶ Fill in there puts these in, and you tap Save.</p>` : `<p class="mwia-dim">No triggers to set.</p>`));
     parts.push(head(4, "Fight", [row(zoneGood, "")]) + `<ul class="mwia-cp-list">${row(zoneGood, `${zoneText(fight.zone)}${queued && !zoneGood ? ` <span class="mwia-dim">(queued now: ${zoneText(queued)})</span>` : ""}`)}</ul>`);

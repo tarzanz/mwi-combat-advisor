@@ -268,7 +268,7 @@ function actionHtml(quest, e, token, have, settings, who, data) {
         <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
     const missingCost = toBuy.reduce((sum, b) => sum + b.quantity * (priceOf.get(b.hrid) || 0), 0);
     const title = toBuy.map((b) => `${n(b.quantity)} ${itemName(b.hrid)}`).join(", ");
-    const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds to the MWITools cart: ${esc(title)}">🛒 ${coins(missingCost)}</button>` : "";
+    const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds to the 🛒 cart: ${esc(title)}">🛒 ${coins(missingCost)}</button>` : "";
     return `<div class="mwia-task-row">${details(id, summary, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
 }
 

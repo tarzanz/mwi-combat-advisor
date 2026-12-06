@@ -2,7 +2,7 @@
 // (behind a skilling job) that names the "Ranged" loadout; with "Magic" open the box says
 // to open Ranged; with Ranged open it simulates that loadout in the zone by itself, lists
 // the abilities, drinks and food to use, marks what to take out, and 🛒 8 h / 24 h put the
-// drinks and food in the MWITools cart (a stand-in here) topped up to that many hours.
+// drinks and food in the 🛒 cart topped up to that many hours.
 // After a reload the advice comes from the browser, without simulating again.
 // Usage: BROWSER_PATH=<chromium> node test/loadout-advice-browser-test.mjs [screenshot-dir]
 import { readFileSync, readdirSync } from "node:fs";
@@ -11,6 +11,7 @@ import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
+import { CART_SHIM } from "./cart-shim.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const [shotDir] = process.argv.slice(2);
@@ -75,7 +76,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   window.MWITools = { shopping: { ready: true, cart: [],
     getCartItem(hrid, level) { return this.cart.find((i) => i.itemHrid === hrid && i.enhancementLevel === level) || null; },
     addToCart(list) { for (const i of list) { const had = this.getCartItem(i.itemHrid, i.enhancementLevel); if (had) had.quantity += i.quantity; else this.cart.push({ ...i }); } return { ok: true }; } } };
-</script><script src="/advisor.user.js"></script></head>
+</script><script src="/advisor.user.js"></script><script>${CART_SHIM}</script></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">Fake game ${battle}
   <div id="loadouts" style="width:${MOBILE ? 340 : 560}px">${panelRows(character.characterLoadoutMap[3])}</div></div>
 <script>
@@ -203,7 +204,7 @@ try {
         }
         await button.click();
         await page.waitForFunction(() => /Cart:/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 5000 });
-        const cart = await page.evaluate(() => window.MWITools.shopping.cart.map((i) => ({ hrid: i.itemHrid, quantity: i.quantity })));
+        const cart = await page.evaluate(() => window.cart.map((i) => ({ hrid: i.itemHrid, quantity: i.quantity })));
         const ok = want.every((w) => cart.find((c) => c.hrid === w.hrid)?.quantity === w.quantity);
         check(`🛒 ${hours} h tops the cart up to ${hours} hours`, ok, `cart ${JSON.stringify(cart)}, wanted ${JSON.stringify(want)}`);
     }

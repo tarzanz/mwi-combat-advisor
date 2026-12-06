@@ -18,6 +18,7 @@ import { deviceName, dropQueued, onOrderEvents, queuedOrders } from "./order-log
 import { jobsForPi, jobsFromPi, jobsPiSeq, jobsSentToPi, onJobsChanged, useJobSync } from "./job-log.js";
 import { attemptsForPi, attemptsFromPi, attemptsPiSeq, attemptsSentToPi, onAttemptsChanged } from "./labyrinth-log.js";
 import { onStatesChanged, statesForPi, statesSentToPi } from "./labyrinth-states.js";
+import { cartForPi, cartFromPi, cartSyncStatus, onCartChanged } from "./cart-ui.js";
 
 const CONFIG_KEY = "mwia-pi";
 const SYNC_EVERY_MS = 15 * 60 * 1000;
@@ -34,12 +35,15 @@ const ATTEMPT_BATCH = 100;
 // doesn't live long in the background).
 const STATE_BATCH = 10;
 const STATES_AFTER_MS = 5 * 1000;
+// The 🛒 cart: a few seconds after a change, when it opens, and on coming back to the page.
+const CART_AFTER_MS = 4 * 1000;
+const CART_FRESH_MS = 5 * 1000;
 
 // status: ok (null before the first try), at: the last good sync, error, newest: the Pi's newest file, piError: its own last fetch error,
 // orders: null (the Pi doesn't take them) or { at: the last send, sent: in it, waiting, error }.
 // jobs, labyrinth: null (the Pi doesn't take them) or { at: the last sync, error }; plan: whether the Pi makes 📈 plans; combatPlan: ⚔ combat plans.
-const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false };
-const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
+const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null };
+const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
 
 // A link from the server: saves its address and key, then takes them out of the address bar.
 export function readPairing(win) {
@@ -73,6 +77,7 @@ export function onPiSync(listener) {
 export function unlinkPi() {
     localStorage.removeItem(CONFIG_KEY);
     p.status = { ...NO_STATUS };
+    cartSyncStatus({ linked: false, at: null, error: "" });
     notify(false);
 }
 
@@ -94,13 +99,20 @@ export function startPiSync() {
         clearTimeout(p.statesTimer);
         p.statesTimer = setTimeout(syncLabyrinth, STATES_AFTER_MS);
     });
+    onCartChanged((why) => {
+        clearTimeout(p.cartTimer);
+        if (!p.status.cart) return;
+        p.cartTimer = setTimeout(syncCart, why === "opened" ? 0 : CART_AFTER_MS);
+    });
     // The Loot & XP Log reads the Pi first, when it takes jobs.
     useJobSync(() => (piConfig() && p.status.jobs ? syncJobs() : Promise.resolve()));
     setTimeout(syncNow, FIRST_SYNC_MS);
     setInterval(syncNow, SYNC_EVERY_MS);
     // Phones pause timers in the background: catch up on return.
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && Date.now() - p.tried > SYNC_EVERY_MS) syncNow();
+        if (document.hidden) return;
+        if (Date.now() - p.tried > SYNC_EVERY_MS) syncNow();
+        else if (p.status.cart && Date.now() - (p.status.cart.at || 0) > CART_FRESH_MS) syncCart();
     });
 }
 
@@ -129,10 +141,12 @@ export function syncNow() {
             const takesLabyrinth = !!wire.status?.labyrinth;
             // The 📈 plan (horizon-sync.js) reads and sends on its own after each sync.
             const makesPlans = !!wire.status?.plan;
-            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan };
+            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null };
             if (takesOrders) await sendOrders();
             if (takesJobs) await syncJobs();
             if (takesLabyrinth) await syncLabyrinth();
+            if (p.status.cart) await syncCart();
+            else cartSyncStatus({ linked: false });
         } catch (error) {
             p.status = { ...p.status, ok: false, error: error.message || String(error) };
         } finally {
@@ -265,4 +279,34 @@ export function syncLabyrinth() {
         notify(false);
     })();
     return p.labSync;
+}
+
+// The 🛒 cart: sent whole (it is small), merged on the Pi with what other
+// devices sent, and the result merged back here.
+export function syncCart() {
+    const config = piConfig();
+    if (!config || !p.status.cart) return Promise.resolve();
+    p.cartSync ||= (async () => {
+        let error = "";
+        try {
+            const mine = cartForPi();
+            if (!mine) return;
+            const response = await fetch(`${config.url}/cart`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
+                body: JSON.stringify(mine),
+                cache: "no-store",
+                signal: AbortSignal.timeout?.(30000),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            cartFromPi(mine.character, (await response.json()).cart);
+        } catch (e) {
+            error = e.message || String(e);
+        } finally {
+            p.cartSync = null;
+        }
+        p.status = { ...p.status, cart: { at: error ? p.status.cart?.at ?? null : Date.now(), error } };
+        cartSyncStatus({ linked: true, at: p.status.cart.at, error });
+    })();
+    return p.cartSync;
 }

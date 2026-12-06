@@ -1,7 +1,7 @@
 // ⚔ The combat plan in a real browser, linked to a real pi/server.mjs that already holds a plan
 // (written into its data folder, so nothing heavy runs): the ⚔ Plan tab shows what the plan
 // reaches and the checklist – what you have green, what is missing red – 🛒 puts what is
-// missing in the MWITools cart (a stand-in), a changed setting goes to the Pi, and the game's
+// missing in the 🛒 cart, a changed setting goes to the Pi, and the game's
 // Loadouts panel showing the plan's loadout marks its slots green and red without simulating.
 // Usage: BROWSER_PATH=<chromium> node test/combat-plan-browser-test.mjs [screenshot-dir]
 import { spawn } from "node:child_process";
@@ -12,6 +12,7 @@ import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
+import { CART_SHIM } from "./cart-shim.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const [shotDir] = process.argv.slice(2);
@@ -121,7 +122,7 @@ const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="v
   window.MWITools = { shopping: { ready: true, cart: [],
     getCartItem(hrid, level) { return this.cart.find((i) => i.itemHrid === hrid && i.enhancementLevel === level) || null; },
     addToCart(list) { for (const i of list) { const had = this.getCartItem(i.itemHrid, i.enhancementLevel); if (had) had.quantity += i.quantity; else this.cart.push({ ...i }); } return { ok: true }; } } };
-</script><script src="/advisor.user.js"></script></head>
+</script><script src="/advisor.user.js"></script><script>${CART_SHIM}</script></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">Fake game<div id="loadouts" style="width:${MOBILE ? 340 : 560}px"></div></div>
 <script>
   const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
@@ -197,8 +198,8 @@ try {
     await shot(page, `combat-plan${MOBILE ? "-mobile" : ""}.png`);
 
     await page.click('[data-action="cplan-cart"]');
-    await page.waitForFunction(() => window.MWITools.shopping.cart.length > 0);
-    const cart = await page.evaluate(() => window.MWITools.shopping.cart);
+    await page.waitForFunction(() => window.cart.length > 0);
+    const cart = await page.evaluate(() => window.cart);
     const inCart = (hrid) => cart.find((i) => i.itemHrid === hrid);
     check("🛒 puts what is missing in the cart, +level and all", inCart("/items/cheese_sword")?.enhancementLevel === 2 && inCart("/items/fireball")?.quantity === 1 && inCart("/items/wisdom_coffee")?.quantity === Math.ceil(0.2 * 72) && !inCart("/items/donut"), JSON.stringify(cart));
 

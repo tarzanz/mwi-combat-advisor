@@ -215,7 +215,7 @@ function noteHtml(advice) {
     const perTea = Math.ceil(TEA_HOURS * advice.entry.current.drinksPerHour);
     const items = advice.teas.map((hrid) => ({ hrid, quantity: perTea - have(hrid) })).filter((i) => i.quantity > 0);
     const button = items.length
-        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of teas</button>`
+        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of teas</button>`
         : "";
     return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
         <div class="mwia-dim">${TEA_HOURS} h is ${perTea} of each (${skillLabel(advice.action.type.split("/").pop())} job first in your queue).</div>
@@ -227,7 +227,7 @@ function combatNoteHtml(advice, lacking) {
     const need = (hrid) => Math.ceil(TEA_HOURS * (advice.perHour[hrid] || 0));
     const items = advice.teas.map((hrid) => ({ hrid, quantity: need(hrid) - have(hrid) })).filter((i) => i.quantity > 0);
     const button = items.length
-        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of drinks and food</button>`
+        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of drinks and food</button>`
         : "";
     return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
         <div class="mwia-dim">${TEA_HOURS} h at the pace of the advisor's Upgrades analysis for ${esc(advice.name)}.</div>

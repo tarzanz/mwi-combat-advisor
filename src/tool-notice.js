@@ -95,7 +95,7 @@ function scan() {
 }
 
 function cartButton(items, label) {
-    return `<button class="mwia-guide-cart" data-tool-cart="${esc(JSON.stringify(items))}" title="Adds to the MWITools cart: ${esc(items.map((i) => itemName(i.hrid)).join(", "))}">${label}</button>`;
+    return `<button class="mwia-guide-cart" data-tool-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => itemName(i.hrid)).join(", "))}">${label}</button>`;
 }
 
 function rowHtml(n) {

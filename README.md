@@ -86,10 +86,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **More levels (not for sale)** – +1 and +5 levels in each combat skill your style uses (never the other two
     styles' own skill), with how long they take at the XP an hour that skill gets in the zone now: to weigh a
     purchase against simply levelling. They never go on the shopping list.
-- **MWITools shopping cart** – every suggestion gets a **🛒 Add** button (and the shopping list an "add all purchases"
-  button) that puts it in the MWITools cart through its public API (`window.MWITools.shopping`), including the +N
-  enhancement level. Gear and books are added once; food and drinks as one day of combat. Something already in the
-  cart is topped up to the suggested amount rather than added twice.
+- **🛒 Cart** – the advisor's own shopping cart; MWITools' cart isn't needed. Every suggestion gets a **🛒 Add**
+  button (and the shopping list an "add all purchases" button) that puts it in the cart, at its +N enhancement level.
+  Gear and books are added once; food and drinks as one day of combat. Something already in the cart is topped up to
+  the suggested amount rather than added twice. A **🛒** button (drag it anywhere; the number on it is how many items
+  wait) opens the list: what is left to buy, ~what it costs at the cheapest asks, ▲ ▼ for the order you go through it
+  in, the quantity to change (0 or ✕ takes it out). **▶ Buy** opens the first item on the marketplace, and a bar at
+  the bottom of the marketplace takes you through the rest: ◀ ▶ step through the cart, the middle opens the item, and
+  the cart's items are outlined in the market's list. A buy window (Buy Now, Buy Listing) gets the cart's quantity
+  filled in – you check it and tap the game's own Buy or Post; what you type after stays. What your buy orders fill
+  while the page is open comes off the cart; when an item is all bought the bar says so and moves on to the next one,
+  which one tap opens (a marketplace page is a request to the game, so it goes in your own tap). Kept per character in
+  the browser, and shared between your devices through your Pi (below) when it is linked: a change goes there within
+  seconds, and opening the cart fetches the other devices' changes (the later change of an item wins).
 - **Skilling** – every gathering and production action your levels allow (milking, foraging, woodcutting,
   cheesesmithing, crafting, tailoring, cooking, brewing), ranked by gold per day, with XP per day beside it. It uses
   your levels, the buffs the game sends (house, equipment, community, guild, achievements, Moo Pass, personal) and the
@@ -157,8 +166,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   A tool the next tier replaces before it pays back – that tier unlocks at a level your skill reaches sooner (at the
   XP a day it makes with the tool) and is for sale at the tool's +level or higher – is left out, with a ⏳ line saying
   which tier unlocks when (no Crimson Shears +3 hours before Rainbow Shears unlock).
-  🛒 buttons add them to the MWITools cart. If the item stats
-  don't add up to the action speed the game reports for your gear, it says so. **🏪 Market** opens the item on the marketplace (through MWITools when it is installed), which
+  🛒 buttons add them to the 🛒 cart. If the item stats
+  don't add up to the action speed the game reports for your gear, it says so. **🏪 Market** opens the item on the marketplace (through the game's own handler), which
   also reads its order book (shown under *📦 How many*); closing the market brings the panel back on the same row. Open rows and headings stay
   open while you switch around.
   **🧪 Craft, then decompose:** a craft whose item gives more decomposed (Alchemy, with the teas in your Alchemy
@@ -212,7 +221,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     while the window stays open (outlined); the panel counts the jobs the game confirms (*2/10 queued*), ▶ Next opens
     the window again (after a full queue, say). When all are done it offers **🧪 Decompose N × +6** (Alchemy, the +target
     and the catalyst); once that is queued, **🛒 N more** adds the next round (the items, their materials and
-    protections over the attempts one takes, the catalyst) to the MWITools cart, less what you have, and **🔁 Again**
+    protections over the attempts one takes, the catalyst) to the 🛒 cart, less what you have, and **🔁 Again**
     starts over. The panel opens nothing by itself, and is kept in the browser per character over a reload.
     **➖** shrinks it to a floating 🧪 icon (only there while a loop runs, dragged anywhere like 🧭) so it doesn't
     cover the game's queue: it shows the progress (*4/14*, then *+6*), gets a red dot when the +target waits to be
@@ -283,7 +292,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   advisor's settings and focus, how many you have and a 🛒 button for the teas the job needs. With a count in the
   window's box (yours, or the one MWITools fills in from a task) it lists the **materials and teas for that many**
   instead – counted with the advised teas, not the ones in your slots now, so it doesn't matter whether you change
-  the teas before or after – with what you have and what to buy, and 🛒 puts it all in the MWITools cart. Artisan
+  the teas before or after – with what you have and what to buy, and 🛒 puts it all in the 🛒 cart. Artisan
   saves materials at random: the count covers its bad luck 999 times in 1000 (never above the full recipe), small
   jobs too. What you hold that the queue still needs – the materials and teas of the jobs with a count, enhancing
   costs, alchemy items – is held back first (a job of the same skill counted with the smaller Artisan saving of
@@ -329,7 +338,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   scores better). On the Enhancing and Alchemy pages it is the item in that job, and for Enhancing the target set
   for it; the Enhancing and Alchemy windows get the same tea box, for the item in the slot (and the target or tab). A slot with a wrong tea, or an empty one while a right tea is missing, glows red. Tap it and in the
   game's tea picker the right teas glow green ("Remove" does when a wrong tea has nothing to replace it). Right teas
-  you don't have are named in the picker, with a 🛒 button that tops all of them up to 8 hours in the MWITools cart.
+  you don't have are named in the picker, with a 🛒 button that tops all of them up to 8 hours in the 🛒 cart.
   With no job for the skill in the queue, the job you last opened in an action window (in the last half hour)
   decides – so you can set the teas for a job before you queue it; else nothing shows.
 - **Food and drink slots on the combat page** – the same marks for combat: right is what your latest *Analyze
@@ -351,7 +360,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
   (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP/h and profit over the
   loadout as it is; slots in the panel the advice takes out glow red. **🛒 8 h** and **🛒 24 h** top every advised
-  drink and food up to that many hours in the MWITools cart, at the pace the simulation used them, less what you
+  drink and food up to that many hours in the 🛒 cart, at the pace the simulation used them, less what you
   have. The advice is kept in the browser until the loadout's gear, abilities, drinks or food, the zone or the
   focus change (once you've saved the advised loadout it says ✓ without simulating again); *↻ Simulate again*
   works it out anew. Nothing is changed in the game: you set the slots and save the loadout.
@@ -466,7 +475,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - The tab shows what the plan reaches against fighting as you are (nothing bought), the skilling it puts in and
     what skilling would have earned in the combat time, every phase, and **what to do now as a checklist that turns
     green as the game shows it done**: ① buy (each piece, book, house room and the drinks and food for the phase, at
-    most 72 h, against what you hold; 🛒 puts everything missing in the MWITools cart), ② the loadout (*Loadout*: the
+    most 72 h, against what you hold; 🛒 puts everything missing in the 🛒 cart), ② the loadout (*Loadout*: the
     game loadout the plan builds in, by default the first whose weapon fits the style – every gear slot, ability in
     order, drink and food against what that loadout holds), ③ the triggers of each ability and food, ④ the fight
     queued. Red is what still differs.
@@ -647,7 +656,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   waits and says so. Progress survives a reload. Raw materials you have the level to gather (foraging, woodcutting,
   milking) become stops of their own at the start, enough actions that the average yield plus a margin covers the need
   about nine times in ten; *buy instead* / *gather* switches each one. The panel also lists the materials left to buy
-  (with a 🛒 button for the MWITools cart) and warns where your skill level is too low. Inputs are counted without Artisan Tea, so you may
+  (with a 🛒 button for the 🛒 cart) and warns where your skill level is too low. Inputs are counted without Artisan Tea, so you may
   end up with a little spare material.
 - **Material costs** – in the MWITools planning tab, every step-2 row shows what the item costs to *Buy*, to make in
   *One step* (ingredients bought) or with the *Full chain* (only raw materials bought), cheapest in green. Above
@@ -869,6 +878,8 @@ node test/leveling-test.mjs                               # Enhancing and Alchem
 node test/enhance-plan-test.mjs                           # the Enhancing plan (simulated tries, protection, stock)
 node test/enhance-loop-test.mjs                           # the enhance ⇄ decompose loop (jobs counted, phases, next round)
 node test/market-test.mjs                                 # Market tab rules in Node
+node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
+node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window, fills, moving on, shared through a real Pi
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings
 node test/pi-server-test.mjs                              # the Pi's history, server, key and CORS in Node
 node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the nightly combat rooms and simulated runs, Pi down, unlink

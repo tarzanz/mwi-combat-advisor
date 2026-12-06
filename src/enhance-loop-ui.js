@@ -233,7 +233,7 @@ function render() {
     if (st.phase === "decompose") buttons.push(button("decompose", `🧪 Decompose ${n(st.heldTarget)} × ${plus}`, `Opens Decompose with the ${n(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus} you have`));
     if (["done", "empty", "short"].includes(st.phase)) {
         if (st.heldZero > 0) buttons.push(button("again", `🔁 Again (${n(st.heldZero)})`, `A new loop with the ${n(st.heldZero)} +0 you have`));
-        if (loop.perItem?.length) buttons.push(button("cart", `🛒 ${n(loop.total)} more`, `Adds what ${n(loop.total)} more take to the MWITools cart, less what you have`));
+        if (loop.perItem?.length) buttons.push(button("cart", `🛒 ${n(loop.total)} more`, `Adds what ${n(loop.total)} more take to the 🛒 cart, less what you have`));
     }
     if (buttons.length) html += `<div class="mwia-train-buttons">${buttons.join("")}</div>`;
     if (!L.collapsed) {

@@ -498,14 +498,14 @@ export function moveQueuedAction(move) {
     return /called/.test(result);
 }
 
-// Opens the marketplace on an item: through MWITools' public API when it is
-// installed, else the game's own "go to marketplace" handler.
+// Opens the marketplace on an item: the game's own "go to marketplace"
+// handler, else MWITools' public API when it is installed.
 export function openMarketplace(win, itemHrid, level = 0) {
+    if (/called/.test(callReactHandler(["handleGoToMarketplace"], [itemHrid, level]))) return true;
     try {
         const api = win.MWITools?.shopping;
-        if (typeof api?.openMarketplace === "function" && api.openMarketplace(itemHrid, level)) return true;
+        return typeof api?.openMarketplace === "function" && !!api.openMarketplace(itemHrid, level);
     } catch {
-        // fall back to the game's handler
+        return false;
     }
-    return /called/.test(callReactHandler(["handleGoToMarketplace"], [itemHrid, level]));
 }
