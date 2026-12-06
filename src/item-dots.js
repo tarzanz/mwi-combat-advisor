@@ -1,5 +1,6 @@
-// Dots on the inventory's items, top right (the game's own lock and favourite
-// badges sit bottom left, the +level top left, the count bottom right):
+// Dots on the inventory's items, halfway down the left edge, beside the icon
+// (the corners are taken: the +level top left, MWITools' item level top right,
+// the game's lock and favourite badges bottom left, the count bottom right):
 // 🟢 green – gear one of your loadouts wears: keep it (lock it in the game's
 //    item menu and the game won't let it be sold);
 // 🟣 purple – an item of an alchemy chain (⛓ Run chain): to alchemise;

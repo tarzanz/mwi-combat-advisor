@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.97.0
+// @version      0.97.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5769,7 +5769,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.97.0" : "dev";
+  var VERSION = true ? "0.97.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7305,7 +7305,7 @@
 .mwia-loop { bottom: auto; top: 70px; }
 .mwia-launcher.mwia-loop-icon { bottom: 122px; }
 .mwia-launcher.mwia-achain-icon { bottom: 172px; }
-.mwia-dots { grid-area: 1/1; justify-self: end; align-self: start; display: flex; gap: 1px; margin: 2px 2px 0 0; pointer-events: none; z-index: 1; }
+.mwia-dots { grid-area: 1/1; justify-self: start; align-self: center; display: flex; flex-direction: column; gap: 2px; margin-left: 2px; pointer-events: none; z-index: 1; }
 .mwia-dot { display: block; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px #0b0e1a; }
 .mwia-dot-keep { background: #3fb950; }
 .mwia-dot-alchemy { background: #b083f0; }
@@ -16812,7 +16812,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.97.0" : "dev";
+  var VERSION3 = true ? "0.97.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

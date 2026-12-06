@@ -112,7 +112,7 @@ export const CSS = `
 .mwia-loop { bottom: auto; top: 70px; }
 .mwia-launcher.mwia-loop-icon { bottom: 122px; }
 .mwia-launcher.mwia-achain-icon { bottom: 172px; }
-.mwia-dots { grid-area: 1/1; justify-self: end; align-self: start; display: flex; gap: 1px; margin: 2px 2px 0 0; pointer-events: none; z-index: 1; }
+.mwia-dots { grid-area: 1/1; justify-self: start; align-self: center; display: flex; flex-direction: column; gap: 2px; margin-left: 2px; pointer-events: none; z-index: 1; }
 .mwia-dot { display: block; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px #0b0e1a; }
 .mwia-dot-keep { background: #3fb950; }
 .mwia-dot-alchemy { background: #b083f0; }

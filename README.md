@@ -713,7 +713,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   bigger margin on a swinging price): what is listed up to it is bought at once, the rest waits as a buy order at
   that price. It follows the job whose *🛒 Materials* you tapped last, else the highest-ranked job using the
   material (open the Skilling tab first).
-- **Dots in the inventory**, top right of an item: 🟢 gear one of your loadouts wears (at the saved +level with
+- **Dots in the inventory**, halfway down an item's left edge (the corners hold the +level, MWITools' item level, the lock and the count): 🟢 gear one of your loadouts wears (at the saved +level with
   exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
   what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
