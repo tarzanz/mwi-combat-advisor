@@ -138,6 +138,7 @@ export function readCombatPlan() {
     if (!config || id === null) return Promise.resolve();
     restore();
     c.reading ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const response = await fetch(`${config.url}/combat-plan?character=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(60000) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);

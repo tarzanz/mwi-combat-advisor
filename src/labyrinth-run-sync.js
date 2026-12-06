@@ -150,6 +150,7 @@ export function askRuns(settings) {
     const config = piConfig();
     if (!config) return Promise.resolve(false);
     r.sending ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             await r.prepare?.();
             const built = runRequest(settings);
@@ -201,6 +202,7 @@ export function readRuns() {
     const id = characterId();
     if (!config || id === null) return Promise.resolve();
     r.reading ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const response = await fetch(`${config.url}/labyrinth/sim?character=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(30000) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);

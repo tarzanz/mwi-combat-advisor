@@ -27,3 +27,5 @@
 !dist/pi-combat-plan.mjs
 !src/cart.js
 !pi/cart-store.mjs
+!src/progress.js
+!pi/progress-store.mjs

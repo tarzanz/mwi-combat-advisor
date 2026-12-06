@@ -113,6 +113,33 @@ export const CSS = `
 .mwia-launcher.mwia-loop-icon { bottom: 122px; }
 .mwia-launcher.mwia-achain-icon { bottom: 172px; }
 .mwia-launcher.mwia-cart-icon { bottom: 222px; }
+.mwia-progress-ranges { display: flex; gap: 4px; margin-bottom: 8px; }
+.mwia-progress-ranges .mwia-link { border: 1px solid #2c3459; border-radius: 6px; padding: 4px 10px; }
+.mwia-progress-ranges .mwia-progress-on { border-color: #7c8cff; color: #fff; background: #232a48; }
+.mwia-progress-heroes { display: flex; gap: 24px; flex-wrap: wrap; margin: 4px 0 10px; }
+.mwia-progress-hero { font-size: 24px; font-weight: 600; color: #e8ebff; line-height: 1.2; }
+.mwia-up { color: #56d364; }
+.mwia-down { color: #f47067; }
+.mwia-pchart-box { margin: 8px 0 14px; }
+.mwia-pchart-title { font-weight: 600; color: #c9d0ff; margin-bottom: 4px; }
+.mwia-pchart { position: relative; padding-left: 46px; user-select: none; -webkit-user-select: none; touch-action: pan-y; cursor: crosshair; }
+.mwia-pchart-plot { position: relative; height: 150px; }
+.mwia-pchart-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mwia-pchart-plot path { fill: none; stroke: #3e8ef7; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.mwia-pchart-grid { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(255,255,255,.07); }
+.mwia-pchart-grid span { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); font-size: 10px; color: #8189b0; white-space: nowrap; }
+.mwia-pchart-x { position: relative; height: 16px; margin-top: 4px; font-size: 10px; color: #8189b0; }
+.mwia-pchart-x span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.mwia-pchart-x span:first-child { transform: none; }
+.mwia-pchart-x span:last-child { transform: translateX(-100%); }
+.mwia-pchart-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,.35); pointer-events: none; }
+.mwia-pchart-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #3e8ef7; box-shadow: 0 0 0 2px #171b2e; pointer-events: none; }
+.mwia-pchart-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 6px; background: #0f1222; border: 1px solid #3c4677; font-size: 11px; white-space: nowrap; pointer-events: none; z-index: 2; }
+.mwia-progress-table { border-collapse: collapse; margin: 2px 0 8px; }
+.mwia-progress-table th, .mwia-progress-table td { padding: 3px 12px 3px 0; text-align: right; white-space: nowrap; }
+.mwia-progress-table th:first-child, .mwia-progress-table td:first-child { text-align: left; }
+.mwia-progress-table td[colspan] { text-align: left; white-space: normal; }
+.mwia-progress-table th { color: #8189b0; font-weight: 400; font-size: 11px; }
 .mwia-cart-list { list-style: none; padding: 0; margin: 4px 0; }
 .mwia-cart-list li { display: flex; align-items: center; gap: 4px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
 .mwia-cart-list li.mwia-cart-current { background: rgba(242,194,91,.09); }
@@ -372,8 +399,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .mwia-header .mwia-link { font-size: 20px; }
-  .mwia-tabs { flex-wrap: nowrap; overflow-x: auto; }
-  .mwia-tab { white-space: nowrap; }
+  /* The tabs at the bottom, in reach of a thumb. */
+  .mwia-header { order: 1; }
+  .mwia-body { order: 2; }
+  .mwia-tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; padding: 0 6px 2px; border-bottom: none; border-top: 1px solid #2c3459; }
+  .mwia-tab { white-space: nowrap; padding: 12px 12px 10px; border-bottom: none; border-top: 2px solid transparent; }
+  .mwia-tab.mwia-active { border-top-color: #7c8cff; }
   .mwia-body { flex: 1; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
   .mwia-settings label { flex: 1 1 140px; }
   .mwia-settings select, .mwia-settings input[type="text"] { max-width: none; width: 100%; box-sizing: border-box; }

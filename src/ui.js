@@ -74,6 +74,7 @@ import { askRuns, fittedPenalty, onRunsChange, runSetup as labyrinthRunSetup, ru
 import { runsExportLines, runsHtml } from "./labyrinth-run-ui.js";
 import { askCombatNow, combatState, onCombatChange, sendRequest as sendLabyrinthRequest, startLabyrinthCombat } from "./labyrinth-combat-sync.js";
 import { renderHorizon } from "./horizon-ui.js";
+import { progressOpened, renderProgress as renderProgressTab, startProgress } from "./progress-ui.js";
 import { horizonNews, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
 import { missingForCart, ownedNow, renderCombatPlan } from "./combat-plan-ui.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
@@ -583,6 +584,7 @@ function render() {
     else if (ui.tab === "skilling") html += renderSkillingTab();
     else if (ui.tab === "horizon") html += renderHorizon(ui.settings);
     else if (ui.tab === "cplan") html += renderCombatPlan(ui.settings, labyrinthSetups());
+    else if (ui.tab === "progress") html += renderProgressTab();
     else if (ui.tab === "market") html += renderMarketTab();
     else if (ui.tab === "labyrinth") html += renderLabyrinthTab();
     else html += renderGuide();
@@ -1578,6 +1580,7 @@ function act(target) {
         // A notice belongs to the tab it came from.
         if (ui.tab !== target.dataset.tab) ui.notice = null;
         ui.tab = target.dataset.tab;
+        if (ui.tab === "progress") progressOpened();
         render();
         return;
     }
@@ -1835,6 +1838,7 @@ export function mountUI(win, workerSource) {
         <button class="mwia-tab" data-tab="skilling">Skilling</button>
         <button class="mwia-tab" data-tab="horizon">📈 Plan</button>
         <button class="mwia-tab" data-tab="cplan">⚔ Plan</button>
+        <button class="mwia-tab" data-tab="progress">📊 Progress</button>
         <button class="mwia-tab" data-tab="market">Market</button>
         <button class="mwia-tab" data-tab="labyrinth">Labyrinth</button>
         <button class="mwia-tab" data-tab="guide">Guide</button>
@@ -1849,6 +1853,7 @@ export function mountUI(win, workerSource) {
         },
         addToCart: (items) => addToCart(ui.win, items),
     };
+    startProgress({ win, rerender: () => ui.tab === "progress" && !ui.root.classList.contains("mwia-hidden") && render() });
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);

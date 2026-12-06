@@ -122,6 +122,7 @@ export function sendSnapshot({ run = false } = {}) {
     const config = piConfig();
     if (!config || !piStatus().plan) return Promise.resolve(false);
     h.sending ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             await h.prepare?.();
             const snapshot = horizonSnapshot(horizonOptions(h.settings()));
@@ -177,6 +178,7 @@ export function readPlan() {
     const id = characterId();
     if (!config || id === null) return Promise.resolve();
     h.reading ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const response = await fetch(`${config.url}/plan?character=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(60000) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);

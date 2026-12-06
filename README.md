@@ -483,6 +483,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     and food green (as planned) or red (take it out) and lists what to put in, wear and set the triggers of – without
     simulating anything in the browser; the trigger window's ▶ Fill in fills in the plan's triggers; the combat page's
     drink and food slots glow as for the last Upgrades analysis.
+- **📊 Progress** – how your levels and what you own have grown: a point an hour while the game is open (the
+  first about 20 seconds after it loads). What you own is valued at the best bid now (the vendor's price where that
+  is more): coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
+  what waits to be collected). The tab shows both with their change over 24 h, 7 days, 30 days or all, a chart of
+  each (one scale each; touch or hover to read a moment and its change since the start), what you own split four
+  ways, and the skills: level, levels and XP gained, XP a day. The browser keeps the last two days an hour apart and
+  a point a day before that; a linked Pi (`MWIA_ORDERS=1`) keeps them all (every hour for two weeks, then every day)
+  for every device, and the tab reads them when it opens.
 - **Market** – your own orders and what to sell.
   - *Your orders*: every open sell and buy order with its standing. ✅ first in line (or sharing the price); a few
     better offers first; ⛔ behind a wall – more than a day of sales comes before yours (from the sales the price
@@ -766,7 +774,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   each with what a day (24 h) at that fight's pace gives. Tapped: the loot item by item, the food and drinks, the XP
   per skill and the time. Above the jobs, **Fights in this log** adds all the log's fights together: time, net coins
   and XP, and a day of fighting at their pace per skill.
-- **Phones** – on a narrow screen the panel fills the screen and wide tables turn into one card per row. On touch
+- **Phones** – on a narrow screen the panel fills the screen, its tabs sit at the bottom (in reach of a thumb) and wide tables turn into one card per row. On touch
   screens a tap shows the hints that a mouse would show on hover (dotted underline), the round **🧭** button (44 px on a
   touch screen, 36 px with a mouse) can be
   dragged anywhere, and fewer simulation workers run so the phone doesn't overheat. The plan train starts compact
@@ -880,6 +888,8 @@ node test/enhance-loop-test.mjs                           # the enhance ⇄ deco
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window, fills, moving on, shared through a real Pi
+node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
+node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings
 node test/pi-server-test.mjs                              # the Pi's history, server, key and CORS in Node
 node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the nightly combat rooms and simulated runs, Pi down, unlink

@@ -19,6 +19,7 @@ import { jobsForPi, jobsFromPi, jobsPiSeq, jobsSentToPi, onJobsChanged, useJobSy
 import { attemptsForPi, attemptsFromPi, attemptsPiSeq, attemptsSentToPi, onAttemptsChanged } from "./labyrinth-log.js";
 import { onStatesChanged, statesForPi, statesSentToPi } from "./labyrinth-states.js";
 import { cartForPi, cartFromPi, cartSyncStatus, onCartChanged } from "./cart-ui.js";
+import { onProgressChanged, progressForPi, progressFromPi, progressSentToPi, progressSyncStatus, progressWanted } from "./progress-ui.js";
 
 const CONFIG_KEY = "mwia-pi";
 const SYNC_EVERY_MS = 15 * 60 * 1000;
@@ -42,8 +43,8 @@ const CART_FRESH_MS = 5 * 1000;
 // status: ok (null before the first try), at: the last good sync, error, newest: the Pi's newest file, piError: its own last fetch error,
 // orders: null (the Pi doesn't take them) or { at: the last send, sent: in it, waiting, error }.
 // jobs, labyrinth: null (the Pi doesn't take them) or { at: the last sync, error }; plan: whether the Pi makes 📈 plans; combatPlan: ⚔ combat plans.
-const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null };
-const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
+const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null, progress: null };
+const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, progressTimer: null, progressSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
 
 // A link from the server: saves its address and key, then takes them out of the address bar.
 export function readPairing(win) {
@@ -78,6 +79,7 @@ export function unlinkPi() {
     localStorage.removeItem(CONFIG_KEY);
     p.status = { ...NO_STATUS };
     cartSyncStatus({ linked: false, at: null, error: "" });
+    progressSyncStatus({ linked: false, at: null, error: "" });
     notify(false);
 }
 
@@ -104,6 +106,12 @@ export function startPiSync() {
         if (!p.status.cart) return;
         p.cartTimer = setTimeout(syncCart, why === "opened" ? 0 : CART_AFTER_MS);
     });
+    // 📊 Progress: a new point goes a few seconds after it is taken; the tab opening reads the Pi's.
+    onProgressChanged((why) => {
+        clearTimeout(p.progressTimer);
+        if (!p.status.progress) return;
+        p.progressTimer = setTimeout(() => syncProgress({ read: why === "opened" }), why === "opened" ? 0 : CART_AFTER_MS);
+    });
     // The Loot & XP Log reads the Pi first, when it takes jobs.
     useJobSync(() => (piConfig() && p.status.jobs ? syncJobs() : Promise.resolve()));
     setTimeout(syncNow, FIRST_SYNC_MS);
@@ -124,6 +132,7 @@ export function syncNow() {
     const config = piConfig();
     if (!config) return Promise.resolve();
     p.running ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         p.tried = Date.now();
         let added = false;
         try {
@@ -141,12 +150,14 @@ export function syncNow() {
             const takesLabyrinth = !!wire.status?.labyrinth;
             // The 📈 plan (horizon-sync.js) reads and sends on its own after each sync.
             const makesPlans = !!wire.status?.plan;
-            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null };
+            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null };
             if (takesOrders) await sendOrders();
             if (takesJobs) await syncJobs();
             if (takesLabyrinth) await syncLabyrinth();
             if (p.status.cart) await syncCart();
             else cartSyncStatus({ linked: false });
+            if (p.status.progress) await syncProgress({ read: progressWanted() });
+            else progressSyncStatus({ linked: false });
         } catch (error) {
             p.status = { ...p.status, ok: false, error: error.message || String(error) };
         } finally {
@@ -162,6 +173,7 @@ export function sendOrders() {
     const config = piConfig();
     if (!config || !p.status.orders) return Promise.resolve();
     p.sending ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         let sent = 0;
         let error = "";
         try {
@@ -196,6 +208,7 @@ export function syncJobs() {
     const config = piConfig();
     if (!config || !p.status.jobs) return Promise.resolve();
     p.jobSync ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         let error = "";
         const headers = { Authorization: `Bearer ${config.key}` };
         try {
@@ -233,6 +246,7 @@ export function syncLabyrinth() {
     const config = piConfig();
     if (!config || !p.status.labyrinth) return Promise.resolve();
     p.labSync ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         let error = "";
         const headers = { Authorization: `Bearer ${config.key}` };
         try {
@@ -287,6 +301,7 @@ export function syncCart() {
     const config = piConfig();
     if (!config || !p.status.cart) return Promise.resolve();
     p.cartSync ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         let error = "";
         try {
             const mine = cartForPi();
@@ -309,4 +324,40 @@ export function syncCart() {
         cartSyncStatus({ linked: true, at: p.status.cart.at, error });
     })();
     return p.cartSync;
+}
+
+// 📊 Progress points: the new ones sent; read: the Pi's points read back for the tab.
+export function syncProgress({ read = false } = {}) {
+    const config = piConfig();
+    if (!config || !p.status.progress) return Promise.resolve();
+    // A read asked for while a send runs comes after it.
+    if (p.progressSync) return read ? p.progressSync.then(() => syncProgress({ read: true })) : p.progressSync;
+    p.progressSync = (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
+        let error = "";
+        const headers = { Authorization: `Bearer ${config.key}` };
+        try {
+            const mine = progressForPi();
+            if (!mine) return;
+            if (mine.points.length) {
+                const points = mine.points.slice(0, 200);
+                const sent = await fetch(`${config.url}/progress`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ character: mine.character, points }), cache: "no-store", signal: AbortSignal.timeout?.(30000) });
+                if (!sent.ok) throw new Error(`HTTP ${sent.status}`);
+                progressSentToPi(mine.character, Math.max(...points.map((x) => x.at)));
+            }
+            if (read) {
+                const response = await fetch(`${config.url}/progress?character=${encodeURIComponent(mine.character)}`, { headers, cache: "no-store", signal: AbortSignal.timeout?.(30000) });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const answer = await response.json();
+                progressFromPi(mine.character, answer.points, !!answer.compact);
+            }
+        } catch (e) {
+            error = e.message || String(e);
+        } finally {
+            p.progressSync = null;
+        }
+        p.status = { ...p.status, progress: { at: error ? p.status.progress?.at ?? null : Date.now(), error } };
+        progressSyncStatus({ linked: true, at: p.status.progress.at, error });
+    })();
+    return p.progressSync;
 }

@@ -4,7 +4,7 @@
 FROM node:22-alpine
 WORKDIR /app
 COPY package.json ./
-COPY src/price-history.js src/history-wire.js src/cart.js ./src/
+COPY src/price-history.js src/history-wire.js src/cart.js src/progress.js ./src/
 # The 📈 plan's maths, the same files as the userscript's Skilling tab.
 COPY src/horizon.js src/skilling.js src/skilling-upgrades.js src/levels.js src/alchemy.js src/alchemy-chain.js src/enhancing.js ./src/
 # The Labyrinth run simulation, the same files as the userscript's Labyrinth tab.
@@ -12,7 +12,7 @@ COPY src/labyrinth-run.js src/labyrinth-skilling.js ./src/
 # The Labyrinth's combat rooms every night: the advisor's code and the engine, bundled by build.mjs.
 # The ⚔ combat plan every night too, bundled the same way.
 COPY dist/pi-labyrinth-combat.mjs dist/pi-combat-plan.mjs ./dist/
-COPY pi/history-store.mjs pi/order-store.mjs pi/job-store.mjs pi/labyrinth-store.mjs pi/plan-store.mjs pi/planner.mjs pi/labyrinth-sim-store.mjs pi/labyrinth-sim.mjs pi/labyrinth-combat-store.mjs pi/combat-plan-store.mjs pi/one-at-a-time.mjs pi/cart-store.mjs pi/server.mjs ./pi/
+COPY pi/history-store.mjs pi/order-store.mjs pi/job-store.mjs pi/labyrinth-store.mjs pi/plan-store.mjs pi/planner.mjs pi/labyrinth-sim-store.mjs pi/labyrinth-sim.mjs pi/labyrinth-combat-store.mjs pi/combat-plan-store.mjs pi/one-at-a-time.mjs pi/cart-store.mjs pi/progress-store.mjs pi/server.mjs ./pi/
 ENV MWIA_DATA=/data PORT=8787
 EXPOSE 8787
 HEALTHCHECK --interval=5m --timeout=10s CMD wget -qO- http://127.0.0.1:8787/status >/dev/null || exit 1

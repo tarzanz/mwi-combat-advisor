@@ -149,6 +149,16 @@ back, item by item – the later change wins, and a removed item stays a month a
 tombstone so the removal reaches every device. `GET /cart?character=<id>` reads it.
 Kept in `data/cart.json`, one cart per character (at most 20).
 
+## 📊 Progress
+
+Switched on with the orders (`MWIA_ORDERS=1`). Each linked device sends a point an
+hour while the game is open (`POST /progress` with `character` and `points`): `at`,
+`lv` and `xp` per skill, and `w` – what you own in coins at the best bid: `coins`,
+`inv` (inventory), `eq` (worn), `list` (market orders). One line a point in
+`data/progress/<character>.jsonl`; `GET /progress?character=<id>` sends them thinned
+(every hour's last for two weeks, then every day's last), and the file is rewritten
+thinned when it has grown past 3,000 lines.
+
 ## Labyrinth attempts
 
 Switched on with the orders (`MWIA_ORDERS=1`). Every room you fight or skill in the

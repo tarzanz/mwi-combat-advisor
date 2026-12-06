@@ -98,6 +98,7 @@ function sendData() {
     const packed = packedData();
     if (!packed || sent(packed.hash)) return Promise.resolve();
     c.dataSending ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const body = await gzip(packed.text);
             const response = await fetch(`${config.url}/labyrinth/combat/data`, {
@@ -152,6 +153,7 @@ export function sendRequest(now, force = false) {
     const id = characterId();
     if (!config || id === null) return Promise.resolve(false);
     c.sending ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const built = labyrinthCombatRequest();
             if (built.error) throw new Error(built.error);
@@ -217,6 +219,7 @@ export function readCombat() {
     const id = characterId();
     if (!config || id === null) return Promise.resolve();
     c.reading ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
         try {
             const response = await fetch(`${config.url}/labyrinth/combat?character=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(60000) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
