@@ -779,7 +779,9 @@ The script never buys, equips or queues anything by itself; you always click the
 ## Install
 
 1. Install Tampermonkey or Violentmonkey in your browser. On an iPhone, the Orion browser can run Violentmonkey from
-   the Firefox add-on store.
+   the Firefox add-on store; in Safari, the Userscripts app (by quoid) works too – allow it for milkywayidle.com, open
+   the link below in Safari and tap Install in the extension's menu. A browser has its own storage, so link each one to
+   your Pi separately (the Pi's link, `#mwia-pi=…`, opened in that browser).
 2. Open <https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js> and
    confirm the install. Updates come from the same link; "check for updates" in the script manager fetches them.
 3. Reload the game. A small round **🧭** button appears at the bottom right (drag it anywhere on a phone).

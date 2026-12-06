@@ -57,6 +57,7 @@ const header = `// ==UserScript==
 // @match        https://www.milkywayidlecn.com/*
 // @run-at       document-start
 // @grant        none
+// @inject-into  page
 // @license      MIT
 // @homepageURL  https://github.com/tarzanz/mwi-combat-advisor
 // @downloadURL  ${UPDATE_URL}
