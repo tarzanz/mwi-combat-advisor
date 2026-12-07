@@ -316,10 +316,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   it dim). Targets that take more than 100,000 attempts on average show only the average (≈). The plan is kept for
   the item; when prices, your teas or your Enhancing change, it says so and offers to simulate again. Whether a +level
   is worth it in combat is the Labyrinth tab's *Build a loadout* (it tests +levels you enhance yourself).
-- **Better tools on the Equipment page** – under the slots a box lists every tool slot where your skill level now
-  allows a higher tier than the tool you wear (or an empty slot): the tool, its price, what it adds a day on what
-  you'd make (the top of the skill's Skilling list) and when it pays back, counting a resale at the bid (gathering and production skills), with a 🛒 button each and one for
-  all. A tool already in your inventory just says to equip it.
+- **Better tools on the Equipment page** – one line under the equipment (*⬆ 3 better tools · +5.8M/day*), placed
+  after the game's slots, never among them; tap it for the list. It names only the tools worth it: where your skill
+  level now allows a higher tier than the tool you wear (or an empty slot) and it makes more gold or XP a day on what
+  you'd make (the top of the skill's Skilling list), or a better one already in your inventory (equip it). Each with
+  its price, the gain a day and when it pays back (counting a resale at the bid), a 🛒 button each and one for all.
+  The line stays open or shut as you left it; ✕ hides it until another tool turns up.
 - **The Task Board** (Tasks → Task Board) – under each task one line says what it takes and whether it pays back;
   tap it for the rest; 🛒 with what the missing materials cost sits on the line itself. A gathering or production task: *⏱ time left · Cost … · Net …* – the time from your level,
   buffs and the teas in the skill's slots, the materials and teas at the ask, the net with what you make sold as the

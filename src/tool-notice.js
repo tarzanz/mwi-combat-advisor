@@ -1,5 +1,9 @@
 // A notice under the game's Equipment page: tools whose next tier your skill
-// level now allows, with the price, what they add a day and a cart button.
+// level now allows and that are worth it (more gold or XP a day, or a better
+// one you own and don't wear), with the price, what they add a day and a cart
+// button. One line until opened (kept), placed after the equipment grid – never
+// inside it, where it took a row of the game's slot layout and pushed the slots
+// out of sight –, and ✕ hides it until another tool turns up.
 
 import { getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
@@ -15,7 +19,29 @@ const INVENTORY = "/item_locations/inventory";
 // "View Stats" stops at the first ancestor around them.
 const GRID_ICONS = 8;
 
+const OPEN_KEY = "mwia-tool-open";
+const HIDDEN_KEY = "mwia-tool-hidden";
+
 const t = { deps: null, scanTimer: null, loading: null, key: "", notices: [], status: "" };
+
+const stored = (key) => {
+    try {
+        return localStorage.getItem(key) || "";
+    } catch {
+        return "";
+    }
+};
+const store = (key, value) => {
+    try {
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
+    } catch {
+        // not remembered
+    }
+};
+// Worth a line: a better one you own, or more gold or XP a day.
+const worthIt = (n) => n.owned || n.gainPerDay > 1 || (!(n.gainPerDay > 0) && n.xpPerDay > 1);
+const signature = (list) => list.map((n) => n.itemHrid).sort().join(",");
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const skillLabel = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
@@ -66,7 +92,7 @@ function notices() {
         }
         const who = skillingCharacter(state.character, state.items, data);
         const market = skillingMarket(settings.skillingSellAt);
-        t.notices = toolTiers(who, data, market, { equipped, owned, actionFor: (skill) => topActionHrid(settings, skill) });
+        t.notices = toolTiers(who, data, market, { equipped, owned, actionFor: (skill) => topActionHrid(settings, skill) }).filter(worthIt);
         t.key = key;
     }
     return t.notices;
@@ -78,14 +104,18 @@ function scan() {
         t.loading ||= t.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] tool notice", error)).finally(() => (t.loading = null));
         return;
     }
-    const list = grid ? notices() : [];
-    document.querySelectorAll(".mwia-tool-box").forEach((box) => (box.parentElement === grid && list.length) || box.remove());
+    const all = grid ? notices() : [];
+    // Hidden with ✕ until another tool turns up.
+    const list = all.length && stored(HIDDEN_KEY) !== signature(all) ? all : [];
+    document.querySelectorAll(".mwia-tool-box").forEach((box) => (box.previousElementSibling === grid && list.length) || box.remove());
     if (!grid || !list.length) return;
-    let box = grid.querySelector(":scope > .mwia-tool-box");
+    let box = grid.nextElementSibling?.classList.contains("mwia-tool-box") ? grid.nextElementSibling : null;
     if (!box) {
-        box = document.createElement("div");
+        box = document.createElement("details");
         box.className = "mwia-tool-box";
-        grid.appendChild(box);
+        box.open = stored(OPEN_KEY) === "1";
+        box.addEventListener("toggle", () => store(OPEN_KEY, box.open ? "1" : ""));
+        grid.insertAdjacentElement("afterend", box);
     }
     const html = boxHtml(list);
     if (box.dataset.html !== html) {
@@ -113,7 +143,8 @@ function rowHtml(n) {
 
 function boxHtml(list) {
     const buyable = list.filter((n) => !n.owned && n.price !== null);
-    return `<div class="mwia-guide-head"><b>⬆ Better tools unlocked</b> <span>MWI Advisor</span></div>
+    const gain = list.reduce((sum, n) => sum + (n.gainPerDay > 1 ? n.gainPerDay : 0), 0);
+    return `<summary class="mwia-guide-head"><b>⬆ ${list.length} better tool${list.length > 1 ? "s" : ""}${gain > 0 ? ` · <span class="mwia-ok">+${coins(gain)}/day</span>` : ""}</b> <span>MWI Advisor <button class="mwia-link mwia-tool-hide" title="Hide until another tool turns up">✕</button></span></summary>
         <ul class="mwia-tool-list">${list.map(rowHtml).join("")}</ul>
         ${buyable.length > 1 ? cartButton(buyable.map((n) => ({ hrid: n.itemHrid, quantity: 1 })), `🛒 Add all ${buyable.length} (${coins(buyable.reduce((sum, n) => sum + n.price, 0))})`) : ""}
         ${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}
@@ -121,6 +152,13 @@ function boxHtml(list) {
 }
 
 async function onClick(event) {
+    if (event.target.closest?.(".mwia-tool-box .mwia-tool-hide")) {
+        event.preventDefault();
+        event.stopPropagation();
+        store(HIDDEN_KEY, signature(t.notices));
+        scheduleScan();
+        return;
+    }
     const button = event.target.closest?.(".mwia-tool-box [data-tool-cart]");
     if (!button) return;
     event.preventDefault();

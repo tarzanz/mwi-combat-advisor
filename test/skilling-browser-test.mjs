@@ -633,26 +633,36 @@ try {
         const icons = Array.from({ length: 12 }, (_, i) => '<div class="slot"><svg><use href="/sprites/items.svg#x' + i + '"></use></svg></div>').join("");
         document.body.insertAdjacentHTML("beforeend", '<div id="equipment" style="display:grid;grid-template-columns:repeat(5,60px)"><div class="head"><button>View Stats</button></div>' + icons + '</div>');
     });
-    await page.waitForSelector("#equipment > .mwia-tool-box", { timeout: 6000 }).catch(() => null);
+    await page.waitForSelector("#equipment + .mwia-tool-box", { timeout: 6000 }).catch(() => null);
     const equippedTools = {};
     const ownedTools = {};
     for (const i of character.characterItems) {
         if (i.itemLocationHrid === "/item_locations/inventory") (ownedTools[i.itemHrid] ||= []).push(i.enhancementLevel || 0);
         else equippedTools[i.itemLocationHrid] = { itemHrid: i.itemHrid, enhancementLevel: i.enhancementLevel || 0 };
     }
-    const expTools = toolTiers(skillingCharacter(character, items(character), clientData), clientData, market("ask"), { equipped: equippedTools, owned: ownedTools, actionFor: (skill) => topOf(skill) });
-    const toolRows = await page.$$eval("#equipment .mwia-tool-list li", (list) => list.map((li) => li.textContent.replace(/\s+/g, " ").trim()));
+    const allTools = toolTiers(skillingCharacter(character, items(character), clientData), clientData, market("ask"), { equipped: equippedTools, owned: ownedTools, actionFor: (skill) => topOf(skill) });
+    // Only those worth a line: owned and not worn, or more gold or XP a day.
+    const expTools = allTools.filter((n) => n.owned || n.gainPerDay > 1 || (!(n.gainPerDay > 0) && n.xpPerDay > 1));
+    const toolBox = await page.evaluate(() => { const b = document.querySelector(".mwia-tool-box"); return b && { after: b.previousElementSibling?.id, inside: !!b.closest("#equipment"), open: b.open, summary: b.querySelector("summary")?.textContent.replace(/\s+/g, " ").trim() }; });
+    check("the tool notice: after the equipment grid, not in it, one line until opened", toolBox?.after === "equipment" && !toolBox.inside && toolBox.open === false && new RegExp(`^⬆ ${expTools.length} better tools?`).test(toolBox.summary), JSON.stringify(toolBox));
+    const toolRows = await page.$$eval(".mwia-tool-box .mwia-tool-list li", (list) => list.map((li) => li.textContent.replace(/\s+/g, " ").trim()));
     const needle = expTools.find((n) => n.itemHrid === "/items/azure_needle");
     check("equipment page lists tools a level now allows", toolRows.length === expTools.length && toolRows.some((r) => r.startsWith("Tailoring lvl 20: Cheese Needle → Azure Needle (lvl 20) · " + coinText(needle.price)))
-        && toolRows.some((r) => /^Foraging lvl 28: Azure Shears \(lvl 20\) · in your inventory – equip it/.test(r)) && !expTools.some((n) => n.type === "/equipment_types/tailoring_tool" && n.itemHrid !== "/items/azure_needle"),
+        && toolRows.some((r) => /^Foraging lvl 28: Azure Shears \(lvl 20\) · in your inventory – equip it/.test(r)) && !expTools.some((n) => n.type === "/equipment_types/tailoring_tool" && n.itemHrid !== "/items/azure_needle") && !toolRows.some((r) => /not better than/.test(r)),
         toolRows.join(" | "));
     check("a tool's gain is worked out on the skill", needle.gainPerDay > 0 && toolRows.some((r) => r.includes(`+${coinText(needle.gainPerDay)}/day, pays back in`)), String(needle.gainPerDay));
     await page.evaluate(() => (window.cart = []));
-    await page.evaluate(() => [...document.querySelectorAll("#equipment .mwia-tool-list li")].find((li) => /Azure Needle/.test(li.textContent)).querySelector("button").click());
+    await page.evaluate(() => [...document.querySelectorAll(".mwia-tool-box .mwia-tool-list li")].find((li) => /Azure Needle/.test(li.textContent)).querySelector("button").click());
     await page.waitForFunction(() => /Cart: added Azure Needle/.test(document.querySelector(".mwia-tool-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);
     check("a tool goes to the cart", JSON.stringify(await page.evaluate(() => window.cart)) === JSON.stringify([{ itemHrid: "/items/azure_needle", enhancementLevel: 0, quantity: 1 }]));
+    await page.evaluate(() => { document.querySelector(".mwia-tool-box").open = true; });
     await page.$eval("#equipment", (n) => n.scrollIntoView()).catch(() => null);
     await page.screenshot({ path: path.join(shotDir, "skilling-9-tools.png") });
+    // ✕ hides it until another tool turns up.
+    await page.evaluate(() => document.querySelector(".mwia-tool-box .mwia-tool-hide").click());
+    await new Promise((r) => setTimeout(r, 900));
+    check("✕ hides the tool notice", !(await page.$(".mwia-tool-box")) && !!(await page.evaluate(() => localStorage.getItem("mwia-tool-hidden"))));
+    await page.evaluate(() => localStorage.removeItem("mwia-tool-hidden"));
     await page.evaluate(() => document.getElementById("equipment").remove());
     await new Promise((r) => setTimeout(r, 600));
     check("the tool notice goes with the page", !(await page.$(".mwia-tool-box")));

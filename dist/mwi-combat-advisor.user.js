@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.99.0
+// @version      0.99.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2640,10 +2640,10 @@
     }
     return out;
   }
-  function decodeRecords(stored2, fields) {
+  function decodeRecords(stored3, fields) {
     const out = [];
     let previous = null;
-    for (const s3 of stored2) {
+    for (const s3 of stored3) {
       if (!s3.idx) {
         out.push(s3);
         previous = s3;
@@ -5813,7 +5813,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.99.0" : "dev";
+  var VERSION = true ? "0.99.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -5942,8 +5942,8 @@
         const db = await new Promise((resolve2, reject) => {
           const req = indexedDB.open(DB_NAME2, 1);
           req.onupgradeneeded = () => {
-            const store5 = req.result.createObjectStore(RUNS, { keyPath: "key" });
-            store5.createIndex("used", "used");
+            const store6 = req.result.createObjectStore(RUNS, { keyPath: "key" });
+            store6.createIndex("used", "used");
             req.result.createObjectStore(META2);
           };
           req.onsuccess = () => resolve2(req.result);
@@ -5957,8 +5957,8 @@
     return opening.then(async (state2) => {
       if (!state2 || state2.gen === gen) return state2?.db || null;
       const tx = state2.db.transaction(META2, "readonly");
-      const stored2 = await request2(tx.objectStore(META2).get("generation"));
-      if (stored2 !== gen) {
+      const stored3 = await request2(tx.objectStore(META2).get("generation"));
+      if (stored3 !== gen) {
         const wipe = state2.db.transaction([RUNS, META2], "readwrite");
         wipe.objectStore(RUNS).clear();
         wipe.objectStore(META2).put(gen, "generation");
@@ -5973,8 +5973,8 @@
       memory || (memory = /* @__PURE__ */ new Map());
       return keys.map((k) => memory.has(k) ? structuredClone(memory.get(k)) : null);
     }
-    const store5 = db.transaction(RUNS, "readonly").objectStore(RUNS);
-    return Promise.all(keys.map((k) => request2(store5.get(k)).then((v) => v ?? null)));
+    const store6 = db.transaction(RUNS, "readonly").objectStore(RUNS);
+    return Promise.all(keys.map((k) => request2(store6.get(k)).then((v) => v ?? null)));
   }
   async function store3(db, entries) {
     if (!entries.length) return;
@@ -7529,6 +7529,11 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-hour.mwia-guide-picked { background: #4a5bb8; border-color: #8a98e8; }
 .mwia-guide-dim { color: #8189b0; font-size: 11px; }
 .mwia-tool-box { margin: 10px 0; }
+.mwia-tool-box > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mwia-tool-box > summary::-webkit-details-marker { display: none; }
+.mwia-tool-box > summary b::before { content: "\u25B8 "; color: #8189b0; }
+.mwia-tool-box[open] > summary b::before { content: "\u25BE "; }
+.mwia-tool-hide { padding: 0 4px; margin-left: 4px; }
 .mwia-task-box { box-sizing: border-box; width: auto; flex: 0 0 auto; margin: 0 8px 8px; padding: 3px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.45 sans-serif; text-align: left; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mwia-task-box summary { cursor: pointer; }
 .mwia-task-box details[open] summary { margin-bottom: 2px; }
@@ -9850,7 +9855,25 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCAN_MS6 = 400;
   var INVENTORY6 = "/item_locations/inventory";
   var GRID_ICONS = 8;
+  var OPEN_KEY = "mwia-tool-open";
+  var HIDDEN_KEY = "mwia-tool-hidden";
   var t = { deps: null, scanTimer: null, loading: null, key: "", notices: [], status: "" };
+  var stored = (key3) => {
+    try {
+      return localStorage.getItem(key3) || "";
+    } catch {
+      return "";
+    }
+  };
+  var store4 = (key3, value) => {
+    try {
+      if (value) localStorage.setItem(key3, value);
+      else localStorage.removeItem(key3);
+    } catch {
+    }
+  };
+  var worthIt = (n8) => n8.owned || n8.gainPerDay > 1 || !(n8.gainPerDay > 0) && n8.xpPerDay > 1;
+  var signature2 = (list) => list.map((n8) => n8.itemHrid).sort().join(",");
   var coins5 = (n8) => (n8 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n8));
   var skillLabel3 = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
   function startToolNotice(deps) {
@@ -9895,7 +9918,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       }
       const who = skillingCharacter(state.character, state.items, data);
       const market = skillingMarket(settings2.skillingSellAt);
-      t.notices = toolTiers(who, data, market, { equipped, owned, actionFor: (skill) => topActionHrid(settings2, skill) });
+      t.notices = toolTiers(who, data, market, { equipped, owned, actionFor: (skill) => topActionHrid(settings2, skill) }).filter(worthIt);
       t.key = key3;
     }
     return t.notices;
@@ -9906,14 +9929,17 @@ i.mwia-history-bid { background: #7ee2b0; }
       t.loading || (t.loading = t.deps.prepare().then(scheduleScan6, (error) => console.warn("[MWI Advisor] tool notice", error)).finally(() => t.loading = null));
       return;
     }
-    const list = grid ? notices() : [];
-    document.querySelectorAll(".mwia-tool-box").forEach((box2) => box2.parentElement === grid && list.length || box2.remove());
+    const all = grid ? notices() : [];
+    const list = all.length && stored(HIDDEN_KEY) !== signature2(all) ? all : [];
+    document.querySelectorAll(".mwia-tool-box").forEach((box2) => box2.previousElementSibling === grid && list.length || box2.remove());
     if (!grid || !list.length) return;
-    let box = grid.querySelector(":scope > .mwia-tool-box");
+    let box = grid.nextElementSibling?.classList.contains("mwia-tool-box") ? grid.nextElementSibling : null;
     if (!box) {
-      box = document.createElement("div");
+      box = document.createElement("details");
       box.className = "mwia-tool-box";
-      grid.appendChild(box);
+      box.open = stored(OPEN_KEY) === "1";
+      box.addEventListener("toggle", () => store4(OPEN_KEY, box.open ? "1" : ""));
+      grid.insertAdjacentElement("afterend", box);
     }
     const html = boxHtml(list);
     if (box.dataset.html !== html) {
@@ -9938,13 +9964,21 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function boxHtml(list) {
     const buyable = list.filter((n8) => !n8.owned && n8.price !== null);
-    return `<div class="mwia-guide-head"><b>\u2B06 Better tools unlocked</b> <span>MWI Advisor</span></div>
+    const gain = list.reduce((sum, n8) => sum + (n8.gainPerDay > 1 ? n8.gainPerDay : 0), 0);
+    return `<summary class="mwia-guide-head"><b>\u2B06 ${list.length} better tool${list.length > 1 ? "s" : ""}${gain > 0 ? ` \xB7 <span class="mwia-ok">+${coins5(gain)}/day</span>` : ""}</b> <span>MWI Advisor <button class="mwia-link mwia-tool-hide" title="Hide until another tool turns up">\u2715</button></span></summary>
         <ul class="mwia-tool-list">${list.map(rowHtml2).join("")}</ul>
         ${buyable.length > 1 ? cartButton2(buyable.map((n8) => ({ hrid: n8.itemHrid, quantity: 1 })), `\u{1F6D2} Add all ${buyable.length} (${coins5(buyable.reduce((sum, n8) => sum + n8.price, 0))})`) : ""}
         ${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}
         <div class="mwia-guide-status">Gold a day on what you'd make now (the top of the skill's Skilling list), sold at the ${t.deps.settings().skillingSellAt === "bid" ? "bid" : "ask"}. Payback counts selling the tool again at the bid.</div>`;
   }
   async function onClick4(event) {
+    if (event.target.closest?.(".mwia-tool-box .mwia-tool-hide")) {
+      event.preventDefault();
+      event.stopPropagation();
+      store4(HIDDEN_KEY, signature2(t.notices));
+      scheduleScan6();
+      return;
+    }
     const button3 = event.target.closest?.(".mwia-tool-box [data-tool-cart]");
     if (!button3) return;
     event.preventDefault();
@@ -11593,7 +11627,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       !!settings2.countLevels
     ]);
   }
-  function stored() {
+  function stored2() {
     try {
       const list = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
       return Array.isArray(list) ? list : [];
@@ -11601,15 +11635,15 @@ i.mwia-history-bid { background: #7ee2b0; }
       return [];
     }
   }
-  function store4(entry) {
-    const list = [entry, ...stored().filter((e2) => e2.sig !== entry.sig)].slice(0, KEEP);
+  function store5(entry) {
+    const list = [entry, ...stored2().filter((e2) => e2.sig !== entry.sig)].slice(0, KEEP);
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(list));
     } catch {
     }
   }
   function adviceFor2(sig) {
-    const list = stored();
+    const list = stored2();
     const own = list.find((e2) => e2.sig === sig);
     if (own) return { entry: own, done: false };
     const reached = list.find((e2) => e2.finalSig === sig);
@@ -11892,7 +11926,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }).then((result) => {
       const entry = adviceEntry(result, fight, loadout, settings2);
       entry.sig = sig;
-      store4(entry);
+      store5(entry);
     }).catch((error) => g3.failed.set(sig, error?.message || String(error))).finally(() => {
       g3.running = null;
       scheduleScan9();
@@ -12022,7 +12056,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.failed.delete(sig);
     g3.status = "";
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(stored().filter((e2) => e2.sig !== sig && e2.finalSig !== sig)));
+      localStorage.setItem(STORE_KEY, JSON.stringify(stored2().filter((e2) => e2.sig !== sig && e2.finalSig !== sig)));
     } catch {
     }
   }
@@ -13021,11 +13055,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       return;
     }
     const plan = readPlanningTab(document, data);
-    const signature2 = JSON.stringify([plan.goals, [...plan.policies], pricesAge() !== null && Date.now() - pricesAge()]);
-    const fresh = signature2 === c.signature && Date.now() - c.at < RECOMPUTE_MS;
+    const signature3 = JSON.stringify([plan.goals, [...plan.policies], pricesAge() !== null && Date.now() - pricesAge()]);
+    const fresh = signature3 === c.signature && Date.now() - c.at < RECOMPUTE_MS;
     const missing = [...steps].some((step2) => !step2.querySelector(".mwia-plan-cost")) || document.querySelector(".planning-calculate-bar") && !document.querySelector(".mwia-plan-costs");
     if (fresh && !missing) return;
-    c.signature = signature2;
+    c.signature = signature3;
     c.at = Date.now();
     const owned = inventoryCounts(state.items);
     const houseLevels = {};
@@ -14598,12 +14632,12 @@ ${triggerWindowReport()}`, false);
     const time2 = typeof raw === "number" ? raw < 1e12 ? raw * 1e3 : raw : Date.parse(raw ?? "");
     return Number.isFinite(time2) ? time2 : null;
   }
-  function trackFills(listings, store5 = {}, now2 = Date.now()) {
+  function trackFills(listings, store6 = {}, now2 = Date.now()) {
     const out = {};
     for (const listing of listings) {
       if (listing.id === void 0 || listing.id === null) continue;
       const filled = Number(listing.filledQuantity) || 0;
-      const before = store5[listing.id];
+      const before = store6[listing.id];
       if (!before) out[listing.id] = { filled, at: Math.min(now2, placedAt(listing) ?? now2) };
       else out[listing.id] = before.filled === filled ? before : { filled, at: now2 };
     }
@@ -17864,7 +17898,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.99.0" : "dev";
+  var VERSION3 = true ? "0.99.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

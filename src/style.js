@@ -292,6 +292,11 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-hour.mwia-guide-picked { background: #4a5bb8; border-color: #8a98e8; }
 .mwia-guide-dim { color: #8189b0; font-size: 11px; }
 .mwia-tool-box { margin: 10px 0; }
+.mwia-tool-box > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mwia-tool-box > summary::-webkit-details-marker { display: none; }
+.mwia-tool-box > summary b::before { content: "▸ "; color: #8189b0; }
+.mwia-tool-box[open] > summary b::before { content: "▾ "; }
+.mwia-tool-hide { padding: 0 4px; margin-left: 4px; }
 .mwia-task-box { box-sizing: border-box; width: auto; flex: 0 0 auto; margin: 0 8px 8px; padding: 3px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.45 sans-serif; text-align: left; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mwia-task-box summary { cursor: pointer; }
 .mwia-task-box details[open] summary { margin-bottom: 2px; }
