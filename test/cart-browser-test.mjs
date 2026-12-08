@@ -101,7 +101,7 @@ const link = `${origin}/#mwia-pi=${Buffer.from(JSON.stringify({ u: piUrl, k: KEY
 
 // What this browser had in the cart before: three items (Cheese has a buy order already 40 filled).
 const seeded = emptyCart();
-addItems(seeded, [{ hrid: "/items/cheese", quantity: 120 }, { hrid: "/items/egg", quantity: 30 }, { hrid: "/items/milk", quantity: 5 }], Date.now() - 60000);
+addItems(seeded, [{ hrid: "/items/cheese", quantity: 120 }, { hrid: "/items/egg", quantity: 30, price: 18 }, { hrid: "/items/milk", quantity: 5 }], Date.now() - 60000);
 
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
 const firefox = /firefox/.test(executablePath);
@@ -139,7 +139,7 @@ try {
     await page.evaluate(() => { const h = document.querySelector(".mwia-cart-icon"); h.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     await page.waitForFunction(() => document.querySelectorAll(".mwia-cart-list li").length === 3 && /Apple/.test(document.querySelector(".mwia-cart-list").textContent), { timeout: 8000 }).catch(() => {});
     const rows = await page.$$eval(".mwia-cart-list li", (lis) => lis.map((li) => `${li.querySelector(".mwia-cart-name").textContent}:${li.querySelector(".mwia-cart-qty").value}:${li.querySelector(".mwia-cart-cost").textContent}`));
-    check("the panel: the other device's change is here, with the cost at the asks", rows.join() === `Cheese:120:~${shortCoins(6000)},Egg:30:~${shortCoins(600)},Apple:8:` + rows[2]?.split(":")[2] && !/Milk/.test(rows.join()), rows.join());
+    check("the panel: the other device's change is here, with the cost at the asks", rows.join() === `Cheese:120:~${shortCoins(6000)},Egg:30:≤ 18,Apple:8:` + rows[2]?.split(":")[2] && !/Milk/.test(rows.join()), rows.join());
     check("the panel says it is shared through the Pi", await page.$eval(".mwia-cart-panel", (p) => /Shared through your Pi/.test(p.textContent)));
     await page.screenshot({ path: path.join(shotDir, `cart-panel${process.env.MOBILE ? "-mobile" : ""}.png`) });
 
@@ -187,6 +187,23 @@ try {
     await wait(300);
     check("▶ steps to the next item (Egg) and opens it", (await page.evaluate(() => window.opened.at(-1))) === "/items/egg|0" && /2\/2 Egg/.test((await bar())?.text || ""));
     if (process.env.MOBILE) await page.screenshot({ path: path.join(shotDir, "cart-market-mobile.png") });
+    // A Buy Listing window for an item with a price in the cart (a group's cheapest asks): quantity and price filled in.
+    await page.evaluate(() => {
+        document.body.insertAdjacentHTML("beforeend", `<div class="listing-modal Modal_modalContainer__x" style="position:fixed;top:60px;left:40px;width:300px;background:#111;padding:8px;z-index:99"><div class="MarketplacePanel_header__x">Buy Listing</div>
+          <div><svg><use href="/sprites/items.svg#egg"></use></svg></div><div>Tradable range: 10 – 30</div><div>Price (Best Buy Offer: <span class="MarketplacePanel_bestPrice__x">15</span>)</div>
+          <div class="MarketplacePanel_priceInputs__x"><button>Min</button><button>-</button><input class="price" value="16"><button>+</button><button>Max</button></div>
+          <div>Quantity (You Can Afford: 2632)</div><div class="MarketplacePanel_quantityInputs__x"><button>1</button><input class="qty" value="1"><button>Max</button></div>
+          <button>Post Buy Listing</button></div>`);
+        const input = document.querySelector(".listing-modal .price");
+        const [, minus, plus] = document.querySelectorAll(".listing-modal .MarketplacePanel_priceInputs__x button");
+        minus.onclick = () => (input.value = String(Number(input.value) - 1));
+        plus.onclick = () => (input.value = String(Number(input.value) + 1));
+    });
+    await page.waitForFunction(() => document.querySelector(".listing-modal .price").value === "18" && document.querySelector(".listing-modal .qty").value === "30", { timeout: 5000 }).catch(() => null);
+    const listing = await page.evaluate(() => ({ price: document.querySelector(".listing-modal .price").value, qty: document.querySelector(".listing-modal .qty").value, note: document.querySelector(".listing-modal .mwia-cart-note")?.textContent || "" }));
+    check("a Buy Listing gets the cart's quantity and price", listing.price === "18" && listing.qty === "30" && /30 at 18 from your cart/.test(listing.note), JSON.stringify(listing));
+    if (!process.env.MOBILE) await page.screenshot({ path: path.join(shotDir, "cart-listing.png") });
+    await page.evaluate(() => document.querySelector(".listing-modal").remove());
     check("the 🛒 count follows", (await page.$eval(".mwia-cart-icon .mwia-loop-count", (s) => s.textContent)) === "2");
 
     // The purchase reaches the Pi.

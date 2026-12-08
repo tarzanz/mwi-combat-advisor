@@ -403,9 +403,9 @@ async function stepTo(c, b, target, up = false) {
 
 // Puts a suggestion in the price box: Min/Max at the tradable range's ends,
 // otherwise the game's −/+ step by step (or typed in, where the box takes typing).
-async function apply(modal, index, via = null) {
+async function apply(modal, index, via = null, given = null) {
     const c = context(modal);
-    const s = index === "limit" ? c?.limit && { kind: "profit", price: c.limit.price, capped: c.limit.capped, step: 0 } : c?.suggestions?.[index];
+    const s = given ? given(c) : index === "limit" ? c?.limit && { kind: "profit", price: c.limit.price, capped: c.limit.capped, step: 0 } : c?.suggestions?.[index];
     if (!s || s.price === null || l.applying) return;
     l.clicked = { key: `${c.side}|${c.hrid}|${c.level}`, kind: s.kind === "horizon" ? `<${s.horizon}h` : s.kind, at: Date.now(), via };
     l.applying = true;
@@ -427,6 +427,16 @@ async function apply(modal, index, via = null) {
         l.applying = false;
     }
     scheduleScan();
+}
+
+// A price from the 🛒 cart into a Buy Listing window (within its tradable range).
+export function setBuyListingPrice(modal, price) {
+    return apply(modal, null, "cart", (c) => {
+        if (!c || c.error || c.side !== "buy" || !(price > 0)) return null;
+        const range = c.range;
+        const capped = range && price >= range.max ? "max" : range && price <= range.min ? "min" : null;
+        return { kind: "cart", price: Math.round(price), capped, step: 0 };
+    });
 }
 
 function onClick(event) {

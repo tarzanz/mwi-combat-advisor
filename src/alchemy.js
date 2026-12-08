@@ -125,6 +125,44 @@ function alchemyAction(kind, detail, level = 0) {
     };
 }
 
+// Items that transmute alike – the same level, odds, bulk, coins and drop
+// table (the ten level-20 ability books, say): any of them is as good to put
+// in, so a job buys whichever is cheapest. itemHrid -> { key, members } for
+// groups of two and more; cached per game data.
+const POOLS = new WeakMap();
+export function transmutePools(data) {
+    if (POOLS.has(data)) return POOLS.get(data);
+    const groups = new Map();
+    for (const detail of Object.values(data.itemDetailMap || {})) {
+        const a = detail.alchemyDetail;
+        if (!a || !detail.isTradable || !a.transmuteDropTable?.length || !(a.transmuteSuccessRate > 0)) continue;
+        const drops = a.transmuteDropTable.map((d) => [d.itemHrid, d.dropRate, d.minCount, d.maxCount].join(",")).sort().join(";");
+        const sig = [detail.itemLevel || 0, a.transmuteSuccessRate, bulkOf(detail), coinCost("transmute", detail), drops].join("|");
+        if (!groups.has(sig)) groups.set(sig, []);
+        groups.get(sig).push(detail.hrid);
+    }
+    const pools = new Map();
+    for (const members of groups.values()) {
+        if (members.length < 2) continue;
+        members.sort();
+        const pool = { key: members[0], members };
+        for (const hrid of members) pools.set(hrid, pool);
+    }
+    POOLS.set(data, pools);
+    return pools;
+}
+
+// The row of a group: the transmute of its cheapest member (by the lowest ask),
+// any member put in. pool: the members someone sells, cheapest first.
+function poolAction(data, market, pool) {
+    const forSale = pool.members.filter((h) => market.buy(h) !== null).sort((x, y) => market.buy(x) - market.buy(y));
+    if (!forSale.length) return null;
+    const cheapest = data.itemDetailMap[forSale[0]];
+    const action = alchemyAction("transmute", cheapest);
+    return { ...action, hrid: `${ALCHEMY_KINDS.transmute.hrid}#pool:${pool.key}`, name: `Transmute ${cheapest.name} & ${pool.members.length - 1} alike`, pool: forSale, poolSize: pool.members.length };
+}
+export const isPoolHrid = (hrid) => String(hrid).includes("#pool:");
+
 // A row's id: "/actions/alchemy/decompose#/items/x", with "#+N" for an enhanced item.
 export const alchemyHrid = (kind, itemHrid, level = 0) => `${ALCHEMY_KINDS[kind].hrid}#${itemHrid}${level > 0 ? `#+${level}` : ""}`;
 
@@ -132,8 +170,11 @@ export const alchemyHrid = (kind, itemHrid, level = 0) => `${ALCHEMY_KINDS[kind]
 // for decompose and transmute something to get out of it. plusLevels(hrid):
 // the +levels (1 and up) of an item you have or can buy – each is decomposed
 // for its Enhancing Essence as a row of its own.
+// Items that transmute alike are one row (poolAction).
 export function alchemyActions(data, market, plusLevels = () => []) {
     const list = [];
+    const pools = transmutePools(data);
+    const pooled = new Set();
     for (const detail of Object.values(data.itemDetailMap)) {
         const a = detail.alchemyDetail;
         if (a && detail.isTradable && decomposesEnhanced(detail)) {
@@ -144,7 +185,15 @@ export function alchemyActions(data, market, plusLevels = () => []) {
         if (a.isCoinifiable && detail.sellPrice > 0) kinds.push("coinify");
         if (a.decomposeItems?.length) kinds.push("decompose");
         if (a.transmuteDropTable?.length && a.transmuteSuccessRate > 0) kinds.push("transmute");
-        for (const kind of kinds) list.push(alchemyAction(kind, detail));
+        for (const kind of kinds) {
+            const pool = kind === "transmute" ? pools.get(detail.hrid) : null;
+            if (!pool) list.push(alchemyAction(kind, detail));
+            else if (!pooled.has(pool.key)) {
+                pooled.add(pool.key);
+                const row = poolAction(data, market, pool);
+                if (row) list.push(row);
+            }
+        }
     }
     return list.sort((a, b) => a.levelRequirement.level - b.levelRequirement.level || a.sortIndex - b.sortIndex || (a.enhancementLevel || 0) - (b.enhancementLevel || 0));
 }
@@ -220,7 +269,9 @@ export function evaluateAlchemy(action, who, data, market, teas, { score = (r) =
         }
         add(essence.itemHrid, essence.count, "essence");
         add(rare.itemHrid, rare.count, "rare");
-        const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...(forSale ? {} : { forSale: false }) }];
+        // A group's row: any member goes in – the lowest asks of each, cheapest first.
+        const pool = action.pool ? { pool: action.pool, poolAsks: action.pool.map((h) => ({ itemHrid: h, ask: market.buy(h) })).filter((x) => x.ask !== null) } : {};
+        const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...(forSale ? {} : { forSale: false }), ...pool }];
         if (coins) inputs.push({ itemHrid: COIN, count: coins, price: 1, value: coins });
         if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate, price: catalyst.price, value: successRate * catalyst.price, catalyst: true });
 

@@ -254,6 +254,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     action uses*), so *How many*, its coins in and 🛒 Materials cover the whole chain. Levelling at a price: the chain
     is also worked out with an XP worth 3, 10, 30 and 100 coins (a step that loses a little gold but gives XP counts
     then), and the skill's focus picks among them. *How many* plans it for the chain's hours.
+    **Items that transmute alike are one row:** the ten level-20 ability books (or a tier of charms, essences,
+    gems …) have the same odds, coins and drop table, so any of them is as good to put in – *Transmute Cleave & 9
+    alike* is worked out with the cheapest one's ask and buys from the cheapest asks of all of them: the order books
+    of the members you have read (🔍 Read order books goes through the ones cheap enough) are one, bought up while the
+    last action keeps its margin, and what you have of any member counts. *To buy* says how many of each – *180 Cleave,
+    120 Impale – a Buy Listing of each at 1,050* – one price for all, the last ask taken: a Buy Listing at it buys
+    the cheaper asks at theirs ("less if better offers exist") and leaves the rest as a buy order. 🛒 Materials puts
+    each book in the 🛒 cart with that price, and a Buy Listing window gets both filled in (you tap Post); ⛓ Run
+    chain transmutes every book bought or held.
     **⛓ Run chain** (▶ is then the row's own action alone) opens a small panel that keeps the action queue filled
     with the chain: every item of it is a job without a count (∞) – it runs until that item is used up, the ones the
     chain makes meanwhile and the ones you had before it too, and the next job takes over. **▶ Transmute Heal ∞ (12)**
@@ -900,7 +909,9 @@ node test/enhance-plan-test.mjs                           # the Enhancing plan (
 node test/enhance-loop-test.mjs                           # the enhance ⇄ decompose loop (jobs counted, phases, next round)
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
-node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window, fills, moving on, shared through a real Pi
+node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/alchemy-pool-test.mjs                           # items that transmute alike: the groups, one row, the buy from the cheapest asks of all, books to read
+node test/alchemy-pool-browser-test.mjs /tmp              # the group row in the Skilling list: the buy, 🛒 with prices, ⛓ Run chain
 node test/prefs-test.mjs                                  # shared settings: merged key by key, the Pi's lead on linking, changes made during a sync kept
 node test/prefs-browser-test.mjs /tmp                     # shared settings between two devices through a real Pi: focus slider, items kept, inventory sort
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store

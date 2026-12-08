@@ -19,6 +19,7 @@ import { esc, shortCoins } from "./format.js";
 import { openMarketplace, visible } from "./game-nav.js";
 import { enableTapTips, makeDraggable } from "./touch.js";
 import { addItems, cartCost, cartItems, cartKey, clearCart, emptyCart, mergeCarts, moveItem, noteFills, removeItem, setQuantity, stepFrom } from "./cart.js";
+import { setBuyListingPrice } from "./listing-price-ui.js";
 
 const STORE_PREFIX = "mwia-cart:";
 const SEEN_PREFIX = "mwia-cart-seen:";
@@ -27,6 +28,7 @@ const MARKET = '[class*="MarketplacePanel_marketplacePanel"]';
 const CURRENT_ITEM = '[class*="MarketplacePanel_currentItem"]';
 const MODAL = '[class*="Modal_modalContainer"],[class*="MarketplacePanel_modalContent"]';
 const HEADER = '[class*="MarketplacePanel_header"]';
+const PRICE_BOX = '[class*="MarketplacePanel_priceInputs"]';
 const QUANTITY_INPUTS = '[class*="MarketplacePanel_quantityInputs"]';
 const TILE = '[class*="Item_itemContainer"]';
 const SCAN_MS = 150;
@@ -225,13 +227,16 @@ function fillBuyWindows() {
         C.prefilled.set(modal, key);
         C.current = key;
         typeInto(input, entry.quantity);
+        // A price to buy at (a group's cheapest asks): into a Buy Listing's price box.
+        const priced = entry.price > 0 && !!modal.querySelector(PRICE_BOX);
+        if (priced) setBuyListingPrice(modal, entry.price).catch(() => null);
         let note = modal.querySelector(".mwia-cart-note");
         if (!note) {
             note = document.createElement("div");
             note.className = "mwia-cart-note";
             (modal.querySelector(HEADER) || modal.firstElementChild || modal).insertAdjacentElement("afterend", note);
         }
-        note.textContent = `🛒 ${n(entry.quantity)} from your cart filled in – check it and tap the game's Buy.`;
+        note.textContent = priced ? `🛒 ${n(entry.quantity)} at ${n(entry.price)} from your cart filled in (cheaper asks are bought at theirs) – check it and tap the game's Post.` : `🛒 ${n(entry.quantity)} from your cart filled in – check it and tap the game's Buy.`;
         renderBar();
     }
 }
@@ -295,7 +300,7 @@ function renderBar() {
     const flash = C.flash && Date.now() - C.flash.at < FLASH_MS ? C.flash : null;
     const ask = askPrice(e.itemHrid, e.level);
     const shown = marketItem() === e.itemHrid;
-    const label = flash ? `${esc(flash.text)} ▶` : `${shown ? "" : "▶ "}${esc(nameOf(e))} · <b>${n(e.quantity)}</b> to buy${ask ? ` · ~${shortCoins(ask * e.quantity)}` : ""}`;
+    const label = flash ? `${esc(flash.text)} ▶` : `${shown ? "" : "▶ "}${esc(nameOf(e))} · <b>${n(e.quantity)}</b> to buy${e.price ? ` at ≤ ${shortCoins(e.price)}` : ask ? ` · ~${shortCoins(ask * e.quantity)}` : ""}`;
     C.bar.classList.toggle("mwia-cart-bar-flash", !!flash);
     C.bar.innerHTML = `<button data-cartbar="prev" title="The item before">◀</button>
       <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown ? "On the marketplace now – the buy window gets the quantity" : "Open it on the marketplace"}"><span class="mwia-dim">🛒 ${at}/${items.length}</span> ${label}</button>
@@ -345,7 +350,7 @@ function render() {
                 return `<li class="${e.key === C.current ? "mwia-cart-current" : ""}">
                   <button class="mwia-link mwia-cart-name" data-cart="open" data-key="${esc(e.key)}" title="Open it on the marketplace">${esc(nameOf(e))}</button>
                   <input class="mwia-cart-qty" data-cart-qty="${esc(e.key)}" type="number" inputmode="numeric" min="0" value="${e.quantity}" title="How many to buy (0 takes it out)">
-                  <span class="mwia-dim mwia-cart-cost" title="${ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${ask ? `~${shortCoins(ask * e.quantity)}` : "–"}</span>
+                  <span class="mwia-dim mwia-cart-cost" title="${e.price ? `A Buy Listing at ${n(e.price)} fills it from the cheaper asks first` : ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${e.price ? `≤ ${shortCoins(e.price)}` : ask ? `~${shortCoins(ask * e.quantity)}` : "–"}</span>
                   <button class="mwia-link" data-cart="up" data-key="${esc(e.key)}" title="Earlier in the cart"${i ? "" : " disabled"}>▲</button>
                   <button class="mwia-link" data-cart="down" data-key="${esc(e.key)}" title="Later in the cart"${i < items.length - 1 ? "" : " disabled"}>▼</button>
                   <button class="mwia-link" data-cart="remove" data-key="${esc(e.key)}" title="Take it out">✕</button>

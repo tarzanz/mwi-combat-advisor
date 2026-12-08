@@ -41,10 +41,13 @@ export function addItems(cart, items, now = Date.now()) {
         }
         const key = cartKey(item.hrid, level);
         const entry = cart.items[key];
+        // A price: the Buy Listing price to fill in (a group's cheapest asks, say); a new one replaces it.
+        const price = Number(item.price) > 0 ? Math.ceil(Number(item.price)) : null;
         if (live(entry)) {
-            if (entry.quantity >= wanted) outcome.present.push(label);
+            const priced = price !== null && price !== entry.price;
+            if (entry.quantity >= wanted && !priced) outcome.present.push(label);
             else {
-                cart.items[key] = { ...entry, quantity: wanted, at: now };
+                cart.items[key] = { ...entry, quantity: Math.max(entry.quantity, wanted), ...(price !== null ? { price } : {}), at: now };
                 outcome.updated.push(label);
             }
             continue;
@@ -53,7 +56,7 @@ export function addItems(cart, items, now = Date.now()) {
             outcome.failed.push(label);
             continue;
         }
-        cart.items[key] = { itemHrid: item.hrid, level, quantity: wanted, bought: 0, order: nextOrder(cart), at: now };
+        cart.items[key] = { itemHrid: item.hrid, level, quantity: wanted, bought: 0, order: nextOrder(cart), ...(price !== null ? { price } : {}), at: now };
         outcome.added.push(label);
     }
     return outcome;
@@ -147,7 +150,7 @@ export function mergeCarts(a, b, now = Date.now()) {
     for (const cart of [a, b]) {
         for (const [key, e] of Object.entries(cart?.items || {})) {
             if (!validEntry(key, e)) continue;
-            if (!items[key] || e.at > items[key].at) items[key] = { itemHrid: e.itemHrid, level: Number(e.level) || 0, quantity: Math.round(e.quantity), bought: Number(e.bought) || 0, order: Number(e.order) || 0, at: e.at, ...(e.deleted ? { deleted: true } : {}) };
+            if (!items[key] || e.at > items[key].at) items[key] = { itemHrid: e.itemHrid, level: Number(e.level) || 0, quantity: Math.round(e.quantity), bought: Number(e.bought) || 0, order: Number(e.order) || 0, ...(Number(e.price) > 0 ? { price: Math.ceil(Number(e.price)) } : {}), at: e.at, ...(e.deleted ? { deleted: true } : {}) };
         }
     }
     for (const [key, e] of Object.entries(items)) if (!live(e) && now - e.at > TOMBSTONE_MS) delete items[key];

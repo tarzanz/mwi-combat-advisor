@@ -294,8 +294,38 @@ function alchemyAction(kind, detail, level = 0) {
     sortIndex: detail.sortIndex || 0
   };
 }
+function transmutePools(data) {
+  if (POOLS.has(data)) return POOLS.get(data);
+  const groups = /* @__PURE__ */ new Map();
+  for (const detail of Object.values(data.itemDetailMap || {})) {
+    const a = detail.alchemyDetail;
+    if (!a || !detail.isTradable || !a.transmuteDropTable?.length || !(a.transmuteSuccessRate > 0)) continue;
+    const drops = a.transmuteDropTable.map((d) => [d.itemHrid, d.dropRate, d.minCount, d.maxCount].join(",")).sort().join(";");
+    const sig = [detail.itemLevel || 0, a.transmuteSuccessRate, bulkOf(detail), coinCost("transmute", detail), drops].join("|");
+    if (!groups.has(sig)) groups.set(sig, []);
+    groups.get(sig).push(detail.hrid);
+  }
+  const pools = /* @__PURE__ */ new Map();
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    members.sort();
+    const pool = { key: members[0], members };
+    for (const hrid of members) pools.set(hrid, pool);
+  }
+  POOLS.set(data, pools);
+  return pools;
+}
+function poolAction(data, market, pool) {
+  const forSale = pool.members.filter((h) => market.buy(h) !== null).sort((x, y) => market.buy(x) - market.buy(y));
+  if (!forSale.length) return null;
+  const cheapest = data.itemDetailMap[forSale[0]];
+  const action = alchemyAction("transmute", cheapest);
+  return { ...action, hrid: `${ALCHEMY_KINDS.transmute.hrid}#pool:${pool.key}`, name: `Transmute ${cheapest.name} & ${pool.members.length - 1} alike`, pool: forSale, poolSize: pool.members.length };
+}
 function alchemyActions(data, market, plusLevels = () => []) {
   const list = [];
+  const pools = transmutePools(data);
+  const pooled = /* @__PURE__ */ new Set();
   for (const detail of Object.values(data.itemDetailMap)) {
     const a = detail.alchemyDetail;
     if (a && detail.isTradable && decomposesEnhanced(detail)) {
@@ -306,7 +336,15 @@ function alchemyActions(data, market, plusLevels = () => []) {
     if (a.isCoinifiable && detail.sellPrice > 0) kinds.push("coinify");
     if (a.decomposeItems?.length) kinds.push("decompose");
     if (a.transmuteDropTable?.length && a.transmuteSuccessRate > 0) kinds.push("transmute");
-    for (const kind of kinds) list.push(alchemyAction(kind, detail));
+    for (const kind of kinds) {
+      const pool = kind === "transmute" ? pools.get(detail.hrid) : null;
+      if (!pool) list.push(alchemyAction(kind, detail));
+      else if (!pooled.has(pool.key)) {
+        pooled.add(pool.key);
+        const row = poolAction(data, market, pool);
+        if (row) list.push(row);
+      }
+    }
   }
   return list.sort((a, b) => a.levelRequirement.level - b.levelRequirement.level || a.sortIndex - b.sortIndex || (a.enhancementLevel || 0) - (b.enhancementLevel || 0));
 }
@@ -365,7 +403,8 @@ function evaluateAlchemy(action, who, data, market, teas, { score = (r) => r.gol
     }
     add(essence.itemHrid, essence.count, "essence");
     add(rare.itemHrid, rare.count, "rare");
-    const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...forSale ? {} : { forSale: false } }];
+    const pool = action.pool ? { pool: action.pool, poolAsks: action.pool.map((h) => ({ itemHrid: h, ask: market.buy(h) })).filter((x) => x.ask !== null) } : {};
+    const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...forSale ? {} : { forSale: false }, ...pool }];
     if (coins) inputs.push({ itemHrid: COIN, count: coins, price: 1, value: coins });
     if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate, price: catalyst.price, value: successRate * catalyst.price, catalyst: true });
     const revenuePerAction = outputs.reduce((sum, o) => sum + o.value, 0);
@@ -424,7 +463,7 @@ function evaluateAlchemy(action, who, data, market, teas, { score = (r) => r.gol
   }
   return best;
 }
-var ALCHEMY, TYPE, SKILL, ALCHEMY_FUNCTION, BASE_SECONDS, MIN_CYCLE_SECONDS, FAIL_XP, COIN, ESSENCE, ENHANCING_ESSENCE, ALCHEMY_KINDS, PRIME, CATALYST_BONUS, CATALYST_CHANCE, CATALYST_Z, bulkOf, meanCount, decomposesEnhanced, alchemyHrid, decomposeAction;
+var ALCHEMY, TYPE, SKILL, ALCHEMY_FUNCTION, BASE_SECONDS, MIN_CYCLE_SECONDS, FAIL_XP, COIN, ESSENCE, ENHANCING_ESSENCE, ALCHEMY_KINDS, PRIME, CATALYST_BONUS, CATALYST_CHANCE, CATALYST_Z, bulkOf, meanCount, decomposesEnhanced, POOLS, alchemyHrid, decomposeAction;
 var init_alchemy = __esm({
   "src/alchemy.js"() {
     init_skilling();
@@ -450,6 +489,7 @@ var init_alchemy = __esm({
     bulkOf = (detail) => Math.max(1, Math.floor(detail.alchemyDetail?.bulkMultiplier || 1));
     meanCount = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
     decomposesEnhanced = (detail) => !!(detail?.equipmentDetail && detail.enhancementCosts?.length && detail.alchemyDetail?.decomposeItems?.length);
+    POOLS = /* @__PURE__ */ new WeakMap();
     alchemyHrid = (kind, itemHrid, level = 0) => `${ALCHEMY_KINDS[kind].hrid}#${itemHrid}${level > 0 ? `#+${level}` : ""}`;
     decomposeAction = (detail, level) => alchemyAction("decompose", detail, level);
   }
@@ -1104,6 +1144,7 @@ __export(skilling_exports, {
   levelProgress: () => levelProgress,
   liquidityRating: () => liquidityRating,
   marketPricer: () => marketPricer,
+  poolBuys: () => poolBuys,
   rankSkilling: () => rankSkilling,
   salesLimited: () => salesLimited,
   skillType: () => skillType,
@@ -1459,6 +1500,11 @@ function swingShare(price) {
 }
 function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours, coinShare = PLAN_MODES.away.coinShare, hideThinMargins = false, coins = Infinity, have = () => 0, heldPrice = null, sellAt = "ask", price = null, liquidity = null, inputMarket = null, now: now2 = Date.now() }) {
   if (entry.action.function !== "/action_functions/production" && entry.action.function !== ALCHEMY_FUNCTION || !entry.valid || !entry.mainCount) return null;
+  const pooled = entry.inputs.find((i) => i.pool);
+  if (pooled) {
+    const own = have;
+    have = (hrid, level = 0) => hrid === pooled.itemHrid && !level ? pooled.pool.reduce((sum, h) => sum + own(h, 0), 0) : own(hrid, level);
+  }
   const breakEven = breakEvenPrice(entry);
   const profitableBids = book ? book.bids.filter((o) => o.price >= breakEven).reduce((sum, o) => sum + o.quantity, 0) : null;
   const asks = book && sellAt === "ask" ? othersNearLowestAsk(book, stock) : null;
@@ -1491,13 +1537,19 @@ function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours
   const profitPerAction = entry.profitPerHour / entry.actionsPerHour;
   const inputs = bought.map((input) => {
     const market = inputMarket?.(input.itemHrid, input.enhancementLevel || 0) || {};
-    const fresh = market.book && now2 - market.book.at <= INPUT_BOOK_HOURS * 36e5 ? market.book : null;
+    const isFresh = (book2) => !!book2 && now2 - book2.at <= INPUT_BOOK_HOURS * 36e5;
+    const members = input.pool ? input.poolAsks.map((m) => ({ ...m, book: inputMarket?.(m.itemHrid, 0)?.book || null })) : null;
+    const read = members?.filter((m) => isFresh(m.book)) || null;
+    const fresh = members ? read.length ? { at: Math.min(...read.map((m) => m.book.at)), asks: read.flatMap((m) => m.book.asks.map((o) => ({ ...o, itemHrid: m.itemHrid }))) } : null : isFresh(market.book) ? market.book : null;
     const asks2 = fresh ? [...fresh.asks].filter((o) => o.price > 0 && o.quantity > 0).sort((a, b) => a.price - b.price) : null;
     const maxPrice = asks2?.length ? Math.max(asks2[0].price, input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count) : null;
     const limitPrice = input.price + (profitPerAction - limitMargin * entry.revenuePerAction) / input.count;
     const usable = asks2 ? asks2.filter((o) => o.price <= maxPrice + 1e-9) : null;
     const listed = usable ? usable.reduce((sum, o) => sum + o.quantity, 0) : null;
+    const cap = input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count;
+    const poolInfo = members ? { pool: input.pool, unread: members.filter((m) => !isFresh(m.book) && m.ask <= Math.max(cap, input.price) + 1e-9).map((m) => m.itemHrid), poolRead: read.map((m) => m.itemHrid) } : {};
     return {
+      ...poolInfo,
       itemHrid: input.itemHrid,
       perAction: input.count,
       ...input.catalyst ? { catalyst: true } : {},
@@ -1603,7 +1655,7 @@ function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours
     inputs: inputs.map(({ asks: asks2, ...input }) => {
       const need = input.catalyst ? catalystsFor(count, input.perAction) : input.perAction * count;
       const units2 = Math.max(0, Math.ceil(need - have(input.itemHrid, input.enhancementLevel) - 1e-9));
-      return { ...input, toBuy: units2, ...input.catalyst ? { used: input.perAction * count } : {}, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null };
+      return { ...input, toBuy: units2, ...input.catalyst ? { used: input.perAction * count } : {}, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null, ...input.pool ? { buys: poolBuys(asks2, units2, input) } : {} };
     }),
     minMargin,
     limitMargin,
@@ -1618,6 +1670,30 @@ function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours
     swing,
     limitedByCoins
   };
+}
+function poolBuys(asks, units, input) {
+  const by = /* @__PURE__ */ new Map();
+  let left = units;
+  let top = 0;
+  for (const o of asks || []) {
+    if (left <= 0) break;
+    const take = Math.min(left, o.quantity);
+    const m = by.get(o.itemHrid) || { itemHrid: o.itemHrid, quantity: 0, cost: 0 };
+    m.quantity += take;
+    m.cost += take * o.price;
+    by.set(o.itemHrid, m);
+    top = Math.max(top, o.price);
+    left -= take;
+  }
+  if (left > 0) {
+    const m = by.get(input.itemHrid) || { itemHrid: input.itemHrid, quantity: 0, cost: 0 };
+    m.quantity += left;
+    m.cost += left * (input.price || 0);
+    m.unread = !(asks || []).some((o) => o.itemHrid === input.itemHrid);
+    by.set(input.itemHrid, m);
+    top = Math.max(top, input.price || 0);
+  }
+  return [...by.values()].filter((m) => m.quantity > 0).sort((a, b) => b.quantity - a.quantity).map((m) => ({ ...m, price: top }));
 }
 function heldValue(market, data, hrid) {
   if (hrid === COIN3) return 1;
@@ -1886,7 +1962,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     }
   }
   const levelingList = skill === ENHANCING || skill === ALCHEMY;
-  const owned = (c) => (levelingOptions.owned?.(c.action.itemHrid, c.action.enhancementLevel || 0) || 0) > 0 || c.action.hrid === levelingOptions.fixed?.hrid;
+  const owned = (c) => (c.action.pool || [c.action.itemHrid]).some((h) => (levelingOptions.owned?.(h, c.action.enhancementLevel || 0) || 0) > 0) || c.action.hrid === levelingOptions.fixed?.hrid;
   if (skill === ENHANCING) doable.push(...shortlist(enhancingActions(data, market, (hrid) => levelingOptions.owned?.(hrid, 0) || 0).map((action) => ({ action, evaluate: evaluator(action) })), owned));
   if (skill === ALCHEMY) doable.push(...shortlist(alchemyActions(data, market, levelingOptions.plusLevels).map((action) => ({ action, evaluate: evaluator(action) })), owned));
   const XP_FLOOR = countLevels ? 1e-6 : 1;
@@ -2228,7 +2304,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.101.2" : "dev";
+    VERSION = true ? "0.102.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

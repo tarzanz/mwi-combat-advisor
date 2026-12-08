@@ -548,6 +548,12 @@ export function swingShare(price) {
 export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.away.hours, coinShare = PLAN_MODES.away.coinShare, hideThinMargins = false, coins = Infinity, have = () => 0, heldPrice = null, sellAt = "ask", price = null, liquidity = null, inputMarket = null, now = Date.now() }) {
     // A craft that loses gold still costs coins for its materials (worth it for the XP), so it is planned the same way.
     if ((entry.action.function !== "/action_functions/production" && entry.action.function !== ALCHEMY_FUNCTION) || !entry.valid || !entry.mainCount) return null;
+    // A group's row (items that transmute alike): what you have of any of them goes in.
+    const pooled = entry.inputs.find((i) => i.pool);
+    if (pooled) {
+        const own = have;
+        have = (hrid, level = 0) => (hrid === pooled.itemHrid && !level ? pooled.pool.reduce((sum, h) => sum + own(h, 0), 0) : own(hrid, level));
+    }
     const breakEven = breakEvenPrice(entry);
     const profitableBids = book ? book.bids.filter((o) => o.price >= breakEven).reduce((sum, o) => sum + o.quantity, 0) : null;
     const asks = book && sellAt === "ask" ? othersNearLowestAsk(book, stock) : null;
@@ -591,7 +597,11 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
     const profitPerAction = entry.profitPerHour / entry.actionsPerHour;
     const inputs = bought.map((input) => {
         const market = inputMarket?.(input.itemHrid, input.enhancementLevel || 0) || {};
-        const fresh = market.book && now - market.book.at <= INPUT_BOOK_HOURS * 3600000 ? market.book : null;
+        const isFresh = (book) => !!book && now - book.at <= INPUT_BOOK_HOURS * 3600000;
+        // A group: the order books of its members as one, each ask with its item (the ones read lately).
+        const members = input.pool ? input.poolAsks.map((m) => ({ ...m, book: inputMarket?.(m.itemHrid, 0)?.book || null })) : null;
+        const read = members?.filter((m) => isFresh(m.book)) || null;
+        const fresh = members ? (read.length ? { at: Math.min(...read.map((m) => m.book.at)), asks: read.flatMap((m) => m.book.asks.map((o) => ({ ...o, itemHrid: m.itemHrid }))) } : null) : isFresh(market.book) ? market.book : null;
         const asks = fresh ? [...fresh.asks].filter((o) => o.price > 0 && o.quantity > 0).sort((a, b) => a.price - b.price) : null;
         // The most a unit may cost before the last action falls under the margin (never under the lowest ask).
         const maxPrice = asks?.length ? Math.max(asks[0].price, input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count) : null;
@@ -599,7 +609,11 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
         const limitPrice = input.price + (profitPerAction - limitMargin * entry.revenuePerAction) / input.count;
         const usable = asks ? asks.filter((o) => o.price <= maxPrice + 1e-9) : null;
         const listed = usable ? usable.reduce((sum, o) => sum + o.quantity, 0) : null;
+        // A group's members worth reading: their lowest ask keeps the margin (one read lately is done).
+        const cap = input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count;
+        const poolInfo = members ? { pool: input.pool, unread: members.filter((m) => !isFresh(m.book) && m.ask <= Math.max(cap, input.price) + 1e-9).map((m) => m.itemHrid), poolRead: read.map((m) => m.itemHrid) } : {};
         return {
+            ...poolInfo,
             itemHrid: input.itemHrid,
             perAction: input.count,
             ...(input.catalyst ? { catalyst: true } : {}),
@@ -714,7 +728,7 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
             // A catalyst: enough for CATALYST_CHANCE of jobs, not just the average (the batch still counts the average used).
             const need = input.catalyst ? catalystsFor(count, input.perAction) : input.perAction * count;
             const units = Math.max(0, Math.ceil(need - have(input.itemHrid, input.enhancementLevel) - 1e-9));
-            return { ...input, toBuy: units, ...(input.catalyst ? { used: input.perAction * count } : {}), averagePrice: units > 0 ? cost(input, units) / units : null };
+            return { ...input, toBuy: units, ...(input.catalyst ? { used: input.perAction * count } : {}), averagePrice: units > 0 ? cost(input, units) / units : null, ...(input.pool ? { buys: poolBuys(asks, units, input) } : {}) };
         }),
         minMargin,
         limitMargin,
@@ -729,6 +743,36 @@ export function suggestCount(entry, { stock, book = null, hours = PLAN_MODES.awa
         swing,
         limitedByCoins,
     };
+}
+
+// A group's units bought from the cheapest asks of all its members: per member
+// how many and the highest price taken – one price for all, the last ask taken,
+// so a Buy Listing of each at it buys those (cheaper ones first) and leaves the
+// rest as a buy order. Units past the books read (or with none) go to the
+// cheapest member at its lowest ask.
+export function poolBuys(asks, units, input) {
+    const by = new Map();
+    let left = units;
+    let top = 0;
+    for (const o of asks || []) {
+        if (left <= 0) break;
+        const take = Math.min(left, o.quantity);
+        const m = by.get(o.itemHrid) || { itemHrid: o.itemHrid, quantity: 0, cost: 0 };
+        m.quantity += take;
+        m.cost += take * o.price;
+        by.set(o.itemHrid, m);
+        top = Math.max(top, o.price);
+        left -= take;
+    }
+    if (left > 0) {
+        const m = by.get(input.itemHrid) || { itemHrid: input.itemHrid, quantity: 0, cost: 0 };
+        m.quantity += left;
+        m.cost += left * (input.price || 0);
+        m.unread = !(asks || []).some((o) => o.itemHrid === input.itemHrid);
+        by.set(input.itemHrid, m);
+        top = Math.max(top, input.price || 0);
+    }
+    return [...by.values()].filter((m) => m.quantity > 0).sort((a, b) => b.quantity - a.quantity).map((m) => ({ ...m, price: top }));
 }
 
 // What one unit you already have is worth: what it sells for now at the best
@@ -1056,7 +1100,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     // Any item can be enhanced or alchemised; a level below the item's only lowers the odds.
     const levelingList = skill === ENHANCING || skill === ALCHEMY;
     // Items you have always stay on the shortlist.
-    const owned = (c) => (levelingOptions.owned?.(c.action.itemHrid, c.action.enhancementLevel || 0) || 0) > 0 || c.action.hrid === levelingOptions.fixed?.hrid;
+    const owned = (c) => (c.action.pool || [c.action.itemHrid]).some((h) => (levelingOptions.owned?.(h, c.action.enhancementLevel || 0) || 0) > 0) || c.action.hrid === levelingOptions.fixed?.hrid;
     if (skill === ENHANCING) doable.push(...shortlist(enhancingActions(data, market, (hrid) => levelingOptions.owned?.(hrid, 0) || 0).map((action) => ({ action, evaluate: evaluator(action) })), owned));
     if (skill === ALCHEMY) doable.push(...shortlist(alchemyActions(data, market, levelingOptions.plusLevels).map((action) => ({ action, evaluate: evaluator(action) })), owned));
     // The focus compares each action with the most gold and XP any action can

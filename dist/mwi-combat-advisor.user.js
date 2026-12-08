@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.101.2
+// @version      0.102.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -676,9 +676,40 @@
       sortIndex: detail.sortIndex || 0
     };
   }
+  var POOLS = /* @__PURE__ */ new WeakMap();
+  function transmutePools(data) {
+    if (POOLS.has(data)) return POOLS.get(data);
+    const groups = /* @__PURE__ */ new Map();
+    for (const detail of Object.values(data.itemDetailMap || {})) {
+      const a = detail.alchemyDetail;
+      if (!a || !detail.isTradable || !a.transmuteDropTable?.length || !(a.transmuteSuccessRate > 0)) continue;
+      const drops = a.transmuteDropTable.map((d) => [d.itemHrid, d.dropRate, d.minCount, d.maxCount].join(",")).sort().join(";");
+      const sig = [detail.itemLevel || 0, a.transmuteSuccessRate, bulkOf(detail), coinCost("transmute", detail), drops].join("|");
+      if (!groups.has(sig)) groups.set(sig, []);
+      groups.get(sig).push(detail.hrid);
+    }
+    const pools = /* @__PURE__ */ new Map();
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      members.sort();
+      const pool = { key: members[0], members };
+      for (const hrid of members) pools.set(hrid, pool);
+    }
+    POOLS.set(data, pools);
+    return pools;
+  }
+  function poolAction(data, market, pool) {
+    const forSale = pool.members.filter((h3) => market.buy(h3) !== null).sort((x, y) => market.buy(x) - market.buy(y));
+    if (!forSale.length) return null;
+    const cheapest = data.itemDetailMap[forSale[0]];
+    const action = alchemyAction("transmute", cheapest);
+    return { ...action, hrid: `${ALCHEMY_KINDS.transmute.hrid}#pool:${pool.key}`, name: `Transmute ${cheapest.name} & ${pool.members.length - 1} alike`, pool: forSale, poolSize: pool.members.length };
+  }
   var alchemyHrid = (kind, itemHrid, level = 0) => `${ALCHEMY_KINDS[kind].hrid}#${itemHrid}${level > 0 ? `#+${level}` : ""}`;
   function alchemyActions(data, market, plusLevels = () => []) {
     const list = [];
+    const pools = transmutePools(data);
+    const pooled = /* @__PURE__ */ new Set();
     for (const detail of Object.values(data.itemDetailMap)) {
       const a = detail.alchemyDetail;
       if (a && detail.isTradable && decomposesEnhanced(detail)) {
@@ -689,7 +720,15 @@
       if (a.isCoinifiable && detail.sellPrice > 0) kinds.push("coinify");
       if (a.decomposeItems?.length) kinds.push("decompose");
       if (a.transmuteDropTable?.length && a.transmuteSuccessRate > 0) kinds.push("transmute");
-      for (const kind of kinds) list.push(alchemyAction(kind, detail));
+      for (const kind of kinds) {
+        const pool = kind === "transmute" ? pools.get(detail.hrid) : null;
+        if (!pool) list.push(alchemyAction(kind, detail));
+        else if (!pooled.has(pool.key)) {
+          pooled.add(pool.key);
+          const row2 = poolAction(data, market, pool);
+          if (row2) list.push(row2);
+        }
+      }
     }
     return list.sort((a, b) => a.levelRequirement.level - b.levelRequirement.level || a.sortIndex - b.sortIndex || (a.enhancementLevel || 0) - (b.enhancementLevel || 0));
   }
@@ -749,7 +788,8 @@
       }
       add2(essence.itemHrid, essence.count, "essence");
       add2(rare.itemHrid, rare.count, "rare");
-      const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus2, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...forSale ? {} : { forSale: false } }];
+      const pool = action.pool ? { pool: action.pool, poolAsks: action.pool.map((h3) => ({ itemHrid: h3, ask: market.buy(h3) })).filter((x) => x.ask !== null) } : {};
+      const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus2, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...forSale ? {} : { forSale: false }, ...pool }];
       if (coins12) inputs.push({ itemHrid: COIN, count: coins12, price: 1, value: coins12 });
       if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate, price: catalyst.price, value: successRate * catalyst.price, catalyst: true });
       const revenuePerAction = outputs.reduce((sum, o2) => sum + o2.value, 0);
@@ -1802,6 +1842,11 @@
   }
   function suggestCount(entry, { stock, book = null, hours: hours2 = PLAN_MODES.away.hours, coinShare = PLAN_MODES.away.coinShare, hideThinMargins = false, coins: coins12 = Infinity, have: have6 = () => 0, heldPrice = null, sellAt = "ask", price = null, liquidity: liquidity2 = null, inputMarket = null, now: now2 = Date.now() }) {
     if (entry.action.function !== "/action_functions/production" && entry.action.function !== ALCHEMY_FUNCTION || !entry.valid || !entry.mainCount) return null;
+    const pooled = entry.inputs.find((i) => i.pool);
+    if (pooled) {
+      const own = have6;
+      have6 = (hrid, level = 0) => hrid === pooled.itemHrid && !level ? pooled.pool.reduce((sum, h3) => sum + own(h3, 0), 0) : own(hrid, level);
+    }
     const breakEven = breakEvenPrice(entry);
     const profitableBids = book ? book.bids.filter((o2) => o2.price >= breakEven).reduce((sum, o2) => sum + o2.quantity, 0) : null;
     const asks = book && sellAt === "ask" ? othersNearLowestAsk(book, stock) : null;
@@ -1834,13 +1879,19 @@
     const profitPerAction = entry.profitPerHour / entry.actionsPerHour;
     const inputs = bought.map((input) => {
       const market = inputMarket?.(input.itemHrid, input.enhancementLevel || 0) || {};
-      const fresh = market.book && now2 - market.book.at <= INPUT_BOOK_HOURS * 36e5 ? market.book : null;
+      const isFresh = (book2) => !!book2 && now2 - book2.at <= INPUT_BOOK_HOURS * 36e5;
+      const members = input.pool ? input.poolAsks.map((m2) => ({ ...m2, book: inputMarket?.(m2.itemHrid, 0)?.book || null })) : null;
+      const read = members?.filter((m2) => isFresh(m2.book)) || null;
+      const fresh = members ? read.length ? { at: Math.min(...read.map((m2) => m2.book.at)), asks: read.flatMap((m2) => m2.book.asks.map((o2) => ({ ...o2, itemHrid: m2.itemHrid }))) } : null : isFresh(market.book) ? market.book : null;
       const asks2 = fresh ? [...fresh.asks].filter((o2) => o2.price > 0 && o2.quantity > 0).sort((a, b) => a.price - b.price) : null;
       const maxPrice = asks2?.length ? Math.max(asks2[0].price, input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count) : null;
       const limitPrice = input.price + (profitPerAction - limitMargin * entry.revenuePerAction) / input.count;
       const usable = asks2 ? asks2.filter((o2) => o2.price <= maxPrice + 1e-9) : null;
       const listed2 = usable ? usable.reduce((sum, o2) => sum + o2.quantity, 0) : null;
+      const cap6 = input.price + (profitPerAction - minMargin * entry.revenuePerAction) / input.count;
+      const poolInfo = members ? { pool: input.pool, unread: members.filter((m2) => !isFresh(m2.book) && m2.ask <= Math.max(cap6, input.price) + 1e-9).map((m2) => m2.itemHrid), poolRead: read.map((m2) => m2.itemHrid) } : {};
       return {
+        ...poolInfo,
         itemHrid: input.itemHrid,
         perAction: input.count,
         ...input.catalyst ? { catalyst: true } : {},
@@ -1946,7 +1997,7 @@
       inputs: inputs.map(({ asks: asks2, ...input }) => {
         const need = input.catalyst ? catalystsFor(count4, input.perAction) : input.perAction * count4;
         const units2 = Math.max(0, Math.ceil(need - have6(input.itemHrid, input.enhancementLevel) - 1e-9));
-        return { ...input, toBuy: units2, ...input.catalyst ? { used: input.perAction * count4 } : {}, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null };
+        return { ...input, toBuy: units2, ...input.catalyst ? { used: input.perAction * count4 } : {}, averagePrice: units2 > 0 ? cost(input, units2) / units2 : null, ...input.pool ? { buys: poolBuys(asks2, units2, input) } : {} };
       }),
       minMargin,
       limitMargin,
@@ -1961,6 +2012,30 @@
       swing,
       limitedByCoins
     };
+  }
+  function poolBuys(asks, units, input) {
+    const by = /* @__PURE__ */ new Map();
+    let left = units;
+    let top = 0;
+    for (const o2 of asks || []) {
+      if (left <= 0) break;
+      const take = Math.min(left, o2.quantity);
+      const m2 = by.get(o2.itemHrid) || { itemHrid: o2.itemHrid, quantity: 0, cost: 0 };
+      m2.quantity += take;
+      m2.cost += take * o2.price;
+      by.set(o2.itemHrid, m2);
+      top = Math.max(top, o2.price);
+      left -= take;
+    }
+    if (left > 0) {
+      const m2 = by.get(input.itemHrid) || { itemHrid: input.itemHrid, quantity: 0, cost: 0 };
+      m2.quantity += left;
+      m2.cost += left * (input.price || 0);
+      m2.unread = !(asks || []).some((o2) => o2.itemHrid === input.itemHrid);
+      by.set(input.itemHrid, m2);
+      top = Math.max(top, input.price || 0);
+    }
+    return [...by.values()].filter((m2) => m2.quantity > 0).sort((a, b) => b.quantity - a.quantity).map((m2) => ({ ...m2, price: top }));
   }
   function heldValue(market, data, hrid) {
     if (hrid === COIN3) return 1;
@@ -2234,7 +2309,7 @@
       }
     }
     const levelingList = skill === ENHANCING || skill === ALCHEMY;
-    const owned = (c4) => (levelingOptions2.owned?.(c4.action.itemHrid, c4.action.enhancementLevel || 0) || 0) > 0 || c4.action.hrid === levelingOptions2.fixed?.hrid;
+    const owned = (c4) => (c4.action.pool || [c4.action.itemHrid]).some((h3) => (levelingOptions2.owned?.(h3, c4.action.enhancementLevel || 0) || 0) > 0) || c4.action.hrid === levelingOptions2.fixed?.hrid;
     if (skill === ENHANCING) doable.push(...shortlist(enhancingActions(data, market, (hrid) => levelingOptions2.owned?.(hrid, 0) || 0).map((action) => ({ action, evaluate: evaluator(action) })), owned));
     if (skill === ALCHEMY) doable.push(...shortlist(alchemyActions(data, market, levelingOptions2.plusLevels).map((action) => ({ action, evaluate: evaluator(action) })), owned));
     const XP_FLOOR = countLevels ? 1e-6 : 1;
@@ -3124,10 +3199,13 @@
       for (const input of e2.suggestion.inputs || []) {
         if (!(input.toBuy > 0) || input.forSale === false) continue;
         const level = input.enhancementLevel || 0;
-        const key3 = `${input.itemHrid}#${level}`;
-        if (materials2.has(key3)) continue;
-        const at2 = bookOf(input.itemHrid, level)?.at ?? null;
-        materials2.set(key3, { itemHrid: input.itemHrid, level, at: at2, fresh: at2 !== null && now2 - at2 <= BOOK_CHECK_FRESH_MS, job: e2.action?.name || e2.hrid });
+        const items = input.pool ? input.pool.filter((h3) => (input.unread || []).includes(h3) || (input.poolRead || []).includes(h3)) : [input.itemHrid];
+        for (const itemHrid of items) {
+          const key3 = `${itemHrid}#${level}`;
+          if (materials2.has(key3)) continue;
+          const at2 = bookOf(itemHrid, level)?.at ?? null;
+          materials2.set(key3, { itemHrid, level, at: at2, fresh: at2 !== null && now2 - at2 <= BOOK_CHECK_FRESH_MS, job: e2.action?.name || e2.hrid });
+        }
       }
     }
     const list = [...materials2.values()];
@@ -3330,7 +3408,7 @@
   function renderSkilling(settings2) {
     const { available, upcoming } = ranking(settings2);
     setBuyLimits(
-      available.filter((e2) => e2.valid && e2.suggestion?.inputs?.length).map((e2) => ({ hrid: e2.hrid, name: e2.action.name, inputs: e2.suggestion.inputs.map((i) => ({ itemHrid: i.itemHrid, limitPrice: i.limitPrice, margin: e2.suggestion.limitMargin })) }))
+      available.filter((e2) => e2.valid && e2.suggestion?.inputs?.length).map((e2) => ({ hrid: e2.hrid, name: e2.action.name, inputs: e2.suggestion.inputs.flatMap((i) => (i.pool || [i.itemHrid]).map((itemHrid) => ({ itemHrid, limitPrice: i.limitPrice, margin: e2.suggestion.limitMargin }))) }))
     );
     let html = skillingSettingsHtml(settings2);
     const leveling2 = LEVELING_SKILLS.includes(settings2.skillingSkill);
@@ -3574,11 +3652,23 @@
     if (!t5.count) return `<br>\u{1F682} Nothing to train: ${t5.heldOff ? "you already hold a day of sales" : "your coins don't stretch to one"}.${coinsText}`;
     return `<br>\u{1F682} <b>Train ${t5.count.toLocaleString("en-US")}</b>: the whole chain in about ${hoursText(t5.hours)}${t5.heldOff ? `, less the ${t5.heldOff.toLocaleString("en-US")} you hold` : ""}${t5.cash > 1 ? `, ${coins(t5.cash)} of materials to buy` : ""}.${coinsText}`;
   }
+  function poolSteps(e2) {
+    if (!e2.action.pool) return [];
+    const buys = poolInput(e2)?.buys || [];
+    const sold = new Set((e2.alchemyChain?.sold || []).map((x) => x.itemHrid));
+    return e2.action.pool.filter((h3) => buys.some((b) => b.itemHrid === h3) || have(h3) > 0 && !sold.has(h3)).map((itemHrid) => ({ itemHrid, kind: e2.action.kind, catalyst: e2.catalyst?.itemHrid || null }));
+  }
+  var poolInput = (e2) => e2.suggestion?.inputs?.find((i) => i.pool) || null;
   function chainButton(e2) {
     const ac = e2.alchemyChain;
     const spec = {
       title: e2.action.name,
-      steps: [{ itemHrid: e2.action.itemHrid, kind: e2.action.kind, catalyst: e2.catalyst?.itemHrid || null }, ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null }))].map((st) => ({ ...st, catalysts: ac.catalystsPerUnit?.[st.itemHrid] || {} })),
+      steps: [
+        { itemHrid: e2.action.itemHrid, kind: e2.action.kind, catalyst: e2.catalyst?.itemHrid || null },
+        ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null })),
+        // A group's row: every member bought goes in as well – as the chain does it where it has a step for it.
+        ...poolSteps(e2)
+      ].filter((st, i, all) => all.findIndex((x) => x.itemHrid === st.itemHrid) === i).map((st) => ({ ...st, catalysts: ac.catalystsPerUnit?.[st.itemHrid] || ac.catalystsPerUnit?.[e2.action.itemHrid] || {} })),
       sold: ac.sold.map((x) => x.itemHrid),
       count: e2.suggestion?.count || 0
     };
@@ -3614,8 +3704,14 @@
         for (const [item2, use] of Object.entries(per)) if (use[hrid]) sum += catalystsFor(item2 === e2.action.itemHrid ? Math.max(n8, have(item2, 0)) : have(item2, 0), use[hrid]);
         return Math.ceil(sum);
       };
-      const items = n8 ? e2.inputs.filter((i) => i.itemHrid !== COIN4 && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}, quantity: Math.max(0, (i.catalyst ? Math.max(catalystsFor(n8, i.count), chainCatalysts(i.itemHrid)) : Math.ceil(i.count * n8 - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
-      buy = items.length ? { items, title: `Adds what ${n8.toLocaleString("en-US")} actions use${e2.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
+      const group = poolInput(e2);
+      const items = n8 ? e2.inputs.filter((i) => i.itemHrid !== COIN4 && i.forSale !== false).flatMap(
+        (i) => (
+          // A group: each member from the cheapest asks, with the Buy Listing price that buys them.
+          i.pool && group ? (group.buys || []).map((b) => ({ hrid: b.itemHrid, quantity: b.quantity, price: Math.ceil(b.price) })) : [{ hrid: i.itemHrid, ...i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}, quantity: Math.max(0, (i.catalyst ? Math.max(catalystsFor(n8, i.count), chainCatalysts(i.itemHrid)) : Math.ceil(i.count * n8 - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) }]
+        )
+      ).filter((i) => i.quantity > 0) : [];
+      buy = items.length ? { items, title: `Adds what ${n8.toLocaleString("en-US")} actions use${e2.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}${i.price ? ` at \u2264 ${coins(i.price)}` : ""}`).join(", ")}` } : null;
       if (e2.alchemyChain && !plus2) open2 = chainButton(e2) + open2.replace('class="mwia-btn"', 'class="mwia-btn mwia-btn-quiet"');
     }
     const cart = buy ? `<button class="mwia-btn mwia-btn-quiet" data-action="skilling-cart" data-job="${esc(e2.hrid)}" data-teas="${esc(JSON.stringify(buy.items))}" title="${esc(buy.title)}">\u{1F6D2} Materials</button>` : "";
@@ -3771,10 +3867,20 @@
     for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && i.enhancementLevel > 0 && i.count > 0) levels.push(i.enhancementLevel);
     return levels;
   }
+  function poolText(i) {
+    const buys = (i.buys || []).map((b) => `${b.quantity.toLocaleString("en-US")} ${esc(itemName(b.itemHrid))}${b.unread ? " (book not read)" : ""}`);
+    const price = i.buys?.[0]?.price;
+    let text = `${i.toBuy.toLocaleString("en-US")} of ${i.pool.length} alike, the cheapest first: ${buys.join(", ")}${price ? ` \u2013 a Buy Listing of each at ${coins(price)} (cheaper asks are bought at theirs)` : ""}${i.averagePrice ? `, ${coins(i.averagePrice)} each on average` : ""}`;
+    if (i.bookAt) text += ` <span class="mwia-dim">(order books ${ago(i.bookAt)} old)</span>`;
+    const unread = (i.unread || []).map((h3) => esc(itemName(h3)));
+    if (unread.length) text += ` \u2013 <i>read the order book of ${unread.join(", ")} (\u{1F50D} above) for how many are for sale</i>`;
+    return text;
+  }
   function materialsText(s4) {
     const shown = s4.inputs.filter((i) => i.toBuy > 0);
     if (!shown.length) return "";
     const parts = shown.map((i) => {
+      if (i.pool) return poolText(i);
       const rating = i.liquidity || { rating: "thin", known: false };
       let text = `${i.toBuy.toLocaleString("en-US")} ${esc(itemName(i.itemHrid))} ${RATING[rating.rating]}${rating.known ? "" : " (too little history)"}`;
       if (i.bookAt) text += ` \u2013 ${i.nearAsks.toLocaleString("en-US")} listed at \u2264 ${coins(i.maxPrice)} ${ago(i.bookAt)} ago${i.averagePrice > i.lowestAsk * 1.0005 ? `, ${coins(i.averagePrice)} each on average (lowest ${coins(i.lowestAsk)})` : ""}`;
@@ -5824,7 +5930,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.101.2" : "dev";
+  var VERSION = true ? "0.102.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7820,10 +7926,12 @@ i.mwia-history-bid { background: #7ee2b0; }
       }
       const key3 = cartKey(item.hrid, level);
       const entry = cart.items[key3];
+      const price = Number(item.price) > 0 ? Math.ceil(Number(item.price)) : null;
       if (live(entry)) {
-        if (entry.quantity >= wanted) outcome.present.push(label3);
+        const priced = price !== null && price !== entry.price;
+        if (entry.quantity >= wanted && !priced) outcome.present.push(label3);
         else {
-          cart.items[key3] = { ...entry, quantity: wanted, at: now2 };
+          cart.items[key3] = { ...entry, quantity: Math.max(entry.quantity, wanted), ...price !== null ? { price } : {}, at: now2 };
           outcome.updated.push(label3);
         }
         continue;
@@ -7832,7 +7940,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         outcome.failed.push(label3);
         continue;
       }
-      cart.items[key3] = { itemHrid: item.hrid, level, quantity: wanted, bought: 0, order: nextOrder(cart), at: now2 };
+      cart.items[key3] = { itemHrid: item.hrid, level, quantity: wanted, bought: 0, order: nextOrder(cart), ...price !== null ? { price } : {}, at: now2 };
       outcome.added.push(label3);
     }
     return outcome;
@@ -7905,7 +8013,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const cart of [a, b]) {
       for (const [key3, e2] of Object.entries(cart?.items || {})) {
         if (!validEntry(key3, e2)) continue;
-        if (!items[key3] || e2.at > items[key3].at) items[key3] = { itemHrid: e2.itemHrid, level: Number(e2.level) || 0, quantity: Math.round(e2.quantity), bought: Number(e2.bought) || 0, order: Number(e2.order) || 0, at: e2.at, ...e2.deleted ? { deleted: true } : {} };
+        if (!items[key3] || e2.at > items[key3].at) items[key3] = { itemHrid: e2.itemHrid, level: Number(e2.level) || 0, quantity: Math.round(e2.quantity), bought: Number(e2.bought) || 0, order: Number(e2.order) || 0, ...Number(e2.price) > 0 ? { price: Math.ceil(Number(e2.price)) } : {}, at: e2.at, ...e2.deleted ? { deleted: true } : {} };
       }
     }
     for (const [key3, e2] of Object.entries(items)) if (!live(e2) && now2 - e2.at > TOMBSTONE_MS) delete items[key3];
@@ -7925,17 +8033,673 @@ i.mwia-history-bid { background: #7ee2b0; }
     return { total, priced, unpriced };
   }
 
+  // src/order-log.js
+  var SEEN_KEY = "mwia-order-seen";
+  var QUEUE_KEY = "mwia-order-queue";
+  var DEVICE_KEY = "mwia-device";
+  var MAX_QUEUE = 500;
+  var PREDICTION_MS = 15 * 60 * 1e3;
+  var DONE_KEEP_MS = 30 * 24 * 3600 * 1e3;
+  var o = { shown: /* @__PURE__ */ new Map(), listeners: /* @__PURE__ */ new Set() };
+  function normalize(listing) {
+    const raw = {};
+    for (const [key3, value] of Object.entries(listing)) if (value === null || ["string", "number", "boolean"].includes(typeof value)) raw[key3] = value;
+    const order = {
+      id: listing.id,
+      item: listing.itemHrid,
+      level: Number(listing.enhancementLevel) || 0,
+      side: listing.isSell ? "sell" : "buy",
+      price: Number(listing.price) || 0,
+      quantity: Number(listing.orderQuantity) || 0,
+      filled: Number(listing.filledQuantity) || 0,
+      status: listing.status ?? null,
+      done: listingDone(listing)
+    };
+    return { order, raw };
+  }
+  var signature = (order) => `${order.filled}|${order.status}|${order.done}`;
+  var randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  function orderEvents(listings, seen = {}, { full = false, now: now2 = Date.now(), predictionFor: predictionFor2 = () => null, newId = randomId } = {}) {
+    const next = { ...seen };
+    const events = [];
+    const present = /* @__PURE__ */ new Set();
+    for (const listing of listings || []) {
+      if (!listing || listing.id === void 0 || listing.id === null) continue;
+      const { order, raw } = normalize(listing);
+      present.add(String(order.id));
+      const before = next[order.id];
+      const sig = signature(order);
+      if (before?.sig === sig) continue;
+      const event = { uid: newId(), at: now2, kind: "seen", order, raw };
+      if (!before) {
+        const prediction2 = predictionFor2(order);
+        if (prediction2) event.prediction = prediction2;
+      }
+      events.push(event);
+      next[order.id] = { sig, at: now2, done: order.done, order: order.done ? void 0 : order };
+    }
+    for (const [id, entry] of Object.entries(next)) {
+      if (full && !entry.done && !present.has(id)) {
+        events.push({ uid: newId(), at: now2, kind: "gone", order: entry.order ?? { id } });
+        next[id] = { sig: "gone", at: now2, done: true };
+      }
+      if (next[id].done && now2 - next[id].at > DONE_KEEP_MS) delete next[id];
+    }
+    return { events, seen: next };
+  }
+  function notePrediction(snapshot2, now2 = Date.now()) {
+    o.shown.set(`${snapshot2.side}|${snapshot2.item}|${snapshot2.level}`, { ...snapshot2, shownAt: now2 });
+  }
+  function predictionFor(order, now2 = Date.now()) {
+    const shown = o.shown.get(`${order.side}|${order.item}|${order.level}`);
+    return shown && now2 - shown.shownAt <= PREDICTION_MS ? shown : null;
+  }
+  var readJson = (key3, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  var writeJson = (key3, value) => {
+    try {
+      localStorage.setItem(key3, JSON.stringify(value));
+    } catch {
+    }
+  };
+  function deviceName() {
+    let id = readJson(DEVICE_KEY, null);
+    if (!id) writeJson(DEVICE_KEY, id = randomId());
+    const kind = /iPhone|iPad|Android|Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] || "other";
+    return `${id} ${kind}`;
+  }
+  var queuedOrders = () => readJson(QUEUE_KEY, []);
+  function dropQueued(uids) {
+    const sent = new Set(uids);
+    writeJson(QUEUE_KEY, queuedOrders().filter((event) => !sent.has(event.uid)));
+  }
+  function onOrderEvents(listener) {
+    o.listeners.add(listener);
+  }
+  function observe(listings, full) {
+    const { events, seen } = orderEvents(listings, readJson(SEEN_KEY, {}), { full, predictionFor });
+    writeJson(SEEN_KEY, seen);
+    if (!events.length) return;
+    writeJson(QUEUE_KEY, [...queuedOrders(), ...events].slice(-MAX_QUEUE));
+    for (const listener of o.listeners) listener(events.length);
+  }
+  function startOrderLog() {
+    onStateChange((type, data) => {
+      try {
+        if (type === "init_character_data") observe(data.myMarketListings || [], true);
+        else if (type === "market_listings_updated") {
+          const full = data.myMarketListings ?? data.marketListings;
+          observe(Array.isArray(full) ? full : data.endMarketListings || [], Array.isArray(full));
+        }
+      } catch (error) {
+        console.warn("[MWI Advisor] order log", error);
+      }
+    });
+  }
+
+  // src/listing-price.js
+  var WALL_SHARE = 0.2;
+  function otherLevels(levels, own = [], range = null, side = "sell") {
+    const mine2 = /* @__PURE__ */ new Map();
+    for (const listing of own) mine2.set(listing.price, (mine2.get(listing.price) || 0) + listing.quantity);
+    return levels.map((level) => ({ price: level.price, quantity: level.quantity - (mine2.get(level.price) || 0) })).filter((level) => level.quantity > 0 && (!range || level.price >= range.min && level.price <= range.max)).sort((a, b) => side === "sell" ? a.price - b.price : b.price - a.price);
+  }
+  function findWall(levels) {
+    const total = levels.reduce((sum, level) => sum + level.quantity, 0);
+    let ahead = 0;
+    for (const level of levels) {
+      if (total > 0 && level.quantity >= WALL_SHARE * total) return { price: level.price, quantity: level.quantity, ahead, total };
+      ahead += level.quantity;
+    }
+    return null;
+  }
+  function standing(price, levels, side = "sell") {
+    let better2 = 0;
+    let same3 = 0;
+    for (const level of levels) {
+      if (level.price === price) same3 += level.quantity;
+      else if (side === "sell" ? level.price < price : level.price > price) better2 += level.quantity;
+    }
+    return { better: better2, same: same3 };
+  }
+  var HORIZONS = [1, 8, 24];
+  var CONFIDENCE = 0.75;
+  var FILLED = 0.7;
+  var COVERAGE = 0.5;
+  var MIN_WINDOWS = 12;
+  var USUAL_TOP = 0.9;
+  var HALF_LIFE = 48;
+  var VOLUME_HALF_LIFE = 24;
+  var VOLUME_SCALE = 3;
+  var SIMILAR = 0.02;
+  var SIMILAR_FLOOR = 0.05;
+  function takenIn(hours2, side) {
+    const count4 = (r2) => Number.isFinite(r2.v) ? r2.v : 0;
+    const cap6 = SPIKE * (median(hours2.filter((r2) => r2.sold && count4(r2) > 0).map((r2) => [count4(r2), 1])) ?? 0);
+    return (r2) => {
+      if (!r2?.sold) return 0;
+      const askShare = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
+      return Math.min(count4(r2), cap6) * (side === "sell" ? askShare : 1 - askShare);
+    };
+  }
+  function takenPerHour(hours2, side = "sell") {
+    const sold = hours2.filter((r2) => r2.sold);
+    if (sold.length < MIN_HOURS) return null;
+    const take = takenIn(sold, side);
+    const newest = sold[sold.length - 1].hour;
+    let taken = 0;
+    let weighted = 0;
+    let weights = 0;
+    for (const r2 of sold) {
+      const t5 = take(r2);
+      const w = 0.5 ** ((newest - r2.hour) / VOLUME_HALF_LIFE);
+      taken += t5;
+      weighted += w * t5;
+      weights += w;
+    }
+    const perHour = taken / sold.length;
+    const recent = weighted / weights;
+    const scale = perHour > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour)) : 1;
+    return { hours: sold.length, perHour, recent, scale };
+  }
+  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels = [], range = null, taken = null, cross = null, crossLevels = [] }) {
+    const sell = side === "sell";
+    const key3 = sell ? "a" : "b";
+    const better2 = (x, y) => sell ? x < y : x > y;
+    const need = FILLED * quantity;
+    const perHour = taken?.perHour > 0 ? taken.perHour : 0;
+    const scale = taken?.scale || 1;
+    const hoursNeed = perHour ? need / (perHour * scale) : 0;
+    if (!hours2.length) return { price: null, why: "history", windows: 0 };
+    const byHour = new Map(hours2.map((r2) => [r2.hour, r2]));
+    const newest = hours2[hours2.length - 1].hour;
+    const day2 = hours2.filter((r2) => newest - r2.hour < 24 && r2[key3] > 0).map((r2) => r2[key3]);
+    let anchor = best > 0 ? best : [...hours2].reverse().find((r2) => r2[key3] > 0)?.[key3];
+    if (!(anchor > 0)) return { price: null, why: "history", windows: 0 };
+    if (day2.length) anchor = sell ? Math.min(anchor, Math.max(...day2)) : Math.max(anchor, Math.min(...day2));
+    const take = takenIn(hours2, side);
+    const dayMedian = (hour) => {
+      const seen = [];
+      for (let k = 1; k <= 24; k++) {
+        const r2 = byHour.get(hour - k);
+        if (r2?.[key3] > 0) seen.push([r2[key3], 1]);
+      }
+      return seen.length >= 8 ? median(seen) : null;
+    };
+    const standNow = (() => {
+      const m2 = dayMedian(newest + 1);
+      return m2 ? Math.log(anchor / m2) : null;
+    })();
+    const likeNow = (r0) => {
+      if (standNow === null) return 1;
+      const m2 = dayMedian(r0.hour);
+      if (!m2) return 0.2;
+      return Math.exp(-0.5 * ((Math.log(r0[key3] / m2) - standNow) / SIMILAR) ** 2) + SIMILAR_FLOOR;
+    };
+    const windows = [];
+    for (const r0 of hours2) {
+      if (!(r0[key3] > 0) || r0.hour + horizon > newest) continue;
+      const path = [];
+      for (let k = 1; k <= horizon; k++) {
+        const r2 = byHour.get(r0.hour + k);
+        if (r2) path.push([k, r2[key3] > 0 ? r2[key3] / r0[key3] : sell ? Infinity : 0, take(r2) * scale]);
+      }
+      if (path.length >= Math.max(1, COVERAGE * horizon)) windows.push({ w: 0.5 ** ((newest - r0.hour) / HALF_LIFE) * likeNow(r0), path, stretch: horizon / path.length });
+    }
+    if (windows.length < MIN_WINDOWS) return { price: null, why: "history", windows: windows.length };
+    const total = windows.reduce((sum, x) => sum + x.w, 0);
+    const inRange = (price) => !range || price >= range.min && price <= range.max;
+    const crossing = (price) => cross > 0 && (sell ? price <= cross : price >= cross);
+    const allowed = (price) => price > 0 && inRange(price) && !(cross > 0 && (sell ? price < cross : price > cross));
+    const known = [...new Set([...hours2.map((r2) => r2[key3]), ...levels.map((level) => level.price), anchor].filter((p2) => p2 > 0))].sort((x, y) => x - y);
+    const gap = Math.min(...known.slice(1).map((price, i) => price - known[i]));
+    const past = Number.isFinite(gap) ? sell ? anchor - gap : anchor + gap : anchor;
+    const prices3 = new Set(known);
+    const snap = (v) => {
+      let found = null;
+      for (const p2 of known) if (sell ? p2 <= v : p2 >= v) found = sell ? p2 : found ?? p2;
+      return found !== null && Math.abs(found / v - 1) <= 0.01 ? found : Math.round(v);
+    };
+    for (const x of windows) for (const [, rel] of x.path) if (Number.isFinite(rel) && rel > 0) prices3.add(snap(anchor * rel));
+    if (cross > 0) prices3.add(cross);
+    const candidates = [...prices3].filter((price) => allowed(price) && (sell ? price <= anchor * 1.5 : price >= anchor / 1.5)).map((price) => ({ price, under: false }));
+    if (allowed(past) && better2(past, anchor)) candidates.push({ price: anchor, under: true, at: past });
+    const value = (c4) => c4.at ?? c4.price;
+    candidates.sort((x, y) => sell ? value(y) - value(x) : value(x) - value(y));
+    const top = quantile(hours2.map((r2) => [r2[key3], 1]), sell ? USUAL_TOP : 1 - USUAL_TOP);
+    const usual = (price) => top === null || !better2(top, price);
+    const instantAt = (price) => crossing(price) ? crossLevels.filter((level) => sell ? level.price >= price : level.price <= price).reduce((sum, level) => sum + level.quantity, 0) : 0;
+    const chanceOf = (c4) => {
+      const price = value(c4);
+      const firstNow = crossing(price) || better2(price, anchor) && usual(price);
+      const instant2 = Math.min(quantity, instantAt(price));
+      const ahead = levels.reduce((sum, level) => sum + (better2(level.price, price) ? level.quantity : level.price === price ? level.quantity / 2 : 0), 0);
+      let ok2 = 0;
+      for (const x of windows) {
+        let sold = 0;
+        let gone = 0;
+        for (const [k, rel, t5] of x.path) {
+          const other = anchor * rel;
+          const front = firstNow && k === 1 ? 1 : better2(other, price) ? 0 : Math.abs(other - price) <= 1e-9 * price ? 0.5 : 1;
+          const free = Math.max(0, Math.min(t5, gone + t5 - ahead));
+          gone += t5;
+          sold += front * free;
+        }
+        const goes = perHour ? instant2 + sold * x.stretch >= need : instant2 >= need || sold > 0 || firstNow && x.path.length > 0;
+        if (goes) ok2 += x.w;
+      }
+      return { chance: ok2 / total, instant: instant2 };
+    };
+    for (const c4 of candidates) {
+      const { chance: chance2, instant: instant2 } = chanceOf(c4);
+      if (chance2 >= CONFIDENCE) return { price: c4.price, under: c4.under, chance: chance2, windows: windows.length, need: hoursNeed, instant: instant2 };
+    }
+    const first = candidates.find((c4) => c4.under) || candidates.find((c4) => !better2(anchor, value(c4)));
+    if (!first) return { price: null, why: "none", windows: windows.length, need: hoursNeed };
+    const { chance, instant } = chanceOf(first);
+    const hoursAll = perHour ? Math.max(0, quantity - instant) / (perHour * scale) : null;
+    return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: hoursNeed > horizon ? "quantity" : "none" };
+  }
+  function dayMove(hours2, side = "sell") {
+    const key3 = side === "sell" ? "a" : "b";
+    if (!hours2.length) return null;
+    const newest = hours2[hours2.length - 1].hour;
+    const now2 = [...hours2].reverse().find((r2) => r2[key3] > 0 && newest - r2.hour < 3)?.[key3];
+    const then = median(hours2.filter((r2) => r2[key3] > 0 && newest - r2.hour >= 20 && newest - r2.hour <= 28).map((r2) => [r2[key3], 1]));
+    return now2 > 0 && then > 0 ? now2 / then - 1 : null;
+  }
+  function listingPrices({ side, book = null, own = [], ownOther = [], best = null, range = null, summary: summary2 = null, hours: hours2 = [], quantity = 1 }) {
+    const sell = side === "sell";
+    const levels = otherLevels(book ? sell ? book.asks : book.bids : [], own, range, side);
+    const clamp = (price) => {
+      if (range && price > range.max) return { price: range.max, capped: "max" };
+      if (range && price < range.min) return { price: range.min, capped: "min" };
+      return { price, capped: null };
+    };
+    const out = [];
+    if (best > 0) out.push({ kind: "match", ...clamp(best), step: 0 });
+    const wall = findWall(levels);
+    if (wall) out.push({ kind: "wall", price: wall.price, capped: null, step: sell ? -1 : 1, wall });
+    const othersBest = book ? levels[0]?.price ?? null : best;
+    const taken = takenPerHour(hours2, side);
+    const crossLevels = book ? otherLevels(sell ? book.bids : book.asks, ownOther, range, sell ? "buy" : "sell") : [];
+    const lastHour = [...hours2].reverse().find((r2) => r2[sell ? "b" : "a"] > 0);
+    const cross = book ? crossLevels[0]?.price ?? null : lastHour?.[sell ? "b" : "a"] ?? null;
+    for (const horizon of HORIZONS) {
+      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels, range, taken, cross, crossLevels });
+      out.push({ kind: "horizon", horizon, ...h3, capped: null, step: h3.under ? sell ? -1 : 1 : 0 });
+    }
+    const history = summary2 && summary2.hours7 >= MIN_HOURS ? summary2[sell ? "a" : "b"] : null;
+    return { levels, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours2, side) };
+  }
+
+  // src/listing-price-ui.js
+  var MODAL = '[class*="Modal_modalContainer"],[class*="MarketplacePanel_modalContent"]';
+  var HEADER = '[class*="MarketplacePanel_header"]';
+  var PRICE_INPUTS = '[class*="MarketplacePanel_priceInputs"]';
+  var BEST = '[class*="MarketplacePanel_bestPrice"]';
+  var SCAN_MS3 = 300;
+  var BOOK_OLD_MS = 10 * 60 * 1e3;
+  var LABELS = { match: "Match", wall: "Wall" };
+  var label = (s4) => s4.kind === "horizon" ? `<${s4.horizon}h` : LABELS[s4.kind];
+  var l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
+  var num = (n8) => Math.round(n8).toLocaleString("en-US");
+  var numberIn = (text) => {
+    const found = String(text).match(/\d[\d\s,.]*[kmb]?/gi);
+    return found ? parseCoins(found[found.length - 1].trim()) : null;
+  };
+  var tick = () => new Promise((resolve2) => requestAnimationFrame(() => resolve2()));
+  function startListingPrices(win2) {
+    l.win = win2;
+    new MutationObserver((records) => {
+      if (records.every((r2) => r2.target.closest?.(".mwia-listprice"))) return;
+      scheduleScan3();
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", onClick2, true);
+    document.addEventListener("input", (event) => {
+      if (event.target.closest?.(MODAL)) scheduleScan3();
+    }, true);
+  }
+  var POST = /^post (sell|buy) listing$/i;
+  var VERSION2 = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
+  function listingModals() {
+    const found = /* @__PURE__ */ new Set();
+    const anchors = [...document.querySelectorAll(PRICE_INPUTS), ...[...document.querySelectorAll("button")].filter((b) => POST.test(b.textContent.trim()))];
+    for (const anchor of anchors) {
+      if (!visible(anchor)) continue;
+      let modal = anchor.closest(MODAL);
+      for (let el = anchor.parentElement; !modal && el && el !== document.body; el = el.parentElement) {
+        if ([...el.querySelectorAll("button")].some((b) => POST.test(b.textContent.trim())) && el.querySelector("input")) modal = el;
+      }
+      if (modal) found.add(modal);
+    }
+    return [...found];
+  }
+  function scheduleScan3() {
+    if (l.scanTimer) return;
+    l.scanTimer = setTimeout(() => {
+      l.scanTimer = null;
+      try {
+        scan3();
+      } catch (error) {
+        console.warn("[MWI Advisor] listing prices", error);
+      }
+    }, SCAN_MS3);
+  }
+  function readModal(modal) {
+    const header = modal.querySelector(HEADER)?.textContent || "";
+    const post = [...modal.querySelectorAll("button")].map((b) => POST.exec(b.textContent.trim())).find(Boolean);
+    const said = /sell listing|sell order/i.test(header) ? "sell" : /buy listing|buy order/i.test(header) ? "buy" : null;
+    const side = said || (post ? post[1].toLowerCase() : null);
+    if (!side) return null;
+    const inputs = modal.querySelector(PRICE_INPUTS);
+    if (!inputs) return { error: `no price box found (inputs: ${modal.querySelectorAll("input").length})` };
+    const input = inputs.querySelector("input");
+    const items = getClientData()?.itemDetailMap || {};
+    const hrid = [...modal.querySelectorAll("svg use")].map((use) => "/items/" + (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#").pop()).find((candidate) => items[candidate] && candidate !== "/items/coin");
+    if (!hrid) return { error: `no item icon found (icons: ${[...modal.querySelectorAll("svg use")].map((use) => (use.getAttribute("href") || use.getAttribute("xlink:href") || "?").split("/").pop()).join(", ") || "none"})` };
+    const text = modal.textContent || "";
+    const SUFFIX = "(?:[kKmMbB](?![a-z]))?";
+    const range = new RegExp(`[Tt]radable [Rr]ange:\\s*(\\d[\\d\\s,.]*${SUFFIX})\\s*[\u2013-]\\s*(\\d[\\d\\s,.]*${SUFFIX})`).exec(text);
+    const min = range ? parseCoins(range[1]) : null;
+    const max = range ? parseCoins(range[2]) : null;
+    const level = inputAfter(modal, /^enhancement level$/i);
+    const quantity = inputAfter(modal, /^quantity\b/i);
+    return {
+      side,
+      hrid,
+      level: level ? Number(level.value) || 0 : 0,
+      quantity: Math.max(1, quantity && numberIn(quantity.value) || 1),
+      inputs,
+      input,
+      best: numberIn(modal.querySelector(BEST)?.textContent || ""),
+      // A range that reads upside down was misread: left out (the order book's is used).
+      range: min !== null && max !== null && min <= max ? { min, max, rounded: /[kmb]/i.test(range[1] + range[2]) } : null
+    };
+  }
+  function inputAfter(modal, pattern) {
+    const label3 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && pattern.test(el.textContent.trim()));
+    return label3 && [...modal.querySelectorAll("input")].find((el) => label3.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  function ownListings(hrid, side, level = 0) {
+    return (state.character?.myMarketListings || []).filter((listing) => listing.itemHrid === hrid && (listing.enhancementLevel || 0) === level && !!listing.isSell === (side === "sell")).map((listing) => ({ price: Number(listing.price) || 0, quantity: Math.max(0, (listing.orderQuantity || 0) - (listing.filledQuantity || 0)) }));
+  }
+  function context(modal) {
+    const m2 = readModal(modal);
+    if (!m2 || m2.error) return m2;
+    const book = orderBookAt(m2.hrid, m2.level);
+    const range = m2.range?.rounded && book?.range || m2.range || book?.range || null;
+    const own = ownListings(m2.hrid, m2.side, m2.level);
+    const ownOther = ownListings(m2.hrid, m2.side === "sell" ? "buy" : "sell", m2.level);
+    const key3 = JSON.stringify([m2.side, m2.hrid, m2.level, m2.quantity, m2.best, range, book?.at, own, ownOther, historyVersion()]);
+    if (l.cache.key !== key3) {
+      l.cache = { key: key3, prices: listingPrices({ side: m2.side, book, own, ownOther, best: m2.best, range, summary: priceSummary(m2.hrid, m2.level), hours: recentHours(m2.hrid, m2.level), quantity: m2.quantity }) };
+    }
+    return { ...m2, book, range, ...l.cache.prices, limit: m2.side === "buy" && m2.level === 0 ? profitLimit(m2.hrid, range, book) : null };
+  }
+  function profitLimit(hrid, range, book) {
+    const limit = buyLimit(hrid);
+    if (!limit) return null;
+    let price = Math.floor(limit.price);
+    let capped = null;
+    if (range && price > range.max) [price, capped] = [range.max, "max"];
+    const under = !!range && price < range.min;
+    const listed2 = book ? book.asks.filter((o2) => o2.price <= price).reduce((sum, o2) => sum + o2.quantity, 0) : null;
+    return { ...limit, price: under ? null : price, exact: limit.price, capped, under, listed: listed2 };
+  }
+  function scan3() {
+    const modals = listingModals();
+    if (modals.length && !getClientData() && !l.loadError) {
+      l.loading || (l.loading = loadClientData(l.win).then(scheduleScan3, (error) => {
+        l.loadError = String(error?.message || error);
+        scheduleScan3();
+      }).finally(() => l.loading = null));
+      return;
+    }
+    if (modals.length) setTimeout(scheduleScan3, 700);
+    for (const modal of modals) {
+      let c4;
+      try {
+        c4 = getClientData() ? context(modal) : { error: `no game data (${l.loadError})` };
+      } catch (error) {
+        c4 = { error: String(error?.message || error) };
+      }
+      let box = modal.querySelector(".mwia-listprice");
+      if (!c4) {
+        box?.remove();
+        continue;
+      }
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "mwia-listprice";
+        const inputs = modal.querySelector(PRICE_INPUTS);
+        const post = [...modal.querySelectorAll("button")].find((b) => POST.test(b.textContent.trim()));
+        if (inputs) inputs.insertAdjacentElement("afterend", box);
+        else if (post) post.insertAdjacentElement("beforebegin", box);
+        else modal.appendChild(box);
+      }
+      if (!c4.error) notePrediction(prediction(c4));
+      const html = c4.error ? `<div class="mwia-listprice-info">MWI Advisor ${esc(VERSION2)} can't read this window: ${esc(c4.error)}. A screenshot of this helps.</div>` : boxHtml(c4);
+      if (box.dataset.html !== html) {
+        box.dataset.html = html;
+        box.innerHTML = html;
+      }
+    }
+  }
+  function boxHtml(c4) {
+    const sell = c4.side === "sell";
+    const buttons2 = c4.suggestions.map((s4, i) => {
+      const shown = s4.price === null ? "\u2014" : s4.kind === "wall" || s4.under ? `${sell ? "<" : ">"} ${shortCoins(s4.price)}` : shortCoins(s4.price);
+      const slow = s4.slow ? `<small class="mwia-slow">${s4.hoursAll ? `\u2248${hoursText2(s4.hoursAll)}` : "slow"}</small>` : "";
+      return `<button type="button" data-listprice="${i}"${s4.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s4, c4))}"><b>${label(s4)}</b><small>${shown}</small>${slow}</button>`;
+    });
+    return `${noteHtml(c4)}${limitHtml(c4)}${buttons2.length ? `<div class="mwia-listprice-buttons">${buttons2.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>`;
+  }
+  function limitHtml(c4) {
+    const t5 = c4.limit;
+    if (!t5) return "";
+    const margin = `${Math.round(t5.margin * 100)}%`;
+    const shown = t5.price === null ? "\u2014" : `\u2264 ${shortCoins(t5.price)}`;
+    return `<button type="button" class="mwia-listprice-limit${t5.price === null ? " mwia-off" : ""}" data-listprice="limit" title="${esc(limitTitle(t5, c4))}"><b>\u{1F9ED} Profit ${shown}</b><small>keeps ${margin} on ${esc(t5.job)}</small></button>`;
+  }
+  function limitTitle(t5, c4) {
+    const margin = `${Math.round(t5.margin * 100)}%`;
+    if (t5.price === null) return `${t5.job} needs ${itemName(c4.hrid)} at ${num(t5.exact)} or less to keep a ${margin} margin \u2013 under the tradable range (from ${num(c4.range.min)}). Nothing can be bought at a profit now.`;
+    const cap6 = t5.capped ? ` The tradable range stops at ${num(t5.price)}, under the ${num(t5.exact)} the margin allows.` : "";
+    const now2 = t5.listed === null ? `Open ${itemName(c4.hrid)} on the market to see how many are listed under it.` : t5.listed > 0 ? `${num(t5.listed)} listed at or under it now are bought at once, the cheapest first; the rest waits as a buy order at this price.` : `Nobody lists it that cheap now: the order waits for sellers.`;
+    return `The most ${itemName(c4.hrid)} may cost with the last action of ${t5.job} still making ${margin} (the other materials at their lowest ask).${cap6} ${now2} Worked out with the Skilling tab's prices ${Math.max(0, Math.round((Date.now() - t5.at) / 6e4))} min ago.`;
+  }
+  function titleFor(s4, c4) {
+    const sell = c4.side === "sell";
+    const cap6 = s4.capped ? ` (the tradable range's ${s4.capped})` : "";
+    if (s4.kind === "match") return `The best ${sell ? "sell" : "buy"} offer now: ${num(s4.price)}${cap6}.`;
+    if (s4.kind === "wall") return `One step ${sell ? "under" : "over"} ${num(s4.wall.quantity)} at ${num(s4.price)}, the first level with a fifth of all ${sell ? "listed" : "bid"}; ${num(s4.wall.ahead)} lie in front of it.`;
+    return horizonTitle(s4, c4);
+  }
+  function prediction(c4) {
+    const key3 = `${c4.side}|${c4.hrid}|${c4.level}`;
+    const button3 = (s4) => s4.kind === "horizon" ? { h: s4.horizon, price: s4.price, under: !!s4.under, chance: s4.chance ?? null, windows: s4.windows ?? null, need: s4.need ?? null, why: s4.why ?? null, slow: !!s4.slow, instant: s4.instant ?? null, model: 2 } : { kind: s4.kind, price: s4.price };
+    return {
+      side: c4.side,
+      item: c4.hrid,
+      level: c4.level,
+      quantity: c4.quantity,
+      best: c4.best,
+      othersBest: c4.book ? c4.levels[0]?.price ?? null : null,
+      bookAt: c4.book?.at ?? null,
+      takenPerHour: c4.taken?.perHour ?? null,
+      usual: c4.usual,
+      buttons: c4.suggestions.map(button3),
+      clicked: l.clicked?.key === key3 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.kind : null,
+      via: l.clicked?.key === key3 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.via : null
+    };
+  }
+  var hoursText2 = (h3) => h3 >= 48 ? `${(h3 / 24).toFixed(h3 >= 240 ? 0 : 1)} d` : `${h3 >= 10 ? Math.round(h3) : h3.toFixed(1)} h`;
+  function horizonTitle(s4, c4) {
+    const sell = c4.side === "sell";
+    const goes = sell ? "sells" : "is bought";
+    const pct8 = (share2) => `${Math.round(share2 * 100)}%`;
+    const pace = c4.taken && Math.abs(c4.taken.scale - 1) >= 0.1 ? ` (lately ${num(c4.taken.recent)} an hour \u2013 ${c4.taken.scale > 1 ? "busier" : "quieter"} than over the week)` : "";
+    const rate3 = c4.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings${pace}.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
+    const how = `Worked out from how the best ${sell ? "ask" : "bid"} moved in the week's stretches of ${s4.horizon} h, laid on today's (the last two days count most), never ${sell ? "under the best bid" : "over the best ask"}.`;
+    if (s4.price === null) {
+      if (s4.why === "history") return `Needs more hourly prices: ${s4.windows} of the 12 stretches of ${s4.horizon} h it looks back on so far.`;
+      return `No price ${goes} within ${s4.horizon} h often enough.`;
+    }
+    const instant = s4.instant > 0 ? ` ${num(s4.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s4.price)} (at your price).` : "";
+    if (s4.slow) {
+      const all = s4.hoursAll ? ` All ${num(c4.quantity)} take about ${hoursText2(s4.hoursAll)} first in line at the recent pace.` : "";
+      const why = s4.why === "quantity" ? `${num(c4.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s4.horizon} h at any price` : `No price ${goes} ${pct8(FILLED)} of it within ${s4.horizon} h in ${pct8(CONFIDENCE)} of the stretches`;
+      return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s4.price)}).${instant}${all} ${rate3} ${how}`;
+    }
+    const where2 = s4.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s4.price)}): first in line now.` : `At ${num(s4.price)}.`;
+    return `${where2}${instant} A ${pct8(CONFIDENCE)} chance that ${pct8(FILLED)} of ${num(c4.quantity)} ${goes} within ${s4.horizon} h \u2013 it did in ${pct8(s4.chance)} of ${s4.windows} past stretches of ${s4.horizon} h, the newest counting most. ${rate3} ${how}`;
+  }
+  function infoHtml(c4) {
+    const sell = c4.side === "sell";
+    const price = priceIn(c4);
+    const parts = [];
+    if (price > 0 && c4.book) {
+      const { better: better2, same: same3 } = standing(price, c4.levels, c4.side);
+      parts.push(`${num(better2)} ${sell ? "listed cheaper" : "bid higher"}${same3 ? `, ${num(same3)} at ${num(price)}` : ""}`);
+      const age = Date.now() - c4.book.at;
+      if (age > BOOK_OLD_MS) parts.push(`order book ${Math.round(age / 6e4)} min old`);
+      const top = (sell ? c4.book.asks : c4.book.bids)[0]?.price;
+      if (c4.best > 0 && top > 0 && top !== c4.best) parts.push(`the order book's best (${num(top)}) isn't the window's \u2013 open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market again`);
+    } else if (!c4.book) parts.push(`open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market for the order book`);
+    if (c4.move !== null && Math.abs(c4.move) >= 0.02) parts.push(`${sell ? "ask" : "bid"} ${c4.move > 0 ? "\u2191" : "\u2193"}${Math.abs(Math.round(c4.move * 100))}% in 24 h`);
+    const vs = price > 0 ? versusUsual(price, c4.usual) : null;
+    if (vs) parts.push(`${vs.diff >= 0 ? "+" : "\u2212"}${Math.abs(Math.round(vs.diff * 100))}% vs usual ${sell ? "ask" : "bid"} (${num(c4.usual)})`);
+    else if (!c4.usual) parts.push(`usual price after 12 h of prices${c4.hours ? ` (${c4.hours} so far)` : ""}`);
+    return parts.join(" \xB7 ");
+  }
+  function priceIn(c4) {
+    if (c4.input) return numberIn(c4.input.value);
+    const text = [...c4.inputs.childNodes].filter((node) => node.nodeName !== "BUTTON").map((node) => node.textContent).join(" ");
+    return numberIn(text);
+  }
+  function setListingNote(note2) {
+    l.note = note2 && { ...note2, at: Date.now() };
+    scheduleScan3();
+  }
+  function noteHtml(c4) {
+    const n8 = l.note;
+    if (!n8 || n8.hrid !== c4.hrid || n8.level !== c4.level || Date.now() - n8.at > 10 * 60 * 1e3) return "";
+    return `<div class="mwia-listprice-note${n8.warn ? " mwia-warn" : ""}">${n8.html}</div>`;
+  }
+  function listingWindow(hrid, level = 0, side = "sell") {
+    for (const modal of listingModals()) {
+      const m2 = readModal(modal);
+      if (m2 && !m2.error && m2.hrid === hrid && m2.level === level && m2.side === side) return modal;
+    }
+    return null;
+  }
+  function listingContext(modal) {
+    if (!getClientData()) return null;
+    const c4 = context(modal);
+    return c4 && !c4.error ? c4 : null;
+  }
+  async function fillHorizon(modal, horizon) {
+    const c4 = listingContext(modal);
+    const index = c4 ? c4.suggestions.findIndex((s5) => s5.kind === "horizon" && s5.horizon === horizon) : -1;
+    if (index < 0) return null;
+    const s4 = c4.suggestions[index];
+    if (s4.price !== null) await apply(modal, index, "sell-all");
+    return s4;
+  }
+  function controls(c4) {
+    const buttons2 = [...c4.inputs.querySelectorAll("button")];
+    const by = (pattern) => buttons2.find((b) => pattern.test(b.textContent.trim()));
+    return { minus: by(/^[-−]$/), plus: by(/^\+$/), min: by(/^min$/i), max: by(/^max$/i) };
+  }
+  var MAX_STEPS = 400;
+  async function press(c4, button3) {
+    const before = priceIn(c4);
+    button3.click();
+    for (let i = 0; i < 10; i++) {
+      await tick();
+      const now2 = priceIn(c4);
+      if (now2 !== before) return now2;
+    }
+    return null;
+  }
+  async function stepTo(c4, b, target, up = false) {
+    let price = priceIn(c4);
+    for (let i = 0; i < MAX_STEPS && price !== null; i++) {
+      if (price === target) return price;
+      if (price < target) {
+        const next = await press(c4, b.plus);
+        if (next === null) return price;
+        if (next > target) return up ? next : press(c4, b.minus).then((back) => back ?? next);
+        price = next;
+      } else {
+        const next = await press(c4, b.minus);
+        if (next === null) return price;
+        if (next < target) return up ? press(c4, b.plus).then((back) => back ?? next) : next;
+        price = next;
+      }
+    }
+    return price;
+  }
+  async function apply(modal, index, via = null, given = null) {
+    const c4 = context(modal);
+    const s4 = given ? given(c4) : index === "limit" ? c4?.limit && { kind: "profit", price: c4.limit.price, capped: c4.limit.capped, step: 0 } : c4?.suggestions?.[index];
+    if (!s4 || s4.price === null || l.applying) return;
+    l.clicked = { key: `${c4.side}|${c4.hrid}|${c4.level}`, kind: s4.kind === "horizon" ? `<${s4.horizon}h` : s4.kind, at: Date.now(), via };
+    l.applying = true;
+    try {
+      const b = controls(c4);
+      if (s4.capped === "max" && b.max) await press(c4, b.max);
+      else if (s4.capped === "min" && b.min) await press(c4, b.min);
+      else if (b.plus && b.minus) {
+        const target = Math.round(s4.price);
+        if (c4.input) {
+          setReactInput(c4.input, target);
+          await tick();
+        }
+        const reached = await stepTo(c4, b, target, s4.step > 0);
+        if (s4.step && reached === target) await press(c4, s4.step < 0 ? b.minus : b.plus);
+      } else if (c4.input) setReactInput(c4.input, Math.round(s4.price));
+    } finally {
+      l.applying = false;
+    }
+    scheduleScan3();
+  }
+  function setBuyListingPrice(modal, price) {
+    return apply(modal, null, "cart", (c4) => {
+      if (!c4 || c4.error || c4.side !== "buy" || !(price > 0)) return null;
+      const range = c4.range;
+      const capped = range && price >= range.max ? "max" : range && price <= range.min ? "min" : null;
+      return { kind: "cart", price: Math.round(price), capped, step: 0 };
+    });
+  }
+  function onClick2(event) {
+    const button3 = event.target.closest?.(".mwia-listprice [data-listprice]");
+    if (!button3) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isTouch() || button3.classList.contains("mwia-off")) showTip(button3, button3.title);
+    const index = button3.dataset.listprice;
+    apply(listingModals().find((modal) => modal.contains(button3)), index === "limit" ? index : Number(index));
+  }
+
   // src/cart-ui.js
   var STORE_PREFIX = "mwia-cart:";
   var SEEN_PREFIX = "mwia-cart-seen:";
   var ICON_POSITION_KEY = "mwia-cart-icon-pos";
   var MARKET = '[class*="MarketplacePanel_marketplacePanel"]';
   var CURRENT_ITEM = '[class*="MarketplacePanel_currentItem"]';
-  var MODAL = '[class*="Modal_modalContainer"],[class*="MarketplacePanel_modalContent"]';
-  var HEADER = '[class*="MarketplacePanel_header"]';
+  var MODAL2 = '[class*="Modal_modalContainer"],[class*="MarketplacePanel_modalContent"]';
+  var HEADER2 = '[class*="MarketplacePanel_header"]';
+  var PRICE_BOX = '[class*="MarketplacePanel_priceInputs"]';
   var QUANTITY_INPUTS = '[class*="MarketplacePanel_quantityInputs"]';
   var TILE = '[class*="Item_itemContainer"]';
-  var SCAN_MS3 = 150;
+  var SCAN_MS4 = 150;
   var FLASH_MS = 8e3;
   var RECENT_MS = 3600 * 1e3;
   var C2 = {
@@ -7968,7 +8732,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var storeKey = (prefix) => prefix + (characterId() ?? "unknown");
   var nameOf = (e2) => `${itemName(e2.itemHrid)}${e2.level ? ` +${e2.level}` : ""}`;
   var entryOf = (key3) => cartItems(C2.cart).find((e2) => e2.key === key3) || null;
-  function readJson(key3, fallback) {
+  function readJson2(key3, fallback) {
     try {
       return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
     } catch {
@@ -7980,8 +8744,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (owner === C2.owner) return;
     const early = C2.owner === null && Object.keys(C2.cart.items).length ? C2.cart : null;
     C2.owner = owner;
-    C2.cart = mergeCarts(readJson(storeKey(STORE_PREFIX), emptyCart()), early || emptyCart());
-    C2.seen = readJson(storeKey(SEEN_PREFIX), {});
+    C2.cart = mergeCarts(readJson2(storeKey(STORE_PREFIX), emptyCart()), early || emptyCart());
+    C2.seen = readJson2(storeKey(SEEN_PREFIX), {});
     C2.current = null;
     if (early) save2();
   }
@@ -8070,7 +8834,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     return null;
   }
   var marketOpen = () => [...document.querySelectorAll(MARKET)].some(visible);
-  function inputAfter(modal, pattern) {
+  function inputAfter2(modal, pattern) {
     const label3 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && pattern.test(el.textContent.trim()));
     return label3 && [...modal.querySelectorAll("input")].find((el) => label3.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
@@ -8083,29 +8847,31 @@ i.mwia-history-bid { background: #7ee2b0; }
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
   function fillBuyWindows() {
-    for (const modal of document.querySelectorAll(MODAL)) {
+    for (const modal of document.querySelectorAll(MODAL2)) {
       if (!visible(modal)) continue;
-      const head4 = modal.querySelector(HEADER)?.textContent || "";
+      const head4 = modal.querySelector(HEADER2)?.textContent || "";
       if (!/\bbuy\b|purchase/i.test(head4) || /\bsell\b/i.test(head4)) continue;
       const hrid = iconItem(modal);
       if (!hrid) continue;
-      const levelInput = inputAfter(modal, /^enhancement level$/i);
+      const levelInput = inputAfter2(modal, /^enhancement level$/i);
       const level = levelInput ? Number(levelInput.value) || 0 : 0;
       const key3 = cartKey(hrid, level);
       const entry = entryOf(key3);
       if (!entry || C2.prefilled.get(modal) === key3) continue;
-      const input = modal.querySelector(`${QUANTITY_INPUTS} input`) || inputAfter(modal, /^quantity\b/i);
+      const input = modal.querySelector(`${QUANTITY_INPUTS} input`) || inputAfter2(modal, /^quantity\b/i);
       if (!input) continue;
       C2.prefilled.set(modal, key3);
       C2.current = key3;
       typeInto(input, entry.quantity);
+      const priced = entry.price > 0 && !!modal.querySelector(PRICE_BOX);
+      if (priced) setBuyListingPrice(modal, entry.price).catch(() => null);
       let note2 = modal.querySelector(".mwia-cart-note");
       if (!note2) {
         note2 = document.createElement("div");
         note2.className = "mwia-cart-note";
-        (modal.querySelector(HEADER) || modal.firstElementChild || modal).insertAdjacentElement("afterend", note2);
+        (modal.querySelector(HEADER2) || modal.firstElementChild || modal).insertAdjacentElement("afterend", note2);
       }
-      note2.textContent = `\u{1F6D2} ${n(entry.quantity)} from your cart filled in \u2013 check it and tap the game's Buy.`;
+      note2.textContent = priced ? `\u{1F6D2} ${n(entry.quantity)} at ${n(entry.price)} from your cart filled in (cheaper asks are bought at theirs) \u2013 check it and tap the game's Post.` : `\u{1F6D2} ${n(entry.quantity)} from your cart filled in \u2013 check it and tap the game's Buy.`;
       renderBar();
     }
   }
@@ -8113,12 +8879,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     const want = new Set(cartItems(C2.cart).map((e2) => e2.itemHrid));
     for (const market of document.querySelectorAll(MARKET)) {
       for (const tile of market.querySelectorAll(TILE)) {
-        const hrid = tile.closest(MODAL) || tile.closest(CURRENT_ITEM) ? null : iconItem(tile);
+        const hrid = tile.closest(MODAL2) || tile.closest(CURRENT_ITEM) ? null : iconItem(tile);
         tile.classList.toggle("mwia-cart-target", !!hrid && want.has(hrid));
       }
     }
   }
-  function scan3() {
+  function scan4() {
     C2.scanTimer = null;
     if (!getClientData()) return;
     const shown = marketItem();
@@ -8130,16 +8896,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     markTiles();
     renderBar();
   }
-  function scheduleScan3() {
+  function scheduleScan4() {
     if (C2.scanTimer) return;
     C2.scanTimer = setTimeout(() => {
       try {
-        scan3();
+        scan4();
       } catch (error) {
         C2.scanTimer = null;
         console.warn("[MWI Advisor] cart", error);
       }
-    }, SCAN_MS3);
+    }, SCAN_MS4);
   }
   function openItem(key3) {
     const entry = entryOf(key3);
@@ -8161,7 +8927,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const flash = C2.flash && Date.now() - C2.flash.at < FLASH_MS ? C2.flash : null;
     const ask = askPrice(e2.itemHrid, e2.level);
     const shown = marketItem() === e2.itemHrid;
-    const label3 = flash ? `${esc(flash.text)} \u25B6` : `${shown ? "" : "\u25B6 "}${esc(nameOf(e2))} \xB7 <b>${n(e2.quantity)}</b> to buy${ask ? ` \xB7 ~${shortCoins(ask * e2.quantity)}` : ""}`;
+    const label3 = flash ? `${esc(flash.text)} \u25B6` : `${shown ? "" : "\u25B6 "}${esc(nameOf(e2))} \xB7 <b>${n(e2.quantity)}</b> to buy${e2.price ? ` at \u2264 ${shortCoins(e2.price)}` : ask ? ` \xB7 ~${shortCoins(ask * e2.quantity)}` : ""}`;
     C2.bar.classList.toggle("mwia-cart-bar-flash", !!flash);
     C2.bar.innerHTML = `<button data-cartbar="prev" title="The item before">\u25C0</button>
       <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown ? "On the marketplace now \u2013 the buy window gets the quantity" : "Open it on the marketplace"}"><span class="mwia-dim">\u{1F6D2} ${at2}/${items.length}</span> ${label3}</button>
@@ -8205,7 +8971,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         return `<li class="${e2.key === C2.current ? "mwia-cart-current" : ""}">
                   <button class="mwia-link mwia-cart-name" data-cart="open" data-key="${esc(e2.key)}" title="Open it on the marketplace">${esc(nameOf(e2))}</button>
                   <input class="mwia-cart-qty" data-cart-qty="${esc(e2.key)}" type="number" inputmode="numeric" min="0" value="${e2.quantity}" title="How many to buy (0 takes it out)">
-                  <span class="mwia-dim mwia-cart-cost" title="${ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${ask ? `~${shortCoins(ask * e2.quantity)}` : "\u2013"}</span>
+                  <span class="mwia-dim mwia-cart-cost" title="${e2.price ? `A Buy Listing at ${n(e2.price)} fills it from the cheaper asks first` : ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${e2.price ? `\u2264 ${shortCoins(e2.price)}` : ask ? `~${shortCoins(ask * e2.quantity)}` : "\u2013"}</span>
                   <button class="mwia-link" data-cart="up" data-key="${esc(e2.key)}" title="Earlier in the cart"${i ? "" : " disabled"}>\u25B2</button>
                   <button class="mwia-link" data-cart="down" data-key="${esc(e2.key)}" title="Later in the cart"${i < items.length - 1 ? "" : " disabled"}>\u25BC</button>
                   <button class="mwia-link" data-cart="remove" data-key="${esc(e2.key)}" title="Take it out">\u2715</button>
@@ -8228,7 +8994,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     C2.icon.querySelector(".mwia-loop-count").classList.toggle("mwia-hidden", !count4);
     C2.icon.title = count4 ? `\u{1F6D2} Cart: ${n(count4)} item${count4 > 1 ? "s" : ""} to buy` : "\u{1F6D2} Cart: empty";
   }
-  function onClick2(event) {
+  function onClick3(event) {
     const button3 = event.target.closest("[data-cart]");
     if (!button3) return;
     const action = button3.dataset.cart;
@@ -8273,7 +9039,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     C2.win = win2;
     C2.root = document.createElement("div");
     C2.root.className = "mwia-train mwia-cart-panel mwia-hidden";
-    C2.root.addEventListener("click", onClick2);
+    C2.root.addEventListener("click", onClick3);
     C2.root.addEventListener("change", onQuantity);
     enableTapTips(C2.root);
     document.body.appendChild(C2.root);
@@ -8290,7 +9056,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     document.body.appendChild(C2.bar);
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-cart-bar, .mwia-cart-panel, .mwia-cart-note"))) return;
-      scheduleScan3();
+      scheduleScan4();
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange(onGameMessage);
     if (state.character) onGameMessage("init_character_data", state.character);
@@ -8299,7 +9065,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 
   // src/export.js
   var INVENTORY4 = '[class*="Inventory_items"]';
-  var SCAN_MS4 = 500;
+  var SCAN_MS5 = 500;
   var COIN9 = "/items/coin";
   var INVENTORY_LOCATION = "/item_locations/inventory";
   var ex = { win: null, scanTimer: null, context: () => ({}), loading: null };
@@ -8313,11 +9079,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     ex.win = win2;
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-export"))) return;
-      scheduleScan4();
+      scheduleScan5();
     }).observe(document.body, { childList: true, subtree: true });
-    scheduleScan4();
+    scheduleScan5();
   }
-  function scheduleScan4() {
+  function scheduleScan5() {
     if (ex.scanTimer) return;
     ex.scanTimer = setTimeout(() => {
       ex.scanTimer = null;
@@ -8329,7 +9095,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         bar.querySelector("button").addEventListener("click", (event) => exportClicked(event.currentTarget));
         grid.parentElement.insertBefore(bar, grid.nextSibling);
       }
-    }, SCAN_MS4);
+    }, SCAN_MS5);
   }
   function exportClicked(button3) {
     if (!getClientData() || pricesAge() === null) {
@@ -8442,115 +9208,6 @@ i.mwia-history-bid { background: #7ee2b0; }
       out[k] = type ? new type(fromBase64(v.d).buffer) : v;
     }
     return out;
-  }
-
-  // src/order-log.js
-  var SEEN_KEY = "mwia-order-seen";
-  var QUEUE_KEY = "mwia-order-queue";
-  var DEVICE_KEY = "mwia-device";
-  var MAX_QUEUE = 500;
-  var PREDICTION_MS = 15 * 60 * 1e3;
-  var DONE_KEEP_MS = 30 * 24 * 3600 * 1e3;
-  var o = { shown: /* @__PURE__ */ new Map(), listeners: /* @__PURE__ */ new Set() };
-  function normalize(listing) {
-    const raw = {};
-    for (const [key3, value] of Object.entries(listing)) if (value === null || ["string", "number", "boolean"].includes(typeof value)) raw[key3] = value;
-    const order = {
-      id: listing.id,
-      item: listing.itemHrid,
-      level: Number(listing.enhancementLevel) || 0,
-      side: listing.isSell ? "sell" : "buy",
-      price: Number(listing.price) || 0,
-      quantity: Number(listing.orderQuantity) || 0,
-      filled: Number(listing.filledQuantity) || 0,
-      status: listing.status ?? null,
-      done: listingDone(listing)
-    };
-    return { order, raw };
-  }
-  var signature = (order) => `${order.filled}|${order.status}|${order.done}`;
-  var randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  function orderEvents(listings, seen = {}, { full = false, now: now2 = Date.now(), predictionFor: predictionFor2 = () => null, newId = randomId } = {}) {
-    const next = { ...seen };
-    const events = [];
-    const present = /* @__PURE__ */ new Set();
-    for (const listing of listings || []) {
-      if (!listing || listing.id === void 0 || listing.id === null) continue;
-      const { order, raw } = normalize(listing);
-      present.add(String(order.id));
-      const before = next[order.id];
-      const sig = signature(order);
-      if (before?.sig === sig) continue;
-      const event = { uid: newId(), at: now2, kind: "seen", order, raw };
-      if (!before) {
-        const prediction2 = predictionFor2(order);
-        if (prediction2) event.prediction = prediction2;
-      }
-      events.push(event);
-      next[order.id] = { sig, at: now2, done: order.done, order: order.done ? void 0 : order };
-    }
-    for (const [id, entry] of Object.entries(next)) {
-      if (full && !entry.done && !present.has(id)) {
-        events.push({ uid: newId(), at: now2, kind: "gone", order: entry.order ?? { id } });
-        next[id] = { sig: "gone", at: now2, done: true };
-      }
-      if (next[id].done && now2 - next[id].at > DONE_KEEP_MS) delete next[id];
-    }
-    return { events, seen: next };
-  }
-  function notePrediction(snapshot2, now2 = Date.now()) {
-    o.shown.set(`${snapshot2.side}|${snapshot2.item}|${snapshot2.level}`, { ...snapshot2, shownAt: now2 });
-  }
-  function predictionFor(order, now2 = Date.now()) {
-    const shown = o.shown.get(`${order.side}|${order.item}|${order.level}`);
-    return shown && now2 - shown.shownAt <= PREDICTION_MS ? shown : null;
-  }
-  var readJson2 = (key3, fallback) => {
-    try {
-      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
-    } catch {
-      return fallback;
-    }
-  };
-  var writeJson = (key3, value) => {
-    try {
-      localStorage.setItem(key3, JSON.stringify(value));
-    } catch {
-    }
-  };
-  function deviceName() {
-    let id = readJson2(DEVICE_KEY, null);
-    if (!id) writeJson(DEVICE_KEY, id = randomId());
-    const kind = /iPhone|iPad|Android|Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] || "other";
-    return `${id} ${kind}`;
-  }
-  var queuedOrders = () => readJson2(QUEUE_KEY, []);
-  function dropQueued(uids) {
-    const sent = new Set(uids);
-    writeJson(QUEUE_KEY, queuedOrders().filter((event) => !sent.has(event.uid)));
-  }
-  function onOrderEvents(listener) {
-    o.listeners.add(listener);
-  }
-  function observe(listings, full) {
-    const { events, seen } = orderEvents(listings, readJson2(SEEN_KEY, {}), { full, predictionFor });
-    writeJson(SEEN_KEY, seen);
-    if (!events.length) return;
-    writeJson(QUEUE_KEY, [...queuedOrders(), ...events].slice(-MAX_QUEUE));
-    for (const listener of o.listeners) listener(events.length);
-  }
-  function startOrderLog() {
-    onStateChange((type, data) => {
-      try {
-        if (type === "init_character_data") observe(data.myMarketListings || [], true);
-        else if (type === "market_listings_updated") {
-          const full = data.myMarketListings ?? data.marketListings;
-          observe(Array.isArray(full) ? full : data.endMarketListings || [], Array.isArray(full));
-        }
-      } catch (error) {
-        console.warn("[MWI Advisor] order log", error);
-      }
-    });
   }
 
   // src/labyrinth-states.js
@@ -9768,7 +10425,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/price-history-ui.js
   var CURRENT_ITEM2 = '[class*="MarketplacePanel_currentItem"]';
   var FIRST_COLLECT_MS = 15 * 1e3;
-  var SCAN_MS5 = 400;
+  var SCAN_MS6 = 400;
   var RANGES2 = [30, 365];
   var PRELIMINARY_HOURS = 2;
   var h = { win: null, scanTimer: null, scanning: false, range: 30, open: false, listeners: /* @__PURE__ */ new Set(), exported: null, status: "" };
@@ -9781,12 +10438,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     onPricesLoaded((marketData, timestamp) => {
       recordSnapshot(marketData, timestamp).then((added) => {
         if (!added) return;
-        scheduleScan5(true);
+        scheduleScan6(true);
         for (const listener of h.listeners) listener();
       }).catch((error) => console.warn("[MWI Advisor] price history", error));
     });
     onPiSync((added) => {
-      scheduleScan5(true);
+      scheduleScan6(true);
       if (added) for (const listener of h.listeners) listener();
     });
     startPiSync();
@@ -9795,27 +10452,27 @@ i.mwia-history-bid { background: #7ee2b0; }
     });
     setTimeout(collect, FIRST_COLLECT_MS);
     setInterval(collect, COLLECT_EVERY_MS);
-    new MutationObserver(() => scheduleScan5()).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick3, true);
+    new MutationObserver(() => scheduleScan6()).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", onClick4, true);
     document.addEventListener("toggle", (event) => {
       if (!event.target.matches?.(".mwia-history-more") || event.target.open === h.open) return;
       h.open = event.target.open;
-      scheduleScan5(true);
+      scheduleScan6(true);
     }, true);
   }
-  function scheduleScan5(force = false) {
+  function scheduleScan6(force = false) {
     if (force) document.querySelectorAll(".mwia-history").forEach((box) => box.dataset.version = "");
     if (h.scanTimer) return;
     h.scanTimer = setTimeout(async () => {
       h.scanTimer = null;
-      if (h.scanning) return scheduleScan5();
+      if (h.scanning) return scheduleScan6();
       h.scanning = true;
       try {
-        await scan4();
+        await scan5();
       } finally {
         h.scanning = false;
       }
-    }, SCAN_MS5);
+    }, SCAN_MS6);
   }
   function currentItem() {
     const node = [...document.querySelectorAll(CURRENT_ITEM2)].find(visible);
@@ -9832,7 +10489,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     while (row2.parentElement && row2.parentElement !== panel && row2.getBoundingClientRect().width < 0.8 * width) row2 = row2.parentElement;
     return row2;
   }
-  async function scan4() {
+  async function scan5() {
     const current = currentItem();
     document.querySelectorAll(".mwia-history").forEach((box2) => {
       if (!current || box2.dataset.item !== `${current.itemHrid}+${current.level}` || !document.contains(box2)) box2.remove();
@@ -9859,7 +10516,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function onExport(kind) {
     if (kind === "prepare") {
       h.status = "Preparing\u2026";
-      scheduleScan5(true);
+      scheduleScan6(true);
       try {
         h.exported = await exportHistory();
         h.status = "";
@@ -9884,7 +10541,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         h.status = "Could not copy (" + error.message + "); use Download instead.";
       }
     }
-    scheduleScan5(true);
+    scheduleScan6(true);
   }
   function sourceParts() {
     if (!piConfig()) return { note: `<div class="mwia-history-note">Saved every 30 min while the game is open, on this device.</div>`, buttons: "" };
@@ -9919,7 +10576,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       buttons: `<button data-history-pi="sync" title="Read the Pi now">\u21BB Read Pi</button><button data-history-pi="unlink" title="Unlink the Pi">Unlink Pi</button>`
     };
   }
-  function onClick3(event) {
+  function onClick4(event) {
     const piButton = event.target.closest?.(".mwia-history [data-history-pi]");
     if (piButton) {
       event.preventDefault();
@@ -9940,7 +10597,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     event.preventDefault();
     event.stopPropagation();
     h.range = Number(button3.dataset.range);
-    scheduleScan5(true);
+    scheduleScan6(true);
   }
   async function historyHtml(itemHrid, level = 0) {
     await loadHistory();
@@ -10027,7 +10684,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/tool-notice.js
-  var SCAN_MS6 = 400;
+  var SCAN_MS7 = 400;
   var INVENTORY6 = "/item_locations/inventory";
   var GRID_ICONS = 8;
   var OPEN_KEY = "mwia-tool-open";
@@ -10053,23 +10710,23 @@ i.mwia-history-bid { background: #7ee2b0; }
   var skillLabel3 = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
   function startToolNotice(deps) {
     t.deps = deps;
-    onStateChange(() => scheduleScan6());
+    onStateChange(() => scheduleScan7());
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-tool-box"))) return;
-      scheduleScan6();
+      scheduleScan7();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick4, true);
+    document.addEventListener("click", onClick5, true);
   }
-  function scheduleScan6() {
+  function scheduleScan7() {
     if (t.scanTimer) return;
     t.scanTimer = setTimeout(() => {
       t.scanTimer = null;
       try {
-        scan5();
+        scan6();
       } catch (error) {
         console.warn("[MWI Advisor] tool notice", error);
       }
-    }, SCAN_MS6);
+    }, SCAN_MS7);
   }
   function equipmentGrid() {
     const button3 = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "View Stats" && visible(b));
@@ -10098,10 +10755,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return t.notices;
   }
-  function scan5() {
+  function scan6() {
     const grid = state.character ? equipmentGrid() : null;
     if (grid && (!getClientData() || !pricesStamp())) {
-      t.loading || (t.loading = t.deps.prepare().then(scheduleScan6, (error) => console.warn("[MWI Advisor] tool notice", error)).finally(() => t.loading = null));
+      t.loading || (t.loading = t.deps.prepare().then(scheduleScan7, (error) => console.warn("[MWI Advisor] tool notice", error)).finally(() => t.loading = null));
       return;
     }
     const all = grid ? notices() : [];
@@ -10116,7 +10773,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       box.addEventListener("toggle", () => store4(OPEN_KEY, box.open ? "1" : ""));
       grid.insertAdjacentElement("afterend", box);
     }
-    const html = boxHtml(list);
+    const html = boxHtml2(list);
     if (box.dataset.html !== html) {
       box.dataset.html = html;
       box.innerHTML = html;
@@ -10137,7 +10794,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const cart = !n8.owned && n8.price !== null ? cartButton2([{ hrid: n8.itemHrid, quantity: 1 }], "\u{1F6D2}") : "";
     return `<li><span><b>${skillLabel3(n8.skill)}</b> <span class="mwia-dim">lvl ${n8.skillLevel}</span>: ${from}<b>${esc(itemName(n8.itemHrid))}</b> <span class="mwia-dim">(lvl ${n8.level})</span> \xB7 ${price}${worth2}</span>${cart}</li>`;
   }
-  function boxHtml(list) {
+  function boxHtml2(list) {
     const buyable = list.filter((n8) => !n8.owned && n8.price !== null);
     const gain = list.reduce((sum, n8) => sum + (n8.gainPerDay > 1 ? n8.gainPerDay : 0), 0);
     return `<summary class="mwia-guide-head"><b>\u2B06 ${list.length} better tool${list.length > 1 ? "s" : ""}${gain > 0 ? ` \xB7 <span class="mwia-ok">+${coins5(gain)}/day</span>` : ""}</b> <span>MWI Advisor <button class="mwia-link mwia-tool-hide" title="Hide until another tool turns up">\u2715</button></span></summary>
@@ -10146,12 +10803,12 @@ i.mwia-history-bid { background: #7ee2b0; }
         ${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}
         <div class="mwia-guide-status">Gold a day on what you'd make now (the top of the skill's Skilling list), sold at the ${t.deps.settings().skillingSellAt === "bid" ? "bid" : "ask"}. Payback counts selling the tool again at the bid.</div>`;
   }
-  async function onClick4(event) {
+  async function onClick5(event) {
     if (event.target.closest?.(".mwia-tool-box .mwia-tool-hide")) {
       event.preventDefault();
       event.stopPropagation();
       store4(HIDDEN_KEY, signature2(t.notices));
-      scheduleScan6();
+      scheduleScan7();
       return;
     }
     const button3 = event.target.closest?.(".mwia-tool-box [data-tool-cart]");
@@ -10170,7 +10827,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch (error) {
       t.status = error.message;
     }
-    scheduleScan6();
+    scheduleScan7();
   }
 
   // src/plan-train.js
@@ -10614,7 +11271,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/task-board-ui.js
-  var SCAN_MS7 = 400;
+  var SCAN_MS8 = 400;
   var CARD = '[class*="RandomTask_randomTask__"]';
   var CARD_NAME = '[class*="RandomTask_name__"]';
   var CARD_PROGRESS = '[class*="RandomTask_progress"]:not([class*="RandomTask_progressBar"])';
@@ -10636,7 +11293,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var pct4 = (f) => `${(Math.floor(f * 1e3) / 10).toLocaleString("en-US", { maximumFractionDigits: f >= 0.9 ? 1 : 0 })}%`;
   var whole2 = (n8) => Math.round(n8).toLocaleString("en-US");
   var count2 = (n8) => Number.isInteger(n8) ? whole2(n8) : n8 >= 100 ? Math.round(n8).toLocaleString("en-US") : n8 >= 10 ? n8.toFixed(1) : n8.toFixed(2);
-  function hoursText2(hours2) {
+  function hoursText3(hours2) {
     if (!Number.isFinite(hours2)) return "never";
     const minutes = Math.max(1, Math.round(hours2 * 60));
     if (minutes < 60) return `${minutes} min`;
@@ -10668,26 +11325,26 @@ i.mwia-history-bid { background: #7ee2b0; }
   function startTaskBoard(deps) {
     t2.deps = deps;
     onStateChange((type) => {
-      if (type === "quests_updated" || type === "action_completed" || type === "actions_updated" || type === "init_character_data") scheduleScan7();
+      if (type === "quests_updated" || type === "action_completed" || type === "actions_updated" || type === "init_character_data") scheduleScan8();
     });
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-task-box"))) return;
-      scheduleScan7();
+      scheduleScan8();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick5, true);
+    document.addEventListener("click", onClick6, true);
     document.addEventListener("toggle", onToggle, true);
     document.addEventListener("change", onChange, true);
   }
-  function scheduleScan7() {
+  function scheduleScan8() {
     if (t2.scanTimer) return;
     t2.scanTimer = setTimeout(() => {
       t2.scanTimer = null;
       try {
-        scan6();
+        scan7();
       } catch (error) {
         console.warn("[MWI Advisor] task board", error);
       }
-    }, SCAN_MS7);
+    }, SCAN_MS8);
   }
   var readNumber = (text) => Number(String(text).replace(/[,\s]/g, ""));
   function readCard(card) {
@@ -10704,7 +11361,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return t2.token;
   }
-  function scan6() {
+  function scan7() {
     const cards = [...document.querySelectorAll(CARD)].filter(visible);
     if (!cards.length || !state.character) {
       document.querySelectorAll(".mwia-task-box, .mwia-task-bar").forEach((box) => box.remove());
@@ -10712,7 +11369,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const data = getClientData();
     if (!data || !pricesStamp()) {
-      t2.loading || (t2.loading = t2.deps.prepare().then(scheduleScan7, (error) => console.warn("[MWI Advisor] task board", error)).finally(() => t2.loading = null));
+      t2.loading || (t2.loading = t2.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] task board", error)).finally(() => t2.loading = null));
       return;
     }
     const quests = matchCards(cards.map(readCard), randomTasks(state.character), data);
@@ -10789,7 +11446,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch {
     }
     if (t2.auto) t2.failed.clear();
-    scheduleScan7();
+    scheduleScan8();
   }
   var tone = (n8) => n8 > 0 ? "mwia-ok" : n8 < 0 ? "mwia-bad" : "";
   var details = (id, summary2, body) => `<details data-task-open="${esc(id)}" ${t2.open.has(id) ? "open" : ""}><summary>${summary2}</summary>${body}</details>`;
@@ -10811,7 +11468,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!e2.actions) return DONE;
     const id = `a:${quest.id}`;
     const tokens = e2.rewards.tokens && token?.value ? e2.reward.tokens : 0;
-    const summary2 = `\u23F1 <b>${hoursText2(e2.hours)}</b>${e2.cost > 0 ? ` \xB7 Cost ${coins6(e2.cost)}` : ""} \xB7 Net <b class="${tone(e2.net)}">${signed3(e2.net)}</b>${tokens ? `<span class="mwia-dim"> (${signed3(e2.netWithTokens)} \u{1F39F})</span>` : ""}`;
+    const summary2 = `\u23F1 <b>${hoursText3(e2.hours)}</b>${e2.cost > 0 ? ` \xB7 Cost ${coins6(e2.cost)}` : ""} \xB7 Net <b class="${tone(e2.net)}">${signed3(e2.net)}</b>${tokens ? `<span class="mwia-dim"> (${signed3(e2.netWithTokens)} \u{1F39F})</span>` : ""}`;
     const warnings = [];
     if (e2.missing.length) warnings.push(`Nobody sells ${e2.missing.map(itemName).join(", ")}: counted as free.`);
     if (e2.unsellable) warnings.push("Can't be sold on the market: shop price.");
@@ -10843,7 +11500,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var RATING2 = { safe: "\u2705", risky: "\u26A0\uFE0F", hard: "\u274C" };
   var where = (o2) => `${esc(o2.zone.name)}${o2.tier ? ` T${o2.tier}` : ""}`;
   var wonText = (o2) => o2.winRate < 1 ? ` \xB7 ${pct4(o2.winRate)} won` : "";
-  var optionText = (o2) => `${RATING2[o2.rating]} <b>${esc(o2.setupName)}</b> \xB7 ${Number.isFinite(o2.hours) ? `${hoursText2(o2.hours)}${wonText(o2)} \xB7 <span class="${tone(o2.net)}">${signed3(o2.net)}</span>` : "no kills"} <span class="mwia-dim">${where(o2)}</span>`;
+  var optionText = (o2) => `${RATING2[o2.rating]} <b>${esc(o2.setupName)}</b> \xB7 ${Number.isFinite(o2.hours) ? `${hoursText3(o2.hours)}${wonText(o2)} \xB7 <span class="${tone(o2.net)}">${signed3(o2.net)}</span>` : "no kills"} <span class="mwia-dim">${where(o2)}</span>`;
   function monsterHtml(quest, data) {
     const id = `m:${quest.id}`;
     const left = remainingOf(quest);
@@ -10869,7 +11526,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let summary2;
     if (!best) summary2 = "No loadout to check";
     else if (check.judged.verdict === "reroll") summary2 = `\u274C <b>Reroll</b>${Number.isFinite(best.hours) ? ` \xB7 best ${esc(best.setupName)} ${pct4(best.winRate)} won` : ""}`;
-    else summary2 = `${RATING2[best.rating]} <b>${esc(best.setupName)}</b> \xB7 ${hoursText2(best.hours)}${wonText(best)} \xB7 <b class="${tone(best.net)}">${signed3(best.net)}</b>`;
+    else summary2 = `${RATING2[best.rating]} <b>${esc(best.setupName)}</b> \xB7 ${hoursText3(best.hours)}${wonText(best)} \xB7 <b class="${tone(best.net)}">${signed3(best.net)}</b>`;
     const checked = new Date(check.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const body = `<ul class="mwia-task-list">${setups.map((o2) => `<li>${optionText(o2)}</li>`).join("")}</ul>
         <div class="mwia-guide-status">Best zone and tier (\u2264 Max tier) per loadout, 3 \xD7 1 h simulated. Coins: loot \u2212 food and drinks + the reward's coins. ${checked}</div>${button3}`;
@@ -10881,7 +11538,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (el.open) t2.open.add(el.dataset.taskOpen);
     else t2.open.delete(el.dataset.taskOpen);
   }
-  async function onClick5(event) {
+  async function onClick6(event) {
     const cart = event.target.closest?.(".mwia-task-box [data-task-cart]");
     const check = event.target.closest?.(".mwia-task-box [data-task-check]");
     if (!cart && !check) return;
@@ -10902,7 +11559,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       } catch (error) {
         t2.status.set(id, error.message);
       }
-      scheduleScan7();
+      scheduleScan8();
       return;
     }
     if (t2.running) return;
@@ -10914,11 +11571,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const id = `m:${quest.id}`;
     t2.running = { id: quest.id, done: 0, total: 0 };
     t2.status.delete(id);
-    scheduleScan7();
+    scheduleScan8();
     try {
       const { judged, seeds } = await t2.deps.checkMonster(quest, (done2, total) => {
         t2.running = { id: quest.id, done: done2, total };
-        scheduleScan7();
+        scheduleScan8();
       });
       t2.checks.set(String(quest.id), { key: taskKey(quest), at: Date.now(), remaining: remainingOf(quest), judged, seeds });
       t2.failed.delete(taskKey(quest));
@@ -10928,12 +11585,12 @@ i.mwia-history-bid { background: #7ee2b0; }
       t2.status.set(id, error.message === "Cancelled" ? "Cancelled." : error.message);
     } finally {
       t2.running = null;
-      scheduleScan7();
+      scheduleScan8();
     }
   }
 
   // src/tea-slots.js
-  var SCAN_MS8 = 300;
+  var SCAN_MS9 = 300;
   var REFRESH_MS2 = 5 * 60 * 1e3;
   var TEA_HOURS = 8;
   var LABEL = /^consumables$/i;
@@ -10941,7 +11598,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var MENU = '[class*="ItemSelector_menu"]';
   var MENU_ITEM = '[class*="ItemSelector_itemContainer"]';
   var NAV = '[class*="NavigationBar"]';
-  var VERSION2 = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
+  var VERSION3 = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
   var t3 = { deps: null, scanTimer: null, loading: null, key: "", at: 0, advice: null, status: "" };
   var skillLabel4 = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
   var SKILLS = [...SKILLING_SKILLS, ...LEVELING_SKILLS, "combat"];
@@ -10956,23 +11613,23 @@ i.mwia-history-bid { background: #7ee2b0; }
   var ours = (el) => el.closest('[class*="mwia"]');
   function startTeaSlots(deps) {
     t3.deps = deps;
-    onStateChange(() => scheduleScan8());
+    onStateChange(() => scheduleScan9());
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-tea-note"))) return;
-      scheduleScan8();
+      scheduleScan9();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick6, true);
+    document.addEventListener("click", onClick7, true);
   }
-  function scheduleScan8() {
+  function scheduleScan9() {
     if (t3.scanTimer) return;
     t3.scanTimer = setTimeout(() => {
       t3.scanTimer = null;
       try {
-        scan7();
+        scan8();
       } catch (error) {
         console.warn("[MWI Advisor] tea slots", error);
       }
-    }, SCAN_MS8);
+    }, SCAN_MS9);
   }
   function findSlots(doc = document) {
     const label3 = leaves(doc.body, (text) => LABEL.test(text)).find((el) => visible(el) && !ours(el));
@@ -11030,10 +11687,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return t3.advice;
   }
-  function scan7() {
+  function scan8() {
     const found = state.character ? findSlots() : null;
     if (found && !found.error && (!getClientData() || !pricesStamp())) {
-      t3.loading || (t3.loading = t3.deps.prepare().then(scheduleScan8, (error) => console.warn("[MWI Advisor] tea slots", error)).finally(() => t3.loading = null));
+      t3.loading || (t3.loading = t3.deps.prepare().then(scheduleScan9, (error) => console.warn("[MWI Advisor] tea slots", error)).finally(() => t3.loading = null));
       return;
     }
     const advice = found && !found.error && getClientData() ? adviceFor(found.skill) : null;
@@ -11041,7 +11698,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let note2 = null;
     let noteAt = null;
     if (found?.error) {
-      note2 = `<span class="mwia-dim">MWI Advisor${VERSION2 ? " " + VERSION2 : ""}: can't mark the ${found.skill === "combat" ? "drinks and food" : "teas"} \u2013 ${esc(found.error)}.</span>`;
+      note2 = `<span class="mwia-dim">MWI Advisor${VERSION3 ? " " + VERSION3 : ""}: can't mark the ${found.skill === "combat" ? "drinks and food" : "teas"} \u2013 ${esc(found.error)}.</span>`;
       noteAt = (leaves(document.body, (text) => LABEL.test(text)).find(visible) || {}).parentElement;
     } else if (advice) {
       const right = new Set(advice.teas);
@@ -11069,7 +11726,7 @@ i.mwia-history-bid { background: #7ee2b0; }
             marked.add(item);
           }
         }
-        note2 = noteHtml(advice);
+        note2 = noteHtml2(advice);
         noteAt = note2 ? picker.menu : null;
       }
     }
@@ -11095,7 +11752,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     delete el.dataset.mwiaTea;
     el.removeAttribute("title");
   }
-  function noteHtml(advice) {
+  function noteHtml2(advice) {
     const lacking = advice.teas.filter((hrid) => have3(hrid) <= 0);
     if (!lacking.length) return t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : "";
     if (advice.combat) return combatNoteHtml(advice, lacking);
@@ -11114,7 +11771,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         <div class="mwia-dim">${TEA_HOURS} h at the pace of the advisor's Upgrades analysis for ${esc(advice.name)}.</div>
         ${button3}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
   }
-  async function onClick6(event) {
+  async function onClick7(event) {
     const button3 = event.target.closest?.(".mwia-tea-note [data-tea-cart]");
     if (!button3) return;
     event.preventDefault();
@@ -11131,7 +11788,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch (error) {
       t3.status = error.message;
     }
-    scheduleScan8();
+    scheduleScan9();
   }
 
   // src/labyrinth.js
@@ -11676,7 +12333,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/loadout-advice.js
-  var SCAN_MS9 = 400;
+  var SCAN_MS10 = 400;
   var STORE_KEY = "mwia-loadout-advice";
   var PURPOSE_KEY = "mwia-loadout-purpose";
   var LABYRINTH_TYPE = "/action_types/labyrinth";
@@ -11691,25 +12348,25 @@ i.mwia-history-bid { background: #7ee2b0; }
   var n4 = (v) => Math.round(v).toLocaleString("en-US");
   function startLoadoutAdvice(deps) {
     g3.deps = deps;
-    onStateChange(() => scheduleScan9());
+    onStateChange(() => scheduleScan10());
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-loadout-box"))) return;
-      scheduleScan9();
+      scheduleScan10();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick7, true);
-    onPrefsApplied((what) => what.has("loadoutPurpose") && scheduleScan9());
+    document.addEventListener("click", onClick8, true);
+    onPrefsApplied((what) => what.has("loadoutPurpose") && scheduleScan10());
   }
-  var refreshLoadoutBox = () => g3.deps && scheduleScan9();
-  function scheduleScan9() {
+  var refreshLoadoutBox = () => g3.deps && scheduleScan10();
+  function scheduleScan10() {
     if (g3.scanTimer) return;
     g3.scanTimer = setTimeout(() => {
       g3.scanTimer = null;
       try {
-        scan8();
+        scan9();
       } catch (error) {
         console.warn("[MWI Advisor] loadout panel", error);
       }
-    }, SCAN_MS9);
+    }, SCAN_MS10);
   }
   function queuedFight(character) {
     const action = (character?.characterActions || []).find((a) => a?.actionHrid?.startsWith(COMBAT_ACTIONS) && !a.isDone);
@@ -11889,7 +12546,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const button3 = (value, label3, title) => `<button class="mwia-guide-cart${now2 === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now2 === value ? ' aria-pressed="true"' : ""}>${label3}</button>`;
     return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button3("fights", "\u2694 Fights", "Advice for fighting in a zone: the \u2694 plan's, or a simulation of your next fight")} ${button3("labyrinth", "\u{1F300} Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build \u2013 abilities, their order and triggers, gear")}</div>`;
   }
-  function scan8() {
+  function scan9() {
     const found = state.character ? findLoadoutPanel() : null;
     const marked = /* @__PURE__ */ new Set();
     let html = null;
@@ -11909,7 +12566,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout2, marked);
     } else if (found && fight && chosen) {
       at2 = found;
-      html = (switchable ? purposeHtml(switchable) : "") + boxHtml2(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
+      html = (switchable ? purposeHtml(switchable) : "") + boxHtml3(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
     } else if (switchable) {
       at2 = found;
       html = purposeHtml(switchable);
@@ -11982,7 +12639,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const result = lab.result;
     const data0 = getClientData();
     const profile0 = data0 ? g3.deps.profileOf(loadout) : null;
-    if (data0 && !profile0 && result?.builds?.length) g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan9, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+    if (data0 && !profile0 && result?.builds?.length) g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan10, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
     const { entry, borrowed } = labyrinthBuildFor(result?.builds, loadout.id, profile0, data0);
     const name = esc(loadout.name || "Loadout");
     const running2 = lab.waiting ? `<div class="mwia-guide-note mwia-guide-dim">The Pi is working on it now${lab.status?.progress ? ` (${esc(lab.status.progress.stage)} ${Math.round(100 * lab.status.progress.done / Math.max(1, lab.status.progress.total))}%)` : ""}.</div>` : "";
@@ -12004,7 +12661,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const data = getClientData();
     const profile = g3.deps.profileOf(loadout);
     if (!profile || !data) {
-      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan9, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan10, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
       return html + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
     }
     g3.laby = { loadoutId: loadout.id, setup: want };
@@ -12058,7 +12715,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var fightName = (fight) => esc(actionName(fight.zoneHrid) || fight.zoneHrid.split("/").pop()) + (fight.tier ? ` T${fight.tier}` : "");
   var head2 = (note2) => `<div class="mwia-guide-head"><b>\u{1F9ED} Loadout for your next fight</b> <span>MWI Advisor${note2 ? " \xB7 " + note2 : ""}</span></div>`;
-  function boxHtml2(found, fight, chosen, shown, marked, isPlans = false) {
+  function boxHtml3(found, fight, chosen, shown, marked, isPlans = false) {
     const { loadout, why } = chosen;
     const name = esc(loadout.name || "Loadout");
     if (shown && shown.id !== loadout.id || !found.combat) {
@@ -12067,7 +12724,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const settings2 = g3.deps.settings();
     const profile = g3.deps.profileOf(loadout);
     if (!profile) {
-      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan9, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan10, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
       return head2(fightName(fight)) + `<div class="mwia-guide-note mwia-guide-dim">Loading the game data\u2026</div>`;
     }
     const sig = setupSig(profile, fight, settings2);
@@ -12091,7 +12748,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function waitAndLook() {
     clearTimeout(g3.retry);
-    g3.retry = setTimeout(scheduleScan9, WAIT_MS);
+    g3.retry = setTimeout(scheduleScan10, WAIT_MS);
   }
   function start(loadout, fight, profile, sig) {
     g3.running = { sig, done: 0, total: 0, round: 1 };
@@ -12099,14 +12756,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     const settings2 = { ...g3.deps.settings() };
     g3.deps.analyze(loadout, { zoneHrid: fight.zoneHrid, tier: fight.tier }, (done2, total, round) => {
       g3.running = { sig, done: done2, total, round };
-      scheduleScan9();
+      scheduleScan10();
     }).then((result) => {
       const entry = adviceEntry(result, fight, loadout, settings2);
       entry.sig = sig;
       store5(entry);
     }).catch((error) => g3.failed.set(sig, error?.message || String(error))).finally(() => {
       g3.running = null;
-      scheduleScan9();
+      scheduleScan10();
     });
   }
   var ageText = (at2) => {
@@ -12180,13 +12837,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     delete el.dataset.mwiaSlot;
     el.removeAttribute("title");
   }
-  async function onClick7(event) {
+  async function onClick8(event) {
     const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
     if (purpose) {
       event.preventDefault();
       event.stopPropagation();
       setPurpose(purpose.dataset.loadoutId, purpose.dataset.loadoutPurpose);
-      scheduleScan9();
+      scheduleScan10();
       return;
     }
     const now2 = event.target.closest?.(".mwia-loadout-box [data-loadout-laby-now]");
@@ -12194,8 +12851,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       event.preventDefault();
       event.stopPropagation();
       g3.status = "";
-      Promise.resolve(g3.deps.labyrinthNow?.()).catch((error) => g3.status = error?.message || String(error)).finally(scheduleScan9);
-      scheduleScan9();
+      Promise.resolve(g3.deps.labyrinthNow?.()).catch((error) => g3.status = error?.message || String(error)).finally(scheduleScan10);
+      scheduleScan10();
       return;
     }
     const again = event.target.closest?.(".mwia-loadout-box [data-loadout-again]");
@@ -12203,7 +12860,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       event.preventDefault();
       event.stopPropagation();
       forget();
-      scheduleScan9();
+      scheduleScan10();
       return;
     }
     const button3 = event.target.closest?.(".mwia-loadout-box [data-loadout-cart]");
@@ -12222,7 +12879,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch (error) {
       g3.status = error.message;
     }
-    scheduleScan9();
+    scheduleScan10();
   }
   function forget() {
     const fight = queuedFight(state.character);
@@ -12392,7 +13049,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/labyrinth-marks.js
-  var SCAN_MS10 = 400;
+  var SCAN_MS11 = 400;
   var STORE = "mwia-laby-check";
   var TABLE = 'table[class*="LabyrinthPanel_automationTable"]';
   var LABEL2 = '[class*="LabyrinthPanel_roomLabel"]';
@@ -12419,7 +13076,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       localStorage.setItem(STORE, JSON.stringify(kept4));
     } catch {
     }
-    scheduleScan10();
+    scheduleScan11();
   }
   function lastCheck() {
     if (m.stored === void 0) {
@@ -12436,21 +13093,21 @@ i.mwia-history-bid { background: #7ee2b0; }
     m.deps = deps;
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(OURS))) return;
-      scheduleScan10();
+      scheduleScan11();
     }).observe(document.body, { childList: true, subtree: true });
-    onStateChange(() => scheduleScan10());
-    scheduleScan10();
+    onStateChange(() => scheduleScan11());
+    scheduleScan11();
   }
-  function scheduleScan10() {
+  function scheduleScan11() {
     if (m.scanTimer || !m.deps) return;
     m.scanTimer = setTimeout(() => {
       m.scanTimer = null;
       try {
-        scan9();
+        scan10();
       } catch (error) {
         console.warn("[MWI Advisor] labyrinth marks", error);
       }
-    }, SCAN_MS10);
+    }, SCAN_MS11);
   }
   function rowMonster(row2, monsters, data) {
     const label3 = row2.querySelector(LABEL2) || row2.querySelector("td");
@@ -12489,7 +13146,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (levels.length) return { level: levels[Math.floor(levels.length / 2)], run: true };
     return { level: m.deps.level(), run: false };
   }
-  function scan9() {
+  function scan10() {
     mapMarks();
     const tables = [...document.querySelectorAll(TABLE)].filter(visible);
     const check = lastCheck();
@@ -12521,7 +13178,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function needData() {
     if (getClientData() || !m.deps.prepare || m.loading) return;
-    m.loading = m.deps.prepare().then(scheduleScan10, (error) => console.warn("[MWI Advisor] labyrinth marks", error)).finally(() => m.loading = null);
+    m.loading = m.deps.prepare().then(scheduleScan11, (error) => console.warn("[MWI Advisor] labyrinth marks", error)).finally(() => m.loading = null);
   }
   var SKIP_CACHE_MS = 1e4;
   function skipAdviceNow() {
@@ -12677,7 +13334,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       let total = 0;
       const status3 = (text) => {
         m.fillStatus = text;
-        scheduleScan10();
+        scheduleScan11();
       };
       try {
         const table = () => [...document.querySelectorAll(TABLE)].find(visible);
@@ -12732,7 +13389,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       status3(problem ? `Stopped after ${done2} of ${total}: ${problem}.` : done2 ? `\u2713 ${done2} set.` : "");
       return { done: done2, problem };
     })();
-    scheduleScan10();
+    scheduleScan11();
     return m.filling;
   }
   function above(table, cls) {
@@ -12954,7 +13611,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/enhance-plan-ui.js
-  var SCAN_MS11 = 400;
+  var SCAN_MS12 = 400;
   var TYPE4 = "/action_types/enhancing";
   var SKILL3 = "/skills/enhancing";
   var COIN14 = "/items/coin";
@@ -12973,24 +13630,24 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startEnhancePlan(deps) {
     e.deps = deps;
-    onStateChange(() => scheduleScan11());
+    onStateChange(() => scheduleScan12());
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-plan-box"))) return;
-      scheduleScan11();
+      scheduleScan12();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick8, true);
+    document.addEventListener("click", onClick9, true);
     document.addEventListener("toggle", onToggle2, true);
   }
-  function scheduleScan11() {
+  function scheduleScan12() {
     if (e.scanTimer) return;
     e.scanTimer = setTimeout(() => {
       e.scanTimer = null;
       try {
-        scan10();
+        scan11();
       } catch (error) {
         console.warn("[MWI Advisor] enhancing plan", error);
       }
-    }, SCAN_MS11);
+    }, SCAN_MS12);
   }
   function planInputs(itemHrid, start2) {
     const data = getClientData();
@@ -12998,10 +13655,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const key3 = JSON.stringify([pricesStamp(), who.levels[SKILL3], who.drinks[TYPE4], who.concentration, who.equipped, who.houseLevels, who.buffs?.[TYPE4] || null]);
     return { id: `${itemHrid}+${start2}`, key: key3, who, data };
   }
-  function scan10() {
+  function scan11() {
     const panels = levelingPanels().filter((p2) => p2.kind === "enhancing" && itemOfHash(p2.itemHash));
     if (panels.length && (!getClientData() || !pricesStamp())) {
-      e.loading || (e.loading = e.deps.prepare().then(scheduleScan11, (error) => console.warn("[MWI Advisor] enhancing plan", error)).finally(() => e.loading = null));
+      e.loading || (e.loading = e.deps.prepare().then(scheduleScan12, (error) => console.warn("[MWI Advisor] enhancing plan", error)).finally(() => e.loading = null));
       return;
     }
     const shown = /* @__PURE__ */ new Set();
@@ -13012,7 +13669,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const start2 = levelOfHash(itemHash) || 0;
         const { id, key: key3 } = planInputs(itemHrid, start2);
         e.panels.set(id, { panel, itemHash });
-        shown.add(placeBox2(panel, id, boxHtml3(itemHrid, start2, id, key3)));
+        shown.add(placeBox2(panel, id, boxHtml4(itemHrid, start2, id, key3)));
       }
     }
     document.querySelectorAll(".mwia-plan-box").forEach((box) => shown.has(box) || box.remove());
@@ -13032,7 +13689,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     return box;
   }
   var head3 = (title, note2) => `<div class="mwia-guide-head"><b>${title}</b> <span>${note2}</span></div>`;
-  function boxHtml3(itemHrid, start2, id, key3) {
+  function boxHtml4(itemHrid, start2, id, key3) {
     const status3 = e.statuses.get(id);
     const statusHtml5 = status3 ? `<div class="mwia-guide-status">${esc(status3)}</div>` : "";
     const title = head3("\u{1F3AF} Enhancing plan", `MWI Advisor \xB7 ${esc(itemName(itemHrid))}${start2 ? ` +${start2}` : ""}`);
@@ -13108,7 +13765,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const start2 = Number(startText) || 0;
     e.busy = id;
     e.statuses.delete(id);
-    scheduleScan11();
+    scheduleScan12();
     setTimeout(() => {
       try {
         const { key: key3, who, data } = planInputs(itemHrid, start2);
@@ -13118,8 +13775,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         e.statuses.set(id, `Could not simulate: ${error.message}`);
       }
       e.busy = null;
-      scheduleScan11();
-    }, SCAN_MS11 + 150);
+      scheduleScan12();
+    }, SCAN_MS12 + 150);
   }
   async function setTarget(button3, id) {
     const target = Number(button3.dataset.planSet);
@@ -13132,9 +13789,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       id,
       result === "item" ? `Target +${target} set${protect ? `, protection from +${protect.from}` : ""} \u2013 press the game's Enhance.` : result === "partial" ? `Target +${target} set, but put in ${itemName(protectHrid)} from +${button3.dataset.from} yourself (${navDiagnostics()}).` : `Could not set it: enter +${target} yourself (${navDiagnostics() || "no Enhancing window"}).`
     );
-    scheduleScan11();
+    scheduleScan12();
   }
-  async function onClick8(event) {
+  async function onClick9(event) {
     const button3 = event.target.closest?.(".mwia-plan-box button");
     if (!button3) return;
     event.preventDefault();
@@ -13155,7 +13812,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       } catch (error) {
         e.statuses.set(id, error.message);
       }
-      scheduleScan11();
+      scheduleScan12();
     }
   }
   function onToggle2(event) {
@@ -13446,7 +14103,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }, NOT_QUEUED_AFTER_MS);
   }
   function onGameMessage2(type, data) {
-    scheduleScan12();
+    scheduleScan13();
     if (type === "init_character_data") {
       t4.seenActionIds = /* @__PURE__ */ new Set();
       restore();
@@ -13520,7 +14177,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     t4.root.innerHTML = html;
   }
-  async function onClick9(event) {
+  async function onClick10(event) {
     const button3 = event.target.closest("[data-train]");
     if (!button3) return;
     const action = button3.dataset.train;
@@ -13576,7 +14233,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   var scanQueued = false;
-  function scheduleScan12() {
+  function scheduleScan13() {
     if (scanQueued) return;
     scanQueued = true;
     requestAnimationFrame(() => {
@@ -13594,7 +14251,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     t4.win = win2;
     t4.root = document.createElement("div");
     t4.root.className = "mwia-train mwia-hidden";
-    t4.root.addEventListener("click", onClick9);
+    t4.root.addEventListener("click", onClick10);
     enableTapTips(t4.root);
     document.body.appendChild(t4.root);
     try {
@@ -13606,8 +14263,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     rememberQueuedActions();
     render2();
     onStateChange(onGameMessage2);
-    new MutationObserver(scheduleScan12).observe(document.body, { childList: true, subtree: true });
-    scheduleScan12();
+    new MutationObserver(scheduleScan13).observe(document.body, { childList: true, subtree: true });
+    scheduleScan13();
   }
 
   // src/enhance-loop.js
@@ -13868,7 +14525,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     L.root.innerHTML = html;
   }
-  async function onClick10(event) {
+  async function onClick11(event) {
     const button3 = event.target.closest("[data-loop]");
     if (!button3 || !L.loop) return;
     const action = button3.dataset.loop;
@@ -13902,7 +14559,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     L.win = win2;
     L.root = document.createElement("div");
     L.root.className = "mwia-train mwia-loop mwia-hidden";
-    L.root.addEventListener("click", onClick10);
+    L.root.addEventListener("click", onClick11);
     enableTapTips(L.root);
     document.body.appendChild(L.root);
     L.icon = document.createElement("button");
@@ -14226,7 +14883,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         return st.toSell.length ? `Done \u2013 sell ${st.toSell.map((s4) => esc(itemName(s4.itemHrid))).join(", ")}` : "Done \u2013 nothing of the chain left";
     }
   }
-  function onClick11(event) {
+  function onClick12(event) {
     const button3 = event.target.closest("[data-achain]");
     if (!button3 || !R.run) return;
     const action = button3.dataset.achain;
@@ -14250,7 +14907,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     R.win = win2;
     R.root = document.createElement("div");
     R.root.className = "mwia-train mwia-loop mwia-achain mwia-hidden";
-    R.root.addEventListener("click", onClick11);
+    R.root.addEventListener("click", onClick12);
     enableTapTips(R.root);
     document.body.appendChild(R.root);
     R.icon = document.createElement("button");
@@ -14592,202 +15249,6 @@ ${triggerWindowReport()}`, false);
     }).observe(document.body, { childList: true, subtree: true });
   }
 
-  // src/listing-price.js
-  var WALL_SHARE = 0.2;
-  function otherLevels(levels, own = [], range = null, side = "sell") {
-    const mine2 = /* @__PURE__ */ new Map();
-    for (const listing of own) mine2.set(listing.price, (mine2.get(listing.price) || 0) + listing.quantity);
-    return levels.map((level) => ({ price: level.price, quantity: level.quantity - (mine2.get(level.price) || 0) })).filter((level) => level.quantity > 0 && (!range || level.price >= range.min && level.price <= range.max)).sort((a, b) => side === "sell" ? a.price - b.price : b.price - a.price);
-  }
-  function findWall(levels) {
-    const total = levels.reduce((sum, level) => sum + level.quantity, 0);
-    let ahead = 0;
-    for (const level of levels) {
-      if (total > 0 && level.quantity >= WALL_SHARE * total) return { price: level.price, quantity: level.quantity, ahead, total };
-      ahead += level.quantity;
-    }
-    return null;
-  }
-  function standing(price, levels, side = "sell") {
-    let better2 = 0;
-    let same3 = 0;
-    for (const level of levels) {
-      if (level.price === price) same3 += level.quantity;
-      else if (side === "sell" ? level.price < price : level.price > price) better2 += level.quantity;
-    }
-    return { better: better2, same: same3 };
-  }
-  var HORIZONS = [1, 8, 24];
-  var CONFIDENCE = 0.75;
-  var FILLED = 0.7;
-  var COVERAGE = 0.5;
-  var MIN_WINDOWS = 12;
-  var USUAL_TOP = 0.9;
-  var HALF_LIFE = 48;
-  var VOLUME_HALF_LIFE = 24;
-  var VOLUME_SCALE = 3;
-  var SIMILAR = 0.02;
-  var SIMILAR_FLOOR = 0.05;
-  function takenIn(hours2, side) {
-    const count4 = (r2) => Number.isFinite(r2.v) ? r2.v : 0;
-    const cap6 = SPIKE * (median(hours2.filter((r2) => r2.sold && count4(r2) > 0).map((r2) => [count4(r2), 1])) ?? 0);
-    return (r2) => {
-      if (!r2?.sold) return 0;
-      const askShare = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
-      return Math.min(count4(r2), cap6) * (side === "sell" ? askShare : 1 - askShare);
-    };
-  }
-  function takenPerHour(hours2, side = "sell") {
-    const sold = hours2.filter((r2) => r2.sold);
-    if (sold.length < MIN_HOURS) return null;
-    const take = takenIn(sold, side);
-    const newest = sold[sold.length - 1].hour;
-    let taken = 0;
-    let weighted = 0;
-    let weights = 0;
-    for (const r2 of sold) {
-      const t5 = take(r2);
-      const w = 0.5 ** ((newest - r2.hour) / VOLUME_HALF_LIFE);
-      taken += t5;
-      weighted += w * t5;
-      weights += w;
-    }
-    const perHour = taken / sold.length;
-    const recent = weighted / weights;
-    const scale = perHour > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour)) : 1;
-    return { hours: sold.length, perHour, recent, scale };
-  }
-  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels = [], range = null, taken = null, cross = null, crossLevels = [] }) {
-    const sell = side === "sell";
-    const key3 = sell ? "a" : "b";
-    const better2 = (x, y) => sell ? x < y : x > y;
-    const need = FILLED * quantity;
-    const perHour = taken?.perHour > 0 ? taken.perHour : 0;
-    const scale = taken?.scale || 1;
-    const hoursNeed = perHour ? need / (perHour * scale) : 0;
-    if (!hours2.length) return { price: null, why: "history", windows: 0 };
-    const byHour = new Map(hours2.map((r2) => [r2.hour, r2]));
-    const newest = hours2[hours2.length - 1].hour;
-    const day2 = hours2.filter((r2) => newest - r2.hour < 24 && r2[key3] > 0).map((r2) => r2[key3]);
-    let anchor = best > 0 ? best : [...hours2].reverse().find((r2) => r2[key3] > 0)?.[key3];
-    if (!(anchor > 0)) return { price: null, why: "history", windows: 0 };
-    if (day2.length) anchor = sell ? Math.min(anchor, Math.max(...day2)) : Math.max(anchor, Math.min(...day2));
-    const take = takenIn(hours2, side);
-    const dayMedian = (hour) => {
-      const seen = [];
-      for (let k = 1; k <= 24; k++) {
-        const r2 = byHour.get(hour - k);
-        if (r2?.[key3] > 0) seen.push([r2[key3], 1]);
-      }
-      return seen.length >= 8 ? median(seen) : null;
-    };
-    const standNow = (() => {
-      const m2 = dayMedian(newest + 1);
-      return m2 ? Math.log(anchor / m2) : null;
-    })();
-    const likeNow = (r0) => {
-      if (standNow === null) return 1;
-      const m2 = dayMedian(r0.hour);
-      if (!m2) return 0.2;
-      return Math.exp(-0.5 * ((Math.log(r0[key3] / m2) - standNow) / SIMILAR) ** 2) + SIMILAR_FLOOR;
-    };
-    const windows = [];
-    for (const r0 of hours2) {
-      if (!(r0[key3] > 0) || r0.hour + horizon > newest) continue;
-      const path = [];
-      for (let k = 1; k <= horizon; k++) {
-        const r2 = byHour.get(r0.hour + k);
-        if (r2) path.push([k, r2[key3] > 0 ? r2[key3] / r0[key3] : sell ? Infinity : 0, take(r2) * scale]);
-      }
-      if (path.length >= Math.max(1, COVERAGE * horizon)) windows.push({ w: 0.5 ** ((newest - r0.hour) / HALF_LIFE) * likeNow(r0), path, stretch: horizon / path.length });
-    }
-    if (windows.length < MIN_WINDOWS) return { price: null, why: "history", windows: windows.length };
-    const total = windows.reduce((sum, x) => sum + x.w, 0);
-    const inRange = (price) => !range || price >= range.min && price <= range.max;
-    const crossing = (price) => cross > 0 && (sell ? price <= cross : price >= cross);
-    const allowed = (price) => price > 0 && inRange(price) && !(cross > 0 && (sell ? price < cross : price > cross));
-    const known = [...new Set([...hours2.map((r2) => r2[key3]), ...levels.map((level) => level.price), anchor].filter((p2) => p2 > 0))].sort((x, y) => x - y);
-    const gap = Math.min(...known.slice(1).map((price, i) => price - known[i]));
-    const past = Number.isFinite(gap) ? sell ? anchor - gap : anchor + gap : anchor;
-    const prices3 = new Set(known);
-    const snap = (v) => {
-      let found = null;
-      for (const p2 of known) if (sell ? p2 <= v : p2 >= v) found = sell ? p2 : found ?? p2;
-      return found !== null && Math.abs(found / v - 1) <= 0.01 ? found : Math.round(v);
-    };
-    for (const x of windows) for (const [, rel] of x.path) if (Number.isFinite(rel) && rel > 0) prices3.add(snap(anchor * rel));
-    if (cross > 0) prices3.add(cross);
-    const candidates = [...prices3].filter((price) => allowed(price) && (sell ? price <= anchor * 1.5 : price >= anchor / 1.5)).map((price) => ({ price, under: false }));
-    if (allowed(past) && better2(past, anchor)) candidates.push({ price: anchor, under: true, at: past });
-    const value = (c4) => c4.at ?? c4.price;
-    candidates.sort((x, y) => sell ? value(y) - value(x) : value(x) - value(y));
-    const top = quantile(hours2.map((r2) => [r2[key3], 1]), sell ? USUAL_TOP : 1 - USUAL_TOP);
-    const usual = (price) => top === null || !better2(top, price);
-    const instantAt = (price) => crossing(price) ? crossLevels.filter((level) => sell ? level.price >= price : level.price <= price).reduce((sum, level) => sum + level.quantity, 0) : 0;
-    const chanceOf = (c4) => {
-      const price = value(c4);
-      const firstNow = crossing(price) || better2(price, anchor) && usual(price);
-      const instant2 = Math.min(quantity, instantAt(price));
-      const ahead = levels.reduce((sum, level) => sum + (better2(level.price, price) ? level.quantity : level.price === price ? level.quantity / 2 : 0), 0);
-      let ok2 = 0;
-      for (const x of windows) {
-        let sold = 0;
-        let gone = 0;
-        for (const [k, rel, t5] of x.path) {
-          const other = anchor * rel;
-          const front = firstNow && k === 1 ? 1 : better2(other, price) ? 0 : Math.abs(other - price) <= 1e-9 * price ? 0.5 : 1;
-          const free = Math.max(0, Math.min(t5, gone + t5 - ahead));
-          gone += t5;
-          sold += front * free;
-        }
-        const goes = perHour ? instant2 + sold * x.stretch >= need : instant2 >= need || sold > 0 || firstNow && x.path.length > 0;
-        if (goes) ok2 += x.w;
-      }
-      return { chance: ok2 / total, instant: instant2 };
-    };
-    for (const c4 of candidates) {
-      const { chance: chance2, instant: instant2 } = chanceOf(c4);
-      if (chance2 >= CONFIDENCE) return { price: c4.price, under: c4.under, chance: chance2, windows: windows.length, need: hoursNeed, instant: instant2 };
-    }
-    const first = candidates.find((c4) => c4.under) || candidates.find((c4) => !better2(anchor, value(c4)));
-    if (!first) return { price: null, why: "none", windows: windows.length, need: hoursNeed };
-    const { chance, instant } = chanceOf(first);
-    const hoursAll = perHour ? Math.max(0, quantity - instant) / (perHour * scale) : null;
-    return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: hoursNeed > horizon ? "quantity" : "none" };
-  }
-  function dayMove(hours2, side = "sell") {
-    const key3 = side === "sell" ? "a" : "b";
-    if (!hours2.length) return null;
-    const newest = hours2[hours2.length - 1].hour;
-    const now2 = [...hours2].reverse().find((r2) => r2[key3] > 0 && newest - r2.hour < 3)?.[key3];
-    const then = median(hours2.filter((r2) => r2[key3] > 0 && newest - r2.hour >= 20 && newest - r2.hour <= 28).map((r2) => [r2[key3], 1]));
-    return now2 > 0 && then > 0 ? now2 / then - 1 : null;
-  }
-  function listingPrices({ side, book = null, own = [], ownOther = [], best = null, range = null, summary: summary2 = null, hours: hours2 = [], quantity = 1 }) {
-    const sell = side === "sell";
-    const levels = otherLevels(book ? sell ? book.asks : book.bids : [], own, range, side);
-    const clamp = (price) => {
-      if (range && price > range.max) return { price: range.max, capped: "max" };
-      if (range && price < range.min) return { price: range.min, capped: "min" };
-      return { price, capped: null };
-    };
-    const out = [];
-    if (best > 0) out.push({ kind: "match", ...clamp(best), step: 0 });
-    const wall = findWall(levels);
-    if (wall) out.push({ kind: "wall", price: wall.price, capped: null, step: sell ? -1 : 1, wall });
-    const othersBest = book ? levels[0]?.price ?? null : best;
-    const taken = takenPerHour(hours2, side);
-    const crossLevels = book ? otherLevels(sell ? book.bids : book.asks, ownOther, range, sell ? "buy" : "sell") : [];
-    const lastHour = [...hours2].reverse().find((r2) => r2[sell ? "b" : "a"] > 0);
-    const cross = book ? crossLevels[0]?.price ?? null : lastHour?.[sell ? "b" : "a"] ?? null;
-    for (const horizon of HORIZONS) {
-      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels, range, taken, cross, crossLevels });
-      out.push({ kind: "horizon", horizon, ...h3, capped: null, step: h3.under ? sell ? -1 : 1 : 0 });
-    }
-    const history = summary2 && summary2.hours7 >= MIN_HOURS ? summary2[sell ? "a" : "b"] : null;
-    return { levels, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours2, side) };
-  }
-
   // src/market.js
   var MARKET_RULES = {
     // An order is behind a wall when more than this many days of sales come first…
@@ -14956,7 +15417,7 @@ ${triggerWindowReport()}`, false);
   var dec2 = (n8, d = 1) => n8.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   var coins8 = (n8) => (n8 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n8));
   var pctAbs = (fraction) => `${dec2(Math.abs(fraction) * 100, fraction && Math.abs(fraction) < 0.1 ? 1 : 0)}%`;
-  var label = (hrid, level) => esc(itemName(hrid)) + (level ? ` <span class="mwia-enh">+${level}</span>` : "");
+  var label2 = (hrid, level) => esc(itemName(hrid)) + (level ? ` <span class="mwia-enh">+${level}</span>` : "");
   function readJson4(key3, fallback) {
     try {
       return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
@@ -15040,7 +15501,7 @@ ${triggerWindowReport()}`, false);
       notes.push(`<span class="mwia-warn" title="The week's usual ${s4.side === "sell" ? "ask" : "bid"} is ${coins8(s4.usual)}">${s4.side === "sell" ? "\u2193 " + pctAbs(s4.vsUsual.diff) + " below" : "\u2191 " + pctAbs(s4.vsUsual.diff) + " above"} usual</span>`);
     }
     if (s4.fromBook) notes.push(`<span class="mwia-dim">order book ${dec2((Date.now() - s4.bookAt) / 36e5, 1)} h old</span>`);
-    return `<tr class="${s4.alert ? "mwia-alert-row" : ""}"><td>${s4.side === "sell" ? "Sell" : "Buy"}</td><td>${label(listing.itemHrid, level)}</td>
+    return `<tr class="${s4.alert ? "mwia-alert-row" : ""}"><td>${s4.side === "sell" ? "Sell" : "Buy"}</td><td>${label2(listing.itemHrid, level)}</td>
       <td class="mwia-num">${s4.left.toLocaleString("en-US")}</td><td class="mwia-num">${coins8(s4.price)}</td><td>${statusText(s4)} ${notes.join(" ")}</td>
       <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">\u{1F3EA}</button></td></tr>`;
   }
@@ -15065,7 +15526,7 @@ ${triggerWindowReport()}`, false);
     if (r2.listed) notes.push(`<span class="mwia-dim">${r2.listed.toLocaleString("en-US")} already listed</span>`);
     if (r2.equipment) notes.push(`<span class="mwia-dim">equipment</span>`);
     const how = r2.how === "sell" ? `<b>Sell now</b> at ${coins8(r2.bid)}${r2.spread !== null ? ` <span class="mwia-dim">(listing gains only ${pctAbs(r2.spread)})</span>` : ""}` : `<b>List</b> at ${coins8(r2.listPrice)}${r2.bid ? ` <span class="mwia-dim">(now: ${coins8(r2.bid)})</span>` : ""}`;
-    return `<tr class="${r2.small ? "mwia-faded" : ""}"><td>${label(r2.hrid, r2.level)}</td><td class="mwia-num">${r2.count.toLocaleString("en-US")}</td>
+    return `<tr class="${r2.small ? "mwia-faded" : ""}"><td>${label2(r2.hrid, r2.level)}</td><td class="mwia-num">${r2.count.toLocaleString("en-US")}</td>
       <td class="mwia-num">${coins8(r2.value)}</td><td>${how}${notes.length ? "<br>" + notes.join(" \xB7 ") : ""}</td>
       <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Open on the market">\u{1F3EA}</button>
         <button class="mwia-cart-btn" data-action="market-keep" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Keep it: never suggest selling it">\u{1F4CC}</button></td></tr>`;
@@ -15114,7 +15575,7 @@ ${triggerWindowReport()}`, false);
     const hidden = rows.length - shown.length;
     html += `<p><button class="mwia-link" data-action="market-all">${view2.showAll ? "Hide small amounts" : `Show all${hidden ? ` (${hidden} under ${coins8(MARKET_RULES.minValue)})` : ""}`}</button></p>`;
     if (kept4.length) {
-      html += `<details class="mwia-skill-sec"><summary>Kept, not offered (${kept4.length})</summary><ul>${kept4.map((k) => `<li>${label(k.hrid, k.level)} \xD7 ${k.count.toLocaleString("en-US")} \u2013 ${esc(WHY[k.why] || k.why)}${k.why === "pinned" ? ` <button class="mwia-link" data-action="market-keep" data-item="${esc(k.hrid)}" data-level="${k.level}">unpin</button>` : ""}</li>`).join("")}</ul></details>`;
+      html += `<details class="mwia-skill-sec"><summary>Kept, not offered (${kept4.length})</summary><ul>${kept4.map((k) => `<li>${label2(k.hrid, k.level)} \xD7 ${k.count.toLocaleString("en-US")} \u2013 ${esc(WHY[k.why] || k.why)}${k.why === "pinned" ? ` <button class="mwia-link" data-action="market-keep" data-item="${esc(k.hrid)}" data-level="${k.level}">unpin</button>` : ""}</li>`).join("")}</ul></details>`;
     }
     html += `<p class="mwia-dim"><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
       Teas, food and drinks in your slots, materials for your queue or a running train, and what you pin \u{1F4CC} are never offered.</p>`;
@@ -16956,7 +17417,7 @@ ${triggerWindowReport()}`, false);
       ui.verified = null;
     }
     if (any(["labyCoffee", "labyFood"])) ui.labResult = ui.labImprove = ui.labBuild = null;
-    if (keys.some((k) => k.startsWith("laby"))) scheduleScan10();
+    if (keys.some((k) => k.startsWith("laby"))) scheduleScan11();
     if (keys.some((k) => k.startsWith("cplan")) || keys.includes("acceptRareDeaths")) sendSettings(false).catch(() => null);
     if (ui.root && !ui.root.classList.contains("mwia-hidden") && !ui.busy) render5();
   }
@@ -17665,7 +18126,7 @@ ${triggerWindowReport()}`, false);
     }
     return [...merged.values()];
   }
-  function hoursText3(h3) {
+  function hoursText4(h3) {
     if (h3 === null || h3 === void 0 || !Number.isFinite(h3)) return "\u2013";
     if (h3 < 1) return `${Math.max(1, Math.round(h3 * 60))} min`;
     if (h3 < 48) return `${dec3(h3, 1)} h`;
@@ -17674,7 +18135,7 @@ ${triggerWindowReport()}`, false);
   function enhanceDetail(c4) {
     const e2 = c4.enhance;
     const from = e2.start === "worn" ? `your +${e2.from}` : e2.start === "owned" ? `your copy at +${e2.from}` : `a +0 bought for ${coins11(e2.basePrice)}`;
-    const parts = [`from ${from} to +${c4.enhancementLevel}: about ${int(e2.attempts)} attempts (${hoursText3(e2.hours)} of Enhancing), materials and teas ${coins11(c4.price - e2.basePrice)}`];
+    const parts = [`from ${from} to +${c4.enhancementLevel}: about ${int(e2.attempts)} attempts (${hoursText4(e2.hours)} of Enhancing), materials and teas ${coins11(c4.price - e2.basePrice)}`];
     if (e2.protect) parts.push(`protected from +${e2.protect.from} with ${itemName(e2.protect.itemHrid)} (about ${dec3(e2.protections, 1)})`);
     parts.push(e2.teas.length ? `teas: ${e2.teas.map(itemName).join(", ")}` : "no teas");
     return parts.join("; ");
@@ -17933,7 +18394,7 @@ ${triggerWindowReport()}`, false);
     for (const c4 of list) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${SKILL_NAMES[c4.hrid] || esc(c4.hrid)}</td><td>${c4.fromLevel} \u2192 ${c4.level}</td>
           <td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed6(coins11, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
-          <td class="mwia-num">${confidenceCell(c4)}</td><td class="mwia-num">${hoursText3(c4.hoursToReach)}</td><td>${upgradeNotes(c4, base)}</td></tr>`;
+          <td class="mwia-num">${confidenceCell(c4)}</td><td class="mwia-num">${hoursText4(c4.hoursToReach)}</td><td>${upgradeNotes(c4, base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
   }
@@ -18101,7 +18562,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.101.2" : "dev";
+  var VERSION4 = true ? "0.102.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -18120,7 +18581,7 @@ ${triggerWindowReport()}`, false);
     const diag = notice.diag ? `<div class="mwia-notice-diag">${esc(notice.diag)}</div><button class="mwia-link mwia-notice-copy" data-action="copy-notice">\u{1F4CB} Copy</button>` : "";
     return `<div class="mwia-notice mwia-notice-${notice.level}">${esc(notice.text)}${diag}</div>`;
   }
-  var noticeCopyText = (notice, agent = navigator.userAgent) => [notice.text, notice.diag, `MWI Advisor v${VERSION3} \xB7 ${agent}`].filter(Boolean).join("\n");
+  var noticeCopyText = (notice, agent = navigator.userAgent) => [notice.text, notice.diag, `MWI Advisor v${VERSION4} \xB7 ${agent}`].filter(Boolean).join("\n");
   async function copyNotice(button3) {
     if (!ui.notice) return;
     const text = noticeCopyText(ui.notice);
@@ -18145,7 +18606,7 @@ ${triggerWindowReport()}`, false);
     }
     button3.textContent = copied ? "\u2713 Copied" : "Select the text above to copy it";
   }
-  function onClick12(event) {
+  function onClick13(event) {
     const target = event.target.closest("[data-action],[data-tab]");
     if (!target || !ui.root.contains(target)) return;
     try {
@@ -18353,7 +18814,7 @@ ${triggerWindowReport()}`, false);
       } else if (key3 === "labyCoffee" || key3 === "labyFood") {
         ui.labResult = ui.labImprove = ui.labBuild = null;
       }
-      scheduleScan10();
+      scheduleScan11();
       render5();
       return;
     }
@@ -18476,7 +18937,7 @@ ${triggerWindowReport()}`, false);
       }
     });
     ui.root = root;
-    root.addEventListener("click", onClick12);
+    root.addEventListener("click", onClick13);
     root.addEventListener("change", onChange2);
     root.addEventListener("toggle", rememberToggle, true);
     enableTapTips(root);
@@ -18515,348 +18976,6 @@ ${triggerWindowReport()}`, false);
     onPricesLoaded(() => scheduleDot());
     setTimeout(refreshMarket, MARKET_FIRST_CHECK_MS);
     setInterval(refreshMarket, MARKET_REFRESH_MS);
-  }
-
-  // src/listing-price-ui.js
-  var MODAL2 = '[class*="Modal_modalContainer"],[class*="MarketplacePanel_modalContent"]';
-  var HEADER2 = '[class*="MarketplacePanel_header"]';
-  var PRICE_INPUTS = '[class*="MarketplacePanel_priceInputs"]';
-  var BEST = '[class*="MarketplacePanel_bestPrice"]';
-  var SCAN_MS12 = 300;
-  var BOOK_OLD_MS = 10 * 60 * 1e3;
-  var LABELS = { match: "Match", wall: "Wall" };
-  var label2 = (s4) => s4.kind === "horizon" ? `<${s4.horizon}h` : LABELS[s4.kind];
-  var l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
-  var num = (n8) => Math.round(n8).toLocaleString("en-US");
-  var numberIn = (text) => {
-    const found = String(text).match(/\d[\d\s,.]*[kmb]?/gi);
-    return found ? parseCoins(found[found.length - 1].trim()) : null;
-  };
-  var tick = () => new Promise((resolve2) => requestAnimationFrame(() => resolve2()));
-  function startListingPrices(win2) {
-    l.win = win2;
-    new MutationObserver((records) => {
-      if (records.every((r2) => r2.target.closest?.(".mwia-listprice"))) return;
-      scheduleScan13();
-    }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick13, true);
-    document.addEventListener("input", (event) => {
-      if (event.target.closest?.(MODAL2)) scheduleScan13();
-    }, true);
-  }
-  var POST = /^post (sell|buy) listing$/i;
-  var VERSION4 = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
-  function listingModals() {
-    const found = /* @__PURE__ */ new Set();
-    const anchors = [...document.querySelectorAll(PRICE_INPUTS), ...[...document.querySelectorAll("button")].filter((b) => POST.test(b.textContent.trim()))];
-    for (const anchor of anchors) {
-      if (!visible(anchor)) continue;
-      let modal = anchor.closest(MODAL2);
-      for (let el = anchor.parentElement; !modal && el && el !== document.body; el = el.parentElement) {
-        if ([...el.querySelectorAll("button")].some((b) => POST.test(b.textContent.trim())) && el.querySelector("input")) modal = el;
-      }
-      if (modal) found.add(modal);
-    }
-    return [...found];
-  }
-  function scheduleScan13() {
-    if (l.scanTimer) return;
-    l.scanTimer = setTimeout(() => {
-      l.scanTimer = null;
-      try {
-        scan11();
-      } catch (error) {
-        console.warn("[MWI Advisor] listing prices", error);
-      }
-    }, SCAN_MS12);
-  }
-  function readModal(modal) {
-    const header = modal.querySelector(HEADER2)?.textContent || "";
-    const post = [...modal.querySelectorAll("button")].map((b) => POST.exec(b.textContent.trim())).find(Boolean);
-    const said = /sell listing|sell order/i.test(header) ? "sell" : /buy listing|buy order/i.test(header) ? "buy" : null;
-    const side = said || (post ? post[1].toLowerCase() : null);
-    if (!side) return null;
-    const inputs = modal.querySelector(PRICE_INPUTS);
-    if (!inputs) return { error: `no price box found (inputs: ${modal.querySelectorAll("input").length})` };
-    const input = inputs.querySelector("input");
-    const items = getClientData()?.itemDetailMap || {};
-    const hrid = [...modal.querySelectorAll("svg use")].map((use) => "/items/" + (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#").pop()).find((candidate) => items[candidate] && candidate !== "/items/coin");
-    if (!hrid) return { error: `no item icon found (icons: ${[...modal.querySelectorAll("svg use")].map((use) => (use.getAttribute("href") || use.getAttribute("xlink:href") || "?").split("/").pop()).join(", ") || "none"})` };
-    const text = modal.textContent || "";
-    const SUFFIX = "(?:[kKmMbB](?![a-z]))?";
-    const range = new RegExp(`[Tt]radable [Rr]ange:\\s*(\\d[\\d\\s,.]*${SUFFIX})\\s*[\u2013-]\\s*(\\d[\\d\\s,.]*${SUFFIX})`).exec(text);
-    const min = range ? parseCoins(range[1]) : null;
-    const max = range ? parseCoins(range[2]) : null;
-    const level = inputAfter2(modal, /^enhancement level$/i);
-    const quantity = inputAfter2(modal, /^quantity\b/i);
-    return {
-      side,
-      hrid,
-      level: level ? Number(level.value) || 0 : 0,
-      quantity: Math.max(1, quantity && numberIn(quantity.value) || 1),
-      inputs,
-      input,
-      best: numberIn(modal.querySelector(BEST)?.textContent || ""),
-      // A range that reads upside down was misread: left out (the order book's is used).
-      range: min !== null && max !== null && min <= max ? { min, max, rounded: /[kmb]/i.test(range[1] + range[2]) } : null
-    };
-  }
-  function inputAfter2(modal, pattern) {
-    const label3 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && pattern.test(el.textContent.trim()));
-    return label3 && [...modal.querySelectorAll("input")].find((el) => label3.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }
-  function ownListings(hrid, side, level = 0) {
-    return (state.character?.myMarketListings || []).filter((listing) => listing.itemHrid === hrid && (listing.enhancementLevel || 0) === level && !!listing.isSell === (side === "sell")).map((listing) => ({ price: Number(listing.price) || 0, quantity: Math.max(0, (listing.orderQuantity || 0) - (listing.filledQuantity || 0)) }));
-  }
-  function context(modal) {
-    const m2 = readModal(modal);
-    if (!m2 || m2.error) return m2;
-    const book = orderBookAt(m2.hrid, m2.level);
-    const range = m2.range?.rounded && book?.range || m2.range || book?.range || null;
-    const own = ownListings(m2.hrid, m2.side, m2.level);
-    const ownOther = ownListings(m2.hrid, m2.side === "sell" ? "buy" : "sell", m2.level);
-    const key3 = JSON.stringify([m2.side, m2.hrid, m2.level, m2.quantity, m2.best, range, book?.at, own, ownOther, historyVersion()]);
-    if (l.cache.key !== key3) {
-      l.cache = { key: key3, prices: listingPrices({ side: m2.side, book, own, ownOther, best: m2.best, range, summary: priceSummary(m2.hrid, m2.level), hours: recentHours(m2.hrid, m2.level), quantity: m2.quantity }) };
-    }
-    return { ...m2, book, range, ...l.cache.prices, limit: m2.side === "buy" && m2.level === 0 ? profitLimit(m2.hrid, range, book) : null };
-  }
-  function profitLimit(hrid, range, book) {
-    const limit = buyLimit(hrid);
-    if (!limit) return null;
-    let price = Math.floor(limit.price);
-    let capped = null;
-    if (range && price > range.max) [price, capped] = [range.max, "max"];
-    const under = !!range && price < range.min;
-    const listed2 = book ? book.asks.filter((o2) => o2.price <= price).reduce((sum, o2) => sum + o2.quantity, 0) : null;
-    return { ...limit, price: under ? null : price, exact: limit.price, capped, under, listed: listed2 };
-  }
-  function scan11() {
-    const modals = listingModals();
-    if (modals.length && !getClientData() && !l.loadError) {
-      l.loading || (l.loading = loadClientData(l.win).then(scheduleScan13, (error) => {
-        l.loadError = String(error?.message || error);
-        scheduleScan13();
-      }).finally(() => l.loading = null));
-      return;
-    }
-    if (modals.length) setTimeout(scheduleScan13, 700);
-    for (const modal of modals) {
-      let c4;
-      try {
-        c4 = getClientData() ? context(modal) : { error: `no game data (${l.loadError})` };
-      } catch (error) {
-        c4 = { error: String(error?.message || error) };
-      }
-      let box = modal.querySelector(".mwia-listprice");
-      if (!c4) {
-        box?.remove();
-        continue;
-      }
-      if (!box) {
-        box = document.createElement("div");
-        box.className = "mwia-listprice";
-        const inputs = modal.querySelector(PRICE_INPUTS);
-        const post = [...modal.querySelectorAll("button")].find((b) => POST.test(b.textContent.trim()));
-        if (inputs) inputs.insertAdjacentElement("afterend", box);
-        else if (post) post.insertAdjacentElement("beforebegin", box);
-        else modal.appendChild(box);
-      }
-      if (!c4.error) notePrediction(prediction(c4));
-      const html = c4.error ? `<div class="mwia-listprice-info">MWI Advisor ${esc(VERSION4)} can't read this window: ${esc(c4.error)}. A screenshot of this helps.</div>` : boxHtml4(c4);
-      if (box.dataset.html !== html) {
-        box.dataset.html = html;
-        box.innerHTML = html;
-      }
-    }
-  }
-  function boxHtml4(c4) {
-    const sell = c4.side === "sell";
-    const buttons2 = c4.suggestions.map((s4, i) => {
-      const shown = s4.price === null ? "\u2014" : s4.kind === "wall" || s4.under ? `${sell ? "<" : ">"} ${shortCoins(s4.price)}` : shortCoins(s4.price);
-      const slow = s4.slow ? `<small class="mwia-slow">${s4.hoursAll ? `\u2248${hoursText4(s4.hoursAll)}` : "slow"}</small>` : "";
-      return `<button type="button" data-listprice="${i}"${s4.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s4, c4))}"><b>${label2(s4)}</b><small>${shown}</small>${slow}</button>`;
-    });
-    return `${noteHtml2(c4)}${limitHtml(c4)}${buttons2.length ? `<div class="mwia-listprice-buttons">${buttons2.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>`;
-  }
-  function limitHtml(c4) {
-    const t5 = c4.limit;
-    if (!t5) return "";
-    const margin = `${Math.round(t5.margin * 100)}%`;
-    const shown = t5.price === null ? "\u2014" : `\u2264 ${shortCoins(t5.price)}`;
-    return `<button type="button" class="mwia-listprice-limit${t5.price === null ? " mwia-off" : ""}" data-listprice="limit" title="${esc(limitTitle(t5, c4))}"><b>\u{1F9ED} Profit ${shown}</b><small>keeps ${margin} on ${esc(t5.job)}</small></button>`;
-  }
-  function limitTitle(t5, c4) {
-    const margin = `${Math.round(t5.margin * 100)}%`;
-    if (t5.price === null) return `${t5.job} needs ${itemName(c4.hrid)} at ${num(t5.exact)} or less to keep a ${margin} margin \u2013 under the tradable range (from ${num(c4.range.min)}). Nothing can be bought at a profit now.`;
-    const cap6 = t5.capped ? ` The tradable range stops at ${num(t5.price)}, under the ${num(t5.exact)} the margin allows.` : "";
-    const now2 = t5.listed === null ? `Open ${itemName(c4.hrid)} on the market to see how many are listed under it.` : t5.listed > 0 ? `${num(t5.listed)} listed at or under it now are bought at once, the cheapest first; the rest waits as a buy order at this price.` : `Nobody lists it that cheap now: the order waits for sellers.`;
-    return `The most ${itemName(c4.hrid)} may cost with the last action of ${t5.job} still making ${margin} (the other materials at their lowest ask).${cap6} ${now2} Worked out with the Skilling tab's prices ${Math.max(0, Math.round((Date.now() - t5.at) / 6e4))} min ago.`;
-  }
-  function titleFor(s4, c4) {
-    const sell = c4.side === "sell";
-    const cap6 = s4.capped ? ` (the tradable range's ${s4.capped})` : "";
-    if (s4.kind === "match") return `The best ${sell ? "sell" : "buy"} offer now: ${num(s4.price)}${cap6}.`;
-    if (s4.kind === "wall") return `One step ${sell ? "under" : "over"} ${num(s4.wall.quantity)} at ${num(s4.price)}, the first level with a fifth of all ${sell ? "listed" : "bid"}; ${num(s4.wall.ahead)} lie in front of it.`;
-    return horizonTitle(s4, c4);
-  }
-  function prediction(c4) {
-    const key3 = `${c4.side}|${c4.hrid}|${c4.level}`;
-    const button3 = (s4) => s4.kind === "horizon" ? { h: s4.horizon, price: s4.price, under: !!s4.under, chance: s4.chance ?? null, windows: s4.windows ?? null, need: s4.need ?? null, why: s4.why ?? null, slow: !!s4.slow, instant: s4.instant ?? null, model: 2 } : { kind: s4.kind, price: s4.price };
-    return {
-      side: c4.side,
-      item: c4.hrid,
-      level: c4.level,
-      quantity: c4.quantity,
-      best: c4.best,
-      othersBest: c4.book ? c4.levels[0]?.price ?? null : null,
-      bookAt: c4.book?.at ?? null,
-      takenPerHour: c4.taken?.perHour ?? null,
-      usual: c4.usual,
-      buttons: c4.suggestions.map(button3),
-      clicked: l.clicked?.key === key3 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.kind : null,
-      via: l.clicked?.key === key3 && Date.now() - l.clicked.at < PREDICTION_MS ? l.clicked.via : null
-    };
-  }
-  var hoursText4 = (h3) => h3 >= 48 ? `${(h3 / 24).toFixed(h3 >= 240 ? 0 : 1)} d` : `${h3 >= 10 ? Math.round(h3) : h3.toFixed(1)} h`;
-  function horizonTitle(s4, c4) {
-    const sell = c4.side === "sell";
-    const goes = sell ? "sells" : "is bought";
-    const pct8 = (share2) => `${Math.round(share2 * 100)}%`;
-    const pace = c4.taken && Math.abs(c4.taken.scale - 1) >= 0.1 ? ` (lately ${num(c4.taken.recent)} an hour \u2013 ${c4.taken.scale > 1 ? "busier" : "quieter"} than over the week)` : "";
-    const rate3 = c4.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings${pace}.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
-    const how = `Worked out from how the best ${sell ? "ask" : "bid"} moved in the week's stretches of ${s4.horizon} h, laid on today's (the last two days count most), never ${sell ? "under the best bid" : "over the best ask"}.`;
-    if (s4.price === null) {
-      if (s4.why === "history") return `Needs more hourly prices: ${s4.windows} of the 12 stretches of ${s4.horizon} h it looks back on so far.`;
-      return `No price ${goes} within ${s4.horizon} h often enough.`;
-    }
-    const instant = s4.instant > 0 ? ` ${num(s4.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s4.price)} (at your price).` : "";
-    if (s4.slow) {
-      const all = s4.hoursAll ? ` All ${num(c4.quantity)} take about ${hoursText4(s4.hoursAll)} first in line at the recent pace.` : "";
-      const why = s4.why === "quantity" ? `${num(c4.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s4.horizon} h at any price` : `No price ${goes} ${pct8(FILLED)} of it within ${s4.horizon} h in ${pct8(CONFIDENCE)} of the stretches`;
-      return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s4.price)}).${instant}${all} ${rate3} ${how}`;
-    }
-    const where2 = s4.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s4.price)}): first in line now.` : `At ${num(s4.price)}.`;
-    return `${where2}${instant} A ${pct8(CONFIDENCE)} chance that ${pct8(FILLED)} of ${num(c4.quantity)} ${goes} within ${s4.horizon} h \u2013 it did in ${pct8(s4.chance)} of ${s4.windows} past stretches of ${s4.horizon} h, the newest counting most. ${rate3} ${how}`;
-  }
-  function infoHtml(c4) {
-    const sell = c4.side === "sell";
-    const price = priceIn(c4);
-    const parts = [];
-    if (price > 0 && c4.book) {
-      const { better: better2, same: same3 } = standing(price, c4.levels, c4.side);
-      parts.push(`${num(better2)} ${sell ? "listed cheaper" : "bid higher"}${same3 ? `, ${num(same3)} at ${num(price)}` : ""}`);
-      const age = Date.now() - c4.book.at;
-      if (age > BOOK_OLD_MS) parts.push(`order book ${Math.round(age / 6e4)} min old`);
-      const top = (sell ? c4.book.asks : c4.book.bids)[0]?.price;
-      if (c4.best > 0 && top > 0 && top !== c4.best) parts.push(`the order book's best (${num(top)}) isn't the window's \u2013 open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market again`);
-    } else if (!c4.book) parts.push(`open ${esc(itemName(c4.hrid))}${c4.level ? ` +${c4.level}` : ""} on the market for the order book`);
-    if (c4.move !== null && Math.abs(c4.move) >= 0.02) parts.push(`${sell ? "ask" : "bid"} ${c4.move > 0 ? "\u2191" : "\u2193"}${Math.abs(Math.round(c4.move * 100))}% in 24 h`);
-    const vs = price > 0 ? versusUsual(price, c4.usual) : null;
-    if (vs) parts.push(`${vs.diff >= 0 ? "+" : "\u2212"}${Math.abs(Math.round(vs.diff * 100))}% vs usual ${sell ? "ask" : "bid"} (${num(c4.usual)})`);
-    else if (!c4.usual) parts.push(`usual price after 12 h of prices${c4.hours ? ` (${c4.hours} so far)` : ""}`);
-    return parts.join(" \xB7 ");
-  }
-  function priceIn(c4) {
-    if (c4.input) return numberIn(c4.input.value);
-    const text = [...c4.inputs.childNodes].filter((node) => node.nodeName !== "BUTTON").map((node) => node.textContent).join(" ");
-    return numberIn(text);
-  }
-  function setListingNote(note2) {
-    l.note = note2 && { ...note2, at: Date.now() };
-    scheduleScan13();
-  }
-  function noteHtml2(c4) {
-    const n8 = l.note;
-    if (!n8 || n8.hrid !== c4.hrid || n8.level !== c4.level || Date.now() - n8.at > 10 * 60 * 1e3) return "";
-    return `<div class="mwia-listprice-note${n8.warn ? " mwia-warn" : ""}">${n8.html}</div>`;
-  }
-  function listingWindow(hrid, level = 0, side = "sell") {
-    for (const modal of listingModals()) {
-      const m2 = readModal(modal);
-      if (m2 && !m2.error && m2.hrid === hrid && m2.level === level && m2.side === side) return modal;
-    }
-    return null;
-  }
-  function listingContext(modal) {
-    if (!getClientData()) return null;
-    const c4 = context(modal);
-    return c4 && !c4.error ? c4 : null;
-  }
-  async function fillHorizon(modal, horizon) {
-    const c4 = listingContext(modal);
-    const index = c4 ? c4.suggestions.findIndex((s5) => s5.kind === "horizon" && s5.horizon === horizon) : -1;
-    if (index < 0) return null;
-    const s4 = c4.suggestions[index];
-    if (s4.price !== null) await apply(modal, index, "sell-all");
-    return s4;
-  }
-  function controls(c4) {
-    const buttons2 = [...c4.inputs.querySelectorAll("button")];
-    const by = (pattern) => buttons2.find((b) => pattern.test(b.textContent.trim()));
-    return { minus: by(/^[-−]$/), plus: by(/^\+$/), min: by(/^min$/i), max: by(/^max$/i) };
-  }
-  var MAX_STEPS = 400;
-  async function press(c4, button3) {
-    const before = priceIn(c4);
-    button3.click();
-    for (let i = 0; i < 10; i++) {
-      await tick();
-      const now2 = priceIn(c4);
-      if (now2 !== before) return now2;
-    }
-    return null;
-  }
-  async function stepTo(c4, b, target, up = false) {
-    let price = priceIn(c4);
-    for (let i = 0; i < MAX_STEPS && price !== null; i++) {
-      if (price === target) return price;
-      if (price < target) {
-        const next = await press(c4, b.plus);
-        if (next === null) return price;
-        if (next > target) return up ? next : press(c4, b.minus).then((back) => back ?? next);
-        price = next;
-      } else {
-        const next = await press(c4, b.minus);
-        if (next === null) return price;
-        if (next < target) return up ? press(c4, b.plus).then((back) => back ?? next) : next;
-        price = next;
-      }
-    }
-    return price;
-  }
-  async function apply(modal, index, via = null) {
-    const c4 = context(modal);
-    const s4 = index === "limit" ? c4?.limit && { kind: "profit", price: c4.limit.price, capped: c4.limit.capped, step: 0 } : c4?.suggestions?.[index];
-    if (!s4 || s4.price === null || l.applying) return;
-    l.clicked = { key: `${c4.side}|${c4.hrid}|${c4.level}`, kind: s4.kind === "horizon" ? `<${s4.horizon}h` : s4.kind, at: Date.now(), via };
-    l.applying = true;
-    try {
-      const b = controls(c4);
-      if (s4.capped === "max" && b.max) await press(c4, b.max);
-      else if (s4.capped === "min" && b.min) await press(c4, b.min);
-      else if (b.plus && b.minus) {
-        const target = Math.round(s4.price);
-        if (c4.input) {
-          setReactInput(c4.input, target);
-          await tick();
-        }
-        const reached = await stepTo(c4, b, target, s4.step > 0);
-        if (s4.step && reached === target) await press(c4, s4.step < 0 ? b.minus : b.plus);
-      } else if (c4.input) setReactInput(c4.input, Math.round(s4.price));
-    } finally {
-      l.applying = false;
-    }
-    scheduleScan13();
-  }
-  function onClick13(event) {
-    const button3 = event.target.closest?.(".mwia-listprice [data-listprice]");
-    if (!button3) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (isTouch() || button3.classList.contains("mwia-off")) showTip(button3, button3.title);
-    const index = button3.dataset.listprice;
-    apply(listingModals().find((modal) => modal.contains(button3)), index === "limit" ? index : Number(index));
   }
 
   // src/quick-sell.js

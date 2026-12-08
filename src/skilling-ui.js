@@ -269,7 +269,7 @@ export function renderSkilling(settings) {
     setBuyLimits(
         available
             .filter((e) => e.valid && e.suggestion?.inputs?.length)
-            .map((e) => ({ hrid: e.hrid, name: e.action.name, inputs: e.suggestion.inputs.map((i) => ({ itemHrid: i.itemHrid, limitPrice: i.limitPrice, margin: e.suggestion.limitMargin })) })),
+            .map((e) => ({ hrid: e.hrid, name: e.action.name, inputs: e.suggestion.inputs.flatMap((i) => (i.pool || [i.itemHrid]).map((itemHrid) => ({ itemHrid, limitPrice: i.limitPrice, margin: e.suggestion.limitMargin }))) })),
     );
     let html = skillingSettingsHtml(settings);
     const leveling = LEVELING_SKILLS.includes(settings.skillingSkill);
@@ -559,12 +559,28 @@ function chainTrainText(e) {
     return `<br>🚂 <b>Train ${t.count.toLocaleString("en-US")}</b>: the whole chain in about ${hoursText(t.hours)}${t.heldOff ? `, less the ${t.heldOff.toLocaleString("en-US")} you hold` : ""}${t.cash > 1 ? `, ${coins(t.cash)} of materials to buy` : ""}.${coinsText}`;
 }
 
+// A group's members to transmute in a chain: the ones bought, and the ones you have.
+function poolSteps(e) {
+    if (!e.action.pool) return [];
+    const buys = poolInput(e)?.buys || [];
+    const sold = new Set((e.alchemyChain?.sold || []).map((x) => x.itemHrid));
+    return e.action.pool.filter((h) => buys.some((b) => b.itemHrid === h) || (have(h) > 0 && !sold.has(h))).map((itemHrid) => ({ itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null }));
+}
+const poolInput = (e) => e.suggestion?.inputs?.find((i) => i.pool) || null;
+
 // ⛓ Run chain: the chain panel (alchemy-run-ui.js) with the row's item and every further step.
 function chainButton(e) {
     const ac = e.alchemyChain;
     const spec = {
         title: e.action.name,
-        steps: [{ itemHrid: e.action.itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null }, ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null }))].map((st) => ({ ...st, catalysts: ac.catalystsPerUnit?.[st.itemHrid] || {} })),
+        steps: [
+            { itemHrid: e.action.itemHrid, kind: e.action.kind, catalyst: e.catalyst?.itemHrid || null },
+            ...ac.further.map((f) => ({ itemHrid: f.itemHrid, kind: f.kind, catalyst: f.catalyst || null })),
+            // A group's row: every member bought goes in as well – as the chain does it where it has a step for it.
+            ...poolSteps(e),
+        ]
+            .filter((st, i, all) => all.findIndex((x) => x.itemHrid === st.itemHrid) === i)
+            .map((st) => ({ ...st, catalysts: ac.catalystsPerUnit?.[st.itemHrid] || ac.catalystsPerUnit?.[e.action.itemHrid] || {} })),
         sold: ac.sold.map((x) => x.itemHrid),
         count: e.suggestion?.count || 0,
     };
@@ -608,8 +624,19 @@ function levelingButtons(e) {
             for (const [item, use] of Object.entries(per)) if (use[hrid]) sum += catalystsFor(item === e.action.itemHrid ? Math.max(n, have(item, 0)) : have(item, 0), use[hrid]);
             return Math.ceil(sum);
         };
-        const items = n ? e.inputs.filter((i) => i.itemHrid !== COIN && i.forSale !== false).map((i) => ({ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? Math.max(catalystsFor(n, i.count), chainCatalysts(i.itemHrid)) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) })).filter((i) => i.quantity > 0) : [];
-        buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use${e.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ")}` } : null;
+        const group = poolInput(e);
+        const items = n
+            ? e.inputs
+                  .filter((i) => i.itemHrid !== COIN && i.forSale !== false)
+                  .flatMap((i) =>
+                      // A group: each member from the cheapest asks, with the Buy Listing price that buys them.
+                      i.pool && group
+                          ? (group.buys || []).map((b) => ({ hrid: b.itemHrid, quantity: b.quantity, price: Math.ceil(b.price) }))
+                          : [{ hrid: i.itemHrid, ...(i.enhancementLevel ? { enhancementLevel: i.enhancementLevel } : {}), quantity: Math.max(0, (i.catalyst ? Math.max(catalystsFor(n, i.count), chainCatalysts(i.itemHrid)) : Math.ceil(i.count * n - 1e-9)) - have(i.itemHrid, i.enhancementLevel || 0)) }],
+                  )
+                  .filter((i) => i.quantity > 0)
+            : [];
+        buy = items.length ? { items, title: `Adds what ${n.toLocaleString("en-US")} actions use${e.alchemyChain ? " (the further steps' catalysts too)" : ""}, less what you have: ${items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}${i.price ? ` at ≤ ${coins(i.price)}` : ""}`).join(", ")}` } : null;
         // A chain: ⛓ Run chain is the way to start it, ▶ the first action alone.
         if (e.alchemyChain && !plus) open = chainButton(e) + open.replace('class="mwia-btn"', 'class="mwia-btn mwia-btn-quiet"');
     }
@@ -813,12 +840,24 @@ function heldLevels(hrid) {
     return levels;
 }
 
+// A group's buy: how many of each member, at one Buy Listing price, and the members whose book wasn't read.
+function poolText(i) {
+    const buys = (i.buys || []).map((b) => `${b.quantity.toLocaleString("en-US")} ${esc(itemName(b.itemHrid))}${b.unread ? " (book not read)" : ""}`);
+    const price = i.buys?.[0]?.price;
+    let text = `${i.toBuy.toLocaleString("en-US")} of ${i.pool.length} alike, the cheapest first: ${buys.join(", ")}${price ? ` – a Buy Listing of each at ${coins(price)} (cheaper asks are bought at theirs)` : ""}${i.averagePrice ? `, ${coins(i.averagePrice)} each on average` : ""}`;
+    if (i.bookAt) text += ` <span class="mwia-dim">(order books ${ago(i.bookAt)} old)</span>`;
+    const unread = (i.unread || []).map((h) => esc(itemName(h)));
+    if (unread.length) text += ` – <i>read the order book of ${unread.join(", ")} (🔍 above) for how many are for sale</i>`;
+    return text;
+}
+
 // The materials to buy, each with its market's rating – the thinnest market of
 // the product and these sets the coins – and what was listed when last seen.
 function materialsText(s) {
     const shown = s.inputs.filter((i) => i.toBuy > 0);
     if (!shown.length) return "";
     const parts = shown.map((i) => {
+        if (i.pool) return poolText(i);
         const rating = i.liquidity || { rating: "thin", known: false };
         let text = `${i.toBuy.toLocaleString("en-US")} ${esc(itemName(i.itemHrid))} ${RATING[rating.rating]}${rating.known ? "" : " (too little history)"}`;
         if (i.bookAt) text += ` – ${i.nearAsks.toLocaleString("en-US")} listed at ≤ ${coins(i.maxPrice)} ${ago(i.bookAt)} ago${i.averagePrice > i.lowestAsk * 1.0005 ? `, ${coins(i.averagePrice)} each on average (lowest ${coins(i.lowestAsk)})` : ""}`;

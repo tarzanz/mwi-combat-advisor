@@ -348,6 +348,7 @@ try {
     await select(page, "skillingSkill", "all");
     await select(page, "skillingSkill", "tailoring");
     const withBook = expectRank(character, { skill: "tailoring" }).available.find((e) => e.hrid === topTailoring.hrid).suggestion;
+    await page.waitForSelector(`.mwia-skill-row[data-hrid="${topTailoring.hrid}"] .mwia-skill-detail`, { timeout: 5000 }).catch(async () => console.log("rows shown:", await page.$$eval(".mwia-skill-row", (r) => r.map((x) => x.dataset.hrid + (x.open ? "(open)" : "")).join(" "))));
     const bookDetail = await page.$eval(`.mwia-skill-row[data-hrid="${topTailoring.hrid}"] .mwia-skill-detail`, (n) => n.textContent);
     check("order book shown, count unchanged", withBook.count === expPlan.count && withBook.profitableBids === 90 && /On the market .* ago: 90 in buy orders/.test(bookDetail) && /thin market: under 12 hours of prices/.test(bookDetail), bookDetail.slice(0, 300));
     check("materials to buy listed with their markets", /To buy: [\d,]+ .*🔴 thin market \(too little history\) – open it on the market/.test(bookDetail), bookDetail);

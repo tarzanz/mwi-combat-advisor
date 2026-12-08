@@ -24,10 +24,14 @@ export function booksToCheck(entries, bookOf, now = Date.now(), top = BOOK_CHECK
         for (const input of e.suggestion.inputs || []) {
             if (!(input.toBuy > 0) || input.forSale === false) continue;
             const level = input.enhancementLevel || 0;
-            const key = `${input.itemHrid}#${level}`;
-            if (materials.has(key)) continue;
-            const at = bookOf(input.itemHrid, level)?.at ?? null;
-            materials.set(key, { itemHrid: input.itemHrid, level, at, fresh: at !== null && now - at <= BOOK_CHECK_FRESH_MS, job: e.action?.name || e.hrid });
+            // A group (items that transmute alike): each member cheap enough to buy, cheapest first.
+            const items = input.pool ? input.pool.filter((h) => (input.unread || []).includes(h) || (input.poolRead || []).includes(h)) : [input.itemHrid];
+            for (const itemHrid of items) {
+                const key = `${itemHrid}#${level}`;
+                if (materials.has(key)) continue;
+                const at = bookOf(itemHrid, level)?.at ?? null;
+                materials.set(key, { itemHrid, level, at, fresh: at !== null && now - at <= BOOK_CHECK_FRESH_MS, job: e.action?.name || e.hrid });
+            }
         }
     }
     const list = [...materials.values()];
