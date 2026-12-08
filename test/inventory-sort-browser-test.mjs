@@ -94,9 +94,9 @@ try {
     await page.waitForFunction(() => window.lastType === "init_character_data");
 
     check("a row above the inventory, Bid on by default", await wait(page, () => document.querySelector(".mwia-inv-sort")?.nextElementSibling?.matches('[class*="Inventory_items"]') && document.querySelector('.mwia-inv-sort [data-inv-sort="bid"]').classList.contains("mwia-on")));
-    check("worth on the tiles", await wait(page, () => document.querySelector('[data-id="linen_fabric"] .mwia-inv-value')?.textContent === "16.1k"));
+    check("worth on the tiles", await wait(page, () => document.querySelector('[data-id="linen_fabric"] .mwia-inv-value')?.textContent === "16k"));
     let l = await page.evaluate(labels);
-    check("each stack at the bids (vendor-priced floor, +0 bid for an enhanced one)", l.cheese === "1,000" && l.milk === "5,000" && l.egg === "8" && l.cheese_sword === "360" && l.coin === "1.23M", JSON.stringify(l));
+    check("each stack at the bids (vendor-priced floor, +0 bid for an enhanced one)", l.cheese === "1k" && l.milk === "5k" && l.egg === "8" && l.cheese_sword === "360" && l.coin === "1.2M", JSON.stringify(l));
     let order = await page.evaluate(shown);
     check("the most worth first, the favourite before all", order === "egg,linen_fabric,milk,cheese", order);
     const head = await page.evaluate(() => [...document.querySelectorAll(".mwia-inv-cat")].map((c) => c.textContent).join("|"));

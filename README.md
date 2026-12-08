@@ -748,7 +748,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
   Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
   vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
-  right corner (the +level keeps the left), each category's in its heading, and within a category the most worth comes first
+  right corner, short (93k, 7.6M, 180M; the +level keeps the left), each category's in its heading, and within a category the most worth comes first
   (favourites stay first). Only the tiles' CSS order changes, so *Off* puts the game's order back; the choice is kept.
 - **🧭 Sell all · 8 h price** – in an item's menu (the one with *View Marketplace*, e.g. tapping it in the
   inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.101.0
+// @version      0.101.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2354,6 +2354,17 @@
     if (abs >= 1e6) return fixed(n8 / 1e6, abs >= 1e7 ? 1 : 2) + "M";
     if (abs >= 1e4) return fixed(n8 / 1e3, abs >= 1e5 ? 0 : 1) + "k";
     return Math.round(n8).toLocaleString("en-US");
+  }
+  function tinyCoins(n8) {
+    const abs = Math.abs(n8);
+    const unit = (value, suffix) => {
+      const text = value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value));
+      return (n8 < 0 ? "-" : "") + text + suffix;
+    };
+    if (abs >= 9995e5) return unit(abs / 1e9, "B");
+    if (abs >= 999500) return unit(abs / 1e6, "M");
+    if (abs >= 1e3) return unit(abs / 1e3, "k");
+    return String(Math.round(n8));
   }
   var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
 
@@ -5813,7 +5824,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.101.0" : "dev";
+  var VERSION = true ? "0.101.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7405,7 +7416,7 @@
 .mwia-inv-sort button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 9px; font: inherit; cursor: pointer; touch-action: manipulation; }
 .mwia-inv-sort button.mwia-on { background: #2f3d74; border-color: #7d8fe0; color: #fff; }
 .mwia-inv-sort .mwia-inv-total { color: #f2c25b; }
-.mwia-inv-value { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 10px/1.25 sans-serif; pointer-events: none; white-space: nowrap; }
+.mwia-inv-value { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; white-space: nowrap; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {
@@ -18085,7 +18096,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.101.0" : "dev";
+  var VERSION3 = true ? "0.101.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -19236,7 +19247,7 @@ ${triggerWindowReport()}`, false);
         label3.className = "mwia-inv-value";
         row2.tile.appendChild(label3);
       }
-      setText(label3, shortCoins(row2.value));
+      setText(label3, tinyCoins(row2.value));
     });
     const heading = grid.querySelector(HEADING2);
     if (!heading) return;

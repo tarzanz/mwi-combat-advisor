@@ -30,3 +30,6 @@ assert.deepEqual([...counts], [["/items/a::0", 10], ["/items/c::5", 1], ["/items
 assert.equal(inventoryWorth(counts, "bid", prices), 1000 + 800 + 777);
 assert.equal(inventoryWorth(counts, "ask", prices), 1200 + 9000 + 777);
 console.log("inventory-value: all passed");
+import { tinyCoins } from "../src/format.js";
+assert.deepEqual([950, 6000, 9540, 92500, 645000, 999700, 1234000, 7590000, 23200000, 180000000, 999.6e6, 2.1e9].map(tinyCoins), ["950", "6k", "9.5k", "93k", "645k", "1M", "1.2M", "7.6M", "23M", "180M", "1B", "2.1B"]);
+console.log("tinyCoins: passed");

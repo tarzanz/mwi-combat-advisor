@@ -7,7 +7,7 @@
 
 import { getClientData, loadClientData, loadPrices, marketEntry, onPricesLoaded } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
-import { shortCoins } from "./format.js";
+import { shortCoins, tinyCoins } from "./format.js";
 import { tileItem, tileLevel } from "./item-dots.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { SORT_MODES, inventoryCounts, inventoryWorth, sortRanks, unitWorth } from "./inventory-value.js";
@@ -98,7 +98,7 @@ function sortGrid(grid, m, p) {
             label.className = "mwia-inv-value";
             row.tile.appendChild(label);
         }
-        setText(label, shortCoins(row.value));
+        setText(label, tinyCoins(row.value));
     });
     const heading = grid.querySelector(HEADING);
     if (!heading) return;
