@@ -754,6 +754,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
   what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
+- **⏱ Job times** (like MWITools'): by the running job's name at the top, how long it has left and the clock it is
+  done by (its cycle from the game's own progress bar), and *all HH:MM* when the whole queue has an end. In the game's
+  list of queued jobs, each job's time and when it is done, and under it the whole queue. A job's time is worked out
+  like the Skilling tab's (levels, house, tools, the teas in your slots; efficiency repeats a cycle's count). An
+  alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m (the 20 you have)*; any other job
+  without a count is ∞, and the clocks after it are unknown (their own time still shows). A fight's length isn't
+  known.
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
   Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
   vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
@@ -910,6 +917,8 @@ node test/enhance-loop-test.mjs                           # the enhance ⇄ deco
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/action-time-test.mjs                            # ⏱ job times: what is left, cycles with efficiency, the queue's clocks, the texts
+node test/action-time-browser-test.mjs /tmp               # ⏱ by the running job (the game's progress bar) and in the queue's list
 node test/alchemy-pool-test.mjs                           # items that transmute alike: the groups, one row, the buy from the cheapest asks of all, books to read
 node test/alchemy-pool-browser-test.mjs /tmp              # the group row in the Skilling list: the buy, 🛒 with prices, ⛓ Run chain
 node test/prefs-test.mjs                                  # shared settings: merged key by key, the Pi's lead on linking, changes made during a sync kept

@@ -7,7 +7,7 @@ import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter } from "./skilling.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
-import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence } from "./alchemy.js";
+import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence, transmutePools } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
 import { MIN_HOURS, historyVersion, priceSummary, versusUsual } from "./price-history.js";
 import { booksToCheck } from "./book-check.js";
@@ -88,7 +88,9 @@ export function skillingAdvice(actionHrid, settings, job = null) {
         if (!job?.itemHrid) return null;
         // An enhanced item has a decompose row of its own.
         const level = skill === "alchemy" && actionHrid.endsWith("/decompose") ? Number(job.level) || 0 : 0;
-        const hrid = `${actionHrid}#${job.itemHrid}${level > 0 ? `#+${level}` : ""}`;
+        // A transmute of an item that transmutes alike with others: the group's row.
+        const pool = actionHrid.endsWith("/transmute") ? transmutePools(getClientData()).get(job.itemHrid) : null;
+        const hrid = pool ? `${actionHrid}#pool:${pool.key}` : `${actionHrid}#${job.itemHrid}${level > 0 ? `#+${level}` : ""}`;
         const fixed = { hrid, target: skill === "enhancing" ? Number(job.target) || null : null };
         return ranking({ ...settings, skillingSkill: skill }, fixed).available.find((entry) => entry.hrid === hrid) || null;
     }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.102.0
+// @version      0.103.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -384,8 +384,8 @@
   // src/buy-limits.js
   var OLD_MS = 12 * 3600 * 1e3;
   var s = { jobs: [], at: 0, preferred: null };
-  function setBuyLimits(jobs, now2 = Date.now()) {
-    s.jobs = jobs;
+  function setBuyLimits(jobs2, now2 = Date.now()) {
+    s.jobs = jobs2;
     s.at = now2;
   }
   function preferBuyLimits(actionHrid) {
@@ -880,13 +880,13 @@
     const xp = [0];
     let visits = 0;
     let gained = 0;
-    for (let T = 1; T <= MAX_TARGET; T++) {
-      const L2 = T - 1;
+    for (let T2 = 1; T2 <= MAX_TARGET; T2++) {
+      const L2 = T2 - 1;
       visits += reach[L2];
       gained += reach[L2] * (p2[L2] + FAIL_XP2 * (1 - p2[L2])) * xpAt[L2];
       const done2 = reach[L2] * p2[L2] + (L2 >= 1 ? reach[L2 - 1] * p2[L2 - 1] * blessed : 0);
-      attempts[T] = done2 > 0 ? visits / done2 : Infinity;
-      xp[T] = done2 > 0 ? gained / done2 : Infinity;
+      attempts[T2] = done2 > 0 ? visits / done2 : Infinity;
+      xp[T2] = done2 > 0 ? gained / done2 : Infinity;
     }
     return { attempts, xp, reach };
   }
@@ -3193,9 +3193,9 @@
   var BOOK_CHECK_TOP = 10;
   var BOOK_CHECK_FRESH_MS = 30 * 60 * 1e3;
   function booksToCheck(entries, bookOf, now2 = Date.now(), top = BOOK_CHECK_TOP) {
-    const jobs = (entries || []).filter((e2) => e2.valid && e2.suggestion?.count > 0).slice(0, top);
+    const jobs2 = (entries || []).filter((e2) => e2.valid && e2.suggestion?.count > 0).slice(0, top);
     const materials2 = /* @__PURE__ */ new Map();
-    for (const e2 of jobs) {
+    for (const e2 of jobs2) {
       for (const input of e2.suggestion.inputs || []) {
         if (!(input.toBuy > 0) || input.forSale === false) continue;
         const level = input.enhancementLevel || 0;
@@ -3211,7 +3211,7 @@
     const list = [...materials2.values()];
     const missing = list.filter((m2) => !m2.fresh);
     const read = list.filter((m2) => m2.fresh).map((m2) => m2.at);
-    return { jobs: jobs.length, materials: list, missing, next: missing[0] || null, oldest: read.length ? Math.min(...read) : null };
+    return { jobs: jobs2.length, materials: list, missing, next: missing[0] || null, oldest: read.length ? Math.min(...read) : null };
   }
 
   // src/skilling-ui.js
@@ -3271,7 +3271,8 @@
     if (LEVELING_SKILLS.includes(skill)) {
       if (!job?.itemHrid) return null;
       const level = skill === "alchemy" && actionHrid.endsWith("/decompose") ? Number(job.level) || 0 : 0;
-      const hrid = `${actionHrid}#${job.itemHrid}${level > 0 ? `#+${level}` : ""}`;
+      const pool = actionHrid.endsWith("/transmute") ? transmutePools(getClientData()).get(job.itemHrid) : null;
+      const hrid = pool ? `${actionHrid}#pool:${pool.key}` : `${actionHrid}#${job.itemHrid}${level > 0 ? `#+${level}` : ""}`;
       const fixed = { hrid, target: skill === "enhancing" ? Number(job.target) || null : null };
       return ranking({ ...settings2, skillingSkill: skill }, fixed).available.find((entry) => entry.hrid === hrid) || null;
     }
@@ -5930,7 +5931,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.102.0" : "dev";
+  var VERSION = true ? "0.103.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6122,14 +6123,14 @@
   }
   var clock = 0;
   var now = () => Math.max(Date.now(), ++clock);
-  async function runCached(pool, jobs, onProgress) {
+  async function runCached(pool, jobs2, onProgress) {
     let db = null;
     try {
       db = await open(generation());
     } catch {
       db = null;
     }
-    const keys = jobs.map(jobKey);
+    const keys = jobs2.map(jobKey);
     let found = [];
     try {
       found = await lookup(db, keys);
@@ -6139,7 +6140,7 @@
     const usable = (entry, job) => entry && (!job.telemetry || entry.telemetry);
     const toRun = [];
     const slotOf = /* @__PURE__ */ new Map();
-    const plan = jobs.map((job, i) => {
+    const plan = jobs2.map((job, i) => {
       if (usable(found[i], job)) return { entry: found[i] };
       const key3 = keys[i];
       if (!slotOf.has(key3)) {
@@ -6148,8 +6149,8 @@
       } else if (job.telemetry) toRun[slotOf.get(key3)] = job;
       return { run: slotOf.get(key3) };
     });
-    const kept4 = jobs.length - plan.filter((p2) => p2.run !== void 0).length;
-    if (kept4) onProgress?.(kept4, jobs.length);
+    const kept4 = jobs2.length - plan.filter((p2) => p2.run !== void 0).length;
+    if (kept4) onProgress?.(kept4, jobs2.length);
     const results = toRun.length ? await pool.runAll(toRun, (done2) => onProgress?.(kept4 + done2, kept4 + toRun.length)) : [];
     const used = now();
     const writes = /* @__PURE__ */ new Map();
@@ -6157,13 +6158,13 @@
       if (p2.entry) {
         writes.set(keys[i], { ...p2.entry, used });
         const { result: result2, telemetry: telemetry2 } = p2.entry;
-        return jobs[i].telemetry ? { ...result2, telemetry: telemetry2 } : { ...result2 };
+        return jobs2[i].telemetry ? { ...result2, telemetry: telemetry2 } : { ...result2 };
       }
       const { telemetry, ...result } = results[p2.run];
       const entry = { key: keys[i], result, used };
       if (telemetry) entry.telemetry = telemetry;
       writes.set(keys[i], entry);
-      return jobs[i].telemetry ? { ...result, telemetry } : { ...result };
+      return jobs2[i].telemetry ? { ...result, telemetry } : { ...result };
     });
     store3(db, [...writes.values()]).catch(() => {
     });
@@ -6437,15 +6438,15 @@
   }
   async function simulateRuns(pool, items, zone, hours2, onProgress) {
     const data = getClientData();
-    const jobs = [];
+    const jobs2 = [];
     for (const item of items) {
       const player = toDTO(item.profile, data);
       for (const seed of item.seeds) {
         const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours: hours2, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs };
-        jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
+        jobs2.push(item.telemetry ? { ...job, telemetry: true } : job);
       }
     }
-    const results = await runCached(pool, jobs, onProgress);
+    const results = await runCached(pool, jobs2, onProgress);
     let next = 0;
     return items.map(
       (item) => item.seeds.map((seed) => {
@@ -6474,8 +6475,8 @@
     const data = getClientData();
     const player = toDTO(profile, data);
     const hours2 = Math.max(1, settings2.hours / 2);
-    const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours: hours2, seed: seedFor(0), extraBuffs: profile.extraBuffs }));
-    const results = await runCached(pool, jobs, onProgress);
+    const jobs2 = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours: hours2, seed: seedFor(0), extraBuffs: profile.extraBuffs }));
+    const results = await runCached(pool, jobs2, onProgress);
     return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
   }
   function pickBestZone(zoneResults, settings2) {
@@ -7308,14 +7309,14 @@
       });
     }
     // Runs all jobs; onProgress(done, total) is called as they finish.
-    async runAll(jobs, onProgress) {
+    async runAll(jobs2, onProgress) {
       this.cancelled = false;
       let done2 = 0;
       return Promise.all(
-        jobs.map(
+        jobs2.map(
           (job) => this.run(job).then((result) => {
             done2++;
-            onProgress?.(done2, jobs.length);
+            onProgress?.(done2, jobs2.length);
             return result;
           })
         )
@@ -7524,6 +7525,9 @@
 .mwia-inv-sort .mwia-inv-total { color: #f2c25b; }
 .mwia-inv-value { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; white-space: nowrap; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
+.mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
+.mwia-eta-row { flex: 0 0 100%; color: #8fd3ff; font: 400 11px/1.3 sans-serif; }
+.mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {
   position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
@@ -12075,17 +12079,17 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var BASE_REPEAT = 4;
   async function atEdges(pool, data, setups, rooms, seedShift, onProgress) {
-    const jobs = [];
+    const jobs2 = [];
     for (const setup of setups) {
       const fighter = roomFighter(setup.profile, data, setup.crates);
       for (let k = 0; k < (setup.repeat || 1); k++) {
         for (const edge of setup.edges) {
           const job = { ...fighter, monsterHrid: edge.hrid, roomLevel: edge.level, attempts: rooms, seed: seedFor2(edge.seed + seedShift + 7919 * k) };
-          jobs.push(setup.telemetry ? { ...job, telemetry: true } : job);
+          jobs2.push(setup.telemetry ? { ...job, telemetry: true } : job);
         }
       }
     }
-    const results = await runCached(pool, jobs, onProgress);
+    const results = await runCached(pool, jobs2, onProgress);
     let next = 0;
     return setups.map((setup) => {
       const sums = setup.edges.map(() => ({ attempts: 0, wins: 0, deaths: 0, timeouts: 0 }));
@@ -16832,8 +16836,8 @@ ${triggerWindowReport()}`, false);
   function firstHtml(plan, best) {
     const first = best.first;
     if (!first?.jobs?.length) return `<p>Nothing pays right now \u2013 the plan has no job for the next ${plan.options.blockHours} hours.</p>`;
-    const jobs = first.jobs.slice().sort((x, y) => y.hours - x.hours);
-    const rows = jobs.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel5(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins9(j2.goldPerHour)}/h, ${j2.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j2.gear, "<br>")}</li>`).join("");
+    const jobs2 = first.jobs.slice().sort((x, y) => y.hours - x.hours);
+    const rows = jobs2.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel5(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins9(j2.goldPerHour)}/h, ${j2.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j2.gear, "<br>")}</li>`).join("");
     const buys = best.purchases.filter((x) => x.day === 0).map((x) => `<li>${purchaseText2(x, null)}</li>`).join("");
     const idle = first.idle > 0.1 ? `<li class="mwia-dim">${Math.round(first.idle * 10) / 10} h left: your coins or the market don't carry more.</li>` : "";
     return `<p><b>The next ${plan.options.blockHours} hours:</b></p><ul>${buys}${rows}${idle}</ul>`;
@@ -18562,7 +18566,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.102.0" : "dev";
+  var VERSION4 = true ? "0.103.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -19425,6 +19429,190 @@ ${triggerWindowReport()}`, false);
     schedule3(true);
   }
 
+  // src/action-time.js
+  function remainingCount(job) {
+    if (!job?.hasMaxCount) return Infinity;
+    return Math.max(0, (Number(job.maxCount) || 0) - (Number(job.currentCount) || 0));
+  }
+  function jobSeconds(count4, timing, cycleLeft = null) {
+    if (!Number.isFinite(count4)) return Infinity;
+    if (!(timing?.cycleSeconds > 0)) return null;
+    if (count4 <= 0) return 0;
+    const cycles = Math.max(1, count4 / (1 + Math.max(0, Number(timing.efficiency) || 0)));
+    const left = Number.isFinite(cycleLeft) && cycleLeft >= 0 ? Math.min(cycleLeft, timing.cycleSeconds) : timing.cycleSeconds;
+    return left + (cycles - 1) * timing.cycleSeconds;
+  }
+  function queueTimes(jobs2, timingOf2, now2 = Date.now(), countOf2 = remainingCount) {
+    let at2 = now2;
+    let known = true;
+    return (jobs2 || []).map((job, index) => {
+      const timing = timingOf2(job, index);
+      const count4 = countOf2(job);
+      const seconds = jobSeconds(count4, timing, timing?.cycleLeft ?? null);
+      const out = { id: job.id, count: count4, held: !job.hasMaxCount && Number.isFinite(count4), seconds, doneAt: null, after: known ? null : "earlier" };
+      if (known && Number.isFinite(seconds)) {
+        at2 += seconds * 1e3;
+        out.doneAt = at2;
+      } else known = false;
+      return out;
+    });
+  }
+  function durationText(seconds) {
+    if (seconds === Infinity) return "\u221E";
+    if (!Number.isFinite(seconds)) return "?";
+    const s4 = Math.max(0, Math.round(seconds));
+    if (s4 < 60) return `${s4}s`;
+    const m2 = Math.round(s4 / 60);
+    if (m2 < 60) return `${m2}m`;
+    const h3 = Math.floor(m2 / 60);
+    if (h3 < 24) return `${h3}h ${String(m2 % 60).padStart(2, "0")}m`;
+    return `${Math.floor(h3 / 24)}d ${h3 % 24}h`;
+  }
+  function clockText(at2, now2 = Date.now()) {
+    const d = new Date(at2);
+    const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const day2 = (t5) => {
+      const x = new Date(t5);
+      return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    };
+    const days = Math.round((day2(at2) - day2(now2)) / 864e5);
+    if (days <= 0) return hm;
+    if (days === 1) return `tomorrow ${hm}`;
+    if (days < 7) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm}`;
+    return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${hm}`;
+  }
+
+  // src/action-time-ui.js
+  var HOST = '[class*="Header_actionName"]';
+  var CURRENT = '[class*="Header_currentAction"]';
+  var BAR = '[class*="ProgressBar_progressBar"]';
+  var LIST = '[class*="QueuedActions_actions"]';
+  var ROW2 = '[class*="QueuedActions_action__"]';
+  var TICK_MS = 1e3;
+  var CACHE_MS = 30 * 1e3;
+  var T = { cache: /* @__PURE__ */ new Map(), timer: null };
+  function liveCycle() {
+    const bar = document.querySelector(`${CURRENT} ${BAR}`) || document.querySelector(HOST)?.parentElement?.querySelector(BAR);
+    if (!bar) return null;
+    let seconds = parseFloat(String(bar.style?.getPropertyValue?.("--duration") || "").replace(",", "."));
+    if (!(seconds > 0)) seconds = parseFloat(String(bar.querySelector('[class*="ProgressBar_text"]')?.textContent || bar.textContent || "").replace(",", ".").replace(/[^\d.]/g, ""));
+    if (!(seconds > 0)) return null;
+    const active = bar.querySelector('[class*="ProgressBar_active"]');
+    const transform = active ? getComputedStyle(active).transform || active.style.transform : "";
+    const m2 = /^matrix(?:3d)?\(\s*(-?[\d.]+)/.exec(transform || "") || /scaleX\(\s*(-?[\d.]+)/.exec(transform || "");
+    const done2 = m2 ? Math.min(1, Math.max(0, Number(m2[1]))) : null;
+    return { cycleSeconds: seconds, cycleLeft: done2 === null ? seconds : seconds * (1 - done2) };
+  }
+  var itemOf = (hash3) => String(hash3 || "").split("::")[2] || null;
+  var levelOf = (hash3) => Number(String(hash3 || "").split("::")[3]) || 0;
+  var NO_MARKET = { buy: () => null, sell: () => ({ price: 0, bid: null, ask: null }) };
+  function computed(job) {
+    const key3 = `${job.actionHrid}|${job.primaryItemHash || ""}`;
+    const kept4 = T.cache.get(key3);
+    if (kept4 && Date.now() - kept4.at < CACHE_MS) return kept4.timing;
+    let timing = null;
+    try {
+      const data = getClientData();
+      const detail = data?.actionDetailMap?.[job.actionHrid];
+      if (detail && state.character) {
+        const who = skillingCharacter(state.character, state.items, data);
+        const teas = who.drinks[detail.type] || [];
+        const kind = job.actionHrid.split("/").pop();
+        const item = itemOf(job.primaryItemHash);
+        if (detail.function === ALCHEMY_FUNCTION && ALCHEMY_KINDS[kind] && item && data.itemDetailMap[item]) {
+          const action = { hrid: job.actionHrid, kind, itemHrid: item, enhancementLevel: levelOf(job.primaryItemHash), type: detail.type, function: ALCHEMY_FUNCTION, levelRequirement: { skillHrid: "/skills/alchemy", level: data.itemDetailMap[item].itemLevel || 1 } };
+          const r2 = evaluateAlchemy(action, who, data, NO_MARKET, teas);
+          if (r2) timing = { cycleSeconds: r2.cycleSeconds, efficiency: r2.efficiency };
+        } else if (/\/enhancing\//.test(job.actionHrid) && item && data.itemDetailMap[item]) {
+          timing = { cycleSeconds: enhanceRates(who, data, teas, data.itemDetailMap[item].itemLevel || 1).cycleSeconds, efficiency: 0 };
+        } else if (/\/(gathering|production)$/.test(detail.function || "")) {
+          const r2 = evaluateAction(detail, who, data, NO_MARKET, teas);
+          if (r2) timing = { cycleSeconds: r2.cycleSeconds, efficiency: r2.efficiency };
+        }
+      }
+    } catch (error) {
+      console.warn("[MWI Advisor] action time", error);
+    }
+    T.cache.set(key3, { at: Date.now(), timing });
+    return timing;
+  }
+  function timingOf(job, index) {
+    const own = computed(job);
+    if (!own) return null;
+    const live2 = index === 0 ? liveCycle() : null;
+    return live2 ? { ...own, cycleSeconds: live2.cycleSeconds, cycleLeft: live2.cycleLeft } : own;
+  }
+  function countOf(job) {
+    const left = remainingCount(job);
+    if (Number.isFinite(left) || !String(job.actionHrid).startsWith("/actions/alchemy/")) return left;
+    const item = itemOf(job.primaryItemHash);
+    const detail = item && getClientData()?.itemDetailMap?.[item];
+    if (!detail) return left;
+    const level = levelOf(job.primaryItemHash);
+    let held2 = 0;
+    for (const i of state.items.values()) if (i.itemHrid === item && i.itemLocationHrid === "/item_locations/inventory" && (i.enhancementLevel || 0) === level) held2 += i.count || 0;
+    return Math.floor(held2 / bulkOf(detail));
+  }
+  var jobs = () => (state.character?.characterActions || []).filter((a) => !a.isDone);
+  function put(parent, cls, text, tag = "span", where2 = "append") {
+    let el = parent.querySelector(`:scope > .${cls}`) || (where2 === "after" ? parent.parentElement?.querySelector(`:scope > .${cls}`) : null);
+    if (!text) {
+      el?.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement(tag);
+      el.className = cls;
+      if (where2 === "after") parent.insertAdjacentElement("afterend", el);
+      else parent.appendChild(el);
+    }
+    if (el.textContent !== text) el.textContent = text;
+  }
+  var finishText = (t5, now2) => t5.seconds === Infinity ? "\u221E" : t5.seconds === null ? "" : `${t5.held ? "~" : ""}${durationText(t5.seconds)}${t5.doneAt ? ` \xB7 ${clockText(t5.doneAt, now2)}` : ""}`;
+  function tick2() {
+    const host = document.querySelector(HOST);
+    const list = document.querySelector(LIST);
+    if (!host && !list) return;
+    const queue = jobs();
+    if (!queue.length || !getClientData()) {
+      if (host) put(host, "mwia-eta", "");
+      return;
+    }
+    const now2 = Date.now();
+    const times = queueTimes(queue, timingOf, now2, countOf);
+    const last = times[times.length - 1];
+    const all = times.length > 1 && last.doneAt ? ` \xB7 all ${clockText(last.doneAt, now2)}` : "";
+    if (host) {
+      const first = times[0];
+      put(host, "mwia-eta", first.seconds > 0 && Number.isFinite(first.seconds) ? `\u23F1 ${finishText(first, now2)}${all}` : "");
+    }
+    if (list) {
+      const rows = [...list.querySelectorAll(`:scope > ${ROW2}`)];
+      if (rows.length !== queue.length - 1) return;
+      rows.forEach((row2, i) => {
+        const t5 = times[i + 1];
+        const text = t5.seconds === Infinity ? "\u221E \u2013 until you stop it" : t5.seconds === null ? "" : t5.doneAt ? `\u23F1 ${t5.held ? "~" : ""}${durationText(t5.seconds)} \xB7 done ${clockText(t5.doneAt, now2)}${t5.held ? ` (the ${t5.count.toLocaleString("en-US")} you have)` : ""}` : `\u23F1 ${durationText(t5.seconds)} (after a job without a count)`;
+        put(row2, "mwia-eta-row", text, "div");
+      });
+      const known = times.filter((t5) => Number.isFinite(t5.seconds));
+      const sum = known.reduce((s4, t5) => s4 + t5.seconds, 0);
+      const endless = times.some((t5) => t5.seconds === Infinity);
+      const total = last.doneAt ? `\u23F1 All done ${clockText(last.doneAt, now2)} (${durationText(sum)})` : sum > 0 ? `\u23F1 ${durationText(sum)}${endless ? " + \u221E" : ""}` : "";
+      put(list, "mwia-eta-total", total, "div", "after");
+    }
+  }
+  function startActionTimes() {
+    if (T.timer) return;
+    T.timer = setInterval(() => {
+      if (document.hidden) return;
+      try {
+        tick2();
+      } catch (error) {
+        console.warn("[MWI Advisor] action time", error);
+      }
+    }, TICK_MS);
+  }
+
   // src/main.js
   var win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   installSocketHook(win);
@@ -19447,6 +19635,7 @@ ${triggerWindowReport()}`, false);
     startQuickSell(win);
     startItemDots();
     startInventorySort(win);
+    startActionTimes();
     startVersionTag();
     startExportButton(win);
   }
