@@ -214,7 +214,7 @@ const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") 
 
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
 const firefox = /firefox/.test(executablePath);
-const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, args: firefox ? [] : ["--no-sandbox"] });
+const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, args: firefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage", "--renderer-process-limit=1", "--disable-gpu"] });
 // Rows of the section with this heading ("Best now", "Unlocks soon").
 const rows = (page, heading = "Best now") => page.$$eval(".mwia-body section", (sections, title) => [...(sections.find((s) => s.querySelector("h3")?.textContent === title)?.querySelectorAll(".mwia-skill-row") || [])].map((row) => ({
     name: row.querySelector(".mwia-skill-name").childNodes[0].textContent.trim(),
@@ -426,10 +426,10 @@ try {
     const adviceTeas = teaAdvice.betterTeas ? teaAdvice.best.result.teas : teaAdvice.current.teas;
     const guide = await page.evaluate(() => {
         const box = document.querySelector(".modal .mwia-guide-box");
-        return box && { text: box.textContent.replace(/\s+/g, " "), lines: [...box.querySelectorAll("li")].map((li) => li.className + ":" + li.textContent.replace(/\s+/g, " ").trim()), beforeButtons: !!box.nextElementSibling?.matches('[class*="buttonsContainer"]'), cart: !!box.querySelector("[data-guide-cart]") };
+        return box && { text: box.textContent.replace(/\s+/g, " "), title: box.querySelector(".mwia-guide-head")?.title || "", lines: [...box.querySelectorAll("li")].map((li) => li.className + ":" + li.textContent.replace(/\s+/g, " ").trim()), beforeButtons: !!box.nextElementSibling?.matches('[class*="buttonsContainer"]'), cart: !!box.querySelector("[data-guide-cart]") };
     });
     const names = (list) => list.map((hrid) => clientData.itemDetailMap[hrid].name);
-    check("action window lists the teas to put in", guide && guide.beforeButtons && names(adviceTeas).every((n) => guide.lines.some((l) => l.startsWith("mwia-guide-add:➕ Put in " + n))) && /2 tea slots \(Large Pouch\)/.test(guide.text) && adviceTeas.length <= 2,
+    check("action window lists the teas to put in", guide && guide.beforeButtons && names(adviceTeas).every((n) => guide.lines.some((l) => l.startsWith("mwia-guide-add:➕ Put in " + n))) && /2 tea slots \(Large Pouch\)/.test(guide.title) && adviceTeas.length <= 2,
         JSON.stringify(guide) + " vs " + names(adviceTeas));
     await page.evaluate(() => (window.cart = []));
     await page.click(".modal [data-guide-cart]");
@@ -900,8 +900,8 @@ try {
     check("▶ Enhance opens the item with the target", enhCall.hash === `1::/item_locations/inventory::${topEnhance.action.itemHrid}::0` && enhCall.target === String(enhRow.target), JSON.stringify(enhCall));
     // The game's Enhancing window then gets the tea box for that item and target.
     await page.waitForSelector(".lvl .mwia-guide-box", { timeout: 3000 }).catch(() => null);
-    const enhBox = await page.$eval(".lvl .mwia-guide-box", (n) => n.textContent).catch(() => "");
-    check("Enhancing window: tea box for the item and target", /🍵 Teas/.test(enhBox) && enhBox.includes(`${topEnhance.action.name} → +${enhRow.target}`), enhBox.slice(0, 200));
+    const enhBox = await page.$eval(".lvl .mwia-guide-box", (n) => `${n.querySelector(".mwia-guide-head")?.dataset.for || ""} | ${n.textContent}`).catch(() => "");
+    check("Enhancing window: tea box for the item and target", /🍵/.test(enhBox) && enhBox.includes(`${topEnhance.action.name} → +${enhRow.target}`), enhBox.slice(0, 200));
 
     // Under the window: the plan for that item. 🎲 simulates (saying so first), a row shows
     // what it takes against what you have, ▶ sets the target in the window.
@@ -1030,8 +1030,8 @@ try {
     // The Alchemy window (Transmute tab, Donut in the slot) has its tea box too.
     if (trans) {
         await page.waitForSelector(".lvl .mwia-guide-box", { timeout: 3000 }).catch(() => null);
-        const alcBox = await page.$eval(".lvl .mwia-guide-box", (n) => n.textContent).catch(() => "");
-        check("Alchemy window: tea box for the tab's action and item", /🍵 Teas/.test(alcBox) && alcBox.includes("Transmute Donut"), alcBox.slice(0, 200));
+        const alcBox = await page.$eval(".lvl .mwia-guide-box", (n) => `${n.querySelector(".mwia-guide-head")?.dataset.for || ""} | ${n.textContent}`).catch(() => "");
+        check("Alchemy window: tea box for the tab's action and item", /🍵/.test(alcBox) && alcBox.includes("Transmute Donut"), alcBox.slice(0, 200));
     }
     // A ▶ that breaks on the way shows what went wrong, instead of nothing.
     if (trans) {
@@ -1456,10 +1456,12 @@ try {
         }, JSON.stringify(spec));
         await page.evaluate(() => document.getElementById("chain-start").click());
         await page.waitForFunction(() => window.alchemyUnlimited === true, { timeout: 8000 }).catch(() => null);
-        const started = await page.evaluate(() => ({ call: window.alchemyCall, tab: document.querySelector('.lvl [aria-selected="true"]')?.textContent, unlimited: window.alchemyUnlimited, panel: document.querySelector(".mwia-achain:not(.mwia-hidden)")?.textContent || "" }));
+        const started = await page.evaluate(() => ({ call: window.alchemyCall, tab: document.querySelector('.lvl [aria-selected="true"]')?.textContent, unlimited: window.alchemyUnlimited, panel: document.querySelector(".mwia-achain")?.textContent || "", aside: document.querySelector(".mwia-achain").classList.contains("mwia-hidden") && !document.querySelector(".mwia-achain-icon").classList.contains("mwia-hidden") }));
+        check("⛓ the window is open: the panel steps aside to its icon (it covered the item slot)", started.aside, JSON.stringify(started.aside));
         check("⛓ Run chain: the panel, and Transmute Flame Arrow opened without a count", started.call === `1::/item_locations/inventory::${FA}::0` && started.tab === "Transmute" && started.unlimited && /⛓ Transmute Flame Arrow/.test(started.panel) && /1 to queue now/.test(started.panel) && /Asteroid Belt \(kept last\)/i.test(started.panel) && /Catalyst Of Transmutation: 50 · what you hold of the chain uses ~\d+ – \d+ short/.test(started.panel) && /🛒 \d+/.test(started.panel), JSON.stringify(started).slice(0, 600));
         // Queued behind the running endless job: one tap starts it first.
         await sendAll({ type: "actions_updated", endCharacterActions: [{ id: 9001, actionHrid: "/actions/alchemy/transmute", primaryItemHash: `1::/item_locations/inventory::${FA}::0`, hasMaxCount: false, isDone: false, ordinal: 1 }] });
+        check("⛓ the job queued: the panel is back", await page.evaluate(() => !document.querySelector(".mwia-achain").classList.contains("mwia-hidden")));
         const order = await page.evaluate(() => [...document.querySelectorAll('.mwia-achain [data-achain="order"]')].map((b) => b.textContent));
         await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="order"]').click());
         const moved = await page.evaluate(() => window.moveFront);

@@ -274,7 +274,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     starts, or the first queued later) is the reserve: a slot is kept for it, **▶ Asteroid Belt ∞** puts it back when
     it's gone, and since the game adds a job at the end, **⇅ Put Asteroid Belt last** moves it behind the chain's jobs
     (when it runs first, **⇅ Start Flame Arrow before Asteroid Belt**) – one move a tap, sent in that tap. The queue's
-    size is the game's (the running job counts). The panel shrinks to a ⛓ icon (➖) with the chain's jobs in the
+    size is the game's (the running job counts). When ▶ has opened the game's window the panel steps aside to its ⛓ icon (on a phone it covered the item slot) and comes back once the job is queued. The panel shrinks to a ⛓ icon (➖) with the chain's jobs in the
     queue and a red dot when there is something to do; when the chain has run dry it lists what to sell (🏪). What is
     left when you end it (✕) stays in the inventory for the next batch.
     **Enhanced items:** equipment you have, or can buy, at +1 and up is decomposed as a row of its own (*Decompose
@@ -303,8 +303,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     day. When the top row earns gold, only the gold counts. Enhancing's success from the tool and the Observatory
     is counted.
 - **Teas, coffee and food in the action window** – when you open an action in the game, a box above the *Start*
-  button says which teas to have in the skill's slots for it (➕ put in, ✓ already there, ➖ take out), with the
-  advisor's settings and focus, how many you have and a 🛒 button for the teas the job needs. With a count in the
+  button says which teas to have in the skill's slots for it – one line when yours are right (*🍵 ✓ Best teas ·
+  Wisdom 149 · Efficiency 264*, yellow under a day's worth, 🛒 when some are short), a line each only for a tea to
+  put in (➕) or take out (➖); what it rests on (the job, your focus, what each tea adds, the slots) shows on a long
+  press or hover. With a count in the
   window's box (yours, or the one MWITools fills in from a task) it lists the **materials and teas for that many**
   instead – counted with the advised teas, not the ones in your slots now, so it doesn't matter whether you change
   the teas before or after – with what you have and what to buy, and 🛒 puts it all in the 🛒 cart. Artisan

@@ -27,6 +27,10 @@ const R = {
     root: null,
     icon: null,
     minimized: false,
+    // While the game's window ▶ opened is in front: the panel is the ⛓ icon (it covers the item slot on a phone)
+    // until the job is queued (the game's queue changes), the icon is tapped or AWAY_MS pass.
+    awayAt: 0,
+    awayTimer: null,
     run: null,
     left: null, // { alchemy: [], sell: [] } – what an ended run still marks while you have it
     notice: null,
@@ -34,6 +38,18 @@ const R = {
     listeners: new Set(),
 };
 
+const AWAY_MS = 2 * 60 * 1000;
+const away = () => Date.now() < R.awayAt;
+function stepAside() {
+    R.awayAt = Date.now() + AWAY_MS;
+    clearTimeout(R.awayTimer);
+    R.awayTimer = setTimeout(render, AWAY_MS + 100);
+}
+function comeBack() {
+    if (!R.awayAt) return;
+    R.awayAt = 0;
+    clearTimeout(R.awayTimer);
+}
 const n = (value) => Math.round(value).toLocaleString("en-US");
 const characterId = () => state.character?.character?.id ?? null;
 const key = (prefix) => prefix + (characterId() ?? "unknown");
@@ -143,6 +159,8 @@ async function openStep(step) {
         if (!/∞ set/.test(navDiagnostics())) R.notice = { kind: "info", text: "Set the count to ∞ before Add to queue.", diag: navDiagnostics() };
     } else if (opened === "partial") R.notice = { kind: "info", text: `Opened with ${itemName(step.itemHrid)}, but couldn't put ${itemName(step.catalyst)} in as the catalyst – do that in the game.`, diag: navDiagnostics() };
     else R.notice = { kind: "warn", text: `Could not open ${stepName(step)}. Open Alchemy yourself, pick ${itemName(step.itemHrid)}, set ∞ and Add to queue.`, diag: navDiagnostics() };
+    // The window is open: out of its way (back once the job is queued). A message to read stays.
+    if (opened === "item" && !/Set the count/.test(R.notice?.text || "")) stepAside();
     render();
 }
 
@@ -157,6 +175,7 @@ async function openReserve() {
     if (panel && setUnlimitedCount(panel)) R.notice = null;
     else if (opened) R.notice = { kind: "info", text: `Set the count to ∞ and tap Add to queue.` };
     else R.notice = { kind: "warn", text: `Could not open ${actionName(reserve.actionHrid)}. Queue it yourself without a count.`, diag: navDiagnostics() };
+    if (panel && !R.notice) stepAside();
     render();
 }
 
@@ -175,6 +194,8 @@ function onGameMessage(type) {
         changed();
         return;
     }
+    // A job queued: back from the window, with the next step.
+    if (type === "actions_updated") comeBack();
     if (type === "actions_updated" || type === "items_updated" || type === "character_info_updated") {
         if (R.run && !R.run.reserve) {
             // An endless job queued later becomes the reserve.
@@ -196,8 +217,9 @@ function onGameMessage(type) {
 function render() {
     if (!R.root) return;
     const run = R.run;
-    R.root.classList.toggle("mwia-hidden", !run || R.minimized);
-    R.icon?.classList.toggle("mwia-hidden", !run || !R.minimized);
+    const small = R.minimized || away();
+    R.root.classList.toggle("mwia-hidden", !run || small);
+    R.icon?.classList.toggle("mwia-hidden", !run || !small);
     if (!run) return;
     const st = status();
     const reserveName = run.reserve ? esc(actionName(run.reserve.actionHrid)) : null;
@@ -296,7 +318,10 @@ export function mountAlchemyRun(win) {
     R.icon.className = "mwia-launcher mwia-loop-icon mwia-achain-icon mwia-hidden";
     R.icon.setAttribute("aria-label", "Alchemy chain");
     R.icon.innerHTML = `⛓<span class="mwia-loop-count"></span>`;
-    R.icon.addEventListener("click", () => setMinimized(false));
+    R.icon.addEventListener("click", () => {
+        comeBack();
+        setMinimized(false);
+    });
     document.body.appendChild(R.icon);
     makeDraggable(R.icon, ICON_POSITION_KEY);
     try {

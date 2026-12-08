@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.103.0
+// @version      0.103.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4811,20 +4811,25 @@
       if (!w) return "";
       return w.gainPerDay >= 0 ? ` \xB7 +${coins2(w.gainPerDay)}/day` : ` \xB7 +${coins2(w.xpPerDay)} XP/day`;
     };
-    const stock = (hrid) => {
-      const n8 = have2(hrid);
-      return n8 < perDay3 ? `<b class="mwia-guide-low">${n8.toLocaleString("en-US")} in inventory</b>` : `${n8.toLocaleString("en-US")} in inventory`;
-    };
+    const n8 = (x) => x.toLocaleString("en-US");
+    const low = (hrid) => have2(hrid) < perDay3;
+    const short5 = (hrid) => itemName(hrid).replace(/ Tea$/, "");
+    const kept4 = best.filter((hrid) => current.includes(hrid)).map((hrid) => `<span class="${low(hrid) ? "mwia-guide-low" : ""}">${esc(short5(hrid))} ${n8(have2(hrid))}</span>`);
     const lines = [
-      ...best.map((hrid) => itemLine(current.includes(hrid) ? "keep" : "add", hrid, stock(hrid) + gain(hrid))),
+      ...best.filter((hrid) => !current.includes(hrid)).map((hrid) => itemLine("add", hrid, `have ${n8(have2(hrid))}${gain(hrid)}`)),
       ...current.filter((hrid) => !best.includes(hrid)).map((hrid) => itemLine("remove", hrid))
     ];
-    const verdict3 = !entry.betterTeas ? best.length ? "\u2713 Your teas are the best ones for this." : current.length ? "No tea earns back its cost here." : "\u2713 No tea earns back its cost here." : `Best teas: <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins2(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins2(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b> over the ones in your slots now.`;
+    const verdict3 = !entry.betterTeas ? best.length ? "\u2713 Best teas" : "No tea pays here" : `Better teas <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins2(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins2(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b>`;
     const plan = entry.teaPlan;
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have2(hrid) < perDay3).map((hrid) => ({ hrid, quantity: perDay3 - have2(hrid) }));
-    const label3 = plan?.items.length ? `\u{1F6D2} Teas for ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "\u{1F6D2} Teas for 1 day";
+    const label3 = plan?.items.length ? `\u{1F6D2} ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "\u{1F6D2} 1 day";
     const focus = focusFor(settings2, String(entry.skill || "").split("/").pop());
-    return head("\u{1F375} Teas", `MWI Advisor${entry.action.itemHrid ? ` \xB7 ${esc(adviceName(entry))}` : ""} \xB7 ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}`) + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + `<div class="mwia-guide-note">${verdict3} ${slotsLine(entry)}</div>` + (count4 ? materialsHtml(entry, count4) : cartButton(items, label3));
+    const why = [
+      `MWI Advisor \xB7 ${entry.action.itemHrid ? `${adviceName(entry)} \xB7 ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}`,
+      ...best.map((hrid) => `${itemName(hrid)}: ${n8(have2(hrid))} in inventory (${n8(perDay3)} a day)${gain(hrid)}`),
+      slotsLine(entry).replace(/<[^>]+>/g, "")
+    ].join("\n");
+    return `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>\u{1F375} ${verdict3}</b>${kept4.length ? ` <span>${kept4.join(" \xB7 ")}</span>` : ""}${count4 ? "" : cartButton(items, label3)}</div>` + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + (count4 ? materialsHtml(entry, count4) : "");
   }
   function panelTier(panel) {
     const select = [...panel.querySelectorAll("select")].find((el) => /^T\d+$/.test(el.selectedOptions?.[0]?.textContent.trim() || ""));
@@ -5931,7 +5936,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.103.0" : "dev";
+  var VERSION = true ? "0.103.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7623,6 +7628,9 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-box, .mwia-loadout-box, .mwia-tool-box, .mwia-plan-box { box-sizing: border-box; width: 100%; height: auto; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 6px 0; padding: 6px 10px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
 .mwia-guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .mwia-guide-head span, .mwia-guide-list li span, .mwia-guide-status { color: #8189b0; font-size: 11px; }
+.mwia-guide-line { justify-content: flex-start; align-items: center; }
+.mwia-guide-line .mwia-guide-cart { margin: 0 0 0 auto; padding: 1px 8px; }
+.mwia-guide-head span .mwia-guide-low { font-size: inherit; }
 .mwia-guide-sub { margin-top: 4px; color: #9aa3cf; font-size: 11px; }
 .mwia-guide-list { list-style: none; margin: 2px 0; padding: 0; }
 .mwia-guide-list li { margin: 1px 0; }
@@ -14684,6 +14692,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     root: null,
     icon: null,
     minimized: false,
+    // While the game's window ▶ opened is in front: the panel is the ⛓ icon (it covers the item slot on a phone)
+    // until the job is queued (the game's queue changes), the icon is tapped or AWAY_MS pass.
+    awayAt: 0,
+    awayTimer: null,
     run: null,
     left: null,
     // { alchemy: [], sell: [] } – what an ended run still marks while you have it
@@ -14691,6 +14703,18 @@ i.mwia-history-bid { background: #7ee2b0; }
     collapsed: false,
     listeners: /* @__PURE__ */ new Set()
   };
+  var AWAY_MS = 2 * 60 * 1e3;
+  var away = () => Date.now() < R.awayAt;
+  function stepAside() {
+    R.awayAt = Date.now() + AWAY_MS;
+    clearTimeout(R.awayTimer);
+    R.awayTimer = setTimeout(render4, AWAY_MS + 100);
+  }
+  function comeBack() {
+    if (!R.awayAt) return;
+    R.awayAt = 0;
+    clearTimeout(R.awayTimer);
+  }
   var n7 = (value) => Math.round(value).toLocaleString("en-US");
   var characterId5 = () => state.character?.character?.id ?? null;
   var key = (prefix) => prefix + (characterId5() ?? "unknown");
@@ -14780,6 +14804,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (!/∞ set/.test(navDiagnostics())) R.notice = { kind: "info", text: "Set the count to \u221E before Add to queue.", diag: navDiagnostics() };
     } else if (opened === "partial") R.notice = { kind: "info", text: `Opened with ${itemName(step2.itemHrid)}, but couldn't put ${itemName(step2.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
     else R.notice = { kind: "warn", text: `Could not open ${stepName(step2)}. Open Alchemy yourself, pick ${itemName(step2.itemHrid)}, set \u221E and Add to queue.`, diag: navDiagnostics() };
+    if (opened === "item" && !/Set the count/.test(R.notice?.text || "")) stepAside();
     render4();
   }
   async function openReserve() {
@@ -14792,6 +14817,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (panel && setUnlimitedCount(panel)) R.notice = null;
     else if (opened) R.notice = { kind: "info", text: `Set the count to \u221E and tap Add to queue.` };
     else R.notice = { kind: "warn", text: `Could not open ${actionName2(reserve.actionHrid)}. Queue it yourself without a count.`, diag: navDiagnostics() };
+    if (panel && !R.notice) stepAside();
     render4();
   }
   function orderQueue() {
@@ -14807,6 +14833,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       changed2();
       return;
     }
+    if (type === "actions_updated") comeBack();
     if (type === "actions_updated" || type === "items_updated" || type === "character_info_updated") {
       if (R.run && !R.run.reserve) {
         const reserve = findReserve(R.run, actions());
@@ -14824,8 +14851,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   function render4() {
     if (!R.root) return;
     const run = R.run;
-    R.root.classList.toggle("mwia-hidden", !run || R.minimized);
-    R.icon?.classList.toggle("mwia-hidden", !run || !R.minimized);
+    const small = R.minimized || away();
+    R.root.classList.toggle("mwia-hidden", !run || small);
+    R.icon?.classList.toggle("mwia-hidden", !run || !small);
     if (!run) return;
     const st = status2();
     const reserveName = run.reserve ? esc(actionName2(run.reserve.actionHrid)) : null;
@@ -14918,7 +14946,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     R.icon.className = "mwia-launcher mwia-loop-icon mwia-achain-icon mwia-hidden";
     R.icon.setAttribute("aria-label", "Alchemy chain");
     R.icon.innerHTML = `\u26D3<span class="mwia-loop-count"></span>`;
-    R.icon.addEventListener("click", () => setMinimized2(false));
+    R.icon.addEventListener("click", () => {
+      comeBack();
+      setMinimized2(false);
+    });
     document.body.appendChild(R.icon);
     makeDraggable(R.icon, ICON_POSITION_KEY3);
     try {
@@ -18566,7 +18597,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.103.0" : "dev";
+  var VERSION4 = true ? "0.103.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

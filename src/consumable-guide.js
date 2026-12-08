@@ -220,35 +220,39 @@ function skillingHtml(entry, count = null) {
         if (!w) return "";
         return w.gainPerDay >= 0 ? ` · +${coins(w.gainPerDay)}/day` : ` · +${coins(w.xpPerDay)} XP/day`;
     };
-    const stock = (hrid) => {
-        const n = have(hrid);
-        return n < perDay ? `<b class="mwia-guide-low">${n.toLocaleString("en-US")} in inventory</b>` : `${n.toLocaleString("en-US")} in inventory`;
-    };
+    const n = (x) => x.toLocaleString("en-US");
+    const low = (hrid) => have(hrid) < perDay;
+    const short = (hrid) => itemName(hrid).replace(/ Tea$/, "");
+    // One line when nothing is to change: the teas with what you have (yellow: under a day's worth).
+    const kept = best.filter((hrid) => current.includes(hrid)).map((hrid) => `<span class="${low(hrid) ? "mwia-guide-low" : ""}">${esc(short(hrid))} ${n(have(hrid))}</span>`);
+    // Only what to change gets a line of its own.
     const lines = [
-        ...best.map((hrid) => itemLine(current.includes(hrid) ? "keep" : "add", hrid, stock(hrid) + gain(hrid))),
+        ...best.filter((hrid) => !current.includes(hrid)).map((hrid) => itemLine("add", hrid, `have ${n(have(hrid))}${gain(hrid)}`)),
         ...current.filter((hrid) => !best.includes(hrid)).map((hrid) => itemLine("remove", hrid)),
     ];
     const verdict = !entry.betterTeas
         ? best.length
-            ? "✓ Your teas are the best ones for this."
-            : current.length
-              ? "No tea earns back its cost here."
-              : "✓ No tea earns back its cost here."
-        : `Best teas: <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b> over the ones in your slots now.`;
-    // Teas for the suggested job, or a day's worth of the ones you have none of.
+            ? "✓ Best teas"
+            : "No tea pays here"
+        : `Better teas <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b>`;
+    // Teas for the suggested job, or a day's worth of the ones you have too few of.
     const plan = entry.teaPlan;
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have(hrid) < perDay).map((hrid) => ({ hrid, quantity: perDay - have(hrid) }));
-    const label = plan?.items.length ? `🛒 Teas for ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "🛒 Teas for 1 day";
+    const label = plan?.items.length ? `🛒 ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "🛒 1 day";
     const focus = focusFor(settings, String(entry.skill || "").split("/").pop());
+    // What it rests on, for a long press / hover.
+    const why = [
+        `MWI Advisor · ${entry.action.itemHrid ? `${adviceName(entry)} · ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}`,
+        ...best.map((hrid) => `${itemName(hrid)}: ${n(have(hrid))} in inventory (${n(perDay)} a day)${gain(hrid)}`),
+        slotsLine(entry).replace(/<[^>]+>/g, ""),
+    ].join("\n");
     return (
-        head("🍵 Teas", `MWI Advisor${entry.action.itemHrid ? ` · ${esc(adviceName(entry))}` : ""} · ${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}`) +
+        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
-        `<div class="mwia-guide-note">${verdict} ${slotsLine(entry)}</div>` +
-        (count ? materialsHtml(entry, count) : cartButton(items, label))
+        (count ? materialsHtml(entry, count) : "")
     );
 }
 
-// The difficulty picked in a combat window ("T0", "T1" …), or null if it can't be read.
 function panelTier(panel) {
     const select = [...panel.querySelectorAll("select")].find((el) => /^T\d+$/.test(el.selectedOptions?.[0]?.textContent.trim() || ""));
     if (select) return Number(select.selectedOptions[0].textContent.trim().slice(1));

@@ -268,6 +268,9 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-box, .mwia-loadout-box, .mwia-tool-box, .mwia-plan-box { box-sizing: border-box; width: 100%; height: auto; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 6px 0; padding: 6px 10px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
 .mwia-guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .mwia-guide-head span, .mwia-guide-list li span, .mwia-guide-status { color: #8189b0; font-size: 11px; }
+.mwia-guide-line { justify-content: flex-start; align-items: center; }
+.mwia-guide-line .mwia-guide-cart { margin: 0 0 0 auto; padding: 1px 8px; }
+.mwia-guide-head span .mwia-guide-low { font-size: inherit; }
 .mwia-guide-sub { margin-top: 4px; color: #9aa3cf; font-size: 11px; }
 .mwia-guide-list { list-style: none; margin: 2px 0; padding: 0; }
 .mwia-guide-list li { margin: 1px 0; }
