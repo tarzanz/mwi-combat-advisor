@@ -760,7 +760,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   done by (its cycle from the game's own progress bar), and *all HH:MM* when the whole queue has an end. In the game's
   list of queued jobs, each job's time and when it is done, and under it the whole queue. A job's time is worked out
   like the Skilling tab's (levels, house, tools, the teas in your slots; efficiency repeats a cycle's count). An
-  alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m (the 20 you have)*; any other job
+  alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m · 20 held*; any other job
   without a count is ∞, and the clocks after it are unknown (their own time still shows). A fight's length isn't
   known.
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:

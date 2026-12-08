@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.103.2
+// @version      0.103.3
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4817,7 +4817,8 @@
 .mwia-inv-value { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; white-space: nowrap; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
-.mwia-eta-row { flex: 0 0 100%; color: #8fd3ff; font: 400 11px/1.3 sans-serif; }
+.mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
+[class*="QueuedActions_action__"]:has(> .mwia-eta-row) { flex-wrap: wrap; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {
@@ -6494,7 +6495,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.103.2" : "dev";
+  var VERSION = true ? "0.103.3" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -18598,7 +18599,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.103.2" : "dev";
+  var VERSION4 = true ? "0.103.3" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -19623,8 +19624,9 @@ ${triggerWindowReport()}`, false);
       if (rows.length !== queue.length - 1) return;
       rows.forEach((row2, i) => {
         const t5 = times[i + 1];
-        const text = t5.seconds === Infinity ? "\u221E \u2013 until you stop it" : t5.seconds === null ? "" : t5.doneAt ? `\u23F1 ${t5.held ? "~" : ""}${durationText(t5.seconds)} \xB7 done ${clockText(t5.doneAt, now2)}${t5.held ? ` (the ${t5.count.toLocaleString("en-US")} you have)` : ""}` : `\u23F1 ${durationText(t5.seconds)} (after a job without a count)`;
+        const text = t5.seconds === Infinity ? "\u23F1 \u221E until you stop it" : t5.seconds === null ? "" : t5.doneAt ? `\u23F1 ${t5.held ? "~" : ""}${durationText(t5.seconds)} \xB7 done ${clockText(t5.doneAt, now2)}${t5.held ? ` \xB7 ${t5.count.toLocaleString("en-US")} held` : ""}` : `\u23F1 ${durationText(t5.seconds)} \xB7 after an endless job`;
         put(row2, "mwia-eta-row", text, "div");
+        if (text && getComputedStyle(row2).display.includes("flex") && row2.style.flexWrap !== "wrap") row2.style.flexWrap = "wrap";
       });
       const known = times.filter((t5) => Number.isFinite(t5.seconds));
       const sum = known.reduce((s4, t5) => s4 + t5.seconds, 0);

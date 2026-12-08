@@ -171,7 +171,8 @@ export const CSS = `
 .mwia-inv-value { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; white-space: nowrap; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
-.mwia-eta-row { flex: 0 0 100%; color: #8fd3ff; font: 400 11px/1.3 sans-serif; }
+.mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
+[class*="QueuedActions_action__"]:has(> .mwia-eta-row) { flex-wrap: wrap; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {

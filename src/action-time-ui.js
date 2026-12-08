@@ -135,8 +135,10 @@ function tick() {
         if (rows.length !== queue.length - 1) return;
         rows.forEach((row, i) => {
             const t = times[i + 1];
-            const text = t.seconds === Infinity ? "∞ – until you stop it" : t.seconds === null ? "" : t.doneAt ? `⏱ ${t.held ? "~" : ""}${durationText(t.seconds)} · done ${clockText(t.doneAt, now)}${t.held ? ` (the ${t.count.toLocaleString("en-US")} you have)` : ""}` : `⏱ ${durationText(t.seconds)} (after a job without a count)`;
+            const text = t.seconds === Infinity ? "⏱ ∞ until you stop it" : t.seconds === null ? "" : t.doneAt ? `⏱ ${t.held ? "~" : ""}${durationText(t.seconds)} · done ${clockText(t.doneAt, now)}${t.held ? ` · ${t.count.toLocaleString("en-US")} held` : ""}` : `⏱ ${durationText(t.seconds)} · after an endless job`;
             put(row, "mwia-eta-row", text, "div");
+            // Its own line under the job (the game's row is a flex row that doesn't wrap).
+            if (text && getComputedStyle(row).display.includes("flex") && row.style.flexWrap !== "wrap") row.style.flexWrap = "wrap";
         });
         const known = times.filter((t) => Number.isFinite(t.seconds));
         const sum = known.reduce((s, t) => s + t.seconds, 0);

@@ -37,7 +37,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const header = `<div class="Header_currentAction__x" style="width:360px"><div class="Header_actionName__x">Milking (80)</div>
   <div class="ProgressBar_progressBar__x" style="--duration: 6; position:relative; height:12px; background:#333"><div class="ProgressBar_active__x" style="transform: scaleX(0.5); transform-origin:left; height:12px; background:#7a5"></div><div class="ProgressBar_text__x">6s</div></div></div>`;
 const queue = `<div class="QueuedActions_queuedActionsEditMenu__x" style="width:360px;background:#222;margin-top:20px"><div class="QueuedActions_actions__x" style="display:flex;flex-direction:column">
-  <div class="QueuedActions_action__x" style="display:flex;flex-wrap:wrap">Transmute Heal ∞</div><div class="QueuedActions_action__x" style="display:flex;flex-wrap:wrap">Foraging ∞</div><div class="QueuedActions_action__x" style="display:flex;flex-wrap:wrap">Cooking 50</div></div></div>`;
+  <div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#2 Transmute: Heal Repeat ∞ times</span><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#3 Foraging ∞</span><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#4 Cooking 50</span><button>🗑</button></div></div></div>`;
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">${header}${queue}</div>
 <script>
@@ -85,10 +85,12 @@ try {
     check("by the running job: its time left and clock (not when all is done: a job without a count follows)", /^⏱ \d+m · \d\d:\d\d$/.test(got.head), got.head);
     const minutes = /^⏱ (\d+)m/.exec(got.head)?.[1];
     check("its cycle from the game's progress bar (80 × 6 s at most)", minutes !== undefined && Number(minutes) <= 8 && Number(minutes) >= 1, got.head);
-    check("an alchemy job without a count: by the 20 you have", /^⏱ ~\d+m · done (tomorrow )?\d\d:\d\d \(the 20 you have\)$/.test(got.rows[0] || ""), got.rows[0]);
-    check("a job without a count: ∞", got.rows[1] === "∞ – until you stop it", got.rows[1]);
-    check("after it: the job's time, its clock unknown", /^⏱ \d+(m|h \d\dm) \(after a job without a count\)$/.test(got.rows[2] || ""), got.rows[2]);
+    check("an alchemy job without a count: by the 20 you have", /^⏱ ~\d+m · done (tomorrow )?\d\d:\d\d · 20 held$/.test(got.rows[0] || ""), got.rows[0]);
+    check("a job without a count: ∞", got.rows[1] === "⏱ ∞ until you stop it", got.rows[1]);
+    check("after it: the job's time, its clock unknown", /^⏱ \d+(m|h \d\dm) · after an endless job$/.test(got.rows[2] || ""), got.rows[2]);
     check("the queue: what is known + ∞", /^⏱ \d+(m|h \d\dm) \+ ∞$/.test(got.total), got.total);
+    const own = await page.evaluate(() => [...document.querySelectorAll(".mwia-eta-row")].every((r) => { const row = r.parentElement.getBoundingClientRect(); const b = r.getBoundingClientRect(); const first = r.parentElement.firstElementChild.getBoundingClientRect(); return b.top >= first.bottom - 1 && b.width >= row.width * 0.9; }));
+    check("each time on a line of its own under its job, full width", own);
     await page.screenshot({ path: path.join(shotDir, "action-times.png") });
     // The job without a count ends: now the whole queue has a clock.
     sockets.forEach((so) => so.send(JSON.stringify({ type: "actions_updated", endCharacterActions: [{ ...character.characterActions[2], isDone: true }] })));
