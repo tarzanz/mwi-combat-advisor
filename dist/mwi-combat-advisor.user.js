@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.101.1
+// @version      0.101.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5824,7 +5824,7 @@
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.101.1" : "dev";
+  var VERSION = true ? "0.101.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14064,8 +14064,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   var actionName2 = (hrid) => getClientData()?.actionDetailMap?.[hrid]?.name || String(hrid || "").split("/").pop().replace(/_/g, " ");
   function chainMarks() {
     const marks2 = runMarks(R.run);
-    const keep4 = (list) => (list || []).filter((h3) => heldAt3(h3) > 0);
-    return { alchemy: [.../* @__PURE__ */ new Set([...marks2.alchemy, ...keep4(R.left?.alchemy)])], sell: [.../* @__PURE__ */ new Set([...marks2.sell, ...keep4(R.left?.sell)])].filter((h3) => !marks2.alchemy.includes(h3)) };
+    const current = /* @__PURE__ */ new Set([...marks2.alchemy, ...marks2.sell]);
+    const keep4 = (list) => (list || []).filter((h3) => heldAt3(h3) > 0 && !current.has(h3));
+    const alchemy = [.../* @__PURE__ */ new Set([...marks2.alchemy, ...keep4(R.left?.alchemy)])];
+    return { alchemy, sell: [.../* @__PURE__ */ new Set([...marks2.sell, ...keep4(R.left?.sell)])].filter((h3) => !alchemy.includes(h3)) };
   }
   var onChainChange = (listener) => R.listeners.add(listener);
   var changed2 = () => R.listeners.forEach((l2) => l2());
@@ -14083,7 +14085,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startChain(spec) {
     R.run = newRun(spec, actions());
-    if (R.left) R.left = { alchemy: R.left.alchemy.filter((h3) => !R.run.steps.some((s4) => s4.itemHrid === h3)), sell: R.left.sell.filter((h3) => !R.run.sold.includes(h3) && !R.run.steps.some((s4) => s4.itemHrid === h3)) };
+    const inRun = (h3) => R.run.sold.includes(h3) || R.run.steps.some((s4) => s4.itemHrid === h3);
+    if (R.left) R.left = { alchemy: R.left.alchemy.filter((h3) => !inRun(h3)), sell: R.left.sell.filter((h3) => !inRun(h3)) };
     R.notice = null;
     R.collapsed = false;
     setMinimized2(false);
@@ -14096,7 +14099,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   function endChain() {
     if (!R.run) return;
     const marks2 = runMarks(R.run);
-    R.left = { alchemy: [.../* @__PURE__ */ new Set([...R.left?.alchemy || [], ...marks2.alchemy])], sell: [.../* @__PURE__ */ new Set([...R.left?.sell || [], ...marks2.sell])] };
+    const mine2 = /* @__PURE__ */ new Set([...marks2.alchemy, ...marks2.sell]);
+    const before = (list) => (list || []).filter((h3) => !mine2.has(h3));
+    R.left = { alchemy: [.../* @__PURE__ */ new Set([...before(R.left?.alchemy), ...marks2.alchemy])], sell: [.../* @__PURE__ */ new Set([...before(R.left?.sell), ...marks2.sell])] };
     R.run = null;
     R.notice = null;
     save7();
@@ -18096,7 +18101,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION3 = true ? "0.101.1" : "dev";
+  var VERSION3 = true ? "0.101.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

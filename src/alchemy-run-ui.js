@@ -75,8 +75,12 @@ const actionName = (hrid) => getClientData()?.actionDetailMap?.[hrid]?.name || S
 // ended one left that you still have.
 export function chainMarks() {
     const marks = runMarks(R.run);
-    const keep = (list) => (list || []).filter((h) => heldAt(h) > 0);
-    return { alchemy: [...new Set([...marks.alchemy, ...keep(R.left?.alchemy)])], sell: [...new Set([...marks.sell, ...keep(R.left?.sell)])].filter((h) => !marks.alchemy.includes(h)) };
+    // One dot an item: the running chain says what it is; what ended chains left only where it says nothing,
+    // and an item both to alchemise and to sell (two chains that disagreed) is to alchemise.
+    const current = new Set([...marks.alchemy, ...marks.sell]);
+    const keep = (list) => (list || []).filter((h) => heldAt(h) > 0 && !current.has(h));
+    const alchemy = [...new Set([...marks.alchemy, ...keep(R.left?.alchemy)])];
+    return { alchemy, sell: [...new Set([...marks.sell, ...keep(R.left?.sell)])].filter((h) => !alchemy.includes(h)) };
 }
 export const onChainChange = (listener) => R.listeners.add(listener);
 const changed = () => R.listeners.forEach((l) => l());
@@ -100,7 +104,8 @@ function setNotice(kind, text, diag = "") {
 export function startChain(spec) {
     R.run = newRun(spec, actions());
     // What a run before left is part of this one now, or still marked as it was.
-    if (R.left) R.left = { alchemy: R.left.alchemy.filter((h) => !R.run.steps.some((s) => s.itemHrid === h)), sell: R.left.sell.filter((h) => !R.run.sold.includes(h) && !R.run.steps.some((s) => s.itemHrid === h)) };
+    const inRun = (h) => R.run.sold.includes(h) || R.run.steps.some((s) => s.itemHrid === h);
+    if (R.left) R.left = { alchemy: R.left.alchemy.filter((h) => !inRun(h)), sell: R.left.sell.filter((h) => !inRun(h)) };
     R.notice = null;
     R.collapsed = false;
     setMinimized(false);
@@ -115,7 +120,10 @@ function endChain() {
     if (!R.run) return;
     // What you still have of it stays marked (🟣 for the next batch, 🟠 to sell) until it is gone.
     const marks = runMarks(R.run);
-    R.left = { alchemy: [...new Set([...(R.left?.alchemy || []), ...marks.alchemy])], sell: [...new Set([...(R.left?.sell || []), ...marks.sell])] };
+    // The chain ending says last what its items are: an earlier chain's other mark on them goes.
+    const mine = new Set([...marks.alchemy, ...marks.sell]);
+    const before = (list) => (list || []).filter((h) => !mine.has(h));
+    R.left = { alchemy: [...new Set([...before(R.left?.alchemy), ...marks.alchemy])], sell: [...new Set([...before(R.left?.sell), ...marks.sell])] };
     R.run = null;
     R.notice = null;
     save();
