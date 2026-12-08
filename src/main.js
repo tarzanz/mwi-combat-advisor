@@ -6,6 +6,7 @@ import { mountEnhanceLoop } from "./enhance-loop-ui.js";
 import { mountAlchemyRun } from "./alchemy-run-ui.js";
 import { mountCart } from "./cart-ui.js";
 import { startItemDots } from "./item-dots.js";
+import { startInventorySort } from "./inventory-sort.js";
 import { startPriceHistory } from "./price-history-ui.js";
 import { startListingPrices } from "./listing-price-ui.js";
 import { startQuickSell } from "./quick-sell.js";
@@ -41,6 +42,7 @@ function mount() {
     startListingPrices(win);
     startQuickSell(win);
     startItemDots();
+    startInventorySort(win);
     startVersionTag();
     startExportButton(win);
 }

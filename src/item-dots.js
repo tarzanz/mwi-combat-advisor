@@ -44,14 +44,14 @@ export function dotsFor(itemHrid, level = 0) {
     return out;
 }
 
-const tileItem = (tile) => {
+export const tileItem = (tile) => {
     for (const use of tile.querySelectorAll("svg use")) {
         const hrid = "/items/" + (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#").pop();
         if (getClientData()?.itemDetailMap?.[hrid]) return hrid;
     }
     return null;
 };
-const tileLevel = (tile) => Number(String(tile.querySelector('[class*="Item_enhancementLevel"]')?.textContent || "").replace(/\D/g, "")) || 0;
+export const tileLevel = (tile) => Number(String(tile.querySelector('[class*="Item_enhancementLevel"]')?.textContent || "").replace(/\D/g, "")) || 0;
 const locked = (tile) => !!tile?.querySelector('[class*="Item_markBadges"] [alt="Locked"], [class*="Item_markBadges"] img[alt="Locked"]');
 
 function scan() {

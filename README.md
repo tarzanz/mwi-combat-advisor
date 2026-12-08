@@ -739,6 +739,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
   what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
+- **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
+  Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
+  vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
+  left corner (under the +level), each category's in its heading, and within a category the most worth comes first
+  (favourites stay first). Only the tiles' CSS order changes, so *Off* puts the game's order back; the choice is kept.
 - **🧭 Sell all · 8 h price** – in an item's menu (the one with *View Marketplace*, e.g. tapping it in the
   inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the
   quantity at Max and the price at the window's **<8h** price, with a line on top saying what was filled in

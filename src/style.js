@@ -164,6 +164,12 @@ export const CSS = `
 .mwia-dot-keep { background: #3fb950; }
 .mwia-dot-alchemy { background: #b083f0; }
 .mwia-dot-sell { background: #f0883e; }
+.mwia-inv-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 6px; color: #cfd5ee; font: 12px/1.3 sans-serif; }
+.mwia-inv-sort button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 9px; font: inherit; cursor: pointer; touch-action: manipulation; }
+.mwia-inv-sort button.mwia-on { background: #2f3d74; border-color: #7d8fe0; color: #fff; }
+.mwia-inv-sort .mwia-inv-total { color: #f2c25b; }
+.mwia-inv-value { position: absolute; top: 2px; left: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #f2c25b; font: 600 10px/1.25 sans-serif; pointer-events: none; white-space: nowrap; }
+.mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {
   position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
