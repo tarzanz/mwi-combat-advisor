@@ -305,8 +305,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Teas, coffee and food in the action window** – when you open an action in the game, a box above the *Start*
   button says which teas to have in the skill's slots for it – one line when yours are right (*🍵 ✓ Best teas ·
   Wisdom 149 · Efficiency 264*, yellow under a day's worth, 🛒 when some are short), a line each only for a tea to
-  put in (➕) or take out (➖); what it rests on (the job, your focus, what each tea adds, the slots) shows on a long
-  press or hover. With a count in the
+  put in (➕) or take out (➖); what it rests on (the job, your focus, what each tea adds, the slots) shows on a tap
+  (phone) or hover. With a count in the
   window's box (yours, or the one MWITools fills in from a task) it lists the **materials and teas for that many**
   instead – counted with the advised teas, not the ones in your slots now, so it doesn't matter whether you change
   the teas before or after – with what you have and what to buy, and 🛒 puts it all in the 🛒 cart. Artisan

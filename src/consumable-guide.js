@@ -9,6 +9,7 @@ import { esc, shortCoins } from "./format.js";
 import { findActionPanel, levelingPanels, openActionPanels, panelCount, setReactInput } from "./game-nav.js";
 import { evaluateAction, heldStock, skillingCharacter } from "./skilling.js";
 import { jobMaterials, queueUse } from "./job-materials.js";
+import { enableTapTips } from "./touch.js";
 import { adviceName, focusFor, itemOfHash, levelOfHash, skillingAdvice, slotsLine } from "./skilling-ui.js";
 
 const SCAN_MS = 400;
@@ -130,6 +131,7 @@ function placeBox(panel, buttons, key, html) {
     if (!box) {
         box = document.createElement("div");
         box.className = "mwia-guide-box";
+        enableTapTips(box); // a tap on the tea line shows what it rests on (no hover on a phone)
         if (buttons) buttons.insertAdjacentElement("beforebegin", box);
         else panel.appendChild(box);
     }
