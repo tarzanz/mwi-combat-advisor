@@ -103,12 +103,13 @@ try {
     check("each category's worth in its heading", head === "1.23M|22.1k|360", head);
     const total = await page.evaluate(() => document.querySelector(".mwia-inv-total").textContent);
     check("all of it in the row", total === "all 1.26M at the bids", total);
-    const under = await page.evaluate(() => {
+    const apart = await page.evaluate(() => {
         const v = document.querySelector('[data-id="cheese_sword"] .mwia-inv-value').getBoundingClientRect();
         const lv = document.querySelector('[data-id="cheese_sword"] [class*="Item_enhancementLevel"]').getBoundingClientRect();
-        return v.top >= lv.bottom - 1;
+        const tile = document.querySelector('[data-id="cheese_sword"]').getBoundingClientRect();
+        return v.left >= lv.right && tile.right - v.right < 4 && v.top - tile.top < 4;
     });
-    check("on an enhanced item the worth sits under its +level", under);
+    check("the worth in the top right corner, clear of the +level", apart);
     await page.screenshot({ path: path.join(shotDir, "invsort-1-bid.png") });
 
     // More cheese comes: it moves up.

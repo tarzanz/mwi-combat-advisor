@@ -149,6 +149,18 @@ back, item by item – the later change wins, and a removed item stays a month a
 tombstone so the removal reaches every device. `GET /cart?character=<id>` reads it.
 Kept in `data/cart.json`, one cart per character (at most 20).
 
+## Your settings
+
+Switched on with the orders (`MWIA_ORDERS=1`). One document for all your devices,
+`{ v: { key: value }, at: { key: when it changed } }` – the advisor's settings as
+`s.<name>` (`s.skillingGold`, `s.goldWeight`, `s.cplanDays` …), `keep`,
+`loadoutPurpose` and `invSort`. A device sends it (`POST /prefs` with `prefs`) a few
+seconds after a change, on each sync and when the page comes back; the Pi merges it key
+by key (the later change wins, the Pi's on a tie) and sends the result back, which the
+device takes. A device's first sync stamps its values 0, so the Pi's lead. `GET /prefs`
+reads it. Kept in `data/prefs.json`; to change a value by hand, stop the server and give
+it an `at` later than now.
+
 ## 📊 Progress
 
 Switched on with the orders (`MWIA_ORDERS=1`). Each linked device sends a point an

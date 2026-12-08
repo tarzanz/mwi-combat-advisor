@@ -8,6 +8,7 @@ import { esc, shortCoins } from "./format.js";
 import { MARKET_RULES, keepKey, listingStatus, remaining, reservedItems, sellSuggestions, trackFills } from "./market.js";
 import { priceSummary } from "./price-history.js";
 import { trainActionsLeft } from "./train-ui.js";
+import { prefsChanged } from "./synced-prefs.js";
 
 const KEEP_KEY = "mwia-keep";
 const FILLS_KEY = "mwia-listing-fills";
@@ -44,6 +45,7 @@ export function toggleKeep(hrid, level) {
     if (keep.has(key)) keep.delete(key);
     else keep.add(key);
     writeJson(KEEP_KEY, [...keep]);
+    prefsChanged();
 }
 
 export function toggleShowAllMarket() {

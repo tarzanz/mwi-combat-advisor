@@ -20,6 +20,7 @@ import { battleAbilityOrder, combatLoadouts, slotCounts } from "./profile.js";
 import { labyrinthBuildFor } from "./labyrinth.js";
 import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 
 const SCAN_MS = 400;
 const STORE_KEY = "mwia-loadout-advice";
@@ -52,6 +53,7 @@ export function startLoadoutAdvice(deps) {
         scheduleScan();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
+    onPrefsApplied((what) => what.has("loadoutPurpose") && scheduleScan()); // another device marked one
 }
 
 // Shows the box again (the Pi's Labyrinth result came in, say).
@@ -291,6 +293,7 @@ function setPurpose(id, purpose) {
     } catch {
         // kept for this page only: not at all, then
     }
+    prefsChanged();
     g.deps.onPurpose?.();
 }
 

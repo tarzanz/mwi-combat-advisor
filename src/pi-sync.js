@@ -19,6 +19,7 @@ import { jobsForPi, jobsFromPi, jobsPiSeq, jobsSentToPi, onJobsChanged, useJobSy
 import { attemptsForPi, attemptsFromPi, attemptsPiSeq, attemptsSentToPi, onAttemptsChanged } from "./labyrinth-log.js";
 import { onStatesChanged, statesForPi, statesSentToPi } from "./labyrinth-states.js";
 import { cartForPi, cartFromPi, cartSyncStatus, onCartChanged } from "./cart-ui.js";
+import { forgetPrefsSync, onPrefsChanged, prefsForPi, prefsFromPi, prefsSyncStatus } from "./synced-prefs.js";
 import { onProgressChanged, progressForPi, progressFromPi, progressSentToPi, progressSyncStatus, progressWanted } from "./progress-ui.js";
 
 const CONFIG_KEY = "mwia-pi";
@@ -43,8 +44,8 @@ const CART_FRESH_MS = 5 * 1000;
 // status: ok (null before the first try), at: the last good sync, error, newest: the Pi's newest file, piError: its own last fetch error,
 // orders: null (the Pi doesn't take them) or { at: the last send, sent: in it, waiting, error }.
 // jobs, labyrinth: null (the Pi doesn't take them) or { at: the last sync, error }; plan: whether the Pi makes 📈 plans; combatPlan: ⚔ combat plans.
-const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null, progress: null };
-const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, progressTimer: null, progressSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
+const NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null, progress: null, prefs: null };
+const p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, prefsTimer: null, prefsSync: null, progressTimer: null, progressSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: new Set() };
 
 // A link from the server: saves its address and key, then takes them out of the address bar.
 export function readPairing(win) {
@@ -80,6 +81,8 @@ export function unlinkPi() {
     p.status = { ...NO_STATUS };
     cartSyncStatus({ linked: false, at: null, error: "" });
     progressSyncStatus({ linked: false, at: null, error: "" });
+    prefsSyncStatus({ linked: false, at: null, error: "" });
+    forgetPrefsSync();
     notify(false);
 }
 
@@ -106,6 +109,11 @@ export function startPiSync() {
         if (!p.status.cart) return;
         p.cartTimer = setTimeout(syncCart, why === "opened" ? 0 : CART_AFTER_MS);
     });
+    // Your settings: a few seconds after a change.
+    onPrefsChanged(() => {
+        clearTimeout(p.prefsTimer);
+        if (p.status.prefs) p.prefsTimer = setTimeout(syncPrefs, CART_AFTER_MS);
+    });
     // 📊 Progress: a new point goes a few seconds after it is taken; the tab opening reads the Pi's.
     onProgressChanged((why) => {
         clearTimeout(p.progressTimer);
@@ -120,7 +128,10 @@ export function startPiSync() {
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) return;
         if (Date.now() - p.tried > SYNC_EVERY_MS) syncNow();
-        else if (p.status.cart && Date.now() - (p.status.cart.at || 0) > CART_FRESH_MS) syncCart();
+        else {
+            if (p.status.cart && Date.now() - (p.status.cart.at || 0) > CART_FRESH_MS) syncCart();
+            if (p.status.prefs && Date.now() - (p.status.prefs.at || 0) > CART_FRESH_MS) syncPrefs();
+        }
     });
 }
 
@@ -150,10 +161,12 @@ export function syncNow() {
             const takesLabyrinth = !!wire.status?.labyrinth;
             // The 📈 plan (horizon-sync.js) reads and sends on its own after each sync.
             const makesPlans = !!wire.status?.plan;
-            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null };
+            p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null, prefs: wire.status?.prefs ? p.status.prefs || { at: null, error: "" } : null };
             if (takesOrders) await sendOrders();
             if (takesJobs) await syncJobs();
             if (takesLabyrinth) await syncLabyrinth();
+            if (p.status.prefs) await syncPrefs();
+            else prefsSyncStatus({ linked: false });
             if (p.status.cart) await syncCart();
             else cartSyncStatus({ linked: false });
             if (p.status.progress) await syncProgress({ read: progressWanted() });
@@ -324,6 +337,43 @@ export function syncCart() {
         cartSyncStatus({ linked: true, at: p.status.cart.at, error });
     })();
     return p.cartSync;
+}
+
+// Your settings: what changed here sent, merged on the Pi (the later change
+// wins), and the result taken here – the Pi's settings lead.
+export function syncPrefs() {
+    const config = piConfig();
+    if (!config || !p.status.prefs) return Promise.resolve();
+    p.prefsSync ||= (async () => {
+        await null; // never done before the latch is set (an early return would leave it set for good)
+        let error = "";
+        let again = false;
+        try {
+            const mine = prefsForPi();
+            if (!mine) return;
+            const response = await fetch(`${config.url}/prefs`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ prefs: mine.prefs }),
+                cache: "no-store",
+                signal: AbortSignal.timeout?.(30000),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            again = prefsFromPi((await response.json()).prefs, mine.before);
+        } catch (e) {
+            error = e.message || String(e);
+        } finally {
+            p.prefsSync = null;
+        }
+        p.status = { ...p.status, prefs: { at: error ? p.status.prefs?.at ?? null : Date.now(), error } };
+        prefsSyncStatus({ linked: true, at: p.status.prefs.at, error });
+        // Changed here while it ran: that goes too.
+        if (again) {
+            clearTimeout(p.prefsTimer);
+            p.prefsTimer = setTimeout(syncPrefs, CART_AFTER_MS);
+        }
+    })();
+    return p.prefsSync;
 }
 
 // 📊 Progress points: the new ones sent; read: the Pi's points read back for the tab.

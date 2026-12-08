@@ -99,6 +99,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   which one tap opens (a marketplace page is a request to the game, so it goes in your own tap). Kept per character in
   the browser, and shared between your devices through your Pi (below) when it is linked: a change goes there within
   seconds, and opening the cart fetches the other devices' changes (the later change of an item wins).
+- **Settings shared through the Pi** – with a linked Pi (`MWIA_ORDERS=1`) your settings are the Pi's: Skilling's XP/gold
+  focus (and each skill's own), sell at, teas, the plan, counting levels, the combat and Labyrinth choices, budget and
+  spending, the 📈 and ⚔ plans' settings, the items you keep (🔒 Keep), which loadouts are for the Labyrinth and the
+  inventory's sort. A change on any device goes to the Pi a few seconds later and the others take it when the page
+  comes back to the front (or within 15 minutes); a device linked anew takes the Pi's rather than overriding them. What
+  only suits one device stays on it: the skill shown, the simulation's accuracy, where buttons sit, what is open.
 - **Skilling** – every gathering and production action your levels allow (milking, foraging, woodcutting,
   cheesesmithing, crafting, tailoring, cooking, brewing), ranked by gold per day, with XP per day beside it. It uses
   your levels, the buffs the game sends (house, equipment, community, guild, achievements, Moo Pass, personal) and the
@@ -742,7 +748,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
   Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
   vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
-  left corner (under the +level), each category's in its heading, and within a category the most worth comes first
+  right corner (the +level keeps the left), each category's in its heading, and within a category the most worth comes first
   (favourites stay first). Only the tiles' CSS order changes, so *Off* puts the game's order back; the choice is kept.
 - **🧭 Sell all · 8 h price** – in an item's menu (the one with *View Marketplace*, e.g. tapping it in the
   inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the
@@ -895,6 +901,8 @@ node test/enhance-loop-test.mjs                           # the enhance ⇄ deco
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window, fills, moving on, shared through a real Pi
+node test/prefs-test.mjs                                  # shared settings: merged key by key, the Pi's lead on linking, changes made during a sync kept
+node test/prefs-browser-test.mjs /tmp                     # shared settings between two devices through a real Pi: focus slider, items kept, inventory sort
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings

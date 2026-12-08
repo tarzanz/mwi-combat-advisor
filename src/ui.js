@@ -77,6 +77,7 @@ import { renderHorizon } from "./horizon-ui.js";
 import { progressOpened, renderProgress as renderProgressTab, startProgress } from "./progress-ui.js";
 import { horizonNews, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
 import { missingForCart, ownedNow, renderCombatPlan } from "./combat-plan-ui.js";
+import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
@@ -150,12 +151,35 @@ function loadSettings() {
     }
 }
 
-function saveSettings() {
+// shared: a change made here, for the Pi (synced-prefs.js); not when the Pi's are taken.
+function saveSettings(shared = true) {
     try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(ui.settings));
     } catch {
         /* settings just won't persist */
     }
+    if (shared) prefsChanged();
+}
+
+// The Pi's settings (another device changed them): taken as if changed here.
+function takeSharedSettings(changes) {
+    ui.settings = { ...ui.settings, ...changes };
+    saveSettings(false);
+    const keys = Object.keys(changes);
+    const any = (list) => keys.some((k) => list.includes(k));
+    if (any(["combatStyle", "combatGear"])) {
+        ui.zoneResults = null;
+        if (keys.includes("combatGear")) ui.labBuild = null;
+        ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+    } else if (any(["goldWeight", "acceptRareDeaths", "countLevels"])) rerateUpgrades();
+    else if (any(["budget", "spending"]) && ui.upgradeResult) {
+        ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
+        ui.verified = null;
+    }
+    if (any(["labyCoffee", "labyFood"])) ui.labResult = ui.labImprove = ui.labBuild = null;
+    if (keys.some((k) => k.startsWith("laby"))) refreshLabyrinthMarks();
+    if (keys.some((k) => k.startsWith("cplan")) || keys.includes("acceptRareDeaths")) sendCombatPlanSettings(false).catch(() => null);
+    if (ui.root && !ui.root.classList.contains("mwia-hidden") && !ui.busy) render();
 }
 
 // ---------- formatting ----------
@@ -1884,6 +1908,7 @@ export function mountUI(win, workerSource) {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
     });
     startEnhancePlan(gameDeps);
+    registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     onCombatPlanChange(() => {

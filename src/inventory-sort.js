@@ -1,6 +1,6 @@
 // The inventory sorted by what it's worth, like MWITools' "Sort items by": a
 // row above the game's inventory (Bid · Ask · Off, and what all of it is worth),
-// each stack's worth in its top left corner, each category's in its heading,
+// each stack's worth in its top right corner (the +level has the left), each category's in its heading,
 // and within a category the most worth first (favourites stay first). The
 // game's own order is kept in the page: only the CSS order of the tiles changes,
 // so the game re-renders as before and Off puts it all back.
@@ -9,6 +9,7 @@ import { getClientData, loadClientData, loadPrices, marketEntry, onPricesLoaded 
 import { onStateChange, state } from "./game-state.js";
 import { shortCoins } from "./format.js";
 import { tileItem, tileLevel } from "./item-dots.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { SORT_MODES, inventoryCounts, inventoryWorth, sortRanks, unitWorth } from "./inventory-value.js";
 
 const ROOT = 'div[class*="Inventory_items"]';
@@ -37,6 +38,7 @@ function setMode(m) {
     } catch {
         // not remembered
     }
+    prefsChanged();
     schedule();
 }
 
@@ -96,10 +98,6 @@ function sortGrid(grid, m, p) {
             label.className = "mwia-inv-value";
             row.tile.appendChild(label);
         }
-        // Under the +level (top left too), wherever the game draws it.
-        const plus = row.level > 0 ? row.tile.querySelector('[class*="Item_enhancementLevel"]') : null;
-        const top = plus ? `${Math.max(2, Math.round(plus.getBoundingClientRect().bottom - row.container.getBoundingClientRect().top))}px` : "";
-        if (label.style.top !== top) label.style.top = top;
         setText(label, shortCoins(row.value));
     });
     const heading = grid.querySelector(HEADING);
@@ -156,5 +154,6 @@ export function startInventorySort(win) {
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange(() => schedule(true)); // the counts again: items come in many messages
     onPricesLoaded(() => schedule());
+    onPrefsApplied((what) => what.has("invSort") && schedule());
     schedule(true);
 }

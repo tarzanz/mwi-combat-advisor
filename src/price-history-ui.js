@@ -178,6 +178,8 @@ function sourceParts() {
     else if (st.jobs?.at) synced.push(["job results", st.jobs.at]);
     if (st.labyrinth?.error) problems.push(`Labyrinth attempts couldn't be synced (${st.labyrinth.error}).`);
     else if (st.labyrinth?.at) synced.push(["Labyrinth attempts", st.labyrinth.at]);
+    if (st.prefs?.error) problems.push(`Your settings couldn't be synced (${st.prefs.error}).`);
+    else if (st.prefs?.at) synced.push(["settings", st.prefs.at]);
     const byMinute = new Map();
     for (const [label, at] of synced) {
         const key = time(at);
