@@ -34,7 +34,9 @@ marketData["/items/milk"] = { 0: { a: 100, b: 5 } }; // at the asks milk is wort
 // The game's inventory: a grid a category, a heading, the tiles (class names with hashes, as the game's).
 const tile = (id, count, extra = "") => `<div class="Item_itemContainer__x7kH1"><div class="Item_item__2De2O Item_clickable__3viV6" data-id="${id}"><div class="Item_iconContainer__5z7j4"><svg><use href="/sprites/items.svg#${id}"></use></svg></div>${extra}<div class="Item_count__1HVvv">${count}</div></div></div>`;
 const grid = (label, tiles) => `<div class="Inventory_itemGrid__20YAH" style="display:flex;flex-wrap:wrap;gap:4px"><div class="Inventory_label__XEOAx" style="flex-basis:100%"><button class="Inventory_categoryButton__35s1x">${label}</button></div>${tiles}</div>`;
-const inventory = `<div class="Inventory_inventory__17CH2"><div class="Inventory_items__6SXv0">${grid("Currencies", tile("coin", "1.2M"))}${grid("Resources", tile("cheese", 50) + tile("linen_fabric", 268) + tile("egg", 3, '<div class="Item_markBadges__x"><img alt="Favorite"></div>') + tile("milk", "1K"))}${grid("Equipment", tile("cheese_sword", 1, '<div class="Item_enhancementLevel__x">+3</div>'))}</div></div>`;
+const inventory = `<div class="Inventory_inventory__17CH2"><div class="Inventory_items__6SXv0">${grid("Currencies", tile("coin", "1.2M"))}${grid("Resources", tile("cheese", 50) + tile("linen_fabric", 268) + tile("egg", 3, '<div class="Item_markBadges__x"><img alt="Favorite"></div>') + tile("milk", "1K"))}${grid("Equipment", tile("cheese_sword", 1, '<div class="Item_enhancementLevel__x">+3</div>'))}</div></div>
+<div id="elsewhere" style="display:flex;gap:4px;margin-top:8px">${tile("heal", 1, '<div class="Item_markBadges__x"><img alt="Locked" style="width:14px;height:14px"></div>')}${tile("holy_sword", 1)}${tile("linen_fabric", 5)}</div>
+<div class="Item_actionMenu__x" style="background:#333;padding:4px;width:200px"><div class="Item_name__x">Holy Sword</div><button>View Marketplace</button></div>`;
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script>
 <style>.Item_itemContainer__x7kH1{width:64px;height:64px;background:#2a3050}.Item_item__2De2O{display:grid;width:64px;height:64px}.Item_count__1HVvv{grid-area:1/1;align-self:end;justify-self:end}.Item_enhancementLevel__x{grid-area:1/1;align-self:start;justify-self:start}.Item_iconContainer__5z7j4{grid-area:1/1;place-self:center}.Item_iconContainer__5z7j4 svg{width:40px;height:40px}.Item_enhancementLevel__x{font-size:11px;padding:1px 3px}.Item_markBadges__x{grid-area:1/1;align-self:end;justify-self:start;font-size:9px}.Item_markBadges__x img{width:12px;height:12px}</style></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">${inventory}</div>
@@ -138,6 +140,18 @@ try {
     await page.waitForFunction(() => window.lastType === "init_character_data");
     await new Promise((r) => setTimeout(r, 800));
     check("Off kept too", await page.evaluate(() => document.querySelector('.mwia-inv-sort [data-inv-sort="off"]')?.classList.contains("mwia-on") && !document.querySelector(".mwia-inv-value")));
+    // The level an item needs, bottom left, everywhere: red when you don't have it, past the lock badge; the menu says what is missing.
+    await page.waitForFunction(() => document.querySelectorAll("#elsewhere .mwia-lvl").length === 2, { timeout: 5000 }).catch(() => null);
+    const lv = await page.evaluate(() => {
+        const at = (id) => document.querySelector(`[data-id="${id}"] .mwia-lvl`);
+        const heal = at("heal");
+        const lock = document.querySelector('[data-id="heal"] [class*="Item_markBadges"]').getBoundingClientRect();
+        return { sword: at("cheese_sword")?.textContent, swordShort: at("cheese_sword")?.classList.contains("mwia-lvl-short"), heal: heal?.textContent, healShort: heal?.classList.contains("mwia-lvl-short"), clear: heal ? heal.getBoundingClientRect().left >= lock.right - 1 : false, holy: at("holy_sword")?.textContent, fabric: !!at("linen_fabric"), menu: document.querySelector(".mwia-lvl-why")?.textContent || "" };
+    });
+    check("gear and books show the level they need; none on a material", lv.sword === "1" && !lv.swordShort && lv.heal === "20" && lv.holy === "80" && !lv.fabric, JSON.stringify(lv));
+    check("red when you don't have it, past the game's lock badge", lv.healShort && lv.clear, JSON.stringify(lv));
+    check("the item's menu says what is missing", /^🔒 Needs Melee 80 – you have 1$/.test(lv.menu), lv.menu);
+    await page.screenshot({ path: path.join(shotDir, "item-levels.png") });
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

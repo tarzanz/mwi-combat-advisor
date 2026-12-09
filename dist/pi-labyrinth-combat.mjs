@@ -3840,7 +3840,7 @@ var EnemyRespawnEvent = class _EnemyRespawnEvent extends combatEvent_default {
 };
 var enemyRespawnEvent_default = EnemyRespawnEvent;
 
-// ../../../node_modules/heap-js/dist/heap-js.es5.js
+// node_modules/heap-js/dist/heap-js.es5.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve) {

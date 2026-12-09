@@ -772,6 +772,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m · 20 held*; any other job
   without a count is ∞, and the clocks after it are unknown (their own time still shows). A fight's length isn't
   known.
+- **The level an item needs** on its icon everywhere (inventory, market, equipment, loot …), bottom left (past the
+  game's lock and favourite badges), as MWITools did: gear and tools their highest level requirement, ability books the
+  level to learn them – red when you don't have it yet, and the item's menu then says which skill and how far you are
+  (*🔒 Needs Melee 80 – you have 75*).
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
   Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
   vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
@@ -928,6 +932,7 @@ node test/enhance-loop-test.mjs                           # the enhance ⇄ deco
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon
 node test/action-time-test.mjs                            # ⏱ job times: what is left, cycles with efficiency, the queue's clocks, the texts
 node test/action-time-browser-test.mjs /tmp               # ⏱ by the running job (the game's progress bar) and in the queue's list
 node test/alchemy-pool-test.mjs                           # items that transmute alike: the groups, one row, the buy from the cheapest asks of all, books to read
