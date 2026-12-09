@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.104.0
+// @version      0.105.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6498,7 +6498,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.104.0" : "dev";
+  var VERSION = true ? "0.105.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6944,14 +6944,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   function score(result, goal) {
     return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
   }
-  var RARE_DEATHS_PER_HOUR = 0.5;
-  function deathLimit(settings2) {
-    return settings2.acceptRareDeaths ? RARE_DEATHS_PER_HOUR : 0;
-  }
-  var acceptable = (result, settings2) => result.deaths <= deathLimit(settings2);
   function zoneGoal(zoneResults, settings2) {
-    const safe = zoneResults.filter((z) => acceptable(z.result, settings2));
-    const pool = safe.length ? safe : zoneResults;
+    const pool = zoneResults;
     return makeGoal(settings2, {
       xp: Math.max(...pool.map((z) => xpValue(z.result, settings2))),
       gold: Math.max(...pool.map((z) => z.result.loot))
@@ -7050,7 +7044,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!zoneResults?.length) return null;
     const goal = zoneGoal(zoneResults, settings2);
     const sorted = [...zoneResults].sort((a, b) => score(b.result, goal) - score(a.result, goal));
-    return sorted.find((z) => acceptable(z.result, settings2)) || sorted[0];
+    return sorted[0];
   }
   function switchStyle(profile, style, budget) {
     const data = getClientData();
@@ -7575,9 +7569,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         significant: confidence >= CONFIDENCE_LEVEL,
         xpDelta: xpValue(c4.result, settings2) - xpValue(base, settings2),
         profitDelta: c4.result.profit - base.profit,
-        // A change that makes you die noticeably more often is never recommended, whatever the
-        // gain – unless you accept rare deaths and it stays within that limit.
-        safe: c4.result.deaths <= Math.max(base.deaths * 1.1 + 0.3, deathLimit(settings2)),
+        // Deaths are counted in what it gives (the waiting): a change is judged by that alone.
+        safe: true,
         costPerHourDelta: c4.result.cost - base.cost,
         deathsDelta: c4.result.deaths - base.deaths
       };
@@ -12473,7 +12466,6 @@ i.mwia-history-bid { background: #7ee2b0; }
       fight.zoneHrid,
       fight.tier,
       Number(settings2.goldWeight) || 0,
-      !!settings2.acceptRareDeaths,
       !!settings2.countLevels
     ]);
   }
@@ -16980,8 +16972,7 @@ ${triggerWindowReport()}`, false);
       days: Number(settings2.cplanDays) || 30,
       reserve: Number(settings2.cplanReserve ?? 5e6) || 0,
       charms: !!settings2.cplanCharms,
-      setupId: settings2.cplanSetup || "auto",
-      acceptRareDeaths: !!settings2.acceptRareDeaths
+      setupId: settings2.cplanSetup || "auto"
     };
   }
   function kept3() {
@@ -17358,7 +17349,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", acceptRareDeaths: false, accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto" };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto" };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -17386,7 +17377,8 @@ ${triggerWindowReport()}`, false);
   };
   var ui = {
     root: null,
-    tab: "overview",
+    tab: "skilling",
+    // the first tab
     settings: loadSettings(),
     pool: null,
     busy: false,
@@ -17430,7 +17422,9 @@ ${triggerWindowReport()}`, false);
   var MARKET_POLL_MS = 300;
   function loadSettings() {
     try {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+      delete saved.acceptRareDeaths;
+      return { ...DEFAULT_SETTINGS, ...saved };
     } catch {
       return { ...DEFAULT_SETTINGS };
     }
@@ -17451,14 +17445,14 @@ ${triggerWindowReport()}`, false);
       ui.zoneResults = null;
       if (keys.includes("combatGear")) ui.labBuild = null;
       ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
-    } else if (any(["goldWeight", "acceptRareDeaths", "countLevels"])) rerateUpgrades();
+    } else if (any(["goldWeight", "countLevels"])) rerateUpgrades();
     else if (any(["budget", "spending"]) && ui.upgradeResult) {
       ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
       ui.verified = null;
     }
     if (any(["labyCoffee", "labyFood"])) ui.labResult = ui.labImprove = ui.labBuild = null;
     if (keys.some((k) => k.startsWith("laby"))) scheduleScan11();
-    if (keys.some((k) => k.startsWith("cplan")) || keys.includes("acceptRareDeaths")) sendSettings(false).catch(() => null);
+    if (keys.some((k) => k.startsWith("cplan"))) sendSettings(false).catch(() => null);
     if (ui.root && !ui.root.classList.contains("mwia-hidden") && !ui.busy) render5();
   }
   var int = (n8) => Math.round(n8).toLocaleString("en-US");
@@ -17483,9 +17477,7 @@ ${triggerWindowReport()}`, false);
   }
   function deathBadge(deaths) {
     if (deaths === 0) return '<span class="mwia-ok" title="Never died in the simulation">\u2714 safe</span>';
-    if (deaths <= deathLimit(ui.settings)) return `<span class="mwia-ok" title="Deaths per hour \u2013 within what you accept">\u2714 ${dec3(deaths, 2)}/h</span>`;
-    if (deaths < 1) return `<span class="mwia-warn" title="Deaths per hour">\u26A0 ${dec3(deaths, 2)}/h</span>`;
-    return `<span class="mwia-bad" title="Deaths per hour">\u2716 ${dec3(deaths, 1)}/h</span>`;
+    return `<span class="mwia-warn" title="Deaths per hour \u2013 each costs 150 s of waiting, already counted in XP/h and profit">\u2620 ${dec3(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
   }
   var signed6 = (text, n8) => (n8 >= 0 ? "+" : "\u2212") + text(Math.abs(n8));
   var focusText = (gold) => gold === 0 ? "XP only" : gold === 100 ? "Gold only" : `${100 - gold}% XP \xB7 ${gold}% gold`;
@@ -17924,10 +17916,6 @@ ${triggerWindowReport()}`, false);
     if (fields.includes("accuracy")) {
       parts.push(`<label>Accuracy <select data-setting="accuracy">${Object.entries(ACCURACY).map(([k, v]) => `<option value="${k}" ${s4.accuracy === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></label>`);
     }
-    if (fields.includes("risk")) {
-      parts.push(`<label title="A death costs 150 s of waiting, which is already counted in XP/h and profit. Allowing rare deaths lets harder, more rewarding zones and upgrades be recommended.">
-            Deaths <span class="mwia-focus-row"><input type="checkbox" data-setting="acceptRareDeaths" ${s4.acceptRareDeaths ? "checked" : ""}> Accept rare deaths (\u2264 ${dec3(0.5, 1)}/h)</span></label>`);
-    }
     if (fields.includes("maxTier")) {
       parts.push(`<label title="Difficulty tier. Higher tiers give more XP but are more dangerous.">Max tier <select data-setting="maxTier">${[0, 1, 2, 3, 4, 5].map((t5) => `<option value="${t5}" ${Number(s4.maxTier) === t5 ? "selected" : ""}>T${t5}</option>`).join("")}</select></label>`);
     }
@@ -18089,8 +18077,8 @@ ${triggerWindowReport()}`, false);
   var cappedBadge = (r2) => isSpawnCapped(r2) ? ` <span class="mwia-warn" title="${CAPPED_TITLE}">\u23F1</span>` : "";
   function renderZones() {
     let html = `<p>Simulates your current setup against every combat zone and shows where you get the most XP or gold per hour
-      <b>${ui.settings.acceptRareDeaths ? "while dying rarely at most" : "without dying"}</b>.</p>
-      ${settingsHtml3(["focus", "levels", "gear", "style", "risk", "accuracy", "maxTier"])}${loadoutNote(currentProfile())}
+      \u2013 a death only costs waiting, which is counted.</p>
+      ${settingsHtml3(["focus", "levels", "gear", "style", "accuracy", "maxTier"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="zones" ${ui.busy ? "disabled" : ""}>Run zone analysis</button>`;
     if (!ui.zoneResults) return html;
     const goal = zoneGoal(ui.zoneResults, ui.settings);
@@ -18216,7 +18204,7 @@ ${triggerWindowReport()}`, false);
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies \u2013 bought or enhanced yourself \u2013, new abilities, levelling abilities with extra books,
       the order of your abilities and their triggers, combat house rooms, drinks, food and their triggers, and a few more levels in each skill) in the chosen zone
       and measures how much it improves your focus \u2013 XP per hour, gold per hour, or a mix. Buy the things that give the most per coin first.</p>
-      ${settingsHtml3(["focus", "levels", "gear", "style", "zone", "budget", "spending", "risk", "accuracy"])}${loadoutNote(currentProfile())}
+      ${settingsHtml3(["focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
       <button class="mwia-btn" data-action="upgrades-abilities" ${ui.busy ? "disabled" : ""} title="Only abilities, their levels and order, and the triggers of your abilities and food \u2013 much quicker">Abilities &amp; triggers only</button>
       <button class="mwia-link" data-action="trigger-window" title="Open a loadout's \u2699 under an ability in the game first. Reads how the game's Combat Triggers window is built \u2013 changes nothing \u2013 for filling it in later.">\u{1F4CB} Read the game's trigger window</button>`;
@@ -18602,7 +18590,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.104.0" : "dev";
+  var VERSION4 = true ? "0.105.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -18825,7 +18813,7 @@ ${triggerWindowReport()}`, false);
       if (value === null) return;
       ui.settings.budget = value;
       event.target.value = coinsInput(value);
-    } else if (key3 === "acceptRareDeaths" || key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill") {
+    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill") {
       ui.settings[key3] = event.target.checked;
     } else if (key3 === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
       ui.settings.skillingGoldBySkill = { ...ui.settings.skillingGoldBySkill || {}, [ui.settings.skillingSkill]: Number(event.target.value) };
@@ -18865,8 +18853,8 @@ ${triggerWindowReport()}`, false);
       render5();
       return;
     }
-    if (["budget", "spending", "goldWeight", "acceptRareDeaths", "countLevels"].includes(key3) && !ui.busy) {
-      if (["goldWeight", "acceptRareDeaths", "countLevels"].includes(key3)) rerateUpgrades();
+    if (["budget", "spending", "goldWeight", "countLevels"].includes(key3) && !ui.busy) {
+      if (["goldWeight", "countLevels"].includes(key3)) rerateUpgrades();
       else if (ui.upgradeResult) {
         ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
         ui.verified = null;
@@ -18902,12 +18890,12 @@ ${triggerWindowReport()}`, false);
         <button class="mwia-link" data-action="close" title="Close">\u2715</button>
       </div>
       <nav class="mwia-tabs">
-        <button class="mwia-tab" data-tab="overview">Overview</button>
-        <button class="mwia-tab" data-tab="zones">Where to fight</button>
-        <button class="mwia-tab" data-tab="upgrades">Upgrades</button>
         <button class="mwia-tab" data-tab="skilling">Skilling</button>
         <button class="mwia-tab" data-tab="horizon">\u{1F4C8} Plan</button>
         <button class="mwia-tab" data-tab="cplan">\u2694 Plan</button>
+        <button class="mwia-tab" data-tab="overview">Overview</button>
+        <button class="mwia-tab" data-tab="zones">Where to fight</button>
+        <button class="mwia-tab" data-tab="upgrades">Upgrades</button>
         <button class="mwia-tab" data-tab="progress">\u{1F4CA} Progress</button>
         <button class="mwia-tab" data-tab="market">Market</button>
         <button class="mwia-tab" data-tab="labyrinth">Labyrinth</button>

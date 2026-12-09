@@ -123,6 +123,7 @@ try {
     const launcher = await page.$eval(".mwia-launcher", (n) => n.getBoundingClientRect().toJSON());
     check("launcher is a small round button, still easy to tap", launcher.width >= 36 && launcher.width <= 44 && launcher.height === launcher.width, `${launcher.width}×${launcher.height}`);
     await page.click(".mwia-launcher");
+    await page.click('[data-tab="overview"]'); // Skilling is the first tab now
     await page.waitForSelector(".mwia-panel:not(.mwia-hidden) .mwia-grid", { timeout: 10000 });
     if (MOBILE) {
         const fit = await page.evaluate(() => {
@@ -224,9 +225,6 @@ try {
     check("mixed focus label", /50% XP · 50% gold/.test(await page.$eval(".mwia-focus-text", (n) => n.textContent)));
     await page.screenshot({ path: path.join(shotDir, "6-focus.png") });
     await setFocus(0);
-    await page.$eval('[data-setting="acceptRareDeaths"]', (n) => { n.checked = true; n.dispatchEvent(new Event("change", { bubbles: true })); });
-    check("accept rare deaths is saved", await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings")).acceptRareDeaths === true));
-    await page.$eval('[data-setting="acceptRareDeaths"]', (n) => { n.checked = false; n.dispatchEvent(new Event("change", { bubbles: true })); });
     await page.click('[data-tab="zones"]');
     check("zones tab has the slider and profit column", await page.$eval(".mwia-body", (n) => !!n.querySelector('[data-setting="goldWeight"]') && (/Match/.test(n.innerText) || !!n.querySelector('td[data-label="Match"]'))));
     await page.click('[data-tab="upgrades"]');

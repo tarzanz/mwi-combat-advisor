@@ -79,20 +79,13 @@ export function score(result, goal) {
     return ((1 - goal.gold) * xpValue(result, goal)) / goal.xpRef + (goal.gold * result.profit) / goal.goldRef;
 }
 
-// Deaths per hour you accept. A death costs 150 s of waiting, which is already part
-// of XP/h, so a rare death can be worth it in a zone that gives more per kill.
-export const RARE_DEATHS_PER_HOUR = 0.5;
+// Deaths are fine: a death costs 150 s of waiting, which XP/h, levels and profit
+// already count – a zone or an upgrade where you die now and then is judged by
+// what it gives, like any other.
 
-export function deathLimit(settings) {
-    return settings.acceptRareDeaths ? RARE_DEATHS_PER_HOUR : 0;
-}
-
-const acceptable = (result, settings) => result.deaths <= deathLimit(settings);
-
-// Zones are compared against the best acceptable zone on each axis.
+// Zones are compared against the best zone on each axis.
 export function zoneGoal(zoneResults, settings) {
-    const safe = zoneResults.filter((z) => acceptable(z.result, settings));
-    const pool = safe.length ? safe : zoneResults;
+    const pool = zoneResults;
     return makeGoal(settings, {
         xp: Math.max(...pool.map((z) => xpValue(z.result, settings))),
         gold: Math.max(...pool.map((z) => z.result.loot)),
@@ -214,7 +207,7 @@ export function pickBestZone(zoneResults, settings) {
     if (!zoneResults?.length) return null;
     const goal = zoneGoal(zoneResults, settings);
     const sorted = [...zoneResults].sort((a, b) => score(b.result, goal) - score(a.result, goal));
-    return sorted.find((z) => acceptable(z.result, settings)) || sorted[0];
+    return sorted[0];
 }
 
 // ---------- candidates ----------
@@ -871,9 +864,8 @@ export function rateUpgrades(raw, settings) {
             significant: confidence >= CONFIDENCE_LEVEL,
             xpDelta: xpValue(c.result, settings) - xpValue(base, settings),
             profitDelta: c.result.profit - base.profit,
-            // A change that makes you die noticeably more often is never recommended, whatever the
-            // gain – unless you accept rare deaths and it stays within that limit.
-            safe: c.result.deaths <= Math.max(base.deaths * 1.1 + 0.3, deathLimit(settings)),
+            // Deaths are counted in what it gives (the waiting): a change is judged by that alone.
+            safe: true,
             costPerHourDelta: c.result.cost - base.cost,
             deathsDelta: c.result.deaths - base.deaths,
         };

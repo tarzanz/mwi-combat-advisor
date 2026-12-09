@@ -53,7 +53,6 @@ export const COMBAT_PLAN_DEFAULTS = {
     levelDays: 7,
     setupId: "auto",
     accuracy: "normal",
-    acceptRareDeaths: false,
 };
 export const COMBAT_PLAN_DAYS = [7, 14, 30, 60, 90];
 const BLOCK_HOURS = 8;
@@ -225,8 +224,7 @@ function zonesToTry(last) {
 function rankZones(results, settings) {
     const best = pickBestZone(results, settings);
     if (!best) return { best: null, ranked: [] };
-    const fine = (z) => z.result.deaths <= (settings.acceptRareDeaths ? 0.5 : 0);
-    const ranked = [...results].sort((a, b) => (fine(b) ? 1 : 0) - (fine(a) ? 1 : 0) || xpValue(b.result, settings) - xpValue(a.result, settings));
+    const ranked = [...results].sort((a, b) => xpValue(b.result, settings) - xpValue(a.result, settings));
     return { best, ranked };
 }
 
@@ -381,7 +379,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
     if (!setup) throw new Error("No loadout to start from.");
     const keep = keeper(data, s);
     const accuracy = (name) => ({ ...ACCURACY[name] });
-    const analysisSettings = (acc) => ({ countLevels: true, goldWeight: 0, acceptRareDeaths: s.acceptRareDeaths, spending: "all", maxTier: MAX_TIER, ...accuracy(acc), keep, noSkillLevels: true });
+    const analysisSettings = (acc) => ({ countLevels: true, goldWeight: 0, spending: "all", maxTier: MAX_TIER, ...accuracy(acc), keep, noSkillLevels: true });
 
     const styled = withStyleWeapon(cloneProfile(setup.profile), data, s);
     let profile = styled.profile;

@@ -197,7 +197,6 @@ export function setupSig(profile, fight, settings) {
         fight.zoneHrid,
         fight.tier,
         Number(settings.goldWeight) || 0,
-        !!settings.acceptRareDeaths,
         !!settings.countLevels,
     ]);
 }

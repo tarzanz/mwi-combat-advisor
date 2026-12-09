@@ -132,6 +132,7 @@ try {
 
     // The Overview tab has the same button.
     await page.click(".mwia-launcher");
+    await page.click('[data-tab="overview"]');
     await page.waitForSelector('.mwia-panel [data-action="export"]', { timeout: 10000 }).catch(() => null);
     check("the Overview tab has it too", !!(await page.$('.mwia-panel [data-action="export"]')));
     await page.evaluate(() => (window.downloaded = null));

@@ -27,7 +27,6 @@ export function combatPlanOptions(settings) {
         reserve: Number(settings.cplanReserve ?? 5e6) || 0,
         charms: !!settings.cplanCharms,
         setupId: settings.cplanSetup || "auto",
-        acceptRareDeaths: !!settings.acceptRareDeaths,
     };
 }
 

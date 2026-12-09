@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.104.0" : "dev";
+    VERSION = true ? "0.105.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -864,12 +864,8 @@ function makeGoal(settings, reference) {
 function score(result, goal) {
   return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
 }
-function deathLimit(settings) {
-  return settings.acceptRareDeaths ? RARE_DEATHS_PER_HOUR : 0;
-}
 function zoneGoal(zoneResults, settings) {
-  const safe = zoneResults.filter((z) => acceptable(z.result, settings));
-  const pool = safe.length ? safe : zoneResults;
+  const pool = zoneResults;
   return makeGoal(settings, {
     xp: Math.max(...pool.map((z) => xpValue(z.result, settings))),
     gold: Math.max(...pool.map((z) => z.result.loot))
@@ -962,7 +958,7 @@ function pickBestZone(zoneResults, settings) {
   if (!zoneResults?.length) return null;
   const goal = zoneGoal(zoneResults, settings);
   const sorted = [...zoneResults].sort((a, b) => score(b.result, goal) - score(a.result, goal));
-  return sorted.find((z) => acceptable(z.result, settings)) || sorted[0];
+  return sorted[0];
 }
 function isUsefulFor(style, stats) {
   const offStyle = offStyleStats(style);
@@ -1456,9 +1452,8 @@ function rateUpgrades(raw, settings) {
       significant: confidence >= CONFIDENCE_LEVEL,
       xpDelta: xpValue(c.result, settings) - xpValue(base, settings),
       profitDelta: c.result.profit - base.profit,
-      // A change that makes you die noticeably more often is never recommended, whatever the
-      // gain – unless you accept rare deaths and it stays within that limit.
-      safe: c.result.deaths <= Math.max(base.deaths * 1.1 + 0.3, deathLimit(settings)),
+      // Deaths are counted in what it gives (the waiting): a change is judged by that alone.
+      safe: true,
       costPerHourDelta: c.result.cost - base.cost,
       deathsDelta: c.result.deaths - base.deaths
     };
@@ -1638,7 +1633,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, RARE_DEATHS_PER_HOUR, acceptable, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, outlayOf, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_game_data();
@@ -1672,8 +1667,6 @@ var init_analysis = __esm({
     };
     PHYSICAL_STATS = ["physicalAmplify", "armorPenetration"];
     MIN_GOLD_REF = 1e3;
-    RARE_DEATHS_PER_HOUR = 0.5;
-    acceptable = (result, settings) => result.deaths <= deathLimit(settings);
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
     summarize = (runs, tier, profile) => enrich(average(runs), tier, profile);
@@ -1822,8 +1815,7 @@ function zonesToTry(last) {
 function rankZones(results, settings) {
   const best = pickBestZone(results, settings);
   if (!best) return { best: null, ranked: [] };
-  const fine = (z) => z.result.deaths <= (settings.acceptRareDeaths ? 0.5 : 0);
-  const ranked = [...results].sort((a, b) => (fine(b) ? 1 : 0) - (fine(a) ? 1 : 0) || xpValue(b.result, settings) - xpValue(a.result, settings));
+  const ranked = [...results].sort((a, b) => xpValue(b.result, settings) - xpValue(a.result, settings));
   return { best, ranked };
 }
 function purchaseOf(pick) {
@@ -1946,7 +1938,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
   if (!setup) throw new Error("No loadout to start from.");
   const keep = keeper(data, s);
   const accuracy = (name) => ({ ...ACCURACY[name] });
-  const analysisSettings = (acc) => ({ countLevels: true, goldWeight: 0, acceptRareDeaths: s.acceptRareDeaths, spending: "all", maxTier: MAX_TIER, ...accuracy(acc), keep, noSkillLevels: true });
+  const analysisSettings = (acc) => ({ countLevels: true, goldWeight: 0, spending: "all", maxTier: MAX_TIER, ...accuracy(acc), keep, noSkillLevels: true });
   const styled = withStyleWeapon(cloneProfile(setup.profile), data, s);
   let profile = styled.profile;
   let coins = Math.max(0, Number(input.coins) || 0) - (styled.starter?.cost || 0);
@@ -2197,8 +2189,7 @@ var init_combat_plan = __esm({
       // charms put their XP into one skill
       levelDays: 7,
       setupId: "auto",
-      accuracy: "normal",
-      acceptRareDeaths: false
+      accuracy: "normal"
     };
     COMBAT_PLAN_DAYS = [7, 14, 30, 60, 90];
     BLOCK_HOURS = 8;

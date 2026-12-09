@@ -28,10 +28,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   drink cost), or a mix. Both are measured as a share of a reference (your current setup, or the best zone), so the
   slider simply weights them. Running costs are part of profit, so expensive drinks drop out under a gold focus by
   themselves. Moving the slider re-ranks instantly without simulating again.
-- **Accept rare deaths** – by default a zone or upgrade counts only if you never die in the simulation. Tick this to
-  accept up to 0.5 deaths/h; a death costs 150 s of waiting, which XP/h and profit already include, so a harder zone
-  can be worth it. Re-ranks instantly. Zones where you kill faster than monsters spawn (max one encounter per 3 s)
-  are marked ⏱ – upgrades hardly help there; a higher tier does.
+- **Deaths** – a death costs 150 s of waiting, which XP/h, levels and profit already count, so a zone or upgrade where
+  you die now and then is judged by what it gives like any other (the deaths an hour are shown, ☠). Zones where you
+  kill faster than monsters spawn (max one encounter per 3 s) are marked ⏱ – upgrades hardly help there; a higher tier does.
 - **Where to fight** – simulates your current setup in every combat zone (tier 0 up to the chosen max tier) and
   recommends the zone with the most XP/h where you never die. Also shows estimated profit/day.
 - **Upgrades** – tries one change at a time (every magic weapon, armour piece, jewellery, pouch, charm – including
@@ -373,7 +372,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   Loadouts*), never the combat window's own abilities and consumables beside it. With
   that loadout open it simulates it in the queued zone and tier by itself – abilities you know (no books to buy),
   their order, drinks and food, a round at a time: each round puts in what is sure to help and the next starts from
-  there, at most 3 rounds, with the Upgrades tab's focus and *Accept rare deaths*, always at the *Fast* accuracy.
+  there, at most 3 rounds, with the Upgrades tab's focus, always at the *Fast* accuracy.
   To keep a full loadout quick, a round first measures the loadout without each of its abilities, drinks and food,
   and then tries new ones in an empty slot, in place of one of their kind, or in place of the weakest; drinks that
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
@@ -818,6 +817,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   each with what a day (24 h) at that fight's pace gives. Tapped: the loot item by item, the food and drinks, the XP
   per skill and the time. Above the jobs, **Fights in this log** adds all the log's fights together: time, net coins
   and XP, and a day of fighting at their pace per skill.
+- **Tabs** – Skilling, 📈 Plan and ⚔ Plan first (the panel opens on Skilling), then Overview, Where to fight,
+  Upgrades, 📊 Progress, Market, Labyrinth and Guide.
 - **Phones** – on a narrow screen the panel fills the screen, its tabs sit at the bottom (in reach of a thumb) and wide tables turn into one card per row. On touch
   screens a tap shows the hints that a mouse would show on hover (dotted underline), the round **🧭** button (44 px on a
   touch screen, 36 px with a mouse) can be
