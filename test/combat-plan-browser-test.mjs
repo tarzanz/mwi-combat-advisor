@@ -10,6 +10,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { freePort } from "./free-port.js";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
 import { CART_SHIM } from "./cart-shim.js";
@@ -154,9 +155,9 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const KEY = "pi-key-".repeat(5);
-const PI_PORT = 20000 + Math.floor(Math.random() * 20000);
+const PI_PORT = await freePort();
 const piUrl = `http://127.0.0.1:${PI_PORT}`;
-const pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1", MWIA_LOG_REQUESTS: "0", MWIA_COMBAT_PLAN_RUNNER: "/dev/null" }, stdio: ["ignore", "ignore", "inherit"] });
+const pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1", MWIA_IGNORE_LOAD: "1", MWIA_LOG_REQUESTS: "0", MWIA_COMBAT_PLAN_RUNNER: "/dev/null" }, stdio: ["ignore", "ignore", "inherit"] });
 for (let k = 0; k < 50 && !(await fetch(piUrl + "/status").then((r) => r.ok).catch(() => false)); k++) await new Promise((r) => setTimeout(r, 100));
 const link = `${origin}/#mwia-pi=${Buffer.from(JSON.stringify({ u: piUrl, k: KEY })).toString("base64url")}`;
 

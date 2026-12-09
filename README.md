@@ -919,6 +919,7 @@ npm install
 npm run build                                   # -> dist/mwi-combat-advisor.user.js
 npm test -- engine/data path/to/marketplace.json          # analysis logic in Node
 node test/browser-test.mjs path/to/marketplace.json /tmp [mwitools.user.js]  # full userscript in headless Firefox
+#   (a marketplace.json: the game's /game_data/marketplace.json, or a Pi hour file gunzipped – pi/data/raw/<day>/<time>.json.gz)
 node test/train-browser-test.mjs /tmp                     # plan train against a mock planning tab and game
 node test/skilling-browser-test.mjs /tmp                  # Skilling tab against a mock game and market
 node test/price-history-test.mjs                          # price-history maths in Node

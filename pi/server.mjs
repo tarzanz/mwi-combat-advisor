@@ -19,7 +19,9 @@
 // MWIA_DATA (default /data), PORT (default 8787), MWIA_MARKET_URL, MWIA_ORIGINS
 // (the game's sites allowed to read, comma separated), MWIA_ORDERS (1: take your
 // devices' order events, job results and purchases, Labyrinth attempts, and the 📈 plan), MWIA_LOG_REQUESTS (0: don't log each request; the key is never logged),
-// MWIA_LAB_COMBAT_HOUR (the hour, UTC, of the nightly Labyrinth combat run; default 3), MWIA_LAB_COMBAT_WORKERS (its threads; default 3 while 500 MB of swap is free, else 2).
+// MWIA_LAB_COMBAT_HOUR (the hour, UTC, of the nightly Labyrinth combat run; default 3), MWIA_LAB_COMBAT_WORKERS (its threads; default 3 while 500 MB of swap is free, else 2),
+// MWIA_IGNORE_LOAD (1: the heavy jobs don't wait for a loaded machine – for the tests, where the browser
+// and the simulations load the computer past its cores and the plan would wait 10 minutes).
 
 import http from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -106,12 +108,13 @@ function serve() {
     const prefs = ORDERS ? openPrefsStore(DATA) : null;
     const progress = ORDERS ? openProgressStore(DATA) : null;
     // The heavy jobs (the plan, the Labyrinth runs) go one at a time.
-    const plans = ORDERS ? openPlanStore(DATA, { typical: store.typical, log, gate: oneAtATime }) : null;
+    const load = process.env.MWIA_IGNORE_LOAD === "1" ? { busy: () => false } : {};
+    const plans = ORDERS ? openPlanStore(DATA, { typical: store.typical, log, gate: oneAtATime, ...load }) : null;
     const labyrinthSim = ORDERS ? openLabyrinthSim(DATA, { log, gate: oneAtATime }) : null;
     const combatHour = Number.isFinite(Number(process.env.MWIA_LAB_COMBAT_HOUR)) && process.env.MWIA_LAB_COMBAT_HOUR !== "" ? Number(process.env.MWIA_LAB_COMBAT_HOUR) : 3;
-    const labyrinthCombat = ORDERS ? openLabyrinthCombat(DATA, { log, gate: oneAtATime, hour: combatHour }) : null;
+    const labyrinthCombat = ORDERS ? openLabyrinthCombat(DATA, { log, gate: oneAtATime, hour: combatHour, ...load }) : null;
     // The ⚔ combat plan: the same night, after the Labyrinth run (its loadouts and game data).
-    const combatPlan = ORDERS ? openCombatPlan(DATA, { log, gate: oneAtATime, hour: combatHour }) : null;
+    const combatPlan = ORDERS ? openCombatPlan(DATA, { log, gate: oneAtATime, hour: combatHour, ...load }) : null;
     const health = { lastFetch: null, lastError: null };
 
     async function poll() {

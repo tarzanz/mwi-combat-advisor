@@ -3,7 +3,7 @@
 // for all), the members still to read, 🛒 Materials with each book and its
 // price, and ⛓ Run chain with every book bought.
 // Usage: node test/alchemy-pool-browser-test.mjs <screenshot-dir>
-// BROWSER_PATH picks the browser (Chromium).
+// BROWSER_PATH picks the browser (Firefox by default, or Chromium).
 import { readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -69,7 +69,8 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const book = (id, asks) => ({ type: "market_item_order_books_updated", marketItemOrderBooks: { itemHrid: `/items/${id}`, orderBooks: [{ asks: asks.map(([price, quantity]) => ({ price, quantity })), bids: [{ price: 800, quantity: 5 }] }] } });
 
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
-const browser = await puppeteer.launch({ browser: "chrome", executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+const firefox = /firefox/.test(executablePath);
+const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, args: firefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
 const ROW = '.mwia-skill-row[data-hrid="/actions/alchemy/transmute#pool:/items/aqua_arrow"]';
 try {
     const page = await browser.newPage();

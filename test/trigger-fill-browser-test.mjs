@@ -1,6 +1,6 @@
 // Filling in the game's Combat Triggers window through its own controls, against a stand-in
 // built like the game's (MUI selects that open on mousedown, + Condition, 🗑, a number field).
-// Usage: BROWSER_PATH=<chromium> node test/trigger-fill-browser-test.mjs [screenshot-dir]
+// Usage: [BROWSER_PATH=<firefox or chromium>] node test/trigger-fill-browser-test.mjs [screenshot-dir]
 import { build } from "esbuild";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
@@ -70,7 +70,9 @@ row(["/combat_trigger_dependencies/self", "/combat_trigger_conditions/missing_hp
 document.getElementById("add").addEventListener("click", () => row(["/combat_trigger_dependencies/targeted_enemy", "/combat_trigger_conditions/current_hp", "/combat_trigger_comparators/greater_than_equal", "1"]));
 </script></body>`;
 
-const browser = await puppeteer.launch({ executablePath: process.env.BROWSER_PATH, headless: true, args: ["--no-sandbox"] });
+const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
+const firefox = /firefox/.test(executablePath);
+const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, args: firefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
 try {
     const page = await browser.newPage();
     await page.setContent(page$);

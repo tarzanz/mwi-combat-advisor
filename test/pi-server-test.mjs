@@ -4,6 +4,7 @@
 // CORS, gzip and the link that connects a browser – and, switched on, the order
 // events devices send, and the CSV with what sold every hour.
 // Usage: node test/pi-server-test.mjs
+import { freePort } from "./free-port.js";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
@@ -77,7 +78,7 @@ let marketHour = HOURS + 5;
 const market = http.createServer((req, res) => res.end(marketFile(marketHour)));
 await new Promise((r) => market.listen(0, "127.0.0.1", r));
 const KEY = "k".repeat(30);
-const PORT = 20000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const env = { ...process.env, MWIA_KEY: KEY, MWIA_DATA: dataDir, PORT: String(PORT), MWIA_MARKET_URL: `http://127.0.0.1:${market.address().port}/`, MWIA_ORIGINS: "https://www.milkywayidle.com", MWIA_ORDERS: "1" };
 const server = spawn("node", [path.join(root, "pi/server.mjs")], { env, stdio: ["ignore", "pipe", "inherit"] });
 const base = `http://127.0.0.1:${PORT}`;

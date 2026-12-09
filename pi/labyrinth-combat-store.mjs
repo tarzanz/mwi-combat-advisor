@@ -21,7 +21,9 @@ import { characterKey } from "./plan-store.mjs";
 export const MAX_COMBAT_BYTES = 3 * 1024 * 1024;
 export const MAX_COMBAT_DATA_BYTES = 8 * 1024 * 1024;
 const here = path.dirname(new URL(import.meta.url).pathname);
-const RUNNER = path.join(here, "..", "dist", "pi-labyrinth-combat.mjs");
+// MWIA_LAB_COMBAT_RUNNER: another runner (the 📈 plan's browser test runs an empty one, so the first
+// sync's run doesn't hold up the plan behind it).
+const RUNNER = process.env.MWIA_LAB_COMBAT_RUNNER || path.join(here, "..", "dist", "pi-labyrinth-combat.mjs");
 const HEAP_MB = 384;
 const LOWEST = 19;
 const DAY_MS = 24 * 3600 * 1000;

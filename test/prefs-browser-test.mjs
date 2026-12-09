@@ -3,13 +3,14 @@
 // keeps what only suits it (accuracy, the skill shown); a change on one device
 // reaches the other – the focus slider, the items you keep, the inventory's sort.
 // Usage: node test/prefs-browser-test.mjs <screenshot-dir>
-// BROWSER_PATH picks the browser (Chromium).
+// BROWSER_PATH picks the browser (Firefox by default, or Chromium).
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { freePort } from "./free-port.js";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
 
@@ -67,10 +68,10 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 
 // The Pi, with a focus set earlier on another device.
 const KEY = "pi-key-".repeat(5);
-const PI_PORT = 20000 + Math.floor(Math.random() * 20000);
+const PI_PORT = await freePort();
 const piUrl = `http://127.0.0.1:${PI_PORT}`;
 const piData = mkdtempSync(path.join(process.env.TMPDIR || tmpdir(), "mwia-prefs-pi-"));
-const pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1" }, stdio: "ignore" });
+const pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1", MWIA_IGNORE_LOAD: "1" }, stdio: "ignore" });
 const auth = { Authorization: `Bearer ${KEY}` };
 check("the Pi runs", await until(async () => !!(await fetch(piUrl + "/status").then((r) => r.json()).catch(() => null))?.newest, 8000));
 const piPrefs = () => fetch(`${piUrl}/prefs`, { headers: auth }).then((r) => r.json()).then((j) => j.prefs);
@@ -79,7 +80,8 @@ check("the Pi takes settings", seeded.ok && seeded.prefs.v["s.skillingGold"] ===
 const link = `${origin}/#mwia-pi=${Buffer.from(JSON.stringify({ u: piUrl, k: KEY })).toString("base64url")}`;
 
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
-const browser = await puppeteer.launch({ browser: "chrome", executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+const firefox = /firefox/.test(executablePath);
+const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, args: firefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
 const errors = [];
 async function device(seed) {
     const context = await browser.createBrowserContext();
@@ -97,7 +99,12 @@ async function device(seed) {
 }
 const settingsOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings") || "{}"));
 const focus = (page) => page.evaluate(() => document.querySelector('[data-setting="skillingGold"]')?.value);
-const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+// Back on the page: its tab to the front (in Firefox the other tab is hidden, and a hidden page
+// doesn't read the Pi), then the event the script listens for.
+const comeBack = async (page) => {
+    await page.bringToFront();
+    return page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+};
 async function openSkilling(page) {
     await page.click(".mwia-launcher");
     await page.waitForSelector('[data-tab="skilling"]');
@@ -134,7 +141,8 @@ try {
     check("the Pi has B's sort", await until(async () => (await piPrefs()).v.invSort === "off"));
     await wait(5500);
     await comeBack(a);
-    check("A's inventory follows", await until(() => a.evaluate(() => localStorage.getItem("mwia-inv-sort") === "off" && document.querySelector('.mwia-inv-sort [data-inv-sort="off"]')?.classList.contains("mwia-on"))));
+    const sortOf = (page) => page.evaluate(() => ({ stored: localStorage.getItem("mwia-inv-sort"), buttons: [...document.querySelectorAll(".mwia-inv-sort [data-inv-sort]")].map((b) => b.dataset.invSort + (b.classList.contains("mwia-on") ? "*" : "")).join() }));
+    check("A's inventory follows", await until(async () => { const v = await sortOf(a); return v.stored === "off" && v.buttons.includes("off*"); }), JSON.stringify(await sortOf(a)));
 
     p = await piPrefs();
     check("A's accuracy never reached the Pi", !("s.accuracy" in p.v));

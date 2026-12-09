@@ -162,7 +162,8 @@ try {
     await page.click('[data-tab="labyrinth"]');
     const intro = await body(page);
     check("the tab explains the room rules", /no food or drinks/.test(intro) && /2 minutes/.test(intro), intro.slice(0, 200));
-    check("the crate chosen in the game is offered", /As chosen in the game \(Basic\)/.test(intro));
+    // A select's options aren't in Firefox's innerText: read the page's text.
+    check("the crate chosen in the game is offered", /As chosen in the game \(Basic\)/.test(await domText(page)));
 
     check("both saved loadouts are listed", /Loadouts: Magic, Ranged/.test(intro), intro.match(/Loadouts:[^\n]*/)?.[0]);
 

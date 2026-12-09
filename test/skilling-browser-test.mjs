@@ -211,6 +211,13 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 
 let failures = 0;
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); if (!ok) failures++; };
+// read() again until ok(value) or ms pass: what the page shows after a game message comes a few
+// scans later (250 ms each, more on a loaded computer). Returns the last value read.
+const settle = async (read, ok, ms = 3000) => {
+    let value = await read();
+    for (const end = Date.now() + ms; !ok(value) && Date.now() < end; value = await read()) await new Promise((r) => setTimeout(r, 100));
+    return value;
+};
 
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
 const firefox = /firefox/.test(executablePath);
@@ -536,12 +543,11 @@ try {
 
     // XP focus: the list ranks by XP, and the best teas follow.
     await page.$eval('[data-setting="skillingGold"]', (input) => { input.value = "0"; input.dispatchEvent(new Event("change", { bubbles: true })); });
-    await new Promise((r) => setTimeout(r, 100));
-    const xpRows = await rows(page);
     const expXp = expectRank(character, { skill: "tailoring", goldWeight: 0 }).available;
     // XP within the coins: a job they keep short counts for its share of the hours.
     const byXp = [...expXp].filter((e) => e.valid).sort((a, b) => b.xpPerDay * (b.suggestion?.fill ?? 1) - a.xpPerDay * (a.suggestion?.fill ?? 1))[0];
-    check("XP focus ranks by XP", xpRows[0]?.name === expXp[0].action.name && expXp[0].hrid === byXp.hrid && /XP only/.test(await page.$eval(".mwia-focus-text", (n) => n.textContent)), `${xpRows[0]?.name} vs ${byXp.action.name}`);
+    const xpView = await settle(async () => ({ top: (await rows(page))[0]?.name, focus: await page.$eval(".mwia-focus-text", (n) => n.textContent) }), (v) => v.top === expXp[0].action.name && /XP only/.test(v.focus));
+    check("XP focus ranks by XP", xpView.top === expXp[0].action.name && expXp[0].hrid === byXp.hrid && /XP only/.test(xpView.focus), `${xpView.top} vs ${expXp[0].action.name} (by XP ${byXp.action.name}); ${xpView.focus.slice(0, 60)}`);
     // Count levels: the same XP is worth more levels in a low skill; rows show levels a day.
     await page.$eval('[data-setting="countLevels"]', (n) => { n.checked = true; n.dispatchEvent(new Event("change", { bubbles: true })); });
     await new Promise((r) => setTimeout(r, 100));
@@ -737,7 +743,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice button").length === 5, { timeout: 4000 }).catch(() => null);
     await page.click('.listing-modal [data-listprice="1"]');
     await page.waitForFunction(() => /^500 bid higher/.test(document.querySelector(".listing-modal .mwia-listprice-info")?.textContent || ""), { timeout: 3000 }).catch(() => null);
-    const buyBox = await listingBox();
+    const buyBox = await settle(listingBox, (b) => b.price === "1004" && /^500 bid higher/.test(b.info), 5000);
     check("buy listing: one step over the bid wall", JSON.stringify(buyBox.buttons) === JSON.stringify(["Match 1,040", "Wall > 1,000", "<1h —", "<8h —", "<24h —"]) && buyBox.price === "1004" && /^500 bid higher/.test(buyBox.info), JSON.stringify(buyBox));
     await page.evaluate(() => document.querySelector(".listing-modal").remove());
     {
@@ -753,7 +759,7 @@ try {
         const shortLimit = limit >= 1e4 ? null : limit.toLocaleString("en-US");
         check("🧭 Profit: the material's limit for the top job using it", profit.text.includes(`keeps 5% on ${jobs[0].action.name}`) && (!shortLimit || profit.text.includes(`≤ ${shortLimit}`)) && /listed at or under it now are bought at once|Nobody lists it that cheap now/.test(profit.title), `${limit} ${JSON.stringify(profit)}`);
         await page.click(".listing-modal .mwia-listprice-limit");
-        await page.waitForFunction((limit) => { const p = Number(document.querySelector(".listing-modal .MarketplacePanel_priceInputs__x .field").textContent.replace(/\s/g, "")); return p <= limit && p > limit - 4; }, { timeout: 6000 }, limit).catch(() => null);
+        await page.waitForFunction((limit) => { const p = Number(document.querySelector(".listing-modal .MarketplacePanel_priceInputs__x .field").textContent.replace(/\s/g, "")); return p <= limit && p > limit - 4; }, { timeout: 15000 }, limit).catch(() => null);
         const set = Number((await listingBox()).price);
         check("🧭 Profit: the highest valid price at or under the limit", set <= limit && set > limit - 4, `${set} vs ${limit}`);
         await page.screenshot({ path: path.join(shotDir, "skilling-10b-profit-limit.png") });
@@ -1115,7 +1121,7 @@ try {
         await page.evaluate(() => { window.noCatalystMethod = false; document.querySelector(".lvl")?.remove(); });
         // Enhancing: protection from +3 with a copy of the item (one in the inventory).
         await pressLevel({ kind: "enhance", item: LONE, value: "8", protect: LONE, protectFrom: "3" });
-        const guarded = await page.evaluate(() => ({ item: window.protectionItem, from: window.protectFrom, target: window.enhanceTarget }));
+        const guarded = await settle(() => page.evaluate(() => ({ item: window.protectionItem, from: window.protectFrom, target: window.enhanceTarget })), (v) => v.item && v.from !== undefined && v.target !== undefined, 5000);
         check("protection: the item and the +level go in", guarded.item === `1::/item_locations/inventory::${LONE}::0` && guarded.from === "3" && guarded.target === "8", JSON.stringify(guarded));
         await page.evaluate(() => { document.querySelector(".lvl")?.remove(); document.getElementById("slot-test")?.remove(); });
         // Decomposing an enhanced item: the copy at that +level goes in.
@@ -1324,8 +1330,13 @@ try {
         // ➖ shrinks the panel to a 🧪 icon with the progress; it follows the game, and a tap opens the panel again.
         const icon = () => page.evaluate(() => { const b = document.querySelector(".mwia-loop-icon"); return b ? { shown: !b.classList.contains("mwia-hidden"), count: b.querySelector(".mwia-loop-count")?.textContent, alert: b.classList.contains("mwia-has-alert"), panel: !document.querySelector(".mwia-loop").classList.contains("mwia-hidden") } : null; });
         check("no 🧪 icon while the panel is open", (await icon())?.shown === false);
-        await page.click('.mwia-loop [data-loop="minimize"]');
-        check("➖ shrinks the panel to a 🧪 icon with the progress", JSON.stringify(await icon()) === JSON.stringify({ shown: true, count: "2/3", alert: false, panel: false }), JSON.stringify(await icon()));
+        // The panel is drawn anew as the game's messages come: look up and click in one go (a handle
+        // found first can be gone by the click).
+        const tap = (selector) => page.evaluate((sel) => document.querySelector(sel).click(), selector);
+        await tap('.mwia-loop [data-loop="minimize"]');
+        const shrunk = JSON.stringify({ shown: true, count: "2/3", alert: false, panel: false });
+        const small = await settle(icon, (v) => JSON.stringify(v) === shrunk);
+        check("➖ shrinks the panel to a 🧪 icon with the progress", JSON.stringify(small) === shrunk, JSON.stringify(small));
         if (MOBILE) await page.screenshot({ path: path.join(shotDir, "skilling-13a-loop-icon.png") });
         await sendAll({ type: "actions_updated", endCharacterActions: [job(7003)] });
         lp = await panel();
@@ -1333,9 +1344,13 @@ try {
         // They end at the target: the +0 gone, three at +target.
         await sendAll({ type: "items_updated", endCharacterItems: [stock(zeroHash, 0, 0), stock(plusHash, plus, 3)] });
         await sendAll({ type: "actions_updated", endCharacterActions: [job(7001, { isDone: true }), job(7002, { isDone: true }), job(7003, { isDone: true })] });
-        check("…the icon follows the game, and has a dot when the +target waits", JSON.stringify(await icon()) === JSON.stringify({ shown: true, count: `+${plus}`, alert: true, panel: false }), JSON.stringify(await icon()));
-        await page.click(".mwia-loop-icon");
-        check("…a tap on it opens the panel again", JSON.stringify(await icon()) === JSON.stringify({ shown: false, count: `+${plus}`, alert: true, panel: true }), JSON.stringify(await icon()));
+        const waiting = JSON.stringify({ shown: true, count: `+${plus}`, alert: true, panel: false });
+        const followed = await settle(icon, (v) => JSON.stringify(v) === waiting);
+        check("…the icon follows the game, and has a dot when the +target waits", JSON.stringify(followed) === waiting, JSON.stringify(followed));
+        await tap(".mwia-loop-icon");
+        const reopenedWant = JSON.stringify({ shown: false, count: `+${plus}`, alert: true, panel: true });
+        const reopened = await settle(icon, (v) => JSON.stringify(v) === reopenedWant);
+        check("…a tap on it opens the panel again", JSON.stringify(reopened) === reopenedWant, JSON.stringify(reopened));
         lp = await panel();
         check("…all done: 🧪 Decompose the +target", lp.now === `3 × +${plus} ready to decompose` && lp.buttons.join() === `🧪 Decompose 3 × +${plus}` && /3 jobs done/.test(lp.text), JSON.stringify(lp));
         await page.screenshot({ path: path.join(shotDir, "skilling-13b-loop-decompose.png") });
@@ -1350,7 +1365,7 @@ try {
         // Kept over a reload of the page's data.
         const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mwia-loop:")).map((k) => JSON.parse(localStorage.getItem(k))));
         check("…kept in the browser", stored.length === 1 && stored[0].queued === 3 && stored[0].decompose?.count === 3, JSON.stringify(stored));
-        await page.click('.mwia-loop [data-loop="end"]');
+        await tap('.mwia-loop [data-loop="end"]');
         check("✕ ends the loop, no icon either", await page.$eval(".mwia-loop", (n) => n.classList.contains("mwia-hidden")) && (await icon())?.shown === false);
         await sendAll({ type: "actions_updated", endCharacterActions: [{ id: 7010, actionHrid: "/actions/alchemy/decompose", primaryItemHash: gameHash(plus), isDone: true }] });
         await sendAll({ type: "items_updated", endCharacterItems: [stock(plusHash, plus, 0), stock(zeroHash, 0, own?.count || 0)] });
@@ -1486,8 +1501,8 @@ try {
         // Ended: what you still have stays marked; the panel is gone.
         await page.evaluate(() => document.querySelector('.mwia-achain [data-achain="end"]').click());
         await sendAll({ type: "items_updated", endCharacterItems: [{ ...inv(HEAL, 0) }] });
-        await new Promise((r) => setTimeout(r, 400));
-        const left = await page.evaluate(() => ({ hidden: document.querySelector(".mwia-achain").classList.contains("mwia-hidden"), fa: document.querySelector('.Inventory_itemGrid__t [data-id="flame_arrow"] .mwia-dot')?.className || "", heal: document.querySelector('.Inventory_itemGrid__t [data-id="heal"] .mwia-dot')?.className || "" }));
+        const readLeft = () => page.evaluate(() => ({ hidden: document.querySelector(".mwia-achain").classList.contains("mwia-hidden"), fa: document.querySelector('.Inventory_itemGrid__t [data-id="flame_arrow"] .mwia-dot')?.className || "", heal: document.querySelector('.Inventory_itemGrid__t [data-id="heal"] .mwia-dot')?.className || "" }));
+        const left = await settle(readLeft, (v) => v.hidden && /alchemy/.test(v.fa) && v.heal === "");
         check("ended: the panel goes, what you still have stays marked (none once used up)", left.hidden && /alchemy/.test(left.fa) && left.heal === "", JSON.stringify(left));
         await page.evaluate(() => document.querySelector(".Inventory_itemGrid__t")?.remove());
     }

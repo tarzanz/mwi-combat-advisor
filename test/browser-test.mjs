@@ -264,9 +264,11 @@ try {
         check("enhanced item keeps its level", enhancedBtn < 0 || cart.some((c) => /\+[1-9]\d*:1$/.test(c)));
         await page.screenshot({ path: path.join(shotDir, "5-cart.png") });
     } else {
+        // Without MWITools the script's own 🛒 cart takes it (since v0.98.0).
         await page.click(".mwia-plan .mwia-cart-btn");
-        await page.waitForSelector(".mwia-notice-bad", { timeout: 5000 });
-        check("without MWITools a click explains why", /cart was not found/.test(await page.$eval(".mwia-notice", (n) => n.textContent)));
+        await page.waitForSelector(".mwia-notice-ok, .mwia-notice-warn, .mwia-notice-bad", { timeout: 5000 }).catch(() => null);
+        const own = await page.$eval(".mwia-notice", (n) => ({ ok: n.classList.contains("mwia-notice-ok"), text: n.textContent })).catch(() => ({ ok: false, text: "" }));
+        check("without MWITools the purchases go in the script's own cart", own.ok && /^Shopping cart: added /.test(own.text), JSON.stringify(own));
     }
     // Abilities & triggers only: no gear, house rooms or consumables, and a good deal quicker.
     const t1 = Date.now();

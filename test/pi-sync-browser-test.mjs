@@ -11,6 +11,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { freePort } from "./free-port.js";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
 import { openStore } from "../pi/history-store.mjs";
@@ -88,11 +89,11 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 
 // The Pi: the game page is its one allowed origin; it fetches the same market file.
 const KEY = "pi-key-".repeat(5);
-const PI_PORT = 20000 + Math.floor(Math.random() * 20000);
+const PI_PORT = await freePort();
 const piUrl = `http://127.0.0.1:${PI_PORT}`;
 let pi = null;
 async function startPi() {
-    pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1", MWIA_LAB_RUNS: "200", MWIA_LAB_COMBAT_WORKERS: "1" }, stdio: "ignore" });
+    pi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: piData, PORT: String(PI_PORT), MWIA_MARKET_URL: `${origin}/game_data/marketplace.json`, MWIA_ORIGINS: origin, MWIA_ORDERS: "1", MWIA_IGNORE_LOAD: "1", MWIA_LAB_RUNS: "200", MWIA_LAB_COMBAT_WORKERS: "1" }, stdio: "ignore" });
     const want = new Date((fileHour * 3600 + 360) * 1000).toISOString();
     for (let k = 0; k < 50; k++) {
         const st = await fetch(piUrl + "/status").then((r) => r.json()).catch(() => null);
@@ -133,7 +134,13 @@ const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome"
 try {
     const page = await browser.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    // Firefox reports every request to the Pi while the test has it stopped as a page error
+    // ("CORS request did not succeed": no answer at all); the box saying so is checked below.
+    // Any other CORS error (a header missing, say) still counts.
+    const piDown = (text) => text.includes(piUrl) && text.includes("(Reason: CORS request did not succeed)");
+    page.on("pageerror", (e) => {
+        if (!piDown(String(e))) errors.push(String(e));
+    });
     // A room check kept from before, as "Check the rooms" keeps it: the run simulation starts from it.
     const labCheck = { at: Date.now() - 3600000, monsters: Object.values(clientData.combatMonsterDetailMap).filter((x) => x.isLabyrinthMonster).map((x, i) => ({ hrid: x.hrid, setupId: "equipped", setupName: i % 2 ? "Magic" : "Ranged", safe: 40, curve: [5, 40, 80, 120, 200].map((level) => ({ level, attempts: 20, wins: level <= 40 ? 20 : level <= 80 ? 10 : 0 })) })) };
     await page.evaluateOnNewDocument((check) => {
@@ -341,19 +348,25 @@ try {
     await page.waitForFunction(() => /can't be reached/.test(document.querySelector(".mwia-history")?.textContent || ""), { timeout: 8000 }).catch(() => null);
     const down = await page.$eval(".mwia-history", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
     check("the Pi down: the box says so", /Your Pi can't be reached \(.+\); last read \d\d?:\d\d( [AP]M)?\. Prices saved on this device fill in meanwhile\./.test(down), down.slice(-200));
-    // Opening the Skilling tab fetches the market file, as always.
-    await page.click(".mwia-launcher");
-    await page.click('[data-tab="skilling"]');
-    await page.waitForSelector(".mwia-skill-row", { timeout: 8000 }).catch(() => null);
-    await page.waitForFunction(async (want) => {
+    // A page reads the market file within 15 s of loading (FIRST_COLLECT_MS), then keeps its prices
+    // for 30 minutes: this page read it long ago (the Labyrinth's steps take longer), so opening a
+    // tab here wouldn't read it again. The game opened in another tab does; it saves into the same
+    // history (this page keeps its marketplace box for the steps below).
+    const other = await browser.newPage();
+    other.on("pageerror", (e) => {
+        if (!piDown(String(e))) errors.push(String(e));
+    });
+    await other.goto(origin + "/");
+    await other.waitForFunction(async (want) => {
         const req = indexedDB.open("mwia-price-history", 1);
         return await new Promise((resolve) => (req.onsuccess = () => {
             const get = req.result.transaction("hourly").objectStore("hourly").get(want);
             get.onsuccess = () => resolve(!!get.result);
         }));
-    }, { timeout: 8000, polling: 300 }, H + 2).catch(() => null);
+    }, { timeout: 30000, polling: 500 }, H + 2).catch(() => null);
+    await other.close();
     st = await decoded(page);
-    check("while the Pi is down this browser saves the hour itself", st.price(BOOTS, H + 2) === 702 && st.pi?.hour === H + 1);
+    check("while the Pi is down this browser saves the hour itself", st.price(BOOTS, H + 2) === 702 && st.pi?.hour === H + 1, JSON.stringify({ price: st.price(BOOTS, H + 2), piHour: st.pi?.hour === undefined ? null : st.pi.hour - H }));
     await page.click(".mwia-header [data-action=close]").catch(() => null);
 
     // Unlinked: the link is forgotten, the history stays.
@@ -369,7 +382,7 @@ try {
     const day = Math.floor(H / 24) - 16;
     const stale = openStore(staleDir);
     for (let k = 0; k < 6; k++) stale.addFile(piFile(day * 24 + k, 900));
-    const STALE_PORT = PI_PORT + 1;
+    const STALE_PORT = await freePort();
     const stalePi = spawn("node", [path.join(root, "pi/server.mjs")], { env: { ...process.env, MWIA_KEY: KEY, MWIA_DATA: staleDir, PORT: String(STALE_PORT), MWIA_MARKET_URL: "http://127.0.0.1:1/", MWIA_ORIGINS: origin }, stdio: "ignore" });
     try {
         await page.evaluate(({ day, i, count }) => new Promise((resolve) => {
