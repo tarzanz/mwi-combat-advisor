@@ -16,6 +16,14 @@
 //   reach (best levels a coin first, buildPlan) and is judged by the levels it gives by the
 //   end (fewer combat blocks, a faster rate) plus levelDays of the rate at the end. Coins
 //   never go below the reserve.
+// - The rate a shopping list gives is measured with all of it on (the gains overlap: faster
+//   kills run into the spawns, say), not the gains of its parts added up. As the sum seldom
+//   falls short of the measure, it bounds it: the choices are measured best sum first, until
+//   one measured beats every sum left (chooseSkilling) – one or two lists a checkpoint.
+// - Fight first: when the coins at hand buy something, skilling first must be worth more than
+//   skilling at the next checkpoint instead: what you can buy now gives under half of what the
+//   list after skilling gives, or the wait would cost over 1% of the plan. Else skilling waits
+//   (it seldom matters when you skill, much when you start fighting).
 // - A purchase has to be worth it, so the plan doesn't swing on small gains from night to
 //   night: a coin is worth the skilling it spares (a purchase must give more levels than
 //   fighting for the time its price takes to earn), anything bought must give at least 1%
@@ -32,7 +40,7 @@
 //   have earned in the combat blocks.
 
 import { askPrice, getClientData } from "./game-data.js";
-import { analyzeUpgrades, analyzeZones, applyPlan, buildPlan, pickBestZone, rateUpgrades, simulateVariants, xpValue, ACCURACY } from "./analysis.js";
+import { analyzeUpgrades, analyzeZones, applyPlan, buildPlan, pickBestZone, rateUpgrades, score, simulateVariants, xpValue, ACCURACY } from "./analysis.js";
 import { COMBAT_SKILLS, cloneProfile, equip, meetsRequirements, styleOfItem, styleSkills, weaponOf } from "./profile.js";
 import { experienceOf, fractionalLevel } from "./levels.js";
 
@@ -58,6 +66,10 @@ const BLOCKS_A_DAY = 24 / BLOCK_HOURS;
 const MIN_GAIN = 0.01;
 const SWAP_MIN_GAIN = 0.02;
 const RESALE_SHARE = 0.8;
+// Fight first (see the top): skilling first only when what the coins at hand buy is under
+// FIGHT_FIRST_SHARE of what skilling first adds, or the wait costs over FIGHT_FIRST_LOSS.
+const FIGHT_FIRST_SHARE = 0.5;
+const FIGHT_FIRST_LOSS = 0.01;
 const CHECKPOINTS = 10;
 const MAX_TIER = 5;
 const ZONES_KEPT = 10; // zones looked at again at a later checkpoint (and the tier above each)
@@ -248,6 +260,77 @@ function planGain(plan) {
     return gain;
 }
 
+// How many changes a shopping list makes; with one or none its sum is its measure already.
+function changesOf(plan) {
+    return plan.picks.length + [plan.drink, plan.food, plan.order].filter(Boolean).length + (plan.triggers?.length || 0);
+}
+
+// The same list for two skilling choices (more coins often buy nothing more) is measured once.
+export function planKey(plan) {
+    const pick = (p) => [p.slot, p.hrid, p.enhancementLevel ?? null, p.level ?? null, p.extraFood ?? null].join("|");
+    const consumable = (c) => (c ? [c.slot, c.hrid, !!c.remove].join("|") : "");
+    return JSON.stringify([plan.picks.map(pick).sort(), consumable(plan.drink), consumable(plan.food), plan.order?.order || null, (plan.triggers || []).map((t) => t.hrid + ":" + t.target).sort()]);
+}
+
+// How many blocks of skilling first (see the top). options: [{ k, plan }] by k, the first the
+// least skilling allowed (what the reserve asks). ctx: { rateNow (levels a day now), remaining,
+// fight (the blocks to the next checkpoint), levelDays }. measure(plans) -> gains (share over
+// the rate now, as an upgrade's delta), one for each plan, with all of it on.
+// Returns { choice: { k, plan, gain, value }, measured (lists simulated), fightFirst }.
+export async function chooseSkilling(options, ctx, measure) {
+    const { rateNow, remaining, fight, levelDays } = ctx;
+    const value = (k, gain) => {
+        const rate = rateNow * (1 + gain);
+        return (rate * (remaining - k)) / BLOCKS_A_DAY + levelDays * rate;
+    };
+    const gains = new Map(); // planKey -> measured gain
+    const opts = options.map((o) => {
+        const key = planKey(o.plan);
+        const sum = planGain(o.plan);
+        if (changesOf(o.plan) <= 1) gains.set(key, sum);
+        return { ...o, key, sum };
+    });
+    const gainOf = (o) => (gains.has(o.key) ? gains.get(o.key) : o.sum); // measured, else the sum (a bound)
+    const bound = (o) => value(o.k, gainOf(o));
+    let measured = 0;
+    const measureAll = async (list) => {
+        const fresh = [...new Map(list.filter((o) => !gains.has(o.key)).map((o) => [o.key, o])).values()];
+        if (!fresh.length) return;
+        const got = await measure(fresh.map((o) => o.plan));
+        fresh.forEach((o, i) => gains.set(o.key, got[i]));
+        measured += fresh.length;
+    };
+    const done = (o, fightFirst = false) => ({ choice: { k: o.k, plan: o.plan, gain: gainOf(o), value: bound(o) }, measured, fightFirst });
+
+    // Fight first, when the coins at hand buy something: skilling first only if the list after
+    // skilling gives more than twice what you can buy now, or what it adds, started a fight later,
+    // would lose over FIGHT_FIRST_LOSS of the plan.
+    const first = opts[0];
+    const buysNow = first.plan.picks.some((p) => p.cost > 0);
+    let waits = null;
+    if (buysNow) {
+        await measureAll([first]);
+        const g0 = gainOf(first);
+        const v0 = bound(first);
+        const wait = Math.max(0, fight - first.k) / BLOCKS_A_DAY;
+        waits = (gain) => g0 >= FIGHT_FIRST_SHARE * gain && rateNow * (gain - g0) * wait <= FIGHT_FIRST_LOSS * v0;
+        // The sums overstate what more skilling adds, so when every rival waits on its sum it is
+        // decided without measuring any of them.
+        const rivals = opts.filter((o) => o.k > first.k && bound(o) > v0 + 1e-9);
+        if (rivals.every((o) => waits(gainOf(o)))) return done(first, rivals.length > 0);
+    }
+
+    // The best measured: measure the best bound until a measured one leads (ties: less skilling).
+    for (;;) {
+        const top = [...opts].sort((a, b) => bound(b) - bound(a) || a.k - b.k)[0];
+        if (gains.has(top.key)) {
+            if (waits && top.k > first.k && waits(gainOf(top))) return done(first, true);
+            return done(top);
+        }
+        await measureAll([top]);
+    }
+}
+
 // Puts the purchases on and keeps the books read and the gear sold in the profile.
 function putOn(profile, plan) {
     const next = applyPlan(profile, plan);
@@ -308,7 +391,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
     const segment = Math.max(BLOCKS_A_DAY, Math.ceil(totalBlocks / CHECKPOINTS));
     const checkpoints = Math.ceil(totalBlocks / segment);
     const phases = [];
-    const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0 };
+    const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0, listsMeasured: 0, fightFirst: 0 };
     let lastZones = null;
     // After the first checkpoint only what helped before, or wasn't tried yet (newly unlocked or
     // affordable), is tried again: what didn't help at all seldom starts to.
@@ -357,15 +440,21 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
 
         // 3. How many blocks of skilling first: the levels by the end for each choice.
         const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
-        let choice = null;
+        const options = [];
         for (let k = minSkilling; k <= remaining; k += k < segment ? 1 : segment) {
             const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k) - upfront(Math.max(0, n - k)));
-            const plan = decidePlan(rated, avail, minEfficiency);
-            const rate = rateNow * (1 + planGain(plan));
-            const value = (rate * (remaining - k)) / BLOCKS_A_DAY + s.levelDays * rate;
-            if (!choice || value > choice.value + 1e-9) choice = { k, value, plan };
+            options.push({ k, plan: decidePlan(rated, avail, minEfficiency) });
             if (k >= remaining) break;
         }
+        // A list is measured with all of it on, in the zone its parts were measured in.
+        const measure = async (plans) => {
+            const runs = await simulateVariants(pool, plans.map((plan) => ({ profile: applyPlan(profile, plan) })), best.zone, aset, progress(stage + ": shopping lists"));
+            return runs.map((r) => score(r.result, rated.goal) - rated.baseScore);
+        };
+        const chosen = await chooseSkilling(options, { rateNow, remaining, fight: n, levelDays: s.levelDays }, measure);
+        const choice = chosen.choice;
+        stats.listsMeasured += chosen.measured;
+        if (chosen.fightFirst) stats.fightFirst += 1;
         const k = Math.min(choice.k, n);
         if (k > 0) {
             const gold = skillingGold(input.skilling, block, k);

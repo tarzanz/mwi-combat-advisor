@@ -484,6 +484,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     blocks against a faster rate – plus 7 days of the rate at the end; the purchases its coins reach are bought
     best levels a coin first, put on, the zones looked at again and the fight run at the rate measured. Coins never
     go below *Keep*. Combat's own loot and costs come and go with it.
+  - Each choice's purchases are judged by the rate **measured with all of them on**, not their gains added up
+    (they overlap – faster kills run into the spawns). The sum seldom falls short of the measure, so it bounds it:
+    the choices are measured best sum first until a measured one beats every sum left – one or two simulations a
+    look, and a list two choices share is measured once (the one bought is measured again for the fight, from the
+    cache).
+  - **Fight first**: when the coins above *Keep* buy something now, skilling waits for the next look unless what
+    skilling first buys gives more than twice what you can buy now, or starting it a look later would cost over 1%
+    of the plan. When you skill hardly matters, when you start fighting does – with 150M and weak gear the plan buys
+    what fits and fights; skilling comes when the next purchase needs it.
   - A purchase has to be worth it, so the plan doesn't swing on small gains from one night to the next: a coin is
     worth the skilling it spares (a purchase must give more levels than fighting for the time its price takes to
     earn), anything bought must give at least 1% faster levels on its own – a swap whose old piece sells for more

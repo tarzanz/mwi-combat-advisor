@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildProfile } from "../src/profile.js";
-import { combatPlanSettings, decidePlan, skillingAt } from "../src/combat-plan.js";
+import { chooseSkilling, combatPlanSettings, decidePlan, planKey, skillingAt } from "../src/combat-plan.js";
 import { buildPlan } from "../src/analysis.js";
 import { openCombatPlan } from "../pi/combat-plan-store.mjs";
 import { fixtureCharacter } from "./fixture-character.js";
@@ -63,6 +63,54 @@ const check = (name, ok, detail = "") => {
     const tight = synth({ ...neck, resale: 12e6, cost: 1e6, delta: 0.025 });
     const only = { ...analysis, gear: [tight], abilities: [] };
     check("decisive: the old piece counts at 80% in the decision", decidePlan(only, 100e6, 0.025 / 2e6).picks.length === 0 && buildPlan(only, 100e6, "all", { minEfficiency: 0.025 / 2e6 }).picks.length === 1);
+}
+{
+    // How many blocks of skilling first: lists measured with all of it on, the best sum first;
+    // fight first when the coins at hand buy most of it.
+    const item = (slot, cost, delta) => ({ kind: "gear", slot, hrid: "/items/" + slot, enhancementLevel: 0, cost, delta });
+    const list = (...picks) => ({ picks, drink: null, food: null, order: null, triggers: [] });
+    const stub = (table) => {
+        const calls = [];
+        const measure = async (plans) => {
+            calls.push(plans.length);
+            return plans.map((p) => table.get(planKey(p)));
+        };
+        return { calls, measure };
+    };
+    const ctx = { rateNow: 1, remaining: 90, fight: 9, levelDays: 7 };
+
+    // 150M: the staff, robes and Flame Blast now; 8 h of Mooberry adds Fireball's 2.8%.
+    const now = list(item("weapon", 65e6, 0.051), item("body", 5e6, 0.037), item("legs", 7e6, 0.043), item("ability", 7e6, 0.015));
+    const more = list(...now.picks, item("fireball", 43e6, 0.028));
+    let m = stub(new Map([[planKey(now), 0.13], [planKey(more), 0.155]]));
+    let r = await chooseSkilling([{ k: 0, plan: now }, { k: 1, plan: more }, { k: 2, plan: more }], ctx, m.measure);
+    check("fight first: with most of it affordable now, no skilling first", r.choice.k === 0 && r.fightFirst && r.choice.plan === now, JSON.stringify({ k: r.choice.k, ff: r.fightFirst }));
+    check("fight first: decided on the sums, only the list at hand measured", r.measured === 1 && m.calls.join() === "1", `measured ${r.measured}, calls ${m.calls}`);
+
+    // Nothing to buy now: skilling first, as before.
+    const robe = list(item("body", 89e6, 0.11));
+    m = stub(new Map());
+    r = await chooseSkilling([{ k: 0, plan: list() }, { k: 3, plan: robe }], ctx, m.measure);
+    check("fight first: nothing affordable now, skilling first", r.choice.k === 3 && !r.fightFirst && r.measured === 0, JSON.stringify({ k: r.choice.k, measured: r.measured }));
+
+    // A cheap hat now, the robe after skilling: the hat is under half of hat + robe, so skill first.
+    const hat = list(item("head", 0.3e6, 0.024));
+    const hatRobe = list(...hat.picks, item("body", 89e6, 0.11));
+    m = stub(new Map([[planKey(hatRobe), 0.12]]));
+    r = await chooseSkilling([{ k: 0, plan: hat }, { k: 2, plan: hatRobe }], ctx, m.measure);
+    check("fight first: a trinket now doesn't hold back what skilling buys", r.choice.k === 2 && !r.fightFirst && r.measured === 1, JSON.stringify({ k: r.choice.k, ff: r.fightFirst, measured: r.measured }));
+
+    // Overlap: B's parts add up to 12% but measure 5% together, A's 10% measure 9% – A wins,
+    // though B's sum led. The same list for two choices is measured once.
+    const A = list(item("ring", 10e6, 0.05), item("neck", 10e6, 0.05));
+    const B = list(...A.picks, item("feet", 18e6, 0.02));
+    m = stub(new Map([[planKey(A), 0.09], [planKey(B), 0.05]]));
+    r = await chooseSkilling([{ k: 0, plan: list() }, { k: 1, plan: A }, { k: 2, plan: B }, { k: 3, plan: B }], ctx, m.measure);
+    check("overlap: lists measured whole can change the choice", r.choice.k === 1 && Math.abs(r.choice.gain - 0.09) < 1e-12, JSON.stringify({ k: r.choice.k, gain: r.choice.gain }));
+    check("overlap: best sum first, stopped once a measure leads, each list once", r.measured === 2 && m.calls.join() === "1,1", `measured ${r.measured}, calls ${m.calls}`);
+    m = stub(new Map([[planKey(B), 0.115]]));
+    r = await chooseSkilling([{ k: 0, plan: list() }, { k: 1, plan: A }, { k: 2, plan: B }, { k: 3, plan: B }], ctx, m.measure);
+    check("overlap: a measure over every sum left stops at once", r.choice.k === 2 && r.measured === 1, JSON.stringify({ k: r.choice.k, measured: r.measured }));
 }
 {
     const s = combatPlanSettings({ style: "axe", days: 500, reserve: -3, meleeType: "poke", accuracy: "nope" });

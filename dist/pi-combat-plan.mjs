@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.103.3" : "dev";
+    VERSION = true ? "0.104.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1696,9 +1696,11 @@ __export(combat_plan_exports, {
   COMBAT_PLAN_DAYS: () => COMBAT_PLAN_DAYS,
   COMBAT_PLAN_DEFAULTS: () => COMBAT_PLAN_DEFAULTS,
   CONSUMABLE_HOURS_MAX: () => CONSUMABLE_HOURS_MAX,
+  chooseSkilling: () => chooseSkilling,
   combatPlanSettings: () => combatPlanSettings,
   decidePlan: () => decidePlan,
   planCombat: () => planCombat,
+  planKey: () => planKey,
   skillingAt: () => skillingAt,
   startSetup: () => startSetup
 });
@@ -1850,6 +1852,59 @@ function planGain(plan) {
   for (const p of [plan.drink, plan.food, plan.order, ...plan.triggers || []]) if (p) gain += Math.max(0, p.delta || 0);
   return gain;
 }
+function changesOf(plan) {
+  return plan.picks.length + [plan.drink, plan.food, plan.order].filter(Boolean).length + (plan.triggers?.length || 0);
+}
+function planKey(plan) {
+  const pick = (p) => [p.slot, p.hrid, p.enhancementLevel ?? null, p.level ?? null, p.extraFood ?? null].join("|");
+  const consumable = (c) => c ? [c.slot, c.hrid, !!c.remove].join("|") : "";
+  return JSON.stringify([plan.picks.map(pick).sort(), consumable(plan.drink), consumable(plan.food), plan.order?.order || null, (plan.triggers || []).map((t) => t.hrid + ":" + t.target).sort()]);
+}
+async function chooseSkilling(options, ctx2, measure) {
+  const { rateNow, remaining, fight, levelDays } = ctx2;
+  const value = (k, gain) => {
+    const rate = rateNow * (1 + gain);
+    return rate * (remaining - k) / BLOCKS_A_DAY + levelDays * rate;
+  };
+  const gains = /* @__PURE__ */ new Map();
+  const opts = options.map((o) => {
+    const key = planKey(o.plan);
+    const sum2 = planGain(o.plan);
+    if (changesOf(o.plan) <= 1) gains.set(key, sum2);
+    return { ...o, key, sum: sum2 };
+  });
+  const gainOf = (o) => gains.has(o.key) ? gains.get(o.key) : o.sum;
+  const bound = (o) => value(o.k, gainOf(o));
+  let measured2 = 0;
+  const measureAll = async (list) => {
+    const fresh = [...new Map(list.filter((o) => !gains.has(o.key)).map((o) => [o.key, o])).values()];
+    if (!fresh.length) return;
+    const got = await measure(fresh.map((o) => o.plan));
+    fresh.forEach((o, i) => gains.set(o.key, got[i]));
+    measured2 += fresh.length;
+  };
+  const done = (o, fightFirst = false) => ({ choice: { k: o.k, plan: o.plan, gain: gainOf(o), value: bound(o) }, measured: measured2, fightFirst });
+  const first = opts[0];
+  const buysNow = first.plan.picks.some((p) => p.cost > 0);
+  let waits = null;
+  if (buysNow) {
+    await measureAll([first]);
+    const g0 = gainOf(first);
+    const v0 = bound(first);
+    const wait = Math.max(0, fight - first.k) / BLOCKS_A_DAY;
+    waits = (gain) => g0 >= FIGHT_FIRST_SHARE * gain && rateNow * (gain - g0) * wait <= FIGHT_FIRST_LOSS * v0;
+    const rivals = opts.filter((o) => o.k > first.k && bound(o) > v0 + 1e-9);
+    if (rivals.every((o) => waits(gainOf(o)))) return done(first, rivals.length > 0);
+  }
+  for (; ; ) {
+    const top = [...opts].sort((a, b) => bound(b) - bound(a) || a.k - b.k)[0];
+    if (gains.has(top.key)) {
+      if (waits && top.k > first.k && waits(gainOf(top))) return done(first, true);
+      return done(top);
+    }
+    await measureAll([top]);
+  }
+}
 function putOn(profile, plan) {
   const next = applyPlan(profile, plan);
   for (const pick of plan.picks) {
@@ -1900,7 +1955,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
   const segment = Math.max(BLOCKS_A_DAY, Math.ceil(totalBlocks / CHECKPOINTS));
   const checkpoints = Math.ceil(totalBlocks / segment);
   const phases = [];
-  const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0 };
+  const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0, listsMeasured: 0, fightFirst: 0 };
   let lastZones = null;
   const seen = /* @__PURE__ */ new Set();
   const useful = /* @__PURE__ */ new Set();
@@ -1935,15 +1990,20 @@ async function planCombat(pool, input, data, { onProgress = () => {
     const goldPerDay = skillingGold(input.skilling, block, remaining) / remaining * BLOCKS_A_DAY;
     const minEfficiency = goldPerDay > 0 ? 1 / (goldPerDay * (remaining / BLOCKS_A_DAY + s.levelDays)) : 0;
     const minSkilling = earns && coins < s.reserve ? blocksFor(input.skilling, block, s.reserve - coins, remaining) : 0;
-    let choice = null;
+    const options = [];
     for (let k2 = minSkilling; k2 <= remaining; k2 += k2 < segment ? 1 : segment) {
       const avail = Math.max(0, coins - s.reserve + skillingGold(input.skilling, block, k2) - upfront(Math.max(0, n - k2)));
-      const plan2 = decidePlan(rated, avail, minEfficiency);
-      const rate = rateNow * (1 + planGain(plan2));
-      const value = rate * (remaining - k2) / BLOCKS_A_DAY + s.levelDays * rate;
-      if (!choice || value > choice.value + 1e-9) choice = { k: k2, value, plan: plan2 };
+      options.push({ k: k2, plan: decidePlan(rated, avail, minEfficiency) });
       if (k2 >= remaining) break;
     }
+    const measure = async (plans) => {
+      const runs = await simulateVariants(pool, plans.map((plan2) => ({ profile: applyPlan(profile, plan2) })), best.zone, aset, progress(stage + ": shopping lists"));
+      return runs.map((r2) => score(r2.result, rated.goal) - rated.baseScore);
+    };
+    const chosen = await chooseSkilling(options, { rateNow, remaining, fight: n, levelDays: s.levelDays }, measure);
+    const choice = chosen.choice;
+    stats.listsMeasured += chosen.measured;
+    if (chosen.fightFirst) stats.fightFirst += 1;
     const k = Math.min(choice.k, n);
     if (k > 0) {
       const gold = skillingGold(input.skilling, block, k);
@@ -2119,7 +2179,7 @@ async function baseline(pool, startProfile, s, skills, table, analysisSettings, 
   const end = levelsOf(profile, skills, table);
   return { levels: end, gained: sum(end) - sum(start), levelsPerDay: rate, score: sum(end) + s.levelDays * rate, combatProfit: Math.round(profit) };
 }
-var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, MIN_GAIN, SWAP_MIN_GAIN, RESALE_SHARE, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
+var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, MIN_GAIN, SWAP_MIN_GAIN, RESALE_SHARE, FIGHT_FIRST_SHARE, FIGHT_FIRST_LOSS, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
 var init_combat_plan = __esm({
   "src/combat-plan.js"() {
     init_game_data();
@@ -2147,6 +2207,8 @@ var init_combat_plan = __esm({
     MIN_GAIN = 0.01;
     SWAP_MIN_GAIN = 0.02;
     RESALE_SHARE = 0.8;
+    FIGHT_FIRST_SHARE = 0.5;
+    FIGHT_FIRST_LOSS = 0.01;
     CHECKPOINTS = 10;
     MAX_TIER = 5;
     ZONES_KEPT = 10;
@@ -2524,7 +2586,7 @@ var EnemyRespawnEvent = class _EnemyRespawnEvent extends combatEvent_default {
 };
 var enemyRespawnEvent_default = EnemyRespawnEvent;
 
-// node_modules/heap-js/dist/heap-js.es5.js
+// ../../../node_modules/heap-js/dist/heap-js.es5.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve) {
