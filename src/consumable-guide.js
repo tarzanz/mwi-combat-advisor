@@ -10,6 +10,7 @@ import { findActionPanel, levelingPanels, openActionPanels, panelCount, setReact
 import { evaluateAction, heldStock, skillingCharacter } from "./skilling.js";
 import { jobMaterials, queueUse } from "./job-materials.js";
 import { enableTapTips } from "./touch.js";
+import { combatLoadouts } from "./profile.js";
 import { adviceName, focusFor, itemOfHash, levelOfHash, skillingAdvice, slotsLine } from "./skilling-ui.js";
 
 const SCAN_MS = 400;
@@ -111,7 +112,7 @@ function scan() {
         const action = actionByName(name);
         if (!action) continue;
         if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
-        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
+        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
         if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
     }
     // Enhancing and Alchemy: the teas for the item in the slot (and the target set).
@@ -273,7 +274,18 @@ function fightsHtml(action, setup, tier) {
     return `<div class="mwia-guide-sub">Fights for hours <span>· ${Math.round(rate).toLocaleString("en-US")} an hour</span></div><div class="mwia-guide-hours">${buttons}</div>`;
 }
 
-function combatHtml(action, tier = null) {
+// The combat loadout picked in the window (the fight puts it on, its drinks and food too), or null.
+function panelLoadout(panel) {
+    const loadouts = combatLoadouts(state.character).filter((l) => l.actionTypeHrid === COMBAT);
+    for (const select of panel.querySelectorAll("select")) {
+        const name = select.selectedOptions?.[0]?.textContent.trim();
+        const found = name && loadouts.find((l) => (l.name || "").trim() === name);
+        if (found) return found;
+    }
+    return null;
+}
+
+function combatHtml(action, tier = null, loadout = null) {
     const setup = combatSetups()[action.hrid];
     if (!setup) {
         return head("☕ Drinks and food", "MWI Advisor") + `<div class="mwia-guide-note">No advice for ${esc(action.name)} yet: in the advisor, pick it as the zone under <b>Upgrades</b> and press <b>Analyze upgrades</b>.</div>`;
@@ -292,8 +304,9 @@ function combatHtml(action, tier = null) {
         const lines = [...wanted.map((hrid) => itemLine(current.includes(hrid) ? "keep" : "add", hrid, stock(hrid))), ...current.filter((hrid) => !wanted.includes(hrid)).map((hrid) => itemLine("remove", hrid))];
         return lines.length ? `<div class="mwia-guide-sub">${title}</div><ul class="mwia-guide-list">${lines.join("")}</ul>` : "";
     };
-    const drinksNow = slotItems("actionTypeDrinkSlotsMap", COMBAT);
-    const foodNow = slotItems("actionTypeFoodSlotsMap", COMBAT);
+    // Compared with the loadout picked in the window (the fight puts it on), else with your slots now.
+    const drinksNow = loadout ? (loadout.drinkItemHrids || []).filter(Boolean) : slotItems("actionTypeDrinkSlotsMap", COMBAT);
+    const foodNow = loadout ? (loadout.foodItemHrids || []).filter(Boolean) : slotItems("actionTypeFoodSlotsMap", COMBAT);
     const all = [...setup.drinks, ...setup.food].filter(Boolean);
     const done = all.every((hrid) => drinksNow.includes(hrid) || foodNow.includes(hrid)) && [...drinksNow, ...foodNow].every((hrid) => all.includes(hrid));
     // What's missing for the hours picked (at the analysed tier), or for a day.
@@ -301,10 +314,10 @@ function combatHtml(action, tier = null) {
     const need = (hrid) => (picked ? Math.ceil((setup.perHour?.[hrid] || 0) * picked) : perDay(hrid));
     const items = all.filter((hrid) => have(hrid) < need(hrid)).map((hrid) => ({ hrid, quantity: need(hrid) - have(hrid) }));
     return (
-        head("☕ Drinks and food", `MWI Advisor · ${esc(actionName(action.hrid))}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}`) +
+        head("☕ Drinks and food", `${setup.source === "plan" ? "⚔ Plan" : setup.source === "upgrades" ? "Upgrades analysis" : "MWI Advisor"} · ${esc(actionName(action.hrid))}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}${loadout ? ` · vs the ${esc(loadout.name || "picked")} loadout` : ""}`) +
         part("Drinks", setup.drinks, drinksNow) +
         part("Food", setup.food, foodNow) +
-        `<div class="mwia-guide-note">${done ? "✓ Your slots match the advice." : "Set your slots as above before you start."}</div>` +
+        `<div class="mwia-guide-note">${done ? `✓ ${loadout ? `The ${esc(loadout.name || "")} loadout matches` : "Your slots match"} the advice.` : loadout ? `Change them in the ${esc(loadout.name || "")} loadout (the fight puts it on, its drinks and food too).` : "Set your slots as above before you start."}</div>` +
         fightsHtml(action, setup, tier) +
         cartButton(items, `🛒 What's missing for ${picked ? `${picked} h` : "1 day"}`)
     );

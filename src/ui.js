@@ -528,7 +528,7 @@ function planTriggerAdvice(hrid) {
 function adoptCombatPlan() {
     const phase = combatPlanNow();
     if (!phase) return;
-    rememberCombatSetup(phase.zone, { drinks: (phase.loadout.drinks || []).filter(Boolean), food: (phase.loadout.food || []).filter(Boolean), perHour: phase.rates.consumablesPerHour || {}, encountersPerHour: phase.rates.encountersPerHour });
+    rememberCombatSetup(phase.zone, { drinks: (phase.loadout.drinks || []).filter(Boolean), food: (phase.loadout.food || []).filter(Boolean), perHour: phase.rates.consumablesPerHour || {}, encountersPerHour: phase.rates.encountersPerHour, source: "plan" });
 }
 async function addPlanToCart(items) {
     if (!items.length) return;
@@ -551,7 +551,7 @@ function saveCombatSetup() {
     const slots = slotCounts(raw.baseProfile, getClientData());
     const perHour = { ...raw.base.consumables, ...(plan.drink?.result?.consumables || {}), ...(plan.food?.result?.consumables || {}), ...(ui.verified?.planned?.consumables || {}) };
     // Fights an hour with the gear you have now: the plan's gear isn't bought yet.
-    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour, encountersPerHour: raw.base.encounters });
+    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour, encountersPerHour: raw.base.encounters, source: "upgrades" });
 }
 
 // What enhancing gear yourself costs, with your Enhancing level, tool, Observatory and the cheapest teas.

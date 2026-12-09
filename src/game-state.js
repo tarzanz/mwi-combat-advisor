@@ -395,6 +395,14 @@ function onMessage(event) {
     }
 }
 
+// The game's connection: open, and data from it lately. A tab another device's
+// login (or a phone's sleep) cut off keeps what it had then – not the game now.
+let gameSocket = null;
+export const LIVE_MS = 3 * 60 * 1000;
+export function gameLive(now = Date.now()) {
+    return !!gameSocket && gameSocket.readyState === 1 && !!state.character && now - state.updatedAt < LIVE_MS;
+}
+
 function isGameSocket(url) {
     return /milkywayidle(cn)?\.com\/ws/.test(String(url));
 }
@@ -406,7 +414,10 @@ export function installSocketHook(win) {
     const Hooked = new Proxy(NativeWebSocket, {
         construct(target, args, newTarget) {
             const socket = Reflect.construct(target, args, newTarget === Hooked ? target : newTarget);
-            if (isGameSocket(args[0])) socket.addEventListener("message", onMessage);
+            if (isGameSocket(args[0])) {
+                socket.addEventListener("message", onMessage);
+                gameSocket = socket;
+            }
             return socket;
         },
         get(target, property, receiver) {

@@ -313,8 +313,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   jobs too. What you hold that the queue still needs – the materials and teas of the jobs with a count, enhancing
   costs, alchemy items – is held back first (a job of the same skill counted with the smaller Artisan saving of
   your teas and the advised ones); a queued job without a count is named, as it can't be held back. For a combat zone it
-  shows the drinks and food from your latest *Analyze upgrades* for that zone (kept per zone, also after a reload)
-  and buys what you lack for a day. Hour buttons (0.5, 1, 2 … 12) fill in the *Fight* count for that many hours at
+  shows the drinks and food from the latest advice for that zone – the ⚔ plan's (when it fights there) or your latest
+  *Analyze upgrades*, whichever came last, named at the top (kept per zone, also after a reload) – and buys what you
+  lack for a day. With a combat loadout picked in the window it compares that loadout's drinks and food (the fight
+  puts it on) instead of your slots now, and says to change them in the loadout. Hour buttons (0.5, 1, 2 … 12) fill in the *Fight* count for that many hours at
   the pace the analysis simulated with your current gear, and the 🛒 button then buys for those hours. They show only
   when the window's difficulty is the tier that was analysed.
 - **Enhancing plan under the Enhancing window** – for the item in the slot, enhanced to use rather than to level
@@ -515,7 +517,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   is more): coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
   what waits to be collected). The tab shows both with their change over 24 h, 7 days, 30 days or all, a chart of
   each (one scale each; touch or hover to read a moment and its change since the start), what you own split four
-  ways, and the skills: level, levels and XP gained, XP a day. The browser keeps the last two days an hour apart and
+  ways, and the skills: level, levels and XP gained, XP a day. A point is taken only from a tab the game is talking to now (one another device's login cut off, or
+  a phone just woken, keeps old levels), and a point with less XP in a skill than one before it is left out. The browser keeps the last two days an hour apart and
   a point a day before that; a linked Pi (`MWIA_ORDERS=1`) keeps them all (every hour for two weeks, then every day)
   for every device, and the tab reads them when it opens.
 - **Market** – your own orders and what to sell.
@@ -934,6 +937,7 @@ node test/market-test.mjs                                 # Market tab rules in 
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
 node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon
+node test/combat-guide-browser-test.mjs /tmp              # the combat window's drinks-and-food box: its source (⚔ plan / Upgrades), a picked loadout compared
 node test/action-time-test.mjs                            # ⏱ job times: what is left, cycles with efficiency, the queue's clocks, the texts
 node test/action-time-browser-test.mjs /tmp               # ⏱ by the running job (the game's progress bar) and in the queue's list
 node test/alchemy-pool-test.mjs                           # items that transmute alike: the groups, one row, the buy from the cheapest asks of all, books to read

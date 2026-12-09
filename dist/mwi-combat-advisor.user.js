@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.105.0
+// @version      0.105.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -361,6 +361,11 @@
       console.error("[MWI Advisor] Could not parse message", error);
     }
   }
+  var gameSocket = null;
+  var LIVE_MS = 3 * 60 * 1e3;
+  function gameLive(now2 = Date.now()) {
+    return !!gameSocket && gameSocket.readyState === 1 && !!state.character && now2 - state.updatedAt < LIVE_MS;
+  }
   function isGameSocket(url) {
     return /milkywayidle(cn)?\.com\/ws/.test(String(url));
   }
@@ -370,7 +375,10 @@
     const Hooked = new Proxy(NativeWebSocket, {
       construct(target, args, newTarget) {
         const socket = Reflect.construct(target, args, newTarget === Hooked ? target : newTarget);
-        if (isGameSocket(args[0])) socket.addEventListener("message", onMessage);
+        if (isGameSocket(args[0])) {
+          socket.addEventListener("message", onMessage);
+          gameSocket = socket;
+        }
         return socket;
       },
       get(target, property, receiver) {
@@ -5206,9 +5214,319 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
 
+  // src/profile.js
+  var COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
+  var GEAR_TYPES = [
+    "main_hand",
+    "two_hand",
+    "off_hand",
+    "head",
+    "body",
+    "legs",
+    "feet",
+    "hands",
+    "neck",
+    "earrings",
+    "ring",
+    "back",
+    "pouch",
+    "charm"
+  ];
+  var INVENTORY3 = "/item_locations/inventory";
+  var COMBAT = "/action_types/combat";
+  function emptyTriggers(list) {
+    return (list || []).map((t5) => ({
+      dependencyHrid: t5.dependencyHrid,
+      conditionHrid: t5.conditionHrid,
+      comparatorHrid: t5.comparatorHrid,
+      value: t5.value ?? 0
+    }));
+  }
+  var STYLES = {
+    magic: ["/combat_styles/magic"],
+    ranged: ["/combat_styles/ranged"],
+    melee: ["/combat_styles/stab", "/combat_styles/slash", "/combat_styles/smash"]
+  };
+  var STYLE_NAMES = { magic: "Magic", ranged: "Ranged", melee: "Melee" };
+  function styleOfItem(item) {
+    const first = item?.equipmentDetail?.combatStats?.combatStyleHrids?.[0];
+    return Object.keys(STYLES).find((style) => STYLES[style].includes(first)) || null;
+  }
+  function weaponOf(profile) {
+    return profile.equipment.main_hand || profile.equipment.two_hand || null;
+  }
+  function weaponStyle(profile, data) {
+    const weapon = weaponOf(profile);
+    return weapon && styleOfItem(data.itemDetailMap[weapon.hrid]) || "melee";
+  }
+  function styleSkills(style, data) {
+    const map = data.combatStyleDetailMap?.[STYLES[style][0]]?.skillExpMap;
+    return map ? Object.keys(map).map((hrid) => hrid.split("/").pop()) : ["stamina", "intelligence", "attack", "defense", style];
+  }
+  function combatLevel(levels2) {
+    const { stamina, intelligence, attack, melee, defense, ranged, magic } = levels2;
+    return 0.1 * (stamina + intelligence + attack + defense + Math.max(melee, ranged, magic)) + 0.5 * Math.max(attack, defense, melee, ranged, magic);
+  }
+  function buildProfile(character, items, data) {
+    const allLevels = {};
+    const allExperience = {};
+    for (const skill of character.characterSkills || []) {
+      allLevels[skill.skillHrid] = skill.level;
+      allExperience[skill.skillHrid] = skill.experience ?? null;
+    }
+    const levels2 = {};
+    for (const skill of COMBAT_SKILLS) levels2[skill] = allLevels["/skills/" + skill] ?? 1;
+    const totalLevel2 = allLevels["/skills/total_level"] ?? Object.entries(allLevels).filter(([hrid]) => hrid !== "/skills/total_level").reduce((sum, [, level]) => sum + level, 0);
+    const equipment = {};
+    const inventory = [];
+    for (const item of items.values()) {
+      if (!item.itemHrid) continue;
+      if (item.itemLocationHrid === INVENTORY3) {
+        inventory.push({ hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0, count: item.count ?? 1 });
+        continue;
+      }
+      const type = item.itemLocationHrid?.split("/").pop();
+      if (GEAR_TYPES.includes(type)) equipment[type] = { hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+    }
+    const food = (character.actionTypeFoodSlotsMap?.[COMBAT] || []).map((slot) => slot?.itemHrid || null);
+    const drinks = (character.actionTypeDrinkSlotsMap?.[COMBAT] || []).map((slot) => slot?.itemHrid || null);
+    const learnedAbilities = {};
+    const abilityExperience = {};
+    for (const ability of character.characterAbilities || []) {
+      learnedAbilities[ability.abilityHrid] = ability.level || 1;
+      abilityExperience[ability.abilityHrid] = ability.experience || 0;
+    }
+    const abilities = [null, null, null, null, null];
+    const slotOf = {};
+    for (const ability of character.characterAbilities || []) slotOf[ability.abilityHrid] = ability.slotNumber ?? 0;
+    const combatAbilities = character.combatUnit?.combatAbilities;
+    const equipped = (Array.isArray(combatAbilities) && combatAbilities.length ? [...combatAbilities] : (character.characterAbilities || []).filter((a) => a.slotNumber > 0)).sort((a, b) => (slotOf[a.abilityHrid] ?? 0) - (slotOf[b.abilityHrid] ?? 0));
+    let next = 1;
+    for (const ability of equipped) {
+      if (!ability?.abilityHrid) continue;
+      const entry = { hrid: ability.abilityHrid, level: ability.level || learnedAbilities[ability.abilityHrid] || 1 };
+      if (data.abilityDetailMap[ability.abilityHrid]?.isSpecialAbility) abilities[0] = entry;
+      else if (next <= 4) abilities[next++] = entry;
+    }
+    const houseRooms = {};
+    for (const room of Object.values(character.characterHouseRoomMap || {})) houseRooms[room.houseRoomHrid] = room.level;
+    const achievements = {};
+    for (const achievement of character.characterAchievements || []) {
+      if (achievement.isCompleted) achievements[achievement.achievementHrid] = true;
+    }
+    const extraBuffs = [];
+    for (const map of ["communityActionTypeBuffsMap", "mooPassActionTypeBuffsMap", "personalActionTypeBuffsMap", "guildActionTypeBuffsMap"]) {
+      for (const buff of character[map]?.[COMBAT] || []) {
+        if (!buff?.typeHrid) continue;
+        extraBuffs.push({
+          uniqueHrid: buff.uniqueHrid || map + buff.typeHrid,
+          typeHrid: buff.typeHrid,
+          ratioBoost: buff.ratioBoost || 0,
+          ratioBoostLevelBonus: 0,
+          flatBoost: buff.flatBoost || 0,
+          flatBoostLevelBonus: 0,
+          duration: 0
+        });
+      }
+    }
+    const combatAction = (character.characterActions || []).find((a) => a.actionHrid?.startsWith("/actions/combat/"));
+    return {
+      name: character.character?.name || "",
+      levels: levels2,
+      allLevels,
+      allExperience,
+      totalLevel: totalLevel2,
+      equipment,
+      inventory,
+      food,
+      drinks,
+      abilities,
+      learnedAbilities,
+      abilityExperience,
+      abilityTriggers: character.abilityCombatTriggersMap || {},
+      consumableTriggers: character.consumableCombatTriggersMap || {},
+      houseRooms,
+      achievements,
+      extraBuffs,
+      currentZone: combatAction ? { zoneHrid: combatAction.actionHrid, tier: combatAction.difficultyTier || 0 } : null
+    };
+  }
+  function combatLoadouts(character) {
+    return Object.entries(character?.characterLoadoutMap || {}).filter(([, loadout]) => loadout && (!loadout.actionTypeHrid || loadout.actionTypeHrid === COMBAT)).map(([id, loadout]) => ({ ...loadout, id: String(id) })).sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+  }
+  function chooseLoadout(character, choice) {
+    if (choice === "equipped") return null;
+    const loadouts = combatLoadouts(character);
+    const picked = choice && choice !== "auto" ? loadouts.find((l2) => l2.id === String(choice)) : null;
+    return picked || loadouts.find((l2) => l2.isDefault && l2.actionTypeHrid === COMBAT) || loadouts.find((l2) => l2.isDefault) || loadouts[0] || null;
+  }
+  var levelOfHash2 = (hash3) => {
+    const last = String(hash3 || "").split("::").pop();
+    return /^\d+$/.test(last) ? Number(last) : null;
+  };
+  function loadoutItem(location2, hash3, items, exact, taken) {
+    const itemHrid = String(hash3 || "").split("::").find((part2) => part2.startsWith("/items/"));
+    if (!itemHrid) return null;
+    const saved = levelOfHash2(hash3);
+    const usable = [...items].filter(
+      (item) => item.itemHrid === itemHrid && item.count !== 0 && (taken.get(item) ?? 0) < (item.count ?? 1) && (item.hash === hash3 || item.itemLocationHrid === location2 || item.itemLocationHrid === INVENTORY3) && (!exact || (item.enhancementLevel || 0) === saved)
+    );
+    usable.sort((a, b) => (b.enhancementLevel || 0) - (a.enhancementLevel || 0) || (b.hash === hash3) - (a.hash === hash3));
+    return usable[0] ? { item: usable[0], itemHrid } : { item: null, itemHrid };
+  }
+  function applyLoadout(profile, loadout, items, data) {
+    if (!loadout) return profile;
+    const owned = [...items.values()].filter((item) => item.itemHrid);
+    const taken = /* @__PURE__ */ new Map();
+    const missing = [];
+    const equipment = {};
+    for (const [location2, hash3] of Object.entries(loadout.wearableMap || {})) {
+      const type = location2.split("/").pop();
+      if (!GEAR_TYPES.includes(type) || !hash3) continue;
+      const found = loadoutItem(location2, hash3, owned, loadout.useExactEnhancement === true, taken);
+      if (!found) continue;
+      if (!found.item) {
+        missing.push({ hrid: found.itemHrid, enhancementLevel: levelOfHash2(hash3) || 0 });
+        continue;
+      }
+      taken.set(found.item, (taken.get(found.item) ?? 0) + 1);
+      equipment[type] = { hrid: found.itemHrid, enhancementLevel: found.item.enhancementLevel || 0 };
+    }
+    const inventory = /* @__PURE__ */ new Map();
+    const stash = (hrid, enhancementLevel, count4) => {
+      const key3 = hrid + "#" + enhancementLevel;
+      const entry = inventory.get(key3) || { hrid, enhancementLevel, count: 0 };
+      entry.count += count4;
+      inventory.set(key3, entry);
+    };
+    for (const item of owned) {
+      const worn2 = item.itemLocationHrid !== INVENTORY3;
+      if (worn2 && !GEAR_TYPES.includes(item.itemLocationHrid?.split("/").pop())) continue;
+      const left = (item.count ?? 1) - (taken.get(item) ?? 0);
+      if (left > 0) stash(item.itemHrid, item.enhancementLevel || 0, left);
+    }
+    const consumables = (list) => Array.isArray(list) ? list.map((hrid) => hrid || null) : null;
+    const abilities = [null, null, null, null, null];
+    let next = 1;
+    const slots = Object.entries(loadout.abilityMap || {}).filter(([, hrid]) => hrid).sort((a, b) => Number(a[0]) - Number(b[0]));
+    for (const [, hrid] of slots) {
+      if (!profile.learnedAbilities[hrid]) continue;
+      const entry = { hrid, level: profile.learnedAbilities[hrid] };
+      if (data.abilityDetailMap[hrid]?.isSpecialAbility) abilities[0] = entry;
+      else if (next <= 4) abilities[next++] = entry;
+    }
+    return {
+      ...profile,
+      equipment,
+      inventory: [...inventory.values()],
+      food: consumables(loadout.foodItemHrids) ?? profile.food,
+      drinks: consumables(loadout.drinkItemHrids) ?? profile.drinks,
+      abilities: loadout.abilityMap ? abilities : profile.abilities,
+      abilityTriggers: { ...profile.abilityTriggers, ...loadout.abilityCombatTriggersMap || {} },
+      consumableTriggers: { ...profile.consumableTriggers, ...loadout.consumableCombatTriggersMap || {} },
+      loadout: { id: loadout.id, name: loadout.name || "Loadout", missing }
+    };
+  }
+  function consumableKinds(hrid, data) {
+    const detail = data.itemDetailMap[hrid]?.consumableDetail;
+    if (!detail) return [hrid];
+    const timed = (detail.recoveryDuration || 0) > 0 ? "time" : "instant";
+    if ((detail.hitpointRestore || 0) > 0) return ["hp:" + timed];
+    if ((detail.manapointRestore || 0) > 0) return ["mp:" + timed];
+    const buffs = (detail.buffs || []).map((b) => b.uniqueHrid || b.typeHrid).filter(Boolean);
+    return buffs.length ? buffs : [hrid];
+  }
+  function sameKind(a, b, data) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const kinds = new Set(consumableKinds(a, data));
+    return consumableKinds(b, data).some((kind) => kinds.has(kind));
+  }
+  function cloneProfile(profile) {
+    return structuredClone(profile);
+  }
+  function meetsRequirements(profile, requirements) {
+    return (requirements || []).every((req) => {
+      const level = req.skillHrid === "/skills/total_level" ? profile.totalLevel : profile.allLevels[req.skillHrid] ?? 0;
+      return level >= req.level;
+    });
+  }
+  function gearStat(data, gear, stat) {
+    if (!gear) return 0;
+    const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
+    return detail?.combatStats?.[stat] || 0;
+  }
+  function slotCounts(profile, data) {
+    const requirements = data.abilitySlotsLevelRequirementList || [0, 1, 1, 20, 50, 90];
+    let abilitySlots = 0;
+    for (let i = 1; i <= 4; i++) {
+      if (profile.levels.intelligence >= (requirements[i + 1] ?? Infinity)) abilitySlots++;
+    }
+    return {
+      food: 1 + gearStat(data, profile.equipment.pouch, "foodSlots"),
+      drinks: 1 + gearStat(data, profile.equipment.pouch, "drinkSlots"),
+      abilities: abilitySlots,
+      // normal slots 1..n
+      special: profile.levels.intelligence >= (requirements[1] ?? Infinity)
+    };
+  }
+  function battleAbilityOrder(profile, data) {
+    const slots = slotCounts(profile, data);
+    const entries = profile.abilities.slice(1, slots.abilities + 1).filter(Boolean);
+    const noCooldown = (e2) => !(data.abilityDetailMap[e2.hrid]?.cooldownDuration > 0);
+    return [...entries.filter((e2) => !noCooldown(e2)), ...entries.filter(noCooldown)];
+  }
+  function toDTO(profile, data) {
+    const slots = slotCounts(profile, data);
+    const equipment = {};
+    for (const [type, gear] of Object.entries(profile.equipment)) {
+      if (gear) equipment["/equipment_types/" + type] = { hrid: gear.hrid, enhancementLevel: gear.enhancementLevel };
+    }
+    const consumable = (hrid) => hrid ? {
+      hrid,
+      triggers: emptyTriggers(profile.consumableTriggers[hrid] || data.itemDetailMap[hrid]?.consumableDetail?.defaultCombatTriggers)
+    } : null;
+    const ability = (entry, index) => {
+      if (!entry) return null;
+      if (index === 0 ? !slots.special : index > slots.abilities) return null;
+      return {
+        hrid: entry.hrid,
+        level: entry.level,
+        triggers: emptyTriggers(profile.abilityTriggers[entry.hrid] || data.abilityDetailMap[entry.hrid]?.defaultCombatTriggers)
+      };
+    };
+    return {
+      hrid: "player1",
+      staminaLevel: profile.levels.stamina,
+      intelligenceLevel: profile.levels.intelligence,
+      attackLevel: profile.levels.attack,
+      meleeLevel: profile.levels.melee,
+      defenseLevel: profile.levels.defense,
+      rangedLevel: profile.levels.ranged,
+      magicLevel: profile.levels.magic,
+      equipment,
+      food: profile.food.slice(0, slots.food).map(consumable),
+      drinks: profile.drinks.slice(0, slots.drinks).map(consumable),
+      abilities: [ability(profile.abilities[0], 0), ...battleAbilityOrder(profile, data).map((e2, i) => ability(e2, i + 1))],
+      houseRooms: profile.houseRooms,
+      achievements: profile.achievements,
+      debuffOnLevelGap: 0
+    };
+  }
+  function equip(profile, type, gear) {
+    const equipment = profile.equipment;
+    if (type === "two_hand") {
+      delete equipment.main_hand;
+      delete equipment.off_hand;
+    } else if (type === "main_hand") {
+      delete equipment.two_hand;
+    }
+    equipment[type] = gear;
+  }
+
   // src/consumable-guide.js
   var SCAN_MS = 400;
-  var COMBAT = "/action_types/combat";
+  var COMBAT2 = "/action_types/combat";
   var SETUPS_KEY = "mwia-combat-setups";
   var HOURS_PER_DAY3 = 24;
   var FIGHT_HOURS = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -5268,7 +5586,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function actionByName(name) {
     const data = getClientData();
     if (!data || !name) return null;
-    return Object.values(data.actionDetailMap).find((action) => action.name === name && (action.type === COMBAT || action.levelRequirement)) || null;
+    return Object.values(data.actionDetailMap).find((action) => action.name === name && (action.type === COMBAT2 || action.levelRequirement)) || null;
   }
   function scan() {
     const shown = /* @__PURE__ */ new Set();
@@ -5281,8 +5599,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const { panel, name, buttons: buttons2 } of panels) {
       const action = actionByName(name);
       if (!action) continue;
-      if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
-      const html = action.type === COMBAT ? combatHtml(action, panelTier(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
+      if (action.type !== COMBAT2) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
+      const html = action.type === COMBAT2 ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
       if (html) shown.add(placeBox(panel, buttons2, action.hrid, html));
     }
     for (const { panel, kind, itemHash, target, tab, buttons: buttons2 } of leveling2) {
@@ -5408,7 +5726,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     const buttons2 = FIGHT_HOURS.map((h3) => `<button class="mwia-guide-hour${h3 === picked ? " mwia-guide-picked" : ""}" data-guide-hours="${h3}" title="${Math.max(1, Math.round(rate3 * h3)).toLocaleString("en-US")} fights">${h3}</button>`).join("");
     return `<div class="mwia-guide-sub">Fights for hours <span>\xB7 ${Math.round(rate3).toLocaleString("en-US")} an hour</span></div><div class="mwia-guide-hours">${buttons2}</div>`;
   }
-  function combatHtml(action, tier = null) {
+  function panelLoadout(panel) {
+    const loadouts = combatLoadouts(state.character).filter((l2) => l2.actionTypeHrid === COMBAT2);
+    for (const select of panel.querySelectorAll("select")) {
+      const name = select.selectedOptions?.[0]?.textContent.trim();
+      const found = name && loadouts.find((l2) => (l2.name || "").trim() === name);
+      if (found) return found;
+    }
+    return null;
+  }
+  function combatHtml(action, tier = null, loadout = null) {
     const setup = combatSetups()[action.hrid];
     if (!setup) {
       return head("\u2615 Drinks and food", "MWI Advisor") + `<div class="mwia-guide-note">No advice for ${esc(action.name)} yet: in the advisor, pick it as the zone under <b>Upgrades</b> and press <b>Analyze upgrades</b>.</div>`;
@@ -5427,14 +5754,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       const lines = [...wanted.map((hrid) => itemLine(current.includes(hrid) ? "keep" : "add", hrid, stock(hrid))), ...current.filter((hrid) => !wanted.includes(hrid)).map((hrid) => itemLine("remove", hrid))];
       return lines.length ? `<div class="mwia-guide-sub">${title}</div><ul class="mwia-guide-list">${lines.join("")}</ul>` : "";
     };
-    const drinksNow = slotItems("actionTypeDrinkSlotsMap", COMBAT);
-    const foodNow = slotItems("actionTypeFoodSlotsMap", COMBAT);
+    const drinksNow = loadout ? (loadout.drinkItemHrids || []).filter(Boolean) : slotItems("actionTypeDrinkSlotsMap", COMBAT2);
+    const foodNow = loadout ? (loadout.foodItemHrids || []).filter(Boolean) : slotItems("actionTypeFoodSlotsMap", COMBAT2);
     const all = [...setup.drinks, ...setup.food].filter(Boolean);
     const done2 = all.every((hrid) => drinksNow.includes(hrid) || foodNow.includes(hrid)) && [...drinksNow, ...foodNow].every((hrid) => all.includes(hrid));
     const picked = setup.encountersPerHour > 0 && (tier === null || tier === (setup.tier || 0)) ? g.hours.get(action.hrid) : null;
     const need = (hrid) => picked ? Math.ceil((setup.perHour?.[hrid] || 0) * picked) : perDay3(hrid);
     const items = all.filter((hrid) => have2(hrid) < need(hrid)).map((hrid) => ({ hrid, quantity: need(hrid) - have2(hrid) }));
-    return head("\u2615 Drinks and food", `MWI Advisor \xB7 ${esc(actionName(action.hrid))}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}`) + part2("Drinks", setup.drinks, drinksNow) + part2("Food", setup.food, foodNow) + `<div class="mwia-guide-note">${done2 ? "\u2713 Your slots match the advice." : "Set your slots as above before you start."}</div>` + fightsHtml(action, setup, tier) + cartButton(items, `\u{1F6D2} What's missing for ${picked ? `${picked} h` : "1 day"}`);
+    return head("\u2615 Drinks and food", `${setup.source === "plan" ? "\u2694 Plan" : setup.source === "upgrades" ? "Upgrades analysis" : "MWI Advisor"} \xB7 ${esc(actionName(action.hrid))}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}${loadout ? ` \xB7 vs the ${esc(loadout.name || "picked")} loadout` : ""}`) + part2("Drinks", setup.drinks, drinksNow) + part2("Food", setup.food, foodNow) + `<div class="mwia-guide-note">${done2 ? `\u2713 ${loadout ? `The ${esc(loadout.name || "")} loadout matches` : "Your slots match"} the advice.` : loadout ? `Change them in the ${esc(loadout.name || "")} loadout (the fight puts it on, its drinks and food too).` : "Set your slots as above before you start."}</div>` + fightsHtml(action, setup, tier) + cartButton(items, `\u{1F6D2} What's missing for ${picked ? `${picked} h` : "1 day"}`);
   }
   function onHours(button3) {
     const box = button3.closest(".mwia-guide-box");
@@ -5806,7 +6133,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var settings = () => ({ ...j.deps?.settings() || {}, skillingTeas: "current" });
   var itemOfHash3 = (hash3) => String(hash3 || "").split("::")[2] || null;
-  var levelOfHash2 = (hash3) => Number(String(hash3 || "").split("::")[3]) || 0;
+  var levelOfHash3 = (hash3) => Number(String(hash3 || "").split("::")[3]) || 0;
   var skillOf2 = (actionHrid) => String(actionHrid || "").split("/")[2] || "";
   var counted = (actionHrid) => !!actionHrid && !["combat", "enhancing"].includes(skillOf2(actionHrid));
   var isCombat = (actionHrid) => skillOf2(actionHrid) === "combat";
@@ -5817,7 +6144,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const kept4 = L3.forecasts[running2.id];
     if (kept4 && (kept4.settled || !completed)) return;
     if (!whenReady(() => keepForecast(completed))) return;
-    L3.forecasts[running2.id] = { at: kept4?.at ?? Date.now(), settled: completed, forecast: forecastFor(running2.actionHrid, itemOfHash3(running2.primaryItemHash), levelOfHash2(running2.primaryItemHash)) };
+    L3.forecasts[running2.id] = { at: kept4?.at ?? Date.now(), settled: completed, forecast: forecastFor(running2.actionHrid, itemOfHash3(running2.primaryItemHash), levelOfHash3(running2.primaryItemHash)) };
     const ids = Object.keys(L3.forecasts).sort((a, b) => L3.forecasts[a].at - L3.forecasts[b].at);
     for (const id of ids.slice(0, Math.max(0, ids.length - MAX_FORECASTS))) delete L3.forecasts[id];
     save();
@@ -5920,7 +6247,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const detail = data.itemDetailMap[item];
       if (!detail || !ALCHEMY_KINDS[kind]) return deltas;
       const bulk = bulkOf(detail);
-      const level = levelOfHash2(e2.primaryItemHash);
+      const level = levelOfHash3(e2.primaryItemHash);
       add2(keyOf(item, level), -bulk * count4);
       const coins12 = coinCost(kind, detail) * count4;
       if (coins12) add2(keyOf(COIN8), -coins12);
@@ -6187,318 +6514,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     return studentTCdf(diff / (sd * Math.sqrt(1 + 1 / n8)), n8 - 1);
   }
 
-  // src/profile.js
-  var COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
-  var GEAR_TYPES = [
-    "main_hand",
-    "two_hand",
-    "off_hand",
-    "head",
-    "body",
-    "legs",
-    "feet",
-    "hands",
-    "neck",
-    "earrings",
-    "ring",
-    "back",
-    "pouch",
-    "charm"
-  ];
-  var INVENTORY3 = "/item_locations/inventory";
-  var COMBAT2 = "/action_types/combat";
-  function emptyTriggers(list) {
-    return (list || []).map((t5) => ({
-      dependencyHrid: t5.dependencyHrid,
-      conditionHrid: t5.conditionHrid,
-      comparatorHrid: t5.comparatorHrid,
-      value: t5.value ?? 0
-    }));
-  }
-  var STYLES = {
-    magic: ["/combat_styles/magic"],
-    ranged: ["/combat_styles/ranged"],
-    melee: ["/combat_styles/stab", "/combat_styles/slash", "/combat_styles/smash"]
-  };
-  var STYLE_NAMES = { magic: "Magic", ranged: "Ranged", melee: "Melee" };
-  function styleOfItem(item) {
-    const first = item?.equipmentDetail?.combatStats?.combatStyleHrids?.[0];
-    return Object.keys(STYLES).find((style) => STYLES[style].includes(first)) || null;
-  }
-  function weaponOf(profile) {
-    return profile.equipment.main_hand || profile.equipment.two_hand || null;
-  }
-  function weaponStyle(profile, data) {
-    const weapon = weaponOf(profile);
-    return weapon && styleOfItem(data.itemDetailMap[weapon.hrid]) || "melee";
-  }
-  function styleSkills(style, data) {
-    const map = data.combatStyleDetailMap?.[STYLES[style][0]]?.skillExpMap;
-    return map ? Object.keys(map).map((hrid) => hrid.split("/").pop()) : ["stamina", "intelligence", "attack", "defense", style];
-  }
-  function combatLevel(levels2) {
-    const { stamina, intelligence, attack, melee, defense, ranged, magic } = levels2;
-    return 0.1 * (stamina + intelligence + attack + defense + Math.max(melee, ranged, magic)) + 0.5 * Math.max(attack, defense, melee, ranged, magic);
-  }
-  function buildProfile(character, items, data) {
-    const allLevels = {};
-    const allExperience = {};
-    for (const skill of character.characterSkills || []) {
-      allLevels[skill.skillHrid] = skill.level;
-      allExperience[skill.skillHrid] = skill.experience ?? null;
-    }
-    const levels2 = {};
-    for (const skill of COMBAT_SKILLS) levels2[skill] = allLevels["/skills/" + skill] ?? 1;
-    const totalLevel2 = allLevels["/skills/total_level"] ?? Object.entries(allLevels).filter(([hrid]) => hrid !== "/skills/total_level").reduce((sum, [, level]) => sum + level, 0);
-    const equipment = {};
-    const inventory = [];
-    for (const item of items.values()) {
-      if (!item.itemHrid) continue;
-      if (item.itemLocationHrid === INVENTORY3) {
-        inventory.push({ hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0, count: item.count ?? 1 });
-        continue;
-      }
-      const type = item.itemLocationHrid?.split("/").pop();
-      if (GEAR_TYPES.includes(type)) equipment[type] = { hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-    }
-    const food = (character.actionTypeFoodSlotsMap?.[COMBAT2] || []).map((slot) => slot?.itemHrid || null);
-    const drinks = (character.actionTypeDrinkSlotsMap?.[COMBAT2] || []).map((slot) => slot?.itemHrid || null);
-    const learnedAbilities = {};
-    const abilityExperience = {};
-    for (const ability of character.characterAbilities || []) {
-      learnedAbilities[ability.abilityHrid] = ability.level || 1;
-      abilityExperience[ability.abilityHrid] = ability.experience || 0;
-    }
-    const abilities = [null, null, null, null, null];
-    const slotOf = {};
-    for (const ability of character.characterAbilities || []) slotOf[ability.abilityHrid] = ability.slotNumber ?? 0;
-    const combatAbilities = character.combatUnit?.combatAbilities;
-    const equipped = (Array.isArray(combatAbilities) && combatAbilities.length ? [...combatAbilities] : (character.characterAbilities || []).filter((a) => a.slotNumber > 0)).sort((a, b) => (slotOf[a.abilityHrid] ?? 0) - (slotOf[b.abilityHrid] ?? 0));
-    let next = 1;
-    for (const ability of equipped) {
-      if (!ability?.abilityHrid) continue;
-      const entry = { hrid: ability.abilityHrid, level: ability.level || learnedAbilities[ability.abilityHrid] || 1 };
-      if (data.abilityDetailMap[ability.abilityHrid]?.isSpecialAbility) abilities[0] = entry;
-      else if (next <= 4) abilities[next++] = entry;
-    }
-    const houseRooms = {};
-    for (const room of Object.values(character.characterHouseRoomMap || {})) houseRooms[room.houseRoomHrid] = room.level;
-    const achievements = {};
-    for (const achievement of character.characterAchievements || []) {
-      if (achievement.isCompleted) achievements[achievement.achievementHrid] = true;
-    }
-    const extraBuffs = [];
-    for (const map of ["communityActionTypeBuffsMap", "mooPassActionTypeBuffsMap", "personalActionTypeBuffsMap", "guildActionTypeBuffsMap"]) {
-      for (const buff of character[map]?.[COMBAT2] || []) {
-        if (!buff?.typeHrid) continue;
-        extraBuffs.push({
-          uniqueHrid: buff.uniqueHrid || map + buff.typeHrid,
-          typeHrid: buff.typeHrid,
-          ratioBoost: buff.ratioBoost || 0,
-          ratioBoostLevelBonus: 0,
-          flatBoost: buff.flatBoost || 0,
-          flatBoostLevelBonus: 0,
-          duration: 0
-        });
-      }
-    }
-    const combatAction = (character.characterActions || []).find((a) => a.actionHrid?.startsWith("/actions/combat/"));
-    return {
-      name: character.character?.name || "",
-      levels: levels2,
-      allLevels,
-      allExperience,
-      totalLevel: totalLevel2,
-      equipment,
-      inventory,
-      food,
-      drinks,
-      abilities,
-      learnedAbilities,
-      abilityExperience,
-      abilityTriggers: character.abilityCombatTriggersMap || {},
-      consumableTriggers: character.consumableCombatTriggersMap || {},
-      houseRooms,
-      achievements,
-      extraBuffs,
-      currentZone: combatAction ? { zoneHrid: combatAction.actionHrid, tier: combatAction.difficultyTier || 0 } : null
-    };
-  }
-  function combatLoadouts(character) {
-    return Object.entries(character?.characterLoadoutMap || {}).filter(([, loadout]) => loadout && (!loadout.actionTypeHrid || loadout.actionTypeHrid === COMBAT2)).map(([id, loadout]) => ({ ...loadout, id: String(id) })).sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
-  }
-  function chooseLoadout(character, choice) {
-    if (choice === "equipped") return null;
-    const loadouts = combatLoadouts(character);
-    const picked = choice && choice !== "auto" ? loadouts.find((l2) => l2.id === String(choice)) : null;
-    return picked || loadouts.find((l2) => l2.isDefault && l2.actionTypeHrid === COMBAT2) || loadouts.find((l2) => l2.isDefault) || loadouts[0] || null;
-  }
-  var levelOfHash3 = (hash3) => {
-    const last = String(hash3 || "").split("::").pop();
-    return /^\d+$/.test(last) ? Number(last) : null;
-  };
-  function loadoutItem(location2, hash3, items, exact, taken) {
-    const itemHrid = String(hash3 || "").split("::").find((part2) => part2.startsWith("/items/"));
-    if (!itemHrid) return null;
-    const saved = levelOfHash3(hash3);
-    const usable = [...items].filter(
-      (item) => item.itemHrid === itemHrid && item.count !== 0 && (taken.get(item) ?? 0) < (item.count ?? 1) && (item.hash === hash3 || item.itemLocationHrid === location2 || item.itemLocationHrid === INVENTORY3) && (!exact || (item.enhancementLevel || 0) === saved)
-    );
-    usable.sort((a, b) => (b.enhancementLevel || 0) - (a.enhancementLevel || 0) || (b.hash === hash3) - (a.hash === hash3));
-    return usable[0] ? { item: usable[0], itemHrid } : { item: null, itemHrid };
-  }
-  function applyLoadout(profile, loadout, items, data) {
-    if (!loadout) return profile;
-    const owned = [...items.values()].filter((item) => item.itemHrid);
-    const taken = /* @__PURE__ */ new Map();
-    const missing = [];
-    const equipment = {};
-    for (const [location2, hash3] of Object.entries(loadout.wearableMap || {})) {
-      const type = location2.split("/").pop();
-      if (!GEAR_TYPES.includes(type) || !hash3) continue;
-      const found = loadoutItem(location2, hash3, owned, loadout.useExactEnhancement === true, taken);
-      if (!found) continue;
-      if (!found.item) {
-        missing.push({ hrid: found.itemHrid, enhancementLevel: levelOfHash3(hash3) || 0 });
-        continue;
-      }
-      taken.set(found.item, (taken.get(found.item) ?? 0) + 1);
-      equipment[type] = { hrid: found.itemHrid, enhancementLevel: found.item.enhancementLevel || 0 };
-    }
-    const inventory = /* @__PURE__ */ new Map();
-    const stash = (hrid, enhancementLevel, count4) => {
-      const key3 = hrid + "#" + enhancementLevel;
-      const entry = inventory.get(key3) || { hrid, enhancementLevel, count: 0 };
-      entry.count += count4;
-      inventory.set(key3, entry);
-    };
-    for (const item of owned) {
-      const worn2 = item.itemLocationHrid !== INVENTORY3;
-      if (worn2 && !GEAR_TYPES.includes(item.itemLocationHrid?.split("/").pop())) continue;
-      const left = (item.count ?? 1) - (taken.get(item) ?? 0);
-      if (left > 0) stash(item.itemHrid, item.enhancementLevel || 0, left);
-    }
-    const consumables = (list) => Array.isArray(list) ? list.map((hrid) => hrid || null) : null;
-    const abilities = [null, null, null, null, null];
-    let next = 1;
-    const slots = Object.entries(loadout.abilityMap || {}).filter(([, hrid]) => hrid).sort((a, b) => Number(a[0]) - Number(b[0]));
-    for (const [, hrid] of slots) {
-      if (!profile.learnedAbilities[hrid]) continue;
-      const entry = { hrid, level: profile.learnedAbilities[hrid] };
-      if (data.abilityDetailMap[hrid]?.isSpecialAbility) abilities[0] = entry;
-      else if (next <= 4) abilities[next++] = entry;
-    }
-    return {
-      ...profile,
-      equipment,
-      inventory: [...inventory.values()],
-      food: consumables(loadout.foodItemHrids) ?? profile.food,
-      drinks: consumables(loadout.drinkItemHrids) ?? profile.drinks,
-      abilities: loadout.abilityMap ? abilities : profile.abilities,
-      abilityTriggers: { ...profile.abilityTriggers, ...loadout.abilityCombatTriggersMap || {} },
-      consumableTriggers: { ...profile.consumableTriggers, ...loadout.consumableCombatTriggersMap || {} },
-      loadout: { id: loadout.id, name: loadout.name || "Loadout", missing }
-    };
-  }
-  function consumableKinds(hrid, data) {
-    const detail = data.itemDetailMap[hrid]?.consumableDetail;
-    if (!detail) return [hrid];
-    const timed = (detail.recoveryDuration || 0) > 0 ? "time" : "instant";
-    if ((detail.hitpointRestore || 0) > 0) return ["hp:" + timed];
-    if ((detail.manapointRestore || 0) > 0) return ["mp:" + timed];
-    const buffs = (detail.buffs || []).map((b) => b.uniqueHrid || b.typeHrid).filter(Boolean);
-    return buffs.length ? buffs : [hrid];
-  }
-  function sameKind(a, b, data) {
-    if (!a || !b) return false;
-    if (a === b) return true;
-    const kinds = new Set(consumableKinds(a, data));
-    return consumableKinds(b, data).some((kind) => kinds.has(kind));
-  }
-  function cloneProfile(profile) {
-    return structuredClone(profile);
-  }
-  function meetsRequirements(profile, requirements) {
-    return (requirements || []).every((req) => {
-      const level = req.skillHrid === "/skills/total_level" ? profile.totalLevel : profile.allLevels[req.skillHrid] ?? 0;
-      return level >= req.level;
-    });
-  }
-  function gearStat(data, gear, stat) {
-    if (!gear) return 0;
-    const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
-    return detail?.combatStats?.[stat] || 0;
-  }
-  function slotCounts(profile, data) {
-    const requirements = data.abilitySlotsLevelRequirementList || [0, 1, 1, 20, 50, 90];
-    let abilitySlots = 0;
-    for (let i = 1; i <= 4; i++) {
-      if (profile.levels.intelligence >= (requirements[i + 1] ?? Infinity)) abilitySlots++;
-    }
-    return {
-      food: 1 + gearStat(data, profile.equipment.pouch, "foodSlots"),
-      drinks: 1 + gearStat(data, profile.equipment.pouch, "drinkSlots"),
-      abilities: abilitySlots,
-      // normal slots 1..n
-      special: profile.levels.intelligence >= (requirements[1] ?? Infinity)
-    };
-  }
-  function battleAbilityOrder(profile, data) {
-    const slots = slotCounts(profile, data);
-    const entries = profile.abilities.slice(1, slots.abilities + 1).filter(Boolean);
-    const noCooldown = (e2) => !(data.abilityDetailMap[e2.hrid]?.cooldownDuration > 0);
-    return [...entries.filter((e2) => !noCooldown(e2)), ...entries.filter(noCooldown)];
-  }
-  function toDTO(profile, data) {
-    const slots = slotCounts(profile, data);
-    const equipment = {};
-    for (const [type, gear] of Object.entries(profile.equipment)) {
-      if (gear) equipment["/equipment_types/" + type] = { hrid: gear.hrid, enhancementLevel: gear.enhancementLevel };
-    }
-    const consumable = (hrid) => hrid ? {
-      hrid,
-      triggers: emptyTriggers(profile.consumableTriggers[hrid] || data.itemDetailMap[hrid]?.consumableDetail?.defaultCombatTriggers)
-    } : null;
-    const ability = (entry, index) => {
-      if (!entry) return null;
-      if (index === 0 ? !slots.special : index > slots.abilities) return null;
-      return {
-        hrid: entry.hrid,
-        level: entry.level,
-        triggers: emptyTriggers(profile.abilityTriggers[entry.hrid] || data.abilityDetailMap[entry.hrid]?.defaultCombatTriggers)
-      };
-    };
-    return {
-      hrid: "player1",
-      staminaLevel: profile.levels.stamina,
-      intelligenceLevel: profile.levels.intelligence,
-      attackLevel: profile.levels.attack,
-      meleeLevel: profile.levels.melee,
-      defenseLevel: profile.levels.defense,
-      rangedLevel: profile.levels.ranged,
-      magicLevel: profile.levels.magic,
-      equipment,
-      food: profile.food.slice(0, slots.food).map(consumable),
-      drinks: profile.drinks.slice(0, slots.drinks).map(consumable),
-      abilities: [ability(profile.abilities[0], 0), ...battleAbilityOrder(profile, data).map((e2, i) => ability(e2, i + 1))],
-      houseRooms: profile.houseRooms,
-      achievements: profile.achievements,
-      debuffOnLevelGap: 0
-    };
-  }
-  function equip(profile, type, gear) {
-    const equipment = profile.equipment;
-    if (type === "two_hand") {
-      delete equipment.main_hand;
-      delete equipment.off_hand;
-    } else if (type === "main_hand") {
-      delete equipment.two_hand;
-    }
-    equipment[type] = gear;
-  }
-
   // src/version-tag.js
-  var VERSION = true ? "0.105.0" : "dev";
+  var VERSION = true ? "0.105.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9781,9 +9798,20 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return out;
   }
+  function dropStale(points) {
+    const best = {};
+    const out = [];
+    for (const p2 of [...points || []].sort((a, b) => a.at - b.at)) {
+      const behind = Object.entries(p2.xp || {}).some(([skill, xp]) => Number.isFinite(xp) && xp < (best[skill] ?? -Infinity));
+      if (behind) continue;
+      for (const [skill, xp] of Object.entries(p2.xp || {})) if (Number.isFinite(xp)) best[skill] = Math.max(best[skill] ?? -Infinity, xp);
+      out.push(p2);
+    }
+    return out;
+  }
   function thinPoints(points, now2 = Date.now(), { hourlyDays = 14 } = {}) {
     const byKey = /* @__PURE__ */ new Map();
-    for (const p2 of [...points].sort((a, b) => a.at - b.at)) {
+    for (const p2 of dropStale(points)) {
       const key3 = now2 - p2.at <= hourlyDays * DAY ? `h${Math.floor(p2.at / HOUR)}` : `d${Math.floor(p2.at / DAY)}`;
       byKey.set(key3, p2);
     }
@@ -9917,7 +9945,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var progressWanted = () => P.opened && (!P.remote || Date.now() - P.remoteAt > 10 * 60 * 1e3);
   async function maybeTake(force = false) {
-    if (P.taking || !state.character) return;
+    if (P.taking || !state.character || !gameLive()) return;
     ensureOwner2();
     const last = P.local.points[P.local.points.length - 1];
     if (!force && last && Date.now() - last.at < POINT_EVERY_MS - 60 * 1e3) return;
@@ -9977,7 +10005,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function renderProgress() {
     ensureOwner2();
-    const all = mergePoints(P.remote || [], P.local.points);
+    const all = dropStale(mergePoints(P.remote || [], P.local.points));
     const range = RANGES.find((r2) => r2.key === rangeKey()) || RANGES[1];
     const now2 = Date.now();
     const since = Number.isFinite(range.ms) ? now2 - range.ms : 0;
@@ -17746,7 +17774,7 @@ ${triggerWindowReport()}`, false);
   function adoptCombatPlan() {
     const phase = combatPlanNow();
     if (!phase) return;
-    rememberCombatSetup(phase.zone, { drinks: (phase.loadout.drinks || []).filter(Boolean), food: (phase.loadout.food || []).filter(Boolean), perHour: phase.rates.consumablesPerHour || {}, encountersPerHour: phase.rates.encountersPerHour });
+    rememberCombatSetup(phase.zone, { drinks: (phase.loadout.drinks || []).filter(Boolean), food: (phase.loadout.food || []).filter(Boolean), perHour: phase.rates.consumablesPerHour || {}, encountersPerHour: phase.rates.encountersPerHour, source: "plan" });
   }
   async function addPlanToCart(items) {
     if (!items.length) return;
@@ -17766,7 +17794,7 @@ ${triggerWindowReport()}`, false);
     const target = applyPlan(raw.baseProfile, { picks: [], drink: plan.drink, food: plan.food });
     const slots = slotCounts(raw.baseProfile, getClientData());
     const perHour = { ...raw.base.consumables, ...plan.drink?.result?.consumables || {}, ...plan.food?.result?.consumables || {}, ...ui.verified?.planned?.consumables || {} };
-    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour, encountersPerHour: raw.base.encounters });
+    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour, encountersPerHour: raw.base.encounters, source: "upgrades" });
   }
   function enhanceCostFor() {
     const data = getClientData();
@@ -18590,7 +18618,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.105.0" : "dev";
+  var VERSION4 = true ? "0.105.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

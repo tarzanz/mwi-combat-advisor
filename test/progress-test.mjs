@@ -84,3 +84,14 @@ if (failures) {
     process.exit(1);
 }
 console.log("All progress checks passed");
+
+// Points from a tab cut off from the game (another device logged in) are behind: dropped.
+{
+    const { dropStale, thinPoints: thin } = await import("../src/progress.js");
+    const p = (at, xp, lv) => ({ at, lv: { alchemy: lv }, xp: { alchemy: xp }, w: { coins: 0, inv: 0, eq: 0, list: 0 } });
+    const list = [p(1000, 733346, 71), p(2000, 837904, 72), p(3000, 733346, 71), p(4000, 846941, 72)];
+    const kept = dropStale(list).map((x) => x.at);
+    if (JSON.stringify(kept) !== JSON.stringify([1000, 2000, 4000])) throw new Error("dropStale: " + kept);
+    if (thin(list, 5000).some((x) => x.at === 3000)) throw new Error("thinPoints keeps a stale point");
+    console.log("stale points: dropped");
+}

@@ -101,10 +101,25 @@ export function expandPoints(list) {
     return out;
 }
 
-// Fewer points the older they get: every hour's last for hourlyDays, then every day's last.
+// Points taken from what a device had while cut off from the game (another
+// device logged in, a phone asleep) are behind: XP never goes down, so a point
+// with less XP in some skill than a point before it is dropped.
+export function dropStale(points) {
+    const best = {};
+    const out = [];
+    for (const p of [...(points || [])].sort((a, b) => a.at - b.at)) {
+        const behind = Object.entries(p.xp || {}).some(([skill, xp]) => Number.isFinite(xp) && xp < (best[skill] ?? -Infinity));
+        if (behind) continue;
+        for (const [skill, xp] of Object.entries(p.xp || {})) if (Number.isFinite(xp)) best[skill] = Math.max(best[skill] ?? -Infinity, xp);
+        out.push(p);
+    }
+    return out;
+}
+
+// Fewer points the older they get (points behind the game dropped first): every hour's last for hourlyDays, then every day's last.
 export function thinPoints(points, now = Date.now(), { hourlyDays = 14 } = {}) {
     const byKey = new Map();
-    for (const p of [...points].sort((a, b) => a.at - b.at)) {
+    for (const p of dropStale(points)) {
         const key = now - p.at <= hourlyDays * DAY ? `h${Math.floor(p.at / HOUR)}` : `d${Math.floor(p.at / DAY)}`;
         byKey.set(key, p);
     }

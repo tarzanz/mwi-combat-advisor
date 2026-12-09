@@ -6,9 +6,9 @@
 // gained in the range, XP a day.
 
 import { getClientData, loadClientData, loadPrices, marketEntry } from "./game-data.js";
-import { onStateChange, state } from "./game-state.js";
+import { gameLive, onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { DAY, POINT_EVERY_MS, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, worth } from "./progress.js";
+import { DAY, POINT_EVERY_MS, compactPoints, dropStale, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, worth } from "./progress.js";
 
 const STORE_PREFIX = "mwia-progress:";
 const RANGE_KEY = "mwia-progress-range";
@@ -112,7 +112,8 @@ export const progressWanted = () => P.opened && (!P.remote || Date.now() - P.rem
 
 // A point now, if the last is an hour old: game data and prices first.
 async function maybeTake(force = false) {
-    if (P.taking || !state.character) return;
+    // Only from a tab the game talks to now: one another device's login cut off has old levels.
+    if (P.taking || !state.character || !gameLive()) return;
     ensureOwner();
     const last = P.local.points[P.local.points.length - 1];
     if (!force && last && Date.now() - last.at < POINT_EVERY_MS - 60 * 1000) return;
@@ -179,7 +180,7 @@ export function progressOpened() {
 
 export function renderProgress() {
     ensureOwner();
-    const all = mergePoints(P.remote || [], P.local.points);
+    const all = dropStale(mergePoints(P.remote || [], P.local.points));
     const range = RANGES.find((r) => r.key === rangeKey()) || RANGES[1];
     const now = Date.now();
     const since = Number.isFinite(range.ms) ? now - range.ms : 0;

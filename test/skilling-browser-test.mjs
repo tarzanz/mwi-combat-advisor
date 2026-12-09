@@ -478,6 +478,12 @@ try {
     await page.waitForFunction(() => !document.querySelector(".modal [data-guide-hours]"), { timeout: 3000 }).catch(() => null);
     const otherTier = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " "));
     check("another tier hides the hour buttons", /The advice is for T0\. Pick T2/.test(otherTier) && /What's missing for 1 day/.test(otherTier) && !(await page.$(".modal [data-guide-hours]")), otherTier);
+    // A combat loadout picked in the window: compared with its drinks and food (the fight puts it on), not the slots now.
+    await sendAll({ type: "loadouts_updated", characterLoadoutMap: { 9: { name: "Fly kit", actionTypeHrid: "/action_types/combat", wearableMap: {}, drinkItemHrids: ["/items/attack_coffee"], foodItemHrids: ["/items/donut"] } } });
+    await page.evaluate(() => document.querySelector(".modal .SkillActionDetail_name__y").insertAdjacentHTML("afterend", '<select class="loadout"><option>All Skills</option><option selected>Fly kit</option></select>'));
+    await page.waitForFunction(() => /vs the Fly kit loadout/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 4000 }).catch(() => null);
+    const withLoadout = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
+    check("a picked loadout: compared with its drinks and food, the source named", /^☕ Drinks and food MWI Advisor · Fly, analysed 3 h ago · vs the Fly kit loadout/.test(withLoadout) && /✓ Attack Coffee/.test(withLoadout) && /The Fly kit loadout matches the advice/.test(withLoadout), withLoadout);
     await page.evaluate(() => {
         document.querySelector(".modal")?.remove();
         openPanel(data.actionDetailMap["/actions/combat/aqua_planet"]);
