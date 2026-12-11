@@ -9,15 +9,16 @@
 //   bought. 🛒 puts what to buy in the cart, 🚂 runs the made parts through
 //   the plan train (each stop opened with its count, you tap Add to queue).
 
-import { getClientData, itemName, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
+import { getClientData, itemName, marketEntry, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
-import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planTree } from "./make-cost.js";
+import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
+import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
 import { bestSkillingGold, skillingMarket } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
-import { openActionPanels, panelCount, visible } from "./game-nav.js";
+import { inventoryItemHash, openActionPanels, openEnhancing, panelCount, visible } from "./game-nav.js";
 
 const KEY = "mwia-make:";
 const TIME_KEY = "mwia-make-time";
@@ -34,6 +35,7 @@ const M = {
     owner: null,
     search: "",
     auto: { key: "", costs: null },
+    enhance: { key: "", map: new Map() },
     timer: null,
     byName: null,
 };
@@ -114,6 +116,45 @@ export function quoteFor(itemHrid) {
     return makeQuote(autoCosts(), itemHrid);
 }
 
+// ---------- +N: bought, or bought lower / made and enhanced yourself ----------
+
+const enhanceable = (hrid) => !!getClientData()?.itemDetailMap[hrid]?.enhancementCosts?.length;
+const askAt = (hrid) => (level) => (marketEntry(hrid, level)?.a > 0 ? marketEntry(hrid, level).a : null);
+
+// Enhancing it yourself from any +level to any other: your Enhancing level, tool, house, the cheapest teas and protection.
+function enhanceFor(hrid) {
+    const key = [state.updatedAt, pricesStamp()].join("|");
+    if (M.enhance.key !== key) M.enhance = { key, map: new Map() };
+    if (!M.enhance.map.has(hrid)) {
+        const { data, who, market } = context();
+        M.enhance.map.set(hrid, selfEnhanceCosts(hrid, who, data, market, Array.from({ length: MAX_TARGET }, (_, i) => i)));
+    }
+    return M.enhance.map.get(hrid);
+}
+
+// The routes to hrid at +level (null when it can't be enhanced or at +0).
+function routesFor(hrid, level, costs = autoCosts()) {
+    if (!(level > 0) || !enhanceable(hrid)) return null;
+    return plusRoutes({ level, base: costs(hrid), askAt: askAt(hrid), enhance: enhanceFor(hrid), timeValue: timeValue().perHour });
+}
+
+const routeLabel = (r) => (r.kind === "buy" ? `buy +${r.start}` : r.key === "make" ? "make & enhance" : `buy +${r.start} & enhance`);
+function routeText(r) {
+    const t = timeValue().perHour;
+    return `${routeLabel(r)} ${coins(r.cash)}${r.hours > 0 ? ` + ${dur(r.hours)}${t > 0 ? ` (≈${coins(r.hours * t)})` : ""}` : ""}`;
+}
+
+// "+5: buy +3 & enhance 72M + 2 h (≈6M) · buy +5 120M", ✓ when doing some of it yourself is cheapest.
+function plusLine(rt, level) {
+    const best = rt.best;
+    const direct = rt.routes.find((r) => r.kind === "buy");
+    const yours = best.kind !== "buy";
+    const text = yours ? `+${level}: ${routeText(best)} · buy +${level} ${direct ? coins(direct.cash) : "–"}` : `+${level}: buy ${coins(best.cash)}${rt.routes[1] ? ` · ${routeText(rt.routes[1])}` : ""}`;
+    return { text, yours, badge: best.key === "make" ? "✓ make & enhance" : "✓ enhance" };
+}
+const plusHtml = (line) => `🔨 ${esc(line.text)}${line.yours ? ` <span class="mwia-make-yes">${line.badge}</span>` : ""}`;
+const PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold an hour: bought ready, bought lower (or at +0, or made) and enhanced yourself – your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
+
 const dur = (hours) => {
     const s = Math.round(hours * 3600);
     if (s < 60) return `${s} s`;
@@ -160,14 +201,21 @@ function decorateTooltip(popper) {
     if (popper.querySelector(".mwia-make-tip")) return;
     const nameEl = popper.querySelector(TOOLTIP_NAME);
     if (!nameEl) return;
-    const text = nameEl.textContent.trim();
-    if (/\+\d+\s*$/.test(text)) return; // an enhanced item
-    const hrid = nameMap().get(text);
-    const q = hrid ? quoteFor(hrid) : null;
-    if (!q || (!q.make && !q.locked)) return;
+    const text = nameEl.textContent.replace(/\s+/g, " ").trim();
+    const plus = text.match(/^(.*?)\s*\+(\d+)$/);
+    const hrid = nameMap().get(plus ? plus[1] : text);
+    let html = null;
+    if (hrid && plus) {
+        const rt = routesFor(hrid, Number(plus[2]));
+        if (rt?.best) html = plusHtml(plusLine(rt, Number(plus[2])));
+    } else if (hrid) {
+        const q = quoteFor(hrid);
+        if (q && (q.make || q.locked)) html = quoteHtml(q);
+    }
+    if (!html) return;
     const line = document.createElement("div");
     line.className = "mwia-make-tip";
-    line.innerHTML = quoteHtml(q);
+    line.innerHTML = html;
     // In the tooltip's text box, at the size of its other lines (Amount, Sell Price), not the name's.
     const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
     const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length);
@@ -177,11 +225,13 @@ function decorateTooltip(popper) {
 
 function decorateMenu(menu) {
     const item = menuItem(menu);
-    const sig = item && !item.level ? item.hrid : "";
+    const sig = item ? `${item.hrid}#${item.level || 0}` : "";
     let button = menu.querySelector(".mwia-make-menu");
     if ((button?.dataset.sig || "") === sig && (!sig || button)) return;
-    const q = sig ? quoteFor(item.hrid) : null;
-    if (!q || (!q.make && !q.locked)) {
+    const rt = item?.level > 0 ? routesFor(item.hrid, item.level) : null;
+    const line = rt?.best ? plusLine(rt, item.level) : null;
+    const q = item && !item.level ? quoteFor(item.hrid) : null;
+    if (!line && (!q || (!q.make && !q.locked))) {
         button?.remove();
         return;
     }
@@ -194,6 +244,13 @@ function decorateMenu(menu) {
     }
     button.dataset.sig = sig;
     button.dataset.hrid = item.hrid;
+    button.dataset.level = String(item.level || 0);
+    if (line) {
+        button.classList.toggle("mwia-make-worth", line.yours);
+        button.innerHTML = `🔨 Make or buy +${item.level}<small>${esc(line.text.replace(/^\+\d+: /, ""))}${line.yours ? " ✓" : ""}</small>`;
+        button.title = PLUS_TIP + " Tap to plan it in the advisor's 🔨 Make tab.";
+        return;
+    }
     button.classList.toggle("mwia-make-worth", !!q.worth);
     button.innerHTML = `🔨 Make or buy<small>${esc(quoteText(q))}${q.worth ? " ✓" : ""}</small>`;
     button.title = quoteTip(q) + " Tap to plan it in the advisor's 🔨 Make tab.";
@@ -249,13 +306,13 @@ function schedule() {
 // ---------- the tab ----------
 
 // count: how many (the action window's count); an item already planned gets it, else keeps its own.
-function addTarget(kind, hrid, count = null) {
+function addTarget(kind, hrid, count = null, level = 0) {
     const p = plan();
-    const had = p.targets.find((t) => t.kind === kind && t.hrid === hrid);
+    const had = p.targets.find((t) => t.kind === kind && t.hrid === hrid && (t.level || 0) === level);
     if (had && count > 0) had.target = count;
     if (!had) {
         const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count > 0 ? count : 1;
-        p.targets.push({ kind, hrid, target });
+        p.targets.push({ kind, hrid, target, ...(kind === "item" && level > 0 ? { level } : {}) });
     }
     save();
 }
@@ -270,21 +327,68 @@ function houseLevels() {
 }
 
 // The plan worked out: costs with your choices (what you want made is made), the tree.
+// What you hold of an item at a +level, in the inventory.
+function heldAt(hrid, level) {
+    let n = 0;
+    for (const item of state.items.values()) if (item.itemHrid === hrid && (item.enhancementLevel || 0) === level && item.itemLocationHrid === "/item_locations/inventory") n += item.count || 0;
+    return n;
+}
+
+const routeId = (t) => `${t.hrid}#${t.level}`;
+
+// The plan worked out: costs with your choices (what you want made is made), the
+// tree, and for +N items the route chosen (yours or the cheapest) with what it buys.
 function worked() {
     const p = plan();
+    p.routes ||= {};
     const { data, who, market } = context();
     const time = timeValue();
-    const targets = new Set(p.targets.filter((t) => t.kind === "item").map((t) => t.hrid));
-    const policy = (hrid) => p.overrides[hrid] || (targets.has(hrid) ? "make" : "auto");
+    const plusTargets = p.targets.filter((t) => t.kind === "item" && t.level > 0);
+    // +N items: the route, cheapest unless you picked one; made at +0 when it says make.
+    const autoRoutes = plusTargets.map((t) => routesFor(t.hrid, t.level));
+    const chosen = plusTargets.map((t, i) => {
+        const rt = autoRoutes[i];
+        const route = rt?.routes.find((r) => r.key === p.routes[routeId(t)]) || rt?.best || null;
+        return { t, rt, route };
+    });
+    const made = new Set([...p.targets.filter((t) => t.kind === "item" && !(t.level > 0)).map((t) => t.hrid), ...chosen.filter((c) => c.route?.key === "make").map((c) => c.t.hrid)]);
+    const policy = (hrid) => p.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
     const costs = makeCosts(who, data, market, { timeValue: time.perHour, policy });
     const auto = autoCosts();
-    const { demand } = goalDemand(p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })), data, houseLevels());
+    const goals = [
+        ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })),
+        ...chosen.filter((c) => c.route?.key === "make").map((c) => ({ kind: "item", hrid: c.t.hrid, target: Math.max(0, (Number(c.t.target) || 0) - heldAt(c.t.hrid, c.t.level)) })),
+    ];
+    const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
     const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0);
-    // All bought ready-made: what you're short of, at the ask.
+    // All bought ready-made: what you're short of, at the ask (the +N items below, at their +level).
     let readyMade = 0;
-    for (const [hrid, n] of demand) readyMade += Math.max(0, n - (hrid === COIN ? 0 : owned.get(hrid) || 0)) * (hrid === COIN ? 1 : costs(hrid).ask ?? NaN);
-    return { p, time, costs, auto, demand, tree, readyMade };
+    const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c) => c.route?.key === "make").length), data, houseLevels()).demand;
+    for (const [hrid, n] of plain) readyMade += Math.max(0, n - (hrid === COIN ? 0 : owned.get(hrid) || 0)) * (hrid === COIN ? 1 : costs(hrid).ask ?? NaN);
+    // The +N items: what they buy (the item they start from, the enhancing materials), their coins and hours.
+    const extraBuy = [];
+    let extraCash = 0;
+    let extraHours = 0;
+    for (const c of chosen) {
+        const units = Math.max(0, (Number(c.t.target) || 0) - heldAt(c.t.hrid, c.t.level));
+        c.units = units;
+        if (!c.route || !units) continue;
+        const direct = c.rt.routes.find((r) => r.kind === "buy");
+        readyMade += direct ? direct.cash * units : NaN;
+        const r = c.route;
+        if (r.key !== "make") {
+            const buy = Math.max(0, units - (r.kind === "buy" ? 0 : heldAt(c.t.hrid, r.start)));
+            if (buy) extraBuy.push({ itemHrid: c.t.hrid, level: r.start, count: buy, price: r.item });
+            extraCash += buy * r.item;
+        }
+        if (r.enhance) {
+            extraCash += r.enhance.cost * units;
+            extraHours += r.enhance.hours * units;
+            for (const m of routeMaterials(r, units)) extraBuy.push({ itemHrid: m.itemHrid, level: 0, count: Math.max(0, m.count - (tree.buy.has(m.itemHrid) ? 0 : owned.get(m.itemHrid) || 0)), price: m.price ?? market.buy(m.itemHrid), enhancing: true });
+        }
+    }
+    return { p, time, costs, auto, demand, tree, readyMade, chosen, extraBuy: extraBuy.filter((b) => b.count > 0), extraCash, extraHours };
 }
 
 function searchResults(query) {
@@ -293,7 +397,7 @@ function searchResults(query) {
     if (q.length < 2 || !data) return "";
     const sources = makeSources(data);
     const items = Object.values(data.itemDetailMap)
-        .filter((item) => item.name.toLowerCase().includes(q) && sources.has(item.hrid) && hasRecipe(data, item.hrid))
+        .filter((item) => item.name.toLowerCase().includes(q) && ((sources.has(item.hrid) && hasRecipe(data, item.hrid)) || item.enhancementCosts?.length))
         .sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.localeCompare(b.name))
         .slice(0, SEARCH_SHOWN);
     const rooms = Object.values(data.houseRoomDetailMap || {}).filter((room) => room.name.toLowerCase().includes(q));
@@ -332,13 +436,40 @@ function rowHtml(row, p) {
     return `<div class="mwia-make-row" style="padding-left:${row.depth * 14}px">${choiceButton(row, p)} <b>${esc(name)}</b> ${amounts}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
 }
 
-function targetHtml(t, i, costs) {
+function targetHtml(t, i, costs, chosen) {
+    const remove = `<button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">✕</button>`;
     if (t.kind === "house") {
         const room = getClientData().houseRoomDetailMap?.[t.hrid];
-        return `<div class="mwia-make-target">🏠 <b>${esc(room?.name || t.hrid)}</b> level ${houseLevel(t.hrid)} → <input type="number" min="1" max="${maxHouse(t.hrid)}" value="${Number(t.target) || 1}" data-make-count="${i}"> <button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">✕</button></div>`;
+        return `<div class="mwia-make-target">🏠 <b>${esc(room?.name || t.hrid)}</b> level ${houseLevel(t.hrid)} → <input type="number" min="1" max="${maxHouse(t.hrid)}" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}</div>`;
+    }
+    const level = t.level || 0;
+    const plus = enhanceable(t.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
+    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}`;
+    if (level > 0) {
+        const c = chosen.find((x) => x.t === t);
+        if (!c?.rt?.routes.length) return `<div class="mwia-make-target">${head}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
+        const own = plan().routes?.[routeId(t)];
+        const held = heldAt(t.hrid, level);
+        const routes = c.rt.routes
+            .map((r) => {
+                const picked = r === c.route;
+                return `<button class="mwia-make-route${picked ? " mwia-make-chosen" : ""}${r === c.rt.best ? " mwia-make-cheapest" : ""}" data-action="make-route" data-index="${i}" data-key="${esc(r.key)}" title="${r === c.rt.best ? "The cheapest, counting your time" : "Tap to take this way"}">${esc(routeText(r))} = <b>${coins(r.total)}</b>${r === c.rt.best ? " ✓" : ""}${picked && own ? " •" : ""}</button>`;
+            })
+            .join("");
+        const e = c.route?.enhance;
+        const how = e
+            ? `<div class="mwia-dim">Enhance +${c.route.start} → +${level}: ~${Math.round(e.attempts).toLocaleString("en-US")} attempts (${dur(e.hours)}) a unit${e.protect ? `, protect from +${e.protect.from} with ${esc(itemName(e.protect.itemHrid))} (~${e.protections.toFixed(1)})` : ", no protection"}${e.teas?.length ? `, teas ${esc(e.teas.map(itemName).join(", "))}` : ""}.</div>${enhanceButton(t, c.route)}`
+            : "";
+        return `<div class="mwia-make-target">${head}${held ? ` <span class="mwia-dim">(have ${held})</span>` : ""}<div class="mwia-make-routes">${routes}</div>${how}</div>`;
     }
     const q = hasRecipe(getClientData(), t.hrid) ? makeQuote(costs, t.hrid) : null;
-    return `<div class="mwia-make-target"><b>${esc(itemName(t.hrid))}</b> × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> <button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">✕</button>${q?.make || q?.locked ? `<div class="mwia-dim">${esc(quoteText(q))} a unit – ${q.locked ? "buy it" : q.worth ? "making it pays ✓" : "buying it is cheaper"}</div>` : ""}</div>`;
+    return `<div class="mwia-make-target">${head}${q?.make || q?.locked ? `<div class="mwia-dim">${esc(quoteText(q))} a unit – ${q.locked ? "buy it" : q.worth ? "making it pays ✓" : "buying it is cheaper"}</div>` : ""}</div>`;
+}
+
+// ⚒ Enhance: the game's Enhancing window with the item at the route's start and the target set (one you have).
+function enhanceButton(t, route) {
+    const held = heldAt(t.hrid, route.start);
+    return `<button class="mwia-btn mwia-btn-quiet" data-action="make-enhance" data-hrid="${esc(t.hrid)}" data-start="${route.start}" data-target="${t.level}" ${held ? "" : "disabled"} title="${held ? `Opens Enhancing with your ${esc(itemName(t.hrid))}${route.start ? ` +${route.start}` : ""} and +${t.level} set; you put in the protection and tap Start` : `When you have it at +${route.start}, this opens Enhancing with it`}">⚒ Enhance +${route.start} → +${t.level}</button>`;
 }
 
 export function renderMake() {
@@ -356,15 +487,17 @@ export function renderMake() {
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
     if (!p.targets.length) return html + `<p class="mwia-dim">Nothing planned yet: find something above, or tap 🔨 Make or buy in an item's menu.</p></div>`;
     const w = worked();
-    html += `<div class="mwia-make-targets">${p.targets.map((t, i) => targetHtml(t, i, w.costs)).join("")}</div>`;
+    html += `<div class="mwia-make-targets">${p.targets.map((t, i) => targetHtml(t, i, w.costs, w.chosen)).join("")}</div>`;
     html += `<div class="mwia-make-tree">${w.tree.rows.map((row) => rowHtml(row, p)).join("")}</div>`;
     const t = w.tree;
-    const buyList = [...t.buy].filter(([hrid]) => hrid !== COIN);
+    const buyList = cartList(w);
     const coinsNeeded = t.buy.get(COIN) || 0;
-    const timeCoins = t.hours * w.time.perHour;
+    const cash = t.cash + w.extraCash;
+    const hours = t.hours + w.extraHours;
+    const timeCoins = hours * w.time.perHour;
     const xp = Object.entries(t.xp).filter(([, v]) => v > 0).map(([skill, v]) => `${skillName(skill)} ${Math.round(v).toLocaleString("en-US")} XP`).join(", ");
     html += `<div class="mwia-make-sum">
-      <b>${coins(t.cash)}</b> in materials and teas${coinsNeeded ? ` (${coins(coinsNeeded)} of it coins)` : ""} + <b>${dur(t.hours)}</b> of making${w.time.perHour > 0 ? ` (≈ ${coins(timeCoins)} of skilling)` : ""} = <b>${coins(t.cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins(w.readyMade)}` : ""}.
+      <b>${coins(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (≈ ${coins(timeCoins)} of skilling)` : ""} = <b>${coins(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins(w.readyMade)}` : ""}.
       ${xp ? `<br><span class="mwia-dim">XP: ${esc(xp)}.</span>` : ""}
       ${t.unpriced.length ? `<br><span class="mwia-warn">Nobody sells ${esc(t.unpriced.map(itemName).join(", "))} – get it yourself.</span>` : ""}
     </div>
@@ -374,6 +507,21 @@ export function renderMake() {
       <button class="mwia-btn mwia-btn-quiet" data-action="make-clear">Clear</button>
     </div></div>`;
     return html;
+}
+
+// What 🛒 puts in the cart: the tree's buys, and the +N items' – the item at the +level it starts from, the enhancing materials.
+function cartList(w) {
+    const out = new Map();
+    const add = (hrid, level, n) => {
+        if (hrid === COIN || !(n > 0)) return;
+        const key = `${hrid}#${level}`;
+        const had = out.get(key) || { hrid, enhancementLevel: level, quantity: 0 };
+        had.quantity += Math.ceil(n - 1e-9);
+        out.set(key, had);
+    };
+    for (const [hrid, n] of w.tree.buy) add(hrid, 0, n);
+    for (const b of w.extraBuy) add(b.itemHrid, b.level, b.count);
+    return [...out.values()];
 }
 
 // What the tab's buttons do (ui.js passes data-action make-*).
@@ -397,21 +545,40 @@ export function makeAct(target) {
             save();
             return M.deps.rerender();
         }
+        case "make-route": {
+            const t = p.targets[Number(target.dataset.index)];
+            if (!t) return undefined;
+            p.routes ||= {};
+            const rt = routesFor(t.hrid, t.level);
+            if (rt?.best?.key === target.dataset.key) delete p.routes[routeId(t)];
+            else p.routes[routeId(t)] = target.dataset.key;
+            save();
+            return M.deps.rerender();
+        }
+        case "make-enhance": {
+            const hrid = target.dataset.hrid;
+            const start = Number(target.dataset.start) || 0;
+            M.deps.hide();
+            return openEnhancing(inventoryItemHash(state.character?.character?.id, hrid, start), Number(target.dataset.target) || 1);
+        }
         case "make-clear":
-            M.plan = { targets: [], overrides: {}, time: p.time };
+            M.plan = { targets: [], overrides: {}, routes: {}, time: p.time };
             save();
             return M.deps.rerender();
         case "make-cart": {
-            const { tree } = worked();
-            const items = [...tree.buy].filter(([hrid]) => hrid !== COIN).map(([hrid, n]) => ({ hrid, quantity: Math.ceil(n - 1e-9), enhancementLevel: 0 }));
-            return M.deps.addToCart(items);
+            return M.deps.addToCart(cartList(worked()));
         }
         case "make-train": {
-            const { tree } = worked();
+            const w = worked();
+            const { tree } = w;
             const made = new Map(tree.rows.filter((r) => r.choice === "make").map((r) => [r.itemHrid, r.cost.make.gather]));
             const policies = new Map(tree.rows.map((r) => [r.itemHrid, made.has(r.itemHrid) && !made.get(r.itemHrid) ? "chain" : "buy"]));
-            const title = p.targets.map((t) => (t.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t.hrid]?.name || t.hrid} → ${t.target}` : `${itemName(t.hrid)} ×${t.target}`)).join(", ");
-            return M.deps.startTrain({ goals: p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })), policies, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
+            const title = p.targets.map((t) => (t.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t.hrid]?.name || t.hrid} → ${t.target}` : `${itemName(t.hrid)}${t.level > 0 ? ` +${t.level}` : ""} ×${t.target}`)).join(", ");
+            const goals = [
+                ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })),
+                ...w.chosen.filter((c) => c.route?.key === "make" && c.units > 0).map((c) => ({ kind: "item", hrid: c.t.hrid, target: c.units })),
+            ];
+            return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
         }
     }
     return undefined;
@@ -426,6 +593,14 @@ function onChange(event) {
         if (!t) return;
         const n = Math.max(1, Math.floor(Number(el.value) || 1));
         t.target = t.kind === "house" ? Math.min(n, maxHouse(t.hrid)) : n;
+        save();
+        M.deps.rerender();
+    } else if (el.dataset.makeLevel !== undefined) {
+        const t = p.targets[Number(el.dataset.makeLevel)];
+        if (!t) return;
+        const level = Math.max(0, Math.min(MAX_TARGET, Math.floor(Number(el.value) || 0)));
+        if (level > 0) t.level = level;
+        else delete t.level;
         save();
         M.deps.rerender();
     } else if (el.dataset.makeTime !== undefined) {
@@ -467,7 +642,7 @@ export function startMake(deps) {
             event.preventDefault();
             event.stopPropagation();
             const count = button.classList.contains("mwia-make-plan") ? panelCount(button.closest(".mwia-make-action")?.parentElement) : null;
-            addTarget("item", button.dataset.hrid, count);
+            addTarget("item", button.dataset.hrid, count, Number(button.dataset.level) || 0);
             M.deps.show();
         },
         true,

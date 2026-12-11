@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer, skillingCharacter } from "../src/skilling.js";
-import { hasRecipe, makeCosts, makeQuote, planTree } from "../src/make-cost.js";
+import { hasRecipe, makeCosts, makeQuote, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -98,6 +98,25 @@ check("recipes: a robe has one, cotton is gathered", hasRecipe(data, ROBE) && !h
     const own = 2 * costs(ROBE).make.ownCashPerAction + 27 * costs(FABRIC).make.ownCashPerAction;
     check("cash: the cotton, less the essences the actions give", own < 0 && Math.abs(plan.cash - (54 * 10 + own)) < 1e-6, `${plan.cash}`);
     check("hours: 2 robes and 27 fabric at their own rates", Math.abs(plan.hours - (2 / costs(ROBE).make.actionsPerHour + 27 / costs(FABRIC).make.actionsPerHour)) < 1e-9);
+}
+
+
+// +N: bought at +N, bought lower and enhanced, or the +0 bought or made and enhanced.
+{
+    const e = (start, target) => ({ cost: (target - start) * 100, hours: (target - start) * 0.5, attempts: (target - start) * 2, protections: 1, protect: { itemHrid: "/items/mirror_of_protection", price: 50 }, teas: ["/items/blessed_tea"], drinks: 3.2, materials: [{ itemHrid: "/items/cotton", count: 2, price: 10 }, { itemHrid: "/items/coin", count: 500, price: 1 }] });
+    const asks = { 0: 1000, 3: 1500, 5: 5000 };
+    const base = { ask: 1000, make: { cash: 300, hours: 1 } };
+    const run = (timeValue) => plusRoutes({ level: 5, base, askAt: (l) => asks[l] ?? null, enhance: e, timeValue });
+    const free = run(0);
+    check("+5, time free: make the +0 and enhance (300 + 500)", free.best.key === "make" && free.best.cash === 800, JSON.stringify(free.routes.map((r) => [r.key, r.total])));
+    check("+5: every route listed (buy, from +3, buy +0, make)", free.routes.map((r) => r.key).sort().join() === "buy,buy0,from+3,make");
+    const dear = run(10000);
+    check("+5, time dear: bought ready at +5", dear.best.key === "buy", JSON.stringify(dear.routes.map((r) => [r.key, Math.round(r.total)])));
+    const mid = run(400);
+    // make: 800 + 3.5 h·400 = 2200; buy0: 1500 + 2.5·400 = 2500; from+3: 1700 + 1·400 = 2100; buy 5000.
+    check("+5, time at 400/h: bought at +3 and enhanced", mid.best.key === "from+3", JSON.stringify(mid.routes.map((r) => [r.key, Math.round(r.total)])));
+    const mats = routeMaterials(mid.best, 2);
+    check("its materials for 2: cotton 2×4×2, a protection each, the tea's drinks; no coins", JSON.stringify(mats) === JSON.stringify([{ itemHrid: "/items/cotton", count: 16, price: 10 }, { itemHrid: "/items/mirror_of_protection", count: 2, price: 50 }, { itemHrid: "/items/blessed_tea", count: 7, price: null }]), JSON.stringify(mats));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

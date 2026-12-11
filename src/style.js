@@ -493,14 +493,19 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-menu small { display: block; font-size: 10px; opacity: .8; font-weight: 400; }
 .mwia-make-menu.mwia-make-worth { box-shadow: 0 0 0 2px #7ee2b0, 0 0 10px #7ee2b088; }
 .mwia-make-time { display: block; margin: 4px 0; }
-.mwia-make-time input { width: 80px; }
+.mwia-make .mwia-make-time input { width: 80px; }
 .mwia-make-search { width: 100%; box-sizing: border-box; margin: 6px 0 2px; padding: 6px 8px; border-radius: 6px; border: 1px solid #3c4677; background: #151a2e; color: #e6e9f5; font-size: 14px; }
 .mwia-make-results { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .mwia-make-hit { text-align: left; background: #1d2440; color: #e6e9f5; border: 1px solid #2f3760; border-radius: 5px; padding: 5px 8px; cursor: pointer; font: 13px sans-serif; }
 .mwia-make-hit.mwia-make-worth { border-color: #7ee2b0; }
 .mwia-make-targets { margin: 6px 0; }
 .mwia-make-target { margin: 4px 0; }
-.mwia-make-target input { width: 64px; }
+.mwia-make .mwia-make-target input { width: 64px; box-sizing: border-box; }
+.mwia-make .mwia-make-target input.mwia-make-level { width: 44px; }
+.mwia-make-routes { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
+.mwia-make-route { text-align: left; background: #1d2440; color: #e6e9f5; border: 1px solid #2f3760; border-radius: 5px; padding: 4px 8px; cursor: pointer; font: 12px sans-serif; }
+.mwia-make-route.mwia-make-cheapest { border-color: #7ee2b0; }
+.mwia-make-route.mwia-make-chosen { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
 .mwia-make-row { margin: 3px 0; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }

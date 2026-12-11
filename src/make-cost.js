@@ -223,3 +223,52 @@ export function planTree(costs, demand, have = () => 0) {
     for (const hrid of demand.keys()) walk(hrid);
     return { rows: listed, buy, hours, cash, xp, unpriced };
 }
+
+// An item at +level: the ways to it, cheapest first, counting your time.
+// - "buy": bought at +level;
+// - "from+k": bought at a lower +k and enhanced yourself from there;
+// - "buy0" / "make": the +0 bought or made (base: costs(itemHrid), its parts at
+//   their best choice) and enhanced yourself from +0.
+// askAt(level) -> the lowest ask at that +level or null; enhance(start, target)
+// -> selfEnhanceCosts' lookup ({ cost, hours, attempts, protections, protect,
+// teas, drinks, materials } or null). Each route: { key, kind, start, item –
+// coins for the item it starts from, cash – coins in all a unit, hours, total –
+// cash + hours at timeValue, enhance }. Returns { routes, best }.
+export function plusRoutes({ level, base, askAt, enhance, timeValue = 0 }) {
+    const routes = [];
+    const add = (route) => routes.push({ ...route, total: route.cash + route.hours * timeValue });
+    const top = askAt(level);
+    if (top !== null && top > 0) add({ key: "buy", kind: "buy", start: level, item: top, cash: top, hours: 0, enhance: null });
+    for (let start = 0; start < level; start++) {
+        const e = enhance(start, level);
+        if (!e) continue;
+        if (start === 0) {
+            if (base?.ask !== null && base?.ask !== undefined) add({ key: "buy0", kind: "buy-enhance", start: 0, item: base.ask, cash: base.ask + e.cost, hours: e.hours, enhance: e });
+            if (base?.make) add({ key: "make", kind: "make-enhance", start: 0, item: base.make.cash, cash: base.make.cash + e.cost, hours: base.make.hours + e.hours, enhance: e });
+        } else {
+            const ask = askAt(start);
+            if (ask !== null && ask > 0) add({ key: `from+${start}`, kind: "buy-enhance", start, item: ask, cash: ask + e.cost, hours: e.hours, enhance: e });
+        }
+    }
+    routes.sort((a, b) => a.total - b.total);
+    return { routes, best: routes[0] || null };
+}
+
+// What a route buys for count units besides the item it starts from: the
+// enhancing materials, protections and teas over its expected attempts
+// (rounded up), as [{ itemHrid, count, price }] (coins left out: they're spent, not bought).
+export function routeMaterials(route, count = 1) {
+    const e = route?.enhance;
+    if (!e) return [];
+    const out = new Map();
+    const add = (itemHrid, n, price) => {
+        if (!itemHrid || itemHrid === COIN || !(n > 0)) return;
+        const had = out.get(itemHrid) || { itemHrid, count: 0, price };
+        had.count += n;
+        out.set(itemHrid, had);
+    };
+    for (const m of e.materials || []) add(m.itemHrid, m.count * e.attempts * count, m.price);
+    if (e.protect) add(e.protect.itemHrid, e.protections * count, e.protect.price);
+    for (const tea of e.teas || []) add(tea, e.drinks * count, null);
+    return [...out.values()].map((m) => ({ ...m, count: Math.ceil(m.count - 1e-9) }));
+}

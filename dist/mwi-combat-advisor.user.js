@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.109.3
+// @version      0.110.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5186,14 +5186,19 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-menu small { display: block; font-size: 10px; opacity: .8; font-weight: 400; }
 .mwia-make-menu.mwia-make-worth { box-shadow: 0 0 0 2px #7ee2b0, 0 0 10px #7ee2b088; }
 .mwia-make-time { display: block; margin: 4px 0; }
-.mwia-make-time input { width: 80px; }
+.mwia-make .mwia-make-time input { width: 80px; }
 .mwia-make-search { width: 100%; box-sizing: border-box; margin: 6px 0 2px; padding: 6px 8px; border-radius: 6px; border: 1px solid #3c4677; background: #151a2e; color: #e6e9f5; font-size: 14px; }
 .mwia-make-results { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .mwia-make-hit { text-align: left; background: #1d2440; color: #e6e9f5; border: 1px solid #2f3760; border-radius: 5px; padding: 5px 8px; cursor: pointer; font: 13px sans-serif; }
 .mwia-make-hit.mwia-make-worth { border-color: #7ee2b0; }
 .mwia-make-targets { margin: 6px 0; }
 .mwia-make-target { margin: 4px 0; }
-.mwia-make-target input { width: 64px; }
+.mwia-make .mwia-make-target input { width: 64px; box-sizing: border-box; }
+.mwia-make .mwia-make-target input.mwia-make-level { width: 44px; }
+.mwia-make-routes { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
+.mwia-make-route { text-align: left; background: #1d2440; color: #e6e9f5; border: 1px solid #2f3760; border-radius: 5px; padding: 4px 8px; cursor: pointer; font: 12px sans-serif; }
+.mwia-make-route.mwia-make-cheapest { border-color: #7ee2b0; }
+.mwia-make-route.mwia-make-chosen { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
 .mwia-make-row { margin: 3px 0; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
@@ -6613,7 +6618,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.109.3" : "dev";
+  var VERSION = true ? "0.110.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14576,6 +14581,40 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const hrid of demand.keys()) walk(hrid);
     return { rows: listed2, buy, hours: hours2, cash, xp, unpriced };
   }
+  function plusRoutes({ level, base, askAt: askAt2, enhance, timeValue: timeValue2 = 0 }) {
+    const routes = [];
+    const add2 = (route) => routes.push({ ...route, total: route.cash + route.hours * timeValue2 });
+    const top = askAt2(level);
+    if (top !== null && top > 0) add2({ key: "buy", kind: "buy", start: level, item: top, cash: top, hours: 0, enhance: null });
+    for (let start2 = 0; start2 < level; start2++) {
+      const e2 = enhance(start2, level);
+      if (!e2) continue;
+      if (start2 === 0) {
+        if (base?.ask !== null && base?.ask !== void 0) add2({ key: "buy0", kind: "buy-enhance", start: 0, item: base.ask, cash: base.ask + e2.cost, hours: e2.hours, enhance: e2 });
+        if (base?.make) add2({ key: "make", kind: "make-enhance", start: 0, item: base.make.cash, cash: base.make.cash + e2.cost, hours: base.make.hours + e2.hours, enhance: e2 });
+      } else {
+        const ask = askAt2(start2);
+        if (ask !== null && ask > 0) add2({ key: `from+${start2}`, kind: "buy-enhance", start: start2, item: ask, cash: ask + e2.cost, hours: e2.hours, enhance: e2 });
+      }
+    }
+    routes.sort((a, b) => a.total - b.total);
+    return { routes, best: routes[0] || null };
+  }
+  function routeMaterials(route, count4 = 1) {
+    const e2 = route?.enhance;
+    if (!e2) return [];
+    const out = /* @__PURE__ */ new Map();
+    const add2 = (itemHrid, n8, price) => {
+      if (!itemHrid || itemHrid === COIN15 || !(n8 > 0)) return;
+      const had = out.get(itemHrid) || { itemHrid, count: 0, price };
+      had.count += n8;
+      out.set(itemHrid, had);
+    };
+    for (const m2 of e2.materials || []) add2(m2.itemHrid, m2.count * e2.attempts * count4, m2.price);
+    if (e2.protect) add2(e2.protect.itemHrid, e2.protections * count4, e2.protect.price);
+    for (const tea of e2.teas || []) add2(tea, e2.drinks * count4, null);
+    return [...out.values()].map((m2) => ({ ...m2, count: Math.ceil(m2.count - 1e-9) }));
+  }
 
   // src/quick-sell.js
   var HORIZON = 8;
@@ -14746,6 +14785,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     owner: null,
     search: "",
     auto: { key: "", costs: null },
+    enhance: { key: "", map: /* @__PURE__ */ new Map() },
     timer: null,
     byName: null
   };
@@ -14807,6 +14847,35 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!M.deps || !ready2() || !hasRecipe(getClientData(), itemHrid)) return null;
     return makeQuote(autoCosts(), itemHrid);
   }
+  var enhanceable = (hrid) => !!getClientData()?.itemDetailMap[hrid]?.enhancementCosts?.length;
+  var askAt = (hrid) => (level) => marketEntry(hrid, level)?.a > 0 ? marketEntry(hrid, level).a : null;
+  function enhanceFor(hrid) {
+    const key3 = [state.updatedAt, pricesStamp()].join("|");
+    if (M.enhance.key !== key3) M.enhance = { key: key3, map: /* @__PURE__ */ new Map() };
+    if (!M.enhance.map.has(hrid)) {
+      const { data, who, market } = context2();
+      M.enhance.map.set(hrid, selfEnhanceCosts(hrid, who, data, market, Array.from({ length: MAX_TARGET }, (_, i) => i)));
+    }
+    return M.enhance.map.get(hrid);
+  }
+  function routesFor(hrid, level, costs = autoCosts()) {
+    if (!(level > 0) || !enhanceable(hrid)) return null;
+    return plusRoutes({ level, base: costs(hrid), askAt: askAt(hrid), enhance: enhanceFor(hrid), timeValue: timeValue().perHour });
+  }
+  var routeLabel = (r2) => r2.kind === "buy" ? `buy +${r2.start}` : r2.key === "make" ? "make & enhance" : `buy +${r2.start} & enhance`;
+  function routeText(r2) {
+    const t5 = timeValue().perHour;
+    return `${routeLabel(r2)} ${coins8(r2.cash)}${r2.hours > 0 ? ` + ${dur(r2.hours)}${t5 > 0 ? ` (\u2248${coins8(r2.hours * t5)})` : ""}` : ""}`;
+  }
+  function plusLine(rt, level) {
+    const best = rt.best;
+    const direct = rt.routes.find((r2) => r2.kind === "buy");
+    const yours = best.kind !== "buy";
+    const text = yours ? `+${level}: ${routeText(best)} \xB7 buy +${level} ${direct ? coins8(direct.cash) : "\u2013"}` : `+${level}: buy ${coins8(best.cash)}${rt.routes[1] ? ` \xB7 ${routeText(rt.routes[1])}` : ""}`;
+    return { text, yours, badge: best.key === "make" ? "\u2713 make & enhance" : "\u2713 enhance" };
+  }
+  var plusHtml = (line) => `\u{1F528} ${esc(line.text)}${line.yours ? ` <span class="mwia-make-yes">${line.badge}</span>` : ""}`;
+  var PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold an hour: bought ready, bought lower (or at +0, or made) and enhanced yourself \u2013 your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
   var dur = (hours2) => {
     const s4 = Math.round(hours2 * 3600);
     if (s4 < 60) return `${s4} s`;
@@ -14840,14 +14909,21 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (popper.querySelector(".mwia-make-tip")) return;
     const nameEl = popper.querySelector(TOOLTIP_NAME);
     if (!nameEl) return;
-    const text = nameEl.textContent.trim();
-    if (/\+\d+\s*$/.test(text)) return;
-    const hrid = nameMap().get(text);
-    const q2 = hrid ? quoteFor(hrid) : null;
-    if (!q2 || !q2.make && !q2.locked) return;
+    const text = nameEl.textContent.replace(/\s+/g, " ").trim();
+    const plus2 = text.match(/^(.*?)\s*\+(\d+)$/);
+    const hrid = nameMap().get(plus2 ? plus2[1] : text);
+    let html = null;
+    if (hrid && plus2) {
+      const rt = routesFor(hrid, Number(plus2[2]));
+      if (rt?.best) html = plusHtml(plusLine(rt, Number(plus2[2])));
+    } else if (hrid) {
+      const q2 = quoteFor(hrid);
+      if (q2 && (q2.make || q2.locked)) html = quoteHtml(q2);
+    }
+    if (!html) return;
     const line = document.createElement("div");
     line.className = "mwia-make-tip";
-    line.innerHTML = quoteHtml(q2);
+    line.innerHTML = html;
     const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
     const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length);
     if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
@@ -14855,11 +14931,13 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function decorateMenu(menu) {
     const item = menuItem(menu);
-    const sig = item && !item.level ? item.hrid : "";
+    const sig = item ? `${item.hrid}#${item.level || 0}` : "";
     let button3 = menu.querySelector(".mwia-make-menu");
     if ((button3?.dataset.sig || "") === sig && (!sig || button3)) return;
-    const q2 = sig ? quoteFor(item.hrid) : null;
-    if (!q2 || !q2.make && !q2.locked) {
+    const rt = item?.level > 0 ? routesFor(item.hrid, item.level) : null;
+    const line = rt?.best ? plusLine(rt, item.level) : null;
+    const q2 = item && !item.level ? quoteFor(item.hrid) : null;
+    if (!line && (!q2 || !q2.make && !q2.locked)) {
       button3?.remove();
       return;
     }
@@ -14872,6 +14950,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     button3.dataset.sig = sig;
     button3.dataset.hrid = item.hrid;
+    button3.dataset.level = String(item.level || 0);
+    if (line) {
+      button3.classList.toggle("mwia-make-worth", line.yours);
+      button3.innerHTML = `\u{1F528} Make or buy +${item.level}<small>${esc(line.text.replace(/^\+\d+: /, ""))}${line.yours ? " \u2713" : ""}</small>`;
+      button3.title = PLUS_TIP + " Tap to plan it in the advisor's \u{1F528} Make tab.";
+      return;
+    }
     button3.classList.toggle("mwia-make-worth", !!q2.worth);
     button3.innerHTML = `\u{1F528} Make or buy<small>${esc(quoteText(q2))}${q2.worth ? " \u2713" : ""}</small>`;
     button3.title = quoteTip(q2) + " Tap to plan it in the advisor's \u{1F528} Make tab.";
@@ -14919,13 +15004,13 @@ i.mwia-history-bid { background: #7ee2b0; }
   function schedule2() {
     if (!M.timer) M.timer = setTimeout(scan13, SCAN_MS13);
   }
-  function addTarget(kind, hrid, count4 = null) {
+  function addTarget(kind, hrid, count4 = null, level = 0) {
     const p2 = plan();
-    const had = p2.targets.find((t5) => t5.kind === kind && t5.hrid === hrid);
+    const had = p2.targets.find((t5) => t5.kind === kind && t5.hrid === hrid && (t5.level || 0) === level);
     if (had && count4 > 0) had.target = count4;
     if (!had) {
       const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count4 > 0 ? count4 : 1;
-      p2.targets.push({ kind, hrid, target });
+      p2.targets.push({ kind, hrid, target, ...kind === "item" && level > 0 ? { level } : {} });
     }
     save6();
   }
@@ -14936,27 +15021,67 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const room of Object.values(state.character?.characterHouseRoomMap || {})) levels2[room.houseRoomHrid] = room.level;
     return levels2;
   }
+  function heldAt2(hrid, level) {
+    let n8 = 0;
+    for (const item of state.items.values()) if (item.itemHrid === hrid && (item.enhancementLevel || 0) === level && item.itemLocationHrid === "/item_locations/inventory") n8 += item.count || 0;
+    return n8;
+  }
+  var routeId = (t5) => `${t5.hrid}#${t5.level}`;
   function worked() {
     const p2 = plan();
+    p2.routes || (p2.routes = {});
     const { data, who, market } = context2();
     const time2 = timeValue();
-    const targets = new Set(p2.targets.filter((t5) => t5.kind === "item").map((t5) => t5.hrid));
-    const policy = (hrid) => p2.overrides[hrid] || (targets.has(hrid) ? "make" : "auto");
+    const plusTargets = p2.targets.filter((t5) => t5.kind === "item" && t5.level > 0);
+    const autoRoutes = plusTargets.map((t5) => routesFor(t5.hrid, t5.level));
+    const chosen = plusTargets.map((t5, i) => {
+      const rt = autoRoutes[i];
+      const route = rt?.routes.find((r2) => r2.key === p2.routes[routeId(t5)]) || rt?.best || null;
+      return { t: t5, rt, route };
+    });
+    const made = /* @__PURE__ */ new Set([...p2.targets.filter((t5) => t5.kind === "item" && !(t5.level > 0)).map((t5) => t5.hrid), ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => c4.t.hrid)]);
+    const policy = (hrid) => p2.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
     const costs = makeCosts(who, data, market, { timeValue: time2.perHour, policy });
     const auto = autoCosts();
-    const { demand } = goalDemand(p2.targets.map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })), data, houseLevels());
+    const goals = [
+      ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })),
+      ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: Math.max(0, (Number(c4.t.target) || 0) - heldAt2(c4.t.hrid, c4.t.level)) }))
+    ];
+    const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
     const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0);
     let readyMade = 0;
-    for (const [hrid, n8] of demand) readyMade += Math.max(0, n8 - (hrid === COIN15 ? 0 : owned.get(hrid) || 0)) * (hrid === COIN15 ? 1 : costs(hrid).ask ?? NaN);
-    return { p: p2, time: time2, costs, auto, demand, tree, readyMade };
+    const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c4) => c4.route?.key === "make").length), data, houseLevels()).demand;
+    for (const [hrid, n8] of plain) readyMade += Math.max(0, n8 - (hrid === COIN15 ? 0 : owned.get(hrid) || 0)) * (hrid === COIN15 ? 1 : costs(hrid).ask ?? NaN);
+    const extraBuy = [];
+    let extraCash = 0;
+    let extraHours = 0;
+    for (const c4 of chosen) {
+      const units = Math.max(0, (Number(c4.t.target) || 0) - heldAt2(c4.t.hrid, c4.t.level));
+      c4.units = units;
+      if (!c4.route || !units) continue;
+      const direct = c4.rt.routes.find((r3) => r3.kind === "buy");
+      readyMade += direct ? direct.cash * units : NaN;
+      const r2 = c4.route;
+      if (r2.key !== "make") {
+        const buy = Math.max(0, units - (r2.kind === "buy" ? 0 : heldAt2(c4.t.hrid, r2.start)));
+        if (buy) extraBuy.push({ itemHrid: c4.t.hrid, level: r2.start, count: buy, price: r2.item });
+        extraCash += buy * r2.item;
+      }
+      if (r2.enhance) {
+        extraCash += r2.enhance.cost * units;
+        extraHours += r2.enhance.hours * units;
+        for (const m2 of routeMaterials(r2, units)) extraBuy.push({ itemHrid: m2.itemHrid, level: 0, count: Math.max(0, m2.count - (tree.buy.has(m2.itemHrid) ? 0 : owned.get(m2.itemHrid) || 0)), price: m2.price ?? market.buy(m2.itemHrid), enhancing: true });
+      }
+    }
+    return { p: p2, time: time2, costs, auto, demand, tree, readyMade, chosen, extraBuy: extraBuy.filter((b) => b.count > 0), extraCash, extraHours };
   }
   function searchResults(query) {
     const data = getClientData();
     const q2 = query.trim().toLowerCase();
     if (q2.length < 2 || !data) return "";
     const sources = makeSources(data);
-    const items = Object.values(data.itemDetailMap).filter((item) => item.name.toLowerCase().includes(q2) && sources.has(item.hrid) && hasRecipe(data, item.hrid)).sort((a, b) => a.name.toLowerCase().indexOf(q2) - b.name.toLowerCase().indexOf(q2) || a.name.localeCompare(b.name)).slice(0, SEARCH_SHOWN);
+    const items = Object.values(data.itemDetailMap).filter((item) => item.name.toLowerCase().includes(q2) && (sources.has(item.hrid) && hasRecipe(data, item.hrid) || item.enhancementCosts?.length)).sort((a, b) => a.name.toLowerCase().indexOf(q2) - b.name.toLowerCase().indexOf(q2) || a.name.localeCompare(b.name)).slice(0, SEARCH_SHOWN);
     const rooms = Object.values(data.houseRoomDetailMap || {}).filter((room) => room.name.toLowerCase().includes(q2));
     const rows = [
       ...rooms.map((room) => `<button class="mwia-make-hit" data-action="make-add" data-kind="house" data-hrid="${esc(room.hrid)}">\u{1F3E0} ${esc(room.name)} <span class="mwia-dim">level ${houseLevel(room.hrid)} \u2192 ${Math.min(houseLevel(room.hrid) + 1, maxHouse(room.hrid))}</span></button>`),
@@ -14990,13 +15115,34 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return `<div class="mwia-make-row" style="padding-left:${row2.depth * 14}px">${choiceButton(row2, p2)} <b>${esc(name)}</b> ${amounts}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
   }
-  function targetHtml(t5, i, costs) {
+  function targetHtml(t5, i, costs, chosen) {
+    const remove = `<button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">\u2715</button>`;
     if (t5.kind === "house") {
       const room = getClientData().houseRoomDetailMap?.[t5.hrid];
-      return `<div class="mwia-make-target">\u{1F3E0} <b>${esc(room?.name || t5.hrid)}</b> level ${houseLevel(t5.hrid)} \u2192 <input type="number" min="1" max="${maxHouse(t5.hrid)}" value="${Number(t5.target) || 1}" data-make-count="${i}"> <button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">\u2715</button></div>`;
+      return `<div class="mwia-make-target">\u{1F3E0} <b>${esc(room?.name || t5.hrid)}</b> level ${houseLevel(t5.hrid)} \u2192 <input type="number" min="1" max="${maxHouse(t5.hrid)}" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}</div>`;
+    }
+    const level = t5.level || 0;
+    const plus2 = enhanceable(t5.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
+    const head4 = `<b>${esc(itemName(t5.hrid))}</b>${plus2} \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}`;
+    if (level > 0) {
+      const c4 = chosen.find((x) => x.t === t5);
+      if (!c4?.rt?.routes.length) return `<div class="mwia-make-target">${head4}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
+      const own = plan().routes?.[routeId(t5)];
+      const held2 = heldAt2(t5.hrid, level);
+      const routes = c4.rt.routes.map((r2) => {
+        const picked = r2 === c4.route;
+        return `<button class="mwia-make-route${picked ? " mwia-make-chosen" : ""}${r2 === c4.rt.best ? " mwia-make-cheapest" : ""}" data-action="make-route" data-index="${i}" data-key="${esc(r2.key)}" title="${r2 === c4.rt.best ? "The cheapest, counting your time" : "Tap to take this way"}">${esc(routeText(r2))} = <b>${coins8(r2.total)}</b>${r2 === c4.rt.best ? " \u2713" : ""}${picked && own ? " \u2022" : ""}</button>`;
+      }).join("");
+      const e2 = c4.route?.enhance;
+      const how = e2 ? `<div class="mwia-dim">Enhance +${c4.route.start} \u2192 +${level}: ~${Math.round(e2.attempts).toLocaleString("en-US")} attempts (${dur(e2.hours)}) a unit${e2.protect ? `, protect from +${e2.protect.from} with ${esc(itemName(e2.protect.itemHrid))} (~${e2.protections.toFixed(1)})` : ", no protection"}${e2.teas?.length ? `, teas ${esc(e2.teas.map(itemName).join(", "))}` : ""}.</div>${enhanceButton(t5, c4.route)}` : "";
+      return `<div class="mwia-make-target">${head4}${held2 ? ` <span class="mwia-dim">(have ${held2})</span>` : ""}<div class="mwia-make-routes">${routes}</div>${how}</div>`;
     }
     const q2 = hasRecipe(getClientData(), t5.hrid) ? makeQuote(costs, t5.hrid) : null;
-    return `<div class="mwia-make-target"><b>${esc(itemName(t5.hrid))}</b> \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> <button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">\u2715</button>${q2?.make || q2?.locked ? `<div class="mwia-dim">${esc(quoteText(q2))} a unit \u2013 ${q2.locked ? "buy it" : q2.worth ? "making it pays \u2713" : "buying it is cheaper"}</div>` : ""}</div>`;
+    return `<div class="mwia-make-target">${head4}${q2?.make || q2?.locked ? `<div class="mwia-dim">${esc(quoteText(q2))} a unit \u2013 ${q2.locked ? "buy it" : q2.worth ? "making it pays \u2713" : "buying it is cheaper"}</div>` : ""}</div>`;
+  }
+  function enhanceButton(t5, route) {
+    const held2 = heldAt2(t5.hrid, route.start);
+    return `<button class="mwia-btn mwia-btn-quiet" data-action="make-enhance" data-hrid="${esc(t5.hrid)}" data-start="${route.start}" data-target="${t5.level}" ${held2 ? "" : "disabled"} title="${held2 ? `Opens Enhancing with your ${esc(itemName(t5.hrid))}${route.start ? ` +${route.start}` : ""} and +${t5.level} set; you put in the protection and tap Start` : `When you have it at +${route.start}, this opens Enhancing with it`}">\u2692 Enhance +${route.start} \u2192 +${t5.level}</button>`;
   }
   function renderMake() {
     if (!state.character) return `<p>The script hasn't seen your character yet. <b>Reload the page (F5)</b> with the script enabled.</p>`;
@@ -15014,15 +15160,17 @@ i.mwia-history-bid { background: #7ee2b0; }
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
     if (!p2.targets.length) return html + `<p class="mwia-dim">Nothing planned yet: find something above, or tap \u{1F528} Make or buy in an item's menu.</p></div>`;
     const w = worked();
-    html += `<div class="mwia-make-targets">${p2.targets.map((t6, i) => targetHtml(t6, i, w.costs)).join("")}</div>`;
+    html += `<div class="mwia-make-targets">${p2.targets.map((t6, i) => targetHtml(t6, i, w.costs, w.chosen)).join("")}</div>`;
     html += `<div class="mwia-make-tree">${w.tree.rows.map((row2) => rowHtml4(row2, p2)).join("")}</div>`;
     const t5 = w.tree;
-    const buyList = [...t5.buy].filter(([hrid]) => hrid !== COIN15);
+    const buyList = cartList(w);
     const coinsNeeded = t5.buy.get(COIN15) || 0;
-    const timeCoins = t5.hours * w.time.perHour;
+    const cash = t5.cash + w.extraCash;
+    const hours2 = t5.hours + w.extraHours;
+    const timeCoins = hours2 * w.time.perHour;
     const xp = Object.entries(t5.xp).filter(([, v]) => v > 0).map(([skill, v]) => `${skillName3(skill)} ${Math.round(v).toLocaleString("en-US")} XP`).join(", ");
     html += `<div class="mwia-make-sum">
-      <b>${coins8(t5.cash)}</b> in materials and teas${coinsNeeded ? ` (${coins8(coinsNeeded)} of it coins)` : ""} + <b>${dur(t5.hours)}</b> of making${w.time.perHour > 0 ? ` (\u2248 ${coins8(timeCoins)} of skilling)` : ""} = <b>${coins8(t5.cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins8(w.readyMade)}` : ""}.
+      <b>${coins8(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins8(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours2)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (\u2248 ${coins8(timeCoins)} of skilling)` : ""} = <b>${coins8(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins8(w.readyMade)}` : ""}.
       ${xp ? `<br><span class="mwia-dim">XP: ${esc(xp)}.</span>` : ""}
       ${t5.unpriced.length ? `<br><span class="mwia-warn">Nobody sells ${esc(t5.unpriced.map(itemName).join(", "))} \u2013 get it yourself.</span>` : ""}
     </div>
@@ -15032,6 +15180,19 @@ i.mwia-history-bid { background: #7ee2b0; }
       <button class="mwia-btn mwia-btn-quiet" data-action="make-clear">Clear</button>
     </div></div>`;
     return html;
+  }
+  function cartList(w) {
+    const out = /* @__PURE__ */ new Map();
+    const add2 = (hrid, level, n8) => {
+      if (hrid === COIN15 || !(n8 > 0)) return;
+      const key3 = `${hrid}#${level}`;
+      const had = out.get(key3) || { hrid, enhancementLevel: level, quantity: 0 };
+      had.quantity += Math.ceil(n8 - 1e-9);
+      out.set(key3, had);
+    };
+    for (const [hrid, n8] of w.tree.buy) add2(hrid, 0, n8);
+    for (const b of w.extraBuy) add2(b.itemHrid, b.level, b.count);
+    return [...out.values()];
   }
   function makeAct(target) {
     const p2 = plan();
@@ -15053,21 +15214,40 @@ i.mwia-history-bid { background: #7ee2b0; }
         save6();
         return M.deps.rerender();
       }
+      case "make-route": {
+        const t5 = p2.targets[Number(target.dataset.index)];
+        if (!t5) return void 0;
+        p2.routes || (p2.routes = {});
+        const rt = routesFor(t5.hrid, t5.level);
+        if (rt?.best?.key === target.dataset.key) delete p2.routes[routeId(t5)];
+        else p2.routes[routeId(t5)] = target.dataset.key;
+        save6();
+        return M.deps.rerender();
+      }
+      case "make-enhance": {
+        const hrid = target.dataset.hrid;
+        const start2 = Number(target.dataset.start) || 0;
+        M.deps.hide();
+        return openEnhancing(inventoryItemHash(state.character?.character?.id, hrid, start2), Number(target.dataset.target) || 1);
+      }
       case "make-clear":
-        M.plan = { targets: [], overrides: {}, time: p2.time };
+        M.plan = { targets: [], overrides: {}, routes: {}, time: p2.time };
         save6();
         return M.deps.rerender();
       case "make-cart": {
-        const { tree } = worked();
-        const items = [...tree.buy].filter(([hrid]) => hrid !== COIN15).map(([hrid, n8]) => ({ hrid, quantity: Math.ceil(n8 - 1e-9), enhancementLevel: 0 }));
-        return M.deps.addToCart(items);
+        return M.deps.addToCart(cartList(worked()));
       }
       case "make-train": {
-        const { tree } = worked();
+        const w = worked();
+        const { tree } = w;
         const made = new Map(tree.rows.filter((r2) => r2.choice === "make").map((r2) => [r2.itemHrid, r2.cost.make.gather]));
         const policies = new Map(tree.rows.map((r2) => [r2.itemHrid, made.has(r2.itemHrid) && !made.get(r2.itemHrid) ? "chain" : "buy"]));
-        const title = p2.targets.map((t5) => t5.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t5.hrid]?.name || t5.hrid} \u2192 ${t5.target}` : `${itemName(t5.hrid)} \xD7${t5.target}`).join(", ");
-        return M.deps.startTrain({ goals: p2.targets.map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })), policies, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
+        const title = p2.targets.map((t5) => t5.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t5.hrid]?.name || t5.hrid} \u2192 ${t5.target}` : `${itemName(t5.hrid)}${t5.level > 0 ? ` +${t5.level}` : ""} \xD7${t5.target}`).join(", ");
+        const goals = [
+          ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })),
+          ...w.chosen.filter((c4) => c4.route?.key === "make" && c4.units > 0).map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: c4.units }))
+        ];
+        return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
       }
     }
     return void 0;
@@ -15081,6 +15261,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (!t5) return;
       const n8 = Math.max(1, Math.floor(Number(el.value) || 1));
       t5.target = t5.kind === "house" ? Math.min(n8, maxHouse(t5.hrid)) : n8;
+      save6();
+      M.deps.rerender();
+    } else if (el.dataset.makeLevel !== void 0) {
+      const t5 = p2.targets[Number(el.dataset.makeLevel)];
+      if (!t5) return;
+      const level = Math.max(0, Math.min(MAX_TARGET, Math.floor(Number(el.value) || 0)));
+      if (level > 0) t5.level = level;
+      else delete t5.level;
       save6();
       M.deps.rerender();
     } else if (el.dataset.makeTime !== void 0) {
@@ -15117,7 +15305,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         event.preventDefault();
         event.stopPropagation();
         const count4 = button3.classList.contains("mwia-make-plan") ? panelCount(button3.closest(".mwia-make-action")?.parentElement) : null;
-        addTarget("item", button3.dataset.hrid, count4);
+        addTarget("item", button3.dataset.hrid, count4, Number(button3.dataset.level) || 0);
         M.deps.show();
       },
       true
@@ -15214,11 +15402,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       L.loop = null;
     }
   }
-  var heldAt2 = (hrid, level = 0) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY8 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
-  var ownedHash = (hrid, level = 0) => hrid && characterId4() !== null && heldAt2(hrid, level) > 0 ? inventoryItemHash(characterId4(), hrid, level) : null;
+  var heldAt3 = (hrid, level = 0) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY8 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
+  var ownedHash = (hrid, level = 0) => hrid && characterId4() !== null && heldAt3(hrid, level) > 0 ? inventoryItemHash(characterId4(), hrid, level) : null;
   function status() {
     const loop = L.loop;
-    return loopStatus(loop, { inQueue: enhancingInQueue(state.character?.characterActions, loop.itemHrid), heldZero: heldAt2(loop.itemHrid, 0), heldTarget: heldAt2(loop.itemHrid, loop.target) });
+    return loopStatus(loop, { inQueue: enhancingInQueue(state.character?.characterActions, loop.itemHrid), heldZero: heldAt3(loop.itemHrid, 0), heldTarget: heldAt3(loop.itemHrid, loop.target) });
   }
   function setMinimized(minimized) {
     L.minimized = minimized;
@@ -15233,9 +15421,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     render3();
   }
   function startLoop(options) {
-    const total = heldAt2(options.itemHrid, 0);
+    const total = heldAt3(options.itemHrid, 0);
     clearTimeout(L.timer);
-    L.loop = newLoop({ ...options, total, heldTarget: heldAt2(options.itemHrid, options.target) });
+    L.loop = newLoop({ ...options, total, heldTarget: heldAt3(options.itemHrid, options.target) });
     L.notice = null;
     L.collapsed = false;
     setMinimized(false);
@@ -15258,7 +15446,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function openDecompose() {
     const loop = L.loop;
     if (!loop) return;
-    const count4 = heldAt2(loop.itemHrid, loop.target);
+    const count4 = heldAt3(loop.itemHrid, loop.target);
     const catalyst = loop.catalyst ? { hash: ownedHash(loop.catalyst, 0) } : null;
     const opened = await openAlchemy(ownedHash(loop.itemHrid, loop.target), "Decompose", count4, catalyst);
     if (opened === "item") L.notice = null;
@@ -15400,7 +15588,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const { itemHrid, target, protect, catalyst, perItem } = L.loop;
       startLoop({ itemHrid, target, protect, catalyst, perItem });
     } else if (action === "cart") {
-      const items = loopCart(L.loop, L.loop.total, (hrid) => heldAt2(hrid, 0)).map((i) => ({ ...i, enhancementLevel: 0 }));
+      const items = loopCart(L.loop, L.loop.total, (hrid) => heldAt3(hrid, 0)).map((i) => ({ ...i, enhancementLevel: 0 }));
       if (!items.length) return setNotice3("ok", "You already have what the next round takes.");
       try {
         const outcome = await addToCart(L.win, items);
@@ -15584,21 +15772,21 @@ i.mwia-history-bid { background: #7ee2b0; }
       R.left = null;
     }
   }
-  var heldAt3 = (hrid, level = 0) => {
+  var heldAt4 = (hrid, level = 0) => {
     let sum = 0;
     for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY9 && (i.enhancementLevel || 0) === level) sum += i.count || 0;
     return sum;
   };
-  var ownedHash2 = (hrid) => hrid && characterId5() !== null && heldAt3(hrid) > 0 ? inventoryItemHash(characterId5(), hrid, 0) : null;
+  var ownedHash2 = (hrid) => hrid && characterId5() !== null && heldAt4(hrid) > 0 ? inventoryItemHash(characterId5(), hrid, 0) : null;
   var actions = () => state.character?.characterActions || [];
   var cap2 = () => state.character?.characterInfo?.actionQueueCap || 0;
-  var status2 = () => runStatus(R.run, { actions: actions(), held: (h3) => heldAt3(h3), cap: cap2() });
+  var status2 = () => runStatus(R.run, { actions: actions(), held: (h3) => heldAt4(h3), cap: cap2() });
   var stepName = (s4) => `${ALCHEMY_KINDS[s4.kind].name} ${itemName(s4.itemHrid)}`;
   var actionName2 = (hrid) => getClientData()?.actionDetailMap?.[hrid]?.name || String(hrid || "").split("/").pop().replace(/_/g, " ");
   function chainMarks() {
     const marks2 = runMarks(R.run);
     const current = /* @__PURE__ */ new Set([...marks2.alchemy, ...marks2.sell]);
-    const keep4 = (list) => (list || []).filter((h3) => heldAt3(h3) > 0 && !current.has(h3));
+    const keep4 = (list) => (list || []).filter((h3) => heldAt4(h3) > 0 && !current.has(h3));
     const alchemy = [.../* @__PURE__ */ new Set([...marks2.alchemy, ...keep4(R.left?.alchemy)])];
     return { alchemy, sell: [.../* @__PURE__ */ new Set([...marks2.sell, ...keep4(R.left?.sell)])].filter((h3) => !alchemy.includes(h3)) };
   }
@@ -15644,7 +15832,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function openStep(step2) {
     if (!step2) return;
     const hash3 = ownedHash2(step2.itemHrid);
-    const catalyst = step2.catalyst && heldAt3(step2.catalyst) > 0 ? { hash: ownedHash2(step2.catalyst) } : null;
+    const catalyst = step2.catalyst && heldAt4(step2.catalyst) > 0 ? { hash: ownedHash2(step2.catalyst) } : null;
     const tab = ALCHEMY_KINDS[step2.kind].name;
     const opened = await openAlchemy(hash3, tab, Infinity, catalyst);
     if (opened === "item") {
@@ -19458,7 +19646,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.109.3" : "dev";
+  var VERSION4 = true ? "0.110.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -19824,6 +20012,7 @@ ${triggerWindowReport()}`, false);
         ui.root.classList.add("mwia-hidden");
         return startTrain(plan2);
       },
+      hide: () => ui.root.classList.add("mwia-hidden"),
       rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render5()
     });
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });

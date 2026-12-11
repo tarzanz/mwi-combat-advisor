@@ -1920,6 +1920,7 @@ export function mountUI(win, workerSource) {
             ui.root.classList.add("mwia-hidden");
             return startTrain(plan);
         },
+        hide: () => ui.root.classList.add("mwia-hidden"),
         rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render(),
     });
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });

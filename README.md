@@ -722,6 +722,16 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the lowest ask; a green **✓ make** badge when making it pays (materials + time's worth below the ask). In the
     tooltip's own text colour, so it reads on the game's light tooltip. Nothing else is added, so the game's tooltip
     opens as before. Not on enhanced items or what has no recipe.
+  - **+N items**: the cheapest way to an item at a +level, counting your time the same way – bought ready at
+    +N, bought at a lower +k (or at +0) and enhanced yourself, or made at +0 (its parts as above) and enhanced. The
+    enhancing is priced as the Upgrades analysis does it: your Enhancing level, tool and house, the cheapest teas and
+    protection (or none), the expected attempts and their hours. The tooltip of an enhanced item says it in one line
+    (*🔨 +5: buy +3 & enhance 72M + 2 h (≈6M) · buy +5 120M ✓ enhance*); its item menu has 🔨 Make or buy +5; in the
+    tab an item gets a **+** field: every route with its total, the cheapest marked, tap one to take it (• yours);
+    how it is enhanced (attempts, protection from which +level, teas) and **⚒ Enhance +k → +N**, which opens the
+    game's Enhancing window with the item and the target set once you have it at +k. 🛒 buys the item at the +level
+    the route starts from and the enhancing materials, protections and teas for the expected attempts; 🚂 makes the
+    +0 when the route says make.
   - **In a production window** the same line above the game's buttons, with **🔨 Plan**: the item into the 🔨 Make
     tab with the window's count.
   - **In an item's menu** a **🔨 Make or buy** button with the same line, lit green when making pays: a tap puts
@@ -983,8 +993,8 @@ node test/leveling-test.mjs                               # Enhancing and Alchem
 node test/enhance-plan-test.mjs                           # the Enhancing plan (simulated tries, protection, stock)
 node test/enhance-loop-test.mjs                           # the enhance ⇄ decompose loop (jobs counted, phases, next round)
 node test/market-test.mjs                                 # Market tab rules in Node
-node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree
-node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, 🛒, search, 🚂)
+node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree, +N routes
+node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
 node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon

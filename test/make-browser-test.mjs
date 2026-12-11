@@ -30,7 +30,7 @@ for (const item of Object.values(clientData.itemDetailMap)) {
     const vendor = item.sellPrice || 1;
     marketData[item.hrid] = { 0: { a: 3 * vendor, b: 2 * vendor } };
 }
-marketData["/items/cotton_robe_top"] = { 0: { a: 1e6, b: 5e5 } };
+marketData["/items/cotton_robe_top"] = { 0: { a: 1e6, b: 5e5 }, 3: { a: 1.5e6, b: 1e6 }, 5: { a: 3e6, b: 2e6 } };
 marketData["/items/cotton_fabric"] = { 0: { a: 1000, b: 500 } };
 marketData["/items/cotton"] = { 0: { a: 10, b: 5 } };
 
@@ -191,6 +191,28 @@ try {
     await page.evaluate(() => [...document.querySelectorAll(".mwia-make-hit")].find((b) => b.textContent.includes("Workshop")).click());
     check("a house room target", await wait(page, () => [...document.querySelectorAll(".mwia-make-target")].some((t) => t.textContent.includes("Workshop") && t.querySelector("input"))));
     await page.screenshot({ path: path.join(shotDir, "make-3-plan.png"), fullPage: true });
+
+    // +N: the robe at +5 – bought ready, bought at +3 or +0 and enhanced, or made and enhanced.
+    await page.evaluate(() => {
+        const input = document.querySelector("[data-make-level]");
+        input.value = "5";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    check("+5: the routes, cheapest marked and taken", await wait(page, () => document.querySelectorAll(".mwia-make-route").length === 4 && document.querySelector(".mwia-make-route.mwia-make-cheapest.mwia-make-chosen")));
+    const routes = await page.evaluate(() => [...document.querySelectorAll(".mwia-make-route")].map((b) => b.dataset.key).join(","));
+    check("+5 at your time 1B/h: buying it at +5 first", routes.startsWith("buy,") && routes.split(",").sort().join() === "buy,buy0,from+3,make", routes);
+    await page.click('.mwia-make-route[data-key="make"]');
+    check("your route: make & enhance (•), the robe in the tree again", await wait(page, () => document.querySelector('.mwia-make-route.mwia-make-chosen')?.dataset.key === "make" && /•/.test(document.querySelector(".mwia-make-route.mwia-make-chosen").textContent) && [...document.querySelectorAll(".mwia-make-row b")].some((b) => b.textContent === "Cotton Robe Top")));
+    check("how it is enhanced, and ⚒ Enhance waiting for the item", await page.evaluate(() => /Enhance \+0 → \+5: ~[\d,]+ attempts \(.+\) a unit/.test(document.querySelector(".mwia-make-target").textContent) && document.querySelector('[data-action="make-enhance"]')?.disabled === true));
+    await page.screenshot({ path: path.join(shotDir, "make-5-plus.png"), fullPage: true });
+    await page.evaluate(() => window.showTooltip("Cotton Robe Top +5"));
+    check("tooltip of a +5: the cheapest way", await wait(page, () => /^🔨 \+5: buy 3(\.00)?M · /.test([...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent || "")));
+    await page.evaluate(() => {
+        const input = document.querySelector("[data-make-level]");
+        input.value = "0";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    check("back to +0: no routes", await wait(page, () => !document.querySelector(".mwia-make-route")));
 
     // 🚂: the plan train starts with the parts first.
     await page.click('[data-action="make-train"]');
