@@ -61,6 +61,7 @@ import { startEnhancePlan } from "./enhance-plan-ui.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { startTrain } from "./train-ui.js";
+import { makeAct, makeOpened, renderMake, startMake } from "./make-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -609,6 +610,7 @@ function render() {
     else if (ui.tab === "horizon") html += renderHorizon(ui.settings);
     else if (ui.tab === "cplan") html += renderCombatPlan(ui.settings, labyrinthSetups());
     else if (ui.tab === "progress") html += renderProgressTab();
+    else if (ui.tab === "make") html += renderMake();
     else if (ui.tab === "market") html += renderMarketTab();
     else if (ui.tab === "labyrinth") html += renderLabyrinthTab();
     else html += renderGuide();
@@ -1601,9 +1603,11 @@ function act(target) {
         if (ui.tab !== target.dataset.tab) ui.notice = null;
         ui.tab = target.dataset.tab;
         if (ui.tab === "progress") progressOpened();
+        if (ui.tab === "make") makeOpened();
         render();
         return;
     }
+    if (target.dataset.action?.startsWith("make-")) return makeAct(target);
     switch (target.dataset.action) {
         case "close":
             ui.root.classList.add("mwia-hidden");
@@ -1853,6 +1857,7 @@ export function mountUI(win, workerSource) {
       </div>
       <nav class="mwia-tabs">
         <button class="mwia-tab" data-tab="skilling">Skilling</button>
+        <button class="mwia-tab" data-tab="make">🔨 Make</button>
         <button class="mwia-tab" data-tab="horizon">📈 Plan</button>
         <button class="mwia-tab" data-tab="cplan">⚔ Plan</button>
         <button class="mwia-tab" data-tab="overview">Overview</button>
@@ -1904,6 +1909,19 @@ export function mountUI(win, workerSource) {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
     });
     startEnhancePlan(gameDeps);
+    startMake({
+        ...gameDeps,
+        show: () => {
+            if (ui.tab !== "make") ui.notice = null;
+            ui.tab = "make";
+            showPanel();
+        },
+        startTrain: (plan) => {
+            ui.root.classList.add("mwia-hidden");
+            return startTrain(plan);
+        },
+        rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render(),
+    });
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });

@@ -711,6 +711,25 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     data – to paste into the chat.
     It only reads.
 - **Guide** – short explanation of how combat XP, skills, abilities and consumables work.
+- **🔨 Make** – make or buy, counting your time. An hour spent making parts is an hour not spent on your best
+  skilling, so a part made yourself costs its materials and teas (less the essences, rare drops and extra it gives,
+  at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; set it
+  yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
+  ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
+  - **In the game's own item tooltip** (hover, or the game's long press on a phone) one compact line:
+    *🔨 make 680k + 12 min · buy 1.2M ✓* – coins a unit in materials and teas with the parts at their best choice,
+    the hours it takes, the lowest ask; green with ✓ when making it pays. Nothing else is added, so the game's
+    tooltip opens as before. Not on enhanced items or what has no recipe.
+  - **In an item's menu** a **🔨 Make or buy** button with the same line, lit green when making pays: a tap puts
+    the item in the 🔨 Make tab.
+  - **The 🔨 Make tab** keeps what you plan to make (per character): items with a count, or house rooms to a level,
+    found by name. Below, the tree of parts with what you need and have, each one *make*/*gather* or *buy* as the
+    advisor chooses – tap it to choose yourself (• marks your choice; a third tap gives it back) – with its ask,
+    its cost made, the actions and the time. Then the total: coins in materials and teas, hours of making (and
+    their worth at your rate), against buying it ready-made, and the XP it gives. **🛒 N to buy** puts what to buy
+    in the 🛒 cart; **🚂 Make it** starts the plan train below with the parts made (gathering only what the tab
+    gathers), each stop opened with its count – you tap the game's Add to queue. The tree counts materials with
+    your Artisan Tea; the train without it, so it may leave a little spare.
 - **Plan train** – a **🚂 Plan train** button next to *Calculate Step 3* in the MWITools planning tab. It reads the
   plan's goals (house level / item quantity) and the Full chain / One step / Buy choice of every step-2 row, works out
   the amounts again from the game's recipes and your inventory (the tab rounds large numbers), and orders the
@@ -960,6 +979,8 @@ node test/leveling-test.mjs                               # Enhancing and Alchem
 node test/enhance-plan-test.mjs                           # the Enhancing plan (simulated tries, protection, stock)
 node test/enhance-loop-test.mjs                           # the enhance ⇄ decompose loop (jobs counted, phases, next round)
 node test/market-test.mjs                                 # Market tab rules in Node
+node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree
+node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, 🛒, search, 🚂)
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
 node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon

@@ -1,0 +1,173 @@
+// 🔨 Make: the line in the game's item tooltip, the item menu's button (lit
+// when making pays), the 🔨 Make tab (the tree of parts, your time, your own
+// choices, search, 🛒 and 🚂).
+// Usage: node test/make-browser-test.mjs <screenshot-dir>
+// BROWSER_PATH picks another browser (Chromium).
+import { readFileSync, readdirSync } from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import puppeteer from "puppeteer-core";
+import { WebSocketServer } from "ws";
+import { fixtureCharacter } from "./fixture-character.js";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const [shotDir = "/tmp"] = process.argv.slice(2);
+const dataDir = path.join(root, "engine/data");
+const clientData = {};
+for (const f of readdirSync(dataDir)) clientData[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(dataDir, f), "utf8"));
+clientData.levelExperienceTable = Array.from({ length: 201 }, (_, level) => 50 * level * level);
+const userscript = readFileSync(path.join(root, "dist/mwi-combat-advisor.user.js"), "utf8");
+
+const character = fixtureCharacter();
+character.characterSkills.push({ skillHrid: "/skills/tailoring", level: 20, experience: 0 });
+const INV = "/item_locations/inventory";
+const own = (id, count) => ({ hash: `${id}:0`, itemHrid: `/items/${id}`, itemLocationHrid: INV, count, enhancementLevel: 0 });
+character.characterItems = character.characterItems.filter((i) => i.itemLocationHrid !== INV);
+character.characterItems.push(own("cotton_fabric", 5), own("coin", 5e6));
+
+const marketData = {};
+for (const item of Object.values(clientData.itemDetailMap)) {
+    const vendor = item.sellPrice || 1;
+    marketData[item.hrid] = { 0: { a: 3 * vendor, b: 2 * vendor } };
+}
+marketData["/items/cotton_robe_top"] = { 0: { a: 1e6, b: 5e5 } };
+marketData["/items/cotton_fabric"] = { 0: { a: 1000, b: 500 } };
+marketData["/items/cotton"] = { 0: { a: 10, b: 5 } };
+
+const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>
+<body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">
+<div class="Item_actionMenu__x" style="background:#333;padding:4px;width:220px"><div class="Item_name__x">Cotton Robe Top</div><button class="Button_button__x">View Marketplace</button></div>
+</div>
+<script>
+  const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
+  const data = JSON.parse(xhr.responseText);
+  window.localStorageUtil = { getInitClientData: () => data };
+  const ws = new WebSocket("ws://" + location.host + "/fake/api.milkywayidle.com/ws");
+  ws.onmessage = (e) => { window.lastType = JSON.parse(e.data).type; };
+  window.showTooltip = (name) => {
+    const p = document.createElement("div");
+    p.className = "MuiTooltip-popper";
+    p.style.cssText = "position:fixed;left:240px;top:10px;background:#222;padding:6px";
+    p.innerHTML = '<div class="MuiTooltip-tooltip"><div class="ItemTooltipText_itemTooltipText__x"><div class="ItemTooltipText_name__2JAHA"><span>' + name + '</span></div><div><span>Amount: 1</span></div></div></div>';
+    document.body.appendChild(p);
+  };
+</script></body></html>`;
+
+const server = http.createServer((req, res) => {
+    if (req.url === "/") {
+        res.setHeader("content-type", "text/html");
+        res.end(page_html);
+    } else if (req.url === "/advisor.user.js") {
+        res.setHeader("content-type", "text/javascript");
+        res.end(userscript);
+    } else if (req.url.startsWith("/game_data/marketplace.json")) {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ marketData }));
+    } else if (req.url === "/client-data.json") {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify(clientData));
+    } else {
+        res.statusCode = 404;
+        res.end();
+    }
+});
+new WebSocketServer({ server }).on("connection", (s) => s.send(JSON.stringify(character)));
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const url = `http://127.0.0.1:${server.address().port}/`;
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""));
+    if (!ok) failures++;
+};
+const wait = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, { timeout }, arg).then(() => true, () => false);
+
+const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
+const firefox = /firefox/.test(executablePath);
+const browser = await puppeteer.launch({ browser: firefox ? "firefox" : "chrome", executablePath, headless: true, protocolTimeout: 300000, args: firefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage", "--renderer-process-limit=1", "--disable-gpu"] });
+const rows = () => [...document.querySelectorAll(".mwia-make-row")].map((r) => `${r.querySelector(".mwia-make-choice").textContent.trim()} ${r.querySelector("b").textContent}`).join(" | ");
+try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(url);
+    await page.waitForFunction(() => window.lastType === "init_character_data");
+
+    // The item menu: a lit 🔨 button (the robe sells for 1M, made for far less).
+    const lit = await wait(page, () => document.querySelector(".mwia-make-menu.mwia-make-worth")?.textContent.includes("Make or buy"), null, 60000);
+    check("item menu: 🔨 Make or buy, lit", lit, await page.evaluate(() => document.querySelector(".mwia-make-menu")?.outerHTML || document.querySelector(".Item_actionMenu__x").outerHTML));
+    const menuText = await page.evaluate(() => document.querySelector(".mwia-make-menu small")?.textContent);
+    check("item menu: make + time · buy 1M ✓", /^make .+ \+ .+ · buy 1(\.00)?M ✓$/.test(menuText || ""), menuText);
+
+    // The game's own tooltip: one line added.
+    await page.evaluate(() => window.showTooltip("Cotton Robe Top"));
+    check("tooltip: one 🔨 line, lit", await wait(page, () => document.querySelector(".MuiTooltip-popper .mwia-make-tip.mwia-make-worth")));
+    await page.evaluate(() => window.showTooltip("Milk"));
+    await new Promise((r) => setTimeout(r, 600));
+    check("tooltip: nothing on a gathered item (no recipe)", await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper")][1].querySelector(".mwia-make-tip") === null));
+    await page.screenshot({ path: path.join(shotDir, "make-1-menu-tooltip.png") });
+
+    // The button: into the 🔨 Make tab.
+    await page.click(".mwia-make-menu");
+    check("the tab opens with the robe", await wait(page, () => document.querySelector('.mwia-tab.mwia-active')?.dataset.tab === "make" && document.querySelector(".mwia-make-target")?.textContent.includes("Cotton Robe Top")));
+    check("your time from the Skilling list", await wait(page, () => /\/h – /.test(document.querySelector(".mwia-make-time")?.textContent || "")));
+
+    // Time free: everything made down to the cotton.
+    await page.evaluate(() => {
+        const input = document.querySelector("[data-make-time]");
+        input.value = "0";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    check("time free: robe, fabric and cotton made/gathered", await wait(page, rows => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 3), null);
+    let r = await page.evaluate(rows);
+    check("tree order", r === "make Cotton Robe Top | make Cotton Fabric | gather Cotton", r);
+    const fabric = await page.evaluate(() => document.querySelectorAll(".mwia-make-row")[1].textContent);
+    check("fabric: 16 wanted, 5 held, 11 actions", /16 \(have 5\)/.test(fabric) && /11 actions/.test(fabric), fabric);
+    await page.screenshot({ path: path.join(shotDir, "make-2-free.png") });
+
+    // Time dear: only the robe made (you asked for it), its parts bought.
+    await page.evaluate(() => {
+        const input = document.querySelector("[data-make-time]");
+        input.value = "1b";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    check("time dear: the parts bought", await wait(page, () => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 1));
+    r = await page.evaluate(rows);
+    check("only the robe and its fabric listed", r === "make Cotton Robe Top | buy Cotton Fabric", r);
+
+    // Your own choice: make the fabric anyway.
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_fabric"]');
+    check("your choice: fabric made (•)", await wait(page, () => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.textContent === "make •"));
+    r = await page.evaluate(rows);
+    check("its cotton comes in (bought at that time value)", r === "make Cotton Robe Top | make • Cotton Fabric | buy Cotton", r);
+
+    // 🛒: the cotton in the advisor's cart.
+    await page.click('[data-action="make-cart"]');
+    const cart = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((k) => k.startsWith("mwia-cart:"));
+        return key ? localStorage.getItem(key) : "";
+    });
+    check("🛒: 22 cotton in the cart", /\/items\/cotton::0/.test(cart) && /"quantity":22/.test(cart), cart.slice(0, 200));
+
+    // Search: items with a recipe and house rooms.
+    await page.focus(".mwia-make-search");
+    await page.keyboard.type("works");
+    check("search finds the Workshop", await wait(page, () => [...document.querySelectorAll(".mwia-make-hit")].some((b) => b.textContent.includes("Workshop"))));
+    await page.evaluate(() => [...document.querySelectorAll(".mwia-make-hit")].find((b) => b.textContent.includes("Workshop")).click());
+    check("a house room target", await wait(page, () => [...document.querySelectorAll(".mwia-make-target")].some((t) => t.textContent.includes("Workshop") && t.querySelector("input"))));
+    await page.screenshot({ path: path.join(shotDir, "make-3-plan.png"), fullPage: true });
+
+    // 🚂: the plan train starts with the parts first.
+    await page.click('[data-action="make-train"]');
+    check("🚂 starts the plan train", await wait(page, () => /🔨/.test(document.querySelector(".mwia-train")?.textContent || "")));
+    const train = await page.evaluate(() => document.querySelector(".mwia-train")?.textContent || "");
+    check("the train makes the fabric first", /1\/2 · Cotton Fabric ×11/.test(train), train.replace(/\s+/g, " ").slice(0, 300));
+    await page.screenshot({ path: path.join(shotDir, "make-4-train.png") });
+    check("no page errors", errors.length === 0, errors.join(" | "));
+} finally {
+    await browser.close();
+    server.close();
+}
+console.log(failures ? `${failures} check(s) failed` : "All checks passed");
+process.exit(failures ? 1 : 0);

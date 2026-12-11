@@ -115,7 +115,7 @@ function inputsOf(action) {
 }
 
 // What the goals ask for: house upgrade costs from the current level, or items.
-function goalDemand(goals, data, houseLevels) {
+export function goalDemand(goals, data, houseLevels) {
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const demand = new Map();
     const add = (hrid, count) => demand.set(hrid, (demand.get(hrid) || 0) + count);
@@ -176,7 +176,7 @@ function resolve(goalItems, produced, actions, owned, name) {
 
 // goals: [{kind:"house"|"item", hrid, target}], policies: Map itemHrid -> policy,
 // owned: Map itemHrid -> count, houseLevels: {roomHrid: level}, skills: {skillHrid: level}.
-export function buildTrain({ goals, policies }, data, { owned, houseLevels = {}, skills = {} }) {
+export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels = {}, skills = {} }) {
     const actions = productionActions(data);
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const warnings = [];
@@ -246,7 +246,7 @@ export function buildTrain({ goals, policies }, data, { owned, houseLevels = {},
                 level,
                 skillHrid: required?.skillHrid || null,
                 gather: true,
-                on: level !== null && level >= (required?.level || 0),
+                on: level !== null && level >= (required?.level || 0) && (!gatherOn || gatherOn(shortage.itemHrid)),
             };
         });
     return { title: titles.join(", "), stops, gather, covered, shortages, warnings };

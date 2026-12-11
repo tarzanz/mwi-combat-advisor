@@ -934,6 +934,18 @@ export function topActionHrid(settings, skill) {
     return ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid && e.goldPerDay > 0)?.hrid || null;
 }
 
+// 🔨 What an hour of your time is worth: the most gold a day the Skilling list
+// finds over all skills (as the tab ranks it), an hour. Null before the game
+// data, prices and character are in.
+export function bestSkillingGold(settings) {
+    if (!state.character || !getClientData()) return null;
+    let best = null;
+    for (const e of ranking({ ...settings, skillingSkill: "all" }).available) {
+        if (e.valid && e.goldPerDay > 0 && (!best || e.goldPerDay > best.goldPerDay)) best = e;
+    }
+    return best ? { perHour: best.goldPerDay / 24, name: adviceName(best) } : null;
+}
+
 // What the top action depends on, for caches.
 export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, historyVersion()].join("|");
 
