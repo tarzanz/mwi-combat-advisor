@@ -360,6 +360,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-cp-red { border-left-color: #ff4d4d !important; background: rgba(255, 77, 77, 0.14); }
 .mwia-cp-ok { color: #3ddc84; font-weight: 700; }
 .mwia-cp-no { color: #ff4d4d; font-weight: 700; }
+.mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }

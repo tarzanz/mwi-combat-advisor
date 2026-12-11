@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.105.1" : "dev";
+    VERSION = true ? "0.106.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2021,8 +2021,8 @@ async function planCombat(pool, input, data, { onProgress = () => {
       sales = plan.outlay - plan.spent;
       stats.spent += plan.spent;
       for (const p of plan.picks.filter((x) => x.owned && !(x.cost > 0))) changes.push(purchaseOf(p));
-      for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null) });
-      if (plan.order) changes.push({ kind: "order", order: plan.order.order });
+      for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null), delta: c.delta ?? null });
+      if (plan.order) changes.push({ kind: "order", order: plan.order.order, delta: plan.order.delta ?? null });
     }
     let triggerChanges2 = [];
     if (!tuned) {
@@ -2037,8 +2037,8 @@ async function planCombat(pool, input, data, { onProgress = () => {
         stats.spent -= buys[i].cost;
         buys.splice(i, 1);
       }
-      triggerChanges2 = (apply.triggers || []).map((t) => ({ hrid: t.hrid, target: t.target, triggers: t.triggers, was: t.was, why: t.why }));
-      if (apply.order) changes.push({ kind: "order", order: apply.order.order });
+      triggerChanges2 = (apply.triggers || []).map((t) => ({ hrid: t.hrid, target: t.target, triggers: t.triggers, was: t.was, why: t.why, delta: t.delta ?? null }));
+      if (apply.order) changes.push({ kind: "order", order: apply.order.order, delta: apply.order.delta ?? null });
       for (const p of apply.picks) changes.push(purchaseOf(p));
       tuned = true;
     }

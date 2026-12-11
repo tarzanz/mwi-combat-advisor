@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.105.1
+// @version      0.106.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5014,6 +5014,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-cp-red { border-left-color: #ff4d4d !important; background: rgba(255, 77, 77, 0.14); }
 .mwia-cp-ok { color: #3ddc84; font-weight: 700; }
 .mwia-cp-no { color: #ff4d4d; font-weight: 700; }
+.mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
@@ -6515,7 +6516,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.105.1" : "dev";
+  var VERSION = true ? "0.106.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -17148,7 +17149,17 @@ ${triggerWindowReport()}`, false);
   var zoneText = (z) => `${esc(actionName(z.zoneHrid))}${z.tier ? ` T${z.tier}` : ""}`;
   var plus = (hrid, level) => `${esc(itemName(hrid))}${level ? ` +${level}` : ""}`;
   var ok = (good) => good ? `<span class="mwia-cp-ok">\u2713</span>` : `<span class="mwia-cp-no">\u2717</span>`;
-  var row = (good, html) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${html}</li>`;
+  function gainText2(delta) {
+    if (delta == null || !Number.isFinite(delta)) return "";
+    const pct8 = delta * 100;
+    const digits = Math.abs(pct8) >= 10 ? 0 : 1;
+    return (pct8 < 0 ? "\u2212" : "+") + Math.abs(pct8).toFixed(digits) + "%";
+  }
+  var gainTag = (delta) => {
+    const text = gainText2(delta);
+    return text ? `<span class="mwia-cp-gain" title="What this change alone gives, as a share of the plan's rate (levels) without it">${text}</span> ` : "";
+  };
+  var row = (good, html, delta = null) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${gainTag(delta)}${html}</li>`;
   function ago3(ms) {
     if (!ms) return "\u2014";
     const minutes = Math.round((Date.now() - ms) / 6e4);
@@ -17207,22 +17218,25 @@ ${triggerWindowReport()}`, false);
     for (const b of phase.buys || []) {
       if (b.kind === "gear") {
         const sold = b.sold?.length ? ` <span class="mwia-dim">(then sell ${b.sold.map((g4) => plus(g4.hrid, g4.enhancementLevel)).join(", ")}${b.resale ? ` \u2013 about ${coins10(b.resale)} back, counted from the next phase` : ""})</span>` : "";
-        rows.push(row(have6.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} \u2013 ${coins10(b.price)}${sold}`));
+        rows.push(row(have6.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} \u2013 ${coins10(b.price)}${sold}`, b.delta));
       } else if (b.kind === "ability") {
-        rows.push(row(have6.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> \u2013 ${coins10(b.cost)}`));
+        rows.push(row(have6.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> \u2013 ${coins10(b.cost)}`, b.delta));
       } else if (b.kind === "abilityLevel") {
-        rows.push(row(have6.abilityLevel(b.hrid) >= b.level, `Read ${b.books} \xD7 <b>${esc(itemName(b.bookHrid || ""))}</b> for ${esc(abilityName(b.hrid))} ${b.fromLevel} \u2192 ${b.level} \u2013 ${coins10(b.cost)}`));
+        rows.push(row(have6.abilityLevel(b.hrid) >= b.level, `Read ${b.books} \xD7 <b>${esc(itemName(b.bookHrid || ""))}</b> for ${esc(abilityName(b.hrid))} ${b.fromLevel} \u2192 ${b.level} \u2013 ${coins10(b.cost)}`, b.delta));
       } else if (b.kind === "house") {
-        rows.push(row(have6.room(b.hrid) >= b.level, `Build <b>${esc(cap5((b.hrid || "").split("/").pop().replace(/_/g, " ")))}</b> level ${b.level} \u2013 materials ${coins10(b.cost)}`));
+        rows.push(row(have6.room(b.hrid) >= b.level, `Build <b>${esc(cap5((b.hrid || "").split("/").pop().replace(/_/g, " ")))}</b> level ${b.level} \u2013 materials ${coins10(b.cost)}`, b.delta));
       }
     }
     for (const c4 of consumablesToBuy(phase, have6)) {
-      rows.push(row(c4.missing === 0, `${c4.need.toLocaleString("en-US")} \xD7 <b>${esc(itemName(c4.hrid))}</b> for ${Math.round(c4.hours)} h <span class="mwia-dim">(you have ${c4.held.toLocaleString("en-US")})</span>`));
+      rows.push(row(c4.missing === 0, `${c4.need.toLocaleString("en-US")} \xD7 <b>${esc(itemName(c4.hrid))}</b> for ${Math.round(c4.hours)} h <span class="mwia-dim">(you have ${c4.held.toLocaleString("en-US")})</span>`, consumableChange(phase, c4.hrid)?.delta));
     }
     return rows;
   }
+  var consumableChange = (phase, hrid, out = false) => (phase.changes || []).find((c4) => (c4.kind === "drinks" || c4.kind === "food") && (out ? !c4.hrid && c4.replaces === hrid : c4.hrid === hrid)) || null;
   function loadoutRows2(phase, game) {
     const rows = [];
+    const changes = [...phase.buys || [], ...phase.changes || []];
+    const order = (phase.changes || []).filter((c4) => c4.kind === "order").pop() || null;
     const want = phase.loadout;
     const has = game?.profile || null;
     const data = getClientData();
@@ -17231,17 +17245,20 @@ ${triggerWindowReport()}`, false);
       const g4 = has?.equipment?.[slot] || null;
       if (!w && !g4) continue;
       if (!w) {
-        rows.push(row(false, `${slot.replace("_", " ")}: take off ${plus(g4.hrid, g4.enhancementLevel)}`));
+        rows.push(row(false, `${slot.replace("_", " ")}: take off ${plus(g4.hrid, g4.enhancementLevel)}`, changes.find((c4) => c4.kind === "gear" && c4.replaces === g4.hrid)?.delta));
         continue;
       }
-      rows.push(row(gearKey(w) === gearKey(g4), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g4 && gearKey(w) !== gearKey(g4) ? ` <span class="mwia-dim">(now ${plus(g4.hrid, g4.enhancementLevel)})</span>` : ""}`));
+      const gear = changes.find((c4) => c4.kind === "gear" && c4.hrid === w.hrid && (c4.enhancementLevel || 0) === (w.enhancementLevel || 0));
+      rows.push(row(gearKey(w) === gearKey(g4), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g4 && gearKey(w) !== gearKey(g4) ? ` <span class="mwia-dim">(now ${plus(g4.hrid, g4.enhancementLevel)})</span>` : ""}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
     const hasAbilities = normalAbilities(has?.abilities);
     wantAbilities.forEach((hrid, i) => {
       if (!hrid && !hasAbilities[i]) return;
       const good = hrid === (hasAbilities[i] || null);
-      rows.push(row(good, `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`));
+      const added = hrid && changes.find((c4) => c4.kind === "ability" && c4.hrid === hrid);
+      const delta = added ? added.delta : !good && order && (order.order || []).includes(hrid) ? order.delta : null;
+      rows.push(row(good, `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`, delta));
     });
     if (want.abilities?.[0]?.hrid || has?.abilities?.[0]?.hrid) {
       const w = want.abilities?.[0]?.hrid || null;
@@ -17251,8 +17268,8 @@ ${triggerWindowReport()}`, false);
     for (const [kind, label3] of [["drinks", "Drink"], ["food", "Food"]]) {
       const w = (want[kind] || []).filter(Boolean);
       const g4 = (has?.[kind] || []).slice(0, slots ? slots[kind] : void 0).filter(Boolean);
-      for (const hrid of w) rows.push(row(g4.includes(hrid), `${label3}: <b>${esc(itemName(hrid))}</b>`));
-      for (const hrid of g4) if (!w.includes(hrid)) rows.push(row(false, `${label3}: take out ${esc(itemName(hrid))}`));
+      for (const hrid of w) rows.push(row(g4.includes(hrid), `${label3}: <b>${esc(itemName(hrid))}</b>`, consumableChange(phase, hrid)?.delta));
+      for (const hrid of g4) if (!w.includes(hrid)) rows.push(row(false, `${label3}: take out ${esc(itemName(hrid))}`, consumableChange(phase, hrid, true)?.delta));
     }
     return rows;
   }
@@ -17261,19 +17278,19 @@ ${triggerWindowReport()}`, false);
     const want = phase.loadout;
     const has = game?.profile || null;
     const rows = [];
-    const tuned = new Set((phase.triggers || []).map((t5) => t5.hrid));
+    const tuned = new Map((phase.triggers || []).map((t5) => [t5.hrid, t5]));
     const abilities = (want.abilities || []).map((a) => a?.hrid).filter(Boolean);
     for (const hrid of abilities) {
       const w = want.abilityTriggers?.[hrid];
       if (!w) continue;
       const good = has ? sameTriggers2(w, has.abilityTriggers?.[hrid]) : false;
-      rows.push(row(good, `${esc(abilityName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? ' <span class="mwia-dim">(tuned)</span>' : ""}`));
+      rows.push(row(good, `${esc(abilityName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? ' <span class="mwia-dim">(tuned)</span>' : ""}`, tuned.get(hrid)?.delta));
     }
     for (const hrid of [...want.food || [], ...want.drinks || []].filter(Boolean)) {
       const w = want.consumableTriggers?.[hrid];
       if (!w) continue;
       const good = has ? sameTriggers2(w, has.consumableTriggers?.[hrid]) : false;
-      rows.push(row(good, `${esc(itemName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? ' <span class="mwia-dim">(tuned)</span>' : ""}`));
+      rows.push(row(good, `${esc(itemName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? ' <span class="mwia-dim">(tuned)</span>' : ""}`, tuned.get(hrid)?.delta));
     }
     return rows;
   }
@@ -18274,43 +18291,43 @@ ${triggerWindowReport()}`, false);
         } else if (p2.kind === "ability") {
           what = `ability <b>${esc(abilityName(p2.hrid))}</b>${p2.cost ? ` (buy the book ${esc(itemName(p2.bookHrid))})` : ` (level ${p2.level})`}${p2.triggers ? `, triggers: <b>${esc(describeTriggers(p2.triggers, getClientData()))}</b>` : ""}`;
         } else if (p2.kind === "house") {
-          html += `<li>Build <b>${esc(p2.name)}</b> level ${p2.fromLevel} \u2192 ${p2.level} <span class="mwia-dim">(${houseMaterials(p2)})</span>: ${gainText2(p2)} for ${coins11(p2.cost)} ${cartButton4(cartItems3(p2), "\u{1F6D2} Materials")}</li>`;
+          html += `<li>Build <b>${esc(p2.name)}</b> level ${p2.fromLevel} \u2192 ${p2.level} <span class="mwia-dim">(${houseMaterials(p2)})</span>: ${gainText3(p2)} for ${coins11(p2.cost)} ${cartButton4(cartItems3(p2), "\u{1F6D2} Materials")}</li>`;
           continue;
         } else if (p2.enhance) {
           const own = p2.enhance.start === "worn" ? `your <b>${gearLabel(p2.replaces)}</b>` : p2.enhance.start === "owned" ? `your <b>${gearLabel({ hrid: p2.hrid, enhancementLevel: p2.enhance.from })}</b>` : `a <b>${gearLabel({ hrid: p2.hrid })}</b>`;
           const replaces2 = p2.enhance.start !== "worn" && p2.replaces ? ` \u2013 replaces ${gearLabel(p2.replaces)}` : "";
           html += `<li>${p2.enhance.start === "buy" ? "Buy" : "Take"} ${own} and enhance it to <span class="mwia-enh">+${p2.enhancementLevel}</span> yourself
-                  <span class="mwia-dim">(${esc(enhanceDetail(p2))})</span>${replaces2}: ${gainText2(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
+                  <span class="mwia-dim">(${esc(enhanceDetail(p2))})</span>${replaces2}: ${gainText3(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
           continue;
         } else {
           what = `<b>${gearLabel(p2)}</b> in ${SLOT_NAMES[p2.slot]}${p2.extraFood ? ` and put <b>${esc(itemName(p2.extraFood))}</b> in the new food slot` : ""}`;
         }
         const replaces = p2.replaces ? ` \u2013 replaces ${p2.kind === "ability" ? esc(abilityName(p2.replaces)) : gearLabel(p2.replaces)}` : "";
-        html += `<li>${p2.cost || p2.price ? "Buy" : "Use"} ${what}${replaces}: ${gainText2(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
+        html += `<li>${p2.cost || p2.price ? "Buy" : "Use"} ${what}${replaces}: ${gainText3(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
       }
       if (plan.order) {
         html += `<li>Put your abilities in this order: <b>${plan.order.order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b>
-              <span class="mwia-dim">(now ${plan.order.was.map((h3) => esc(abilityName(h3))).join(" \u2192 ")})</span>: ${gainText2(plan.order)} (free)</li>`;
+              <span class="mwia-dim">(now ${plan.order.was.map((h3) => esc(abilityName(h3))).join(" \u2192 ")})</span>: ${gainText3(plan.order)} (free)</li>`;
       }
       for (const t5 of plan.triggers || []) {
         html += `<li>Set the triggers of <b>${esc(triggerTargetName(t5))}</b> to <b>${esc(describeTriggers(t5.triggers, getClientData()))}</b>
-              <span class="mwia-dim">(now ${esc(describeTriggers(t5.was, getClientData()))})</span>: ${gainText2(t5)} (free)</li>`;
+              <span class="mwia-dim">(now ${esc(describeTriggers(t5.was, getClientData()))})</span>: ${gainText3(t5)} (free)</li>`;
       }
       for (const [kind, pick3, max] of [["Food", plan.food, plan.foodMax], ["Drink", plan.drink, plan.drinkMax]]) {
         if (!pick3) continue;
         if (pick3.remove) {
-          html += `<li>Stop using <b>${esc(itemName(pick3.hrid))}</b> (empty that ${kind.toLowerCase()} slot): ${gainText2(pick3)},
+          html += `<li>Stop using <b>${esc(itemName(pick3.hrid))}</b> (empty that ${kind.toLowerCase()} slot): ${gainText3(pick3)},
                   saves about ${coins11(perDay2(-pick3.costPerHourDelta))}/day`;
         } else {
           const where2 = pick3.replaces ? `instead of ${esc(itemName(pick3.replaces))}` : "in an empty slot";
           const money = pick3.costPerHourDelta < 0 ? `saves about ${coins11(perDay2(-pick3.costPerHourDelta))}/day` : `costs about ${coins11(perDay2(pick3.costPerHourDelta))}/day extra`;
-          html += `<li>${kind} <b>${esc(itemName(pick3.hrid))}</b> ${where2}: ${gainText2(pick3)}, ${money}
+          html += `<li>${kind} <b>${esc(itemName(pick3.hrid))}</b> ${where2}: ${gainText3(pick3)}, ${money}
                   <span class="mwia-dim">(optional \u2013 a running cost)</span> ${cartButton4(cartItems3(pick3), "\u{1F6D2} 1 day")}`;
         }
         if (dropsHpFood(pick3)) {
           html += `<br><span class="mwia-warn">You don't need HP food in this zone, but keep some at hand \u2013 put it back before you move to a harder zone or tier.</span>`;
         }
-        if (max) html += `<br><span class="mwia-dim">Biggest gain: ${esc(itemName(max.hrid))} (${gainText2(max)}) at ${coins11(perDay2(max.costPerHourDelta))}/day.</span>`;
+        if (max) html += `<br><span class="mwia-dim">Biggest gain: ${esc(itemName(max.hrid))} (${gainText3(max)}) at ${coins11(perDay2(max.costPerHourDelta))}/day.</span>`;
         html += `</li>`;
       }
       html += `</ol><p>Total one-time cost: <b>${coins11(plan.spent)}</b> of your ${coins11(Number(ui.settings.budget) || 0)} budget.
@@ -18372,7 +18389,7 @@ ${triggerWindowReport()}`, false);
     const after = c4.profile?.food || [];
     return before.some((h3) => h3 && heals(h3)) && !after.some((h3) => h3 && heals(h3));
   }
-  function gainText2(c4) {
+  function gainText3(c4) {
     const gold = ui.upgradeResult.goal.gold;
     const profit = `${signed6(coins11, perDay2(c4.profitDelta))} profit/day`;
     if (gold === 0) return `${pct7(c4.deltaPct)} ${xpLabel()}`;
@@ -18618,7 +18635,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.105.1" : "dev";
+  var VERSION4 = true ? "0.106.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

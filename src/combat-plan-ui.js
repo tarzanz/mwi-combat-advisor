@@ -22,7 +22,19 @@ const dayText = (d) => (Math.round(d * 3) / 3).toFixed(1).replace(/\.0$/, "");
 const zoneText = (z) => `${esc(actionName(z.zoneHrid))}${z.tier ? ` T${z.tier}` : ""}`;
 const plus = (hrid, level) => `${esc(itemName(hrid))}${level ? ` +${level}` : ""}`;
 const ok = (good) => (good ? `<span class="mwia-cp-ok">✓</span>` : `<span class="mwia-cp-no">✗</span>`);
-const row = (good, html) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${html}</li>`;
+// What a change gives on its own, as a share of the rate without it (the plan measured each
+// change against the same loadout, so they add up only roughly). Shown first on its row.
+export function gainText(delta) {
+    if (delta == null || !Number.isFinite(delta)) return "";
+    const pct = delta * 100;
+    const digits = Math.abs(pct) >= 10 ? 0 : 1;
+    return (pct < 0 ? "−" : "+") + Math.abs(pct).toFixed(digits) + "%";
+}
+const gainTag = (delta) => {
+    const text = gainText(delta);
+    return text ? `<span class="mwia-cp-gain" title="What this change alone gives, as a share of the plan's rate (levels) without it">${text}</span> ` : "";
+};
+const row = (good, html, delta = null) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${gainTag(delta)}${html}</li>`;
 function ago(ms) {
     if (!ms) return "—";
     const minutes = Math.round((Date.now() - ms) / 60000);
@@ -94,23 +106,29 @@ function buyRows(phase, have) {
     for (const b of phase.buys || []) {
         if (b.kind === "gear") {
             const sold = b.sold?.length ? ` <span class="mwia-dim">(then sell ${b.sold.map((g) => plus(g.hrid, g.enhancementLevel)).join(", ")}${b.resale ? ` – about ${coins(b.resale)} back, counted from the next phase` : ""})</span>` : "";
-            rows.push(row(have.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} – ${coins(b.price)}${sold}`));
+            rows.push(row(have.hasGear(b.hrid, b.enhancementLevel), `Buy <b>${plus(b.hrid, b.enhancementLevel)}</b> for ${b.slot.replace("_", " ")} – ${coins(b.price)}${sold}`, b.delta));
         } else if (b.kind === "ability") {
-            rows.push(row(have.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> – ${coins(b.cost)}`));
+            rows.push(row(have.abilityLevel(b.hrid) >= 1, `Buy and read <b>${esc(itemName(b.bookHrid || ""))}</b> – ${coins(b.cost)}`, b.delta));
         } else if (b.kind === "abilityLevel") {
-            rows.push(row(have.abilityLevel(b.hrid) >= b.level, `Read ${b.books} × <b>${esc(itemName(b.bookHrid || ""))}</b> for ${esc(abilityName(b.hrid))} ${b.fromLevel} → ${b.level} – ${coins(b.cost)}`));
+            rows.push(row(have.abilityLevel(b.hrid) >= b.level, `Read ${b.books} × <b>${esc(itemName(b.bookHrid || ""))}</b> for ${esc(abilityName(b.hrid))} ${b.fromLevel} → ${b.level} – ${coins(b.cost)}`, b.delta));
         } else if (b.kind === "house") {
-            rows.push(row(have.room(b.hrid) >= b.level, `Build <b>${esc(cap((b.hrid || "").split("/").pop().replace(/_/g, " ")))}</b> level ${b.level} – materials ${coins(b.cost)}`));
+            rows.push(row(have.room(b.hrid) >= b.level, `Build <b>${esc(cap((b.hrid || "").split("/").pop().replace(/_/g, " ")))}</b> level ${b.level} – materials ${coins(b.cost)}`, b.delta));
         }
     }
     for (const c of consumablesToBuy(phase, have)) {
-        rows.push(row(c.missing === 0, `${c.need.toLocaleString("en-US")} × <b>${esc(itemName(c.hrid))}</b> for ${Math.round(c.hours)} h <span class="mwia-dim">(you have ${c.held.toLocaleString("en-US")})</span>`));
+        rows.push(row(c.missing === 0, `${c.need.toLocaleString("en-US")} × <b>${esc(itemName(c.hrid))}</b> for ${Math.round(c.hours)} h <span class="mwia-dim">(you have ${c.held.toLocaleString("en-US")})</span>`, consumableChange(phase, c.hrid)?.delta));
     }
     return rows;
 }
 
+// The plan's change that put hrid into a drink or food slot (or, with out, took it out).
+const consumableChange = (phase, hrid, out = false) =>
+    (phase.changes || []).find((c) => (c.kind === "drinks" || c.kind === "food") && (out ? !c.hrid && c.replaces === hrid : c.hrid === hrid)) || null;
+
 function loadoutRows(phase, game) {
     const rows = [];
+    const changes = [...(phase.buys || []), ...(phase.changes || [])];
+    const order = (phase.changes || []).filter((c) => c.kind === "order").pop() || null;
     const want = phase.loadout;
     const has = game?.profile || null;
     const data = getClientData();
@@ -119,17 +137,21 @@ function loadoutRows(phase, game) {
         const g = has?.equipment?.[slot] || null;
         if (!w && !g) continue;
         if (!w) {
-            rows.push(row(false, `${slot.replace("_", " ")}: take off ${plus(g.hrid, g.enhancementLevel)}`));
+            rows.push(row(false, `${slot.replace("_", " ")}: take off ${plus(g.hrid, g.enhancementLevel)}`, changes.find((c) => c.kind === "gear" && c.replaces === g.hrid)?.delta));
             continue;
         }
-        rows.push(row(gearKey(w) === gearKey(g), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g && gearKey(w) !== gearKey(g) ? ` <span class="mwia-dim">(now ${plus(g.hrid, g.enhancementLevel)})</span>` : ""}`));
+        const gear = changes.find((c) => c.kind === "gear" && c.hrid === w.hrid && (c.enhancementLevel || 0) === (w.enhancementLevel || 0));
+        rows.push(row(gearKey(w) === gearKey(g), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g && gearKey(w) !== gearKey(g) ? ` <span class="mwia-dim">(now ${plus(g.hrid, g.enhancementLevel)})</span>` : ""}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
     const hasAbilities = normalAbilities(has?.abilities);
     wantAbilities.forEach((hrid, i) => {
         if (!hrid && !hasAbilities[i]) return;
         const good = hrid === (hasAbilities[i] || null);
-        rows.push(row(good, `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`));
+        // A new ability's own gain; else, out of place, what the plan's order gives.
+        const added = hrid && changes.find((c) => c.kind === "ability" && c.hrid === hrid);
+        const delta = added ? added.delta : !good && order && (order.order || []).includes(hrid) ? order.delta : null;
+        rows.push(row(good, `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`, delta));
     });
     if (want.abilities?.[0]?.hrid || has?.abilities?.[0]?.hrid) {
         const w = want.abilities?.[0]?.hrid || null;
@@ -139,8 +161,8 @@ function loadoutRows(phase, game) {
     for (const [kind, label] of [["drinks", "Drink"], ["food", "Food"]]) {
         const w = (want[kind] || []).filter(Boolean);
         const g = (has?.[kind] || []).slice(0, slots ? slots[kind] : undefined).filter(Boolean);
-        for (const hrid of w) rows.push(row(g.includes(hrid), `${label}: <b>${esc(itemName(hrid))}</b>`));
-        for (const hrid of g) if (!w.includes(hrid)) rows.push(row(false, `${label}: take out ${esc(itemName(hrid))}`));
+        for (const hrid of w) rows.push(row(g.includes(hrid), `${label}: <b>${esc(itemName(hrid))}</b>`, consumableChange(phase, hrid)?.delta));
+        for (const hrid of g) if (!w.includes(hrid)) rows.push(row(false, `${label}: take out ${esc(itemName(hrid))}`, consumableChange(phase, hrid, true)?.delta));
     }
     return rows;
 }
@@ -150,19 +172,19 @@ function triggerRows(phase, game) {
     const want = phase.loadout;
     const has = game?.profile || null;
     const rows = [];
-    const tuned = new Set((phase.triggers || []).map((t) => t.hrid));
+    const tuned = new Map((phase.triggers || []).map((t) => [t.hrid, t]));
     const abilities = (want.abilities || []).map((a) => a?.hrid).filter(Boolean);
     for (const hrid of abilities) {
         const w = want.abilityTriggers?.[hrid];
         if (!w) continue;
         const good = has ? sameTriggers(w, has.abilityTriggers?.[hrid]) : false;
-        rows.push(row(good, `${esc(abilityName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? " <span class=\"mwia-dim\">(tuned)</span>" : ""}`));
+        rows.push(row(good, `${esc(abilityName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? " <span class=\"mwia-dim\">(tuned)</span>" : ""}`, tuned.get(hrid)?.delta));
     }
     for (const hrid of [...(want.food || []), ...(want.drinks || [])].filter(Boolean)) {
         const w = want.consumableTriggers?.[hrid];
         if (!w) continue;
         const good = has ? sameTriggers(w, has.consumableTriggers?.[hrid]) : false;
-        rows.push(row(good, `${esc(itemName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? " <span class=\"mwia-dim\">(tuned)</span>" : ""}`));
+        rows.push(row(good, `${esc(itemName(hrid))}: <b>${esc(describeTriggers(w, data))}</b>${tuned.has(hrid) ? " <span class=\"mwia-dim\">(tuned)</span>" : ""}`, tuned.get(hrid)?.delta));
     }
     return rows;
 }

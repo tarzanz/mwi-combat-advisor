@@ -63,10 +63,10 @@ const result = {
         {
             kind: "combat", from: 2, to: 30, blocks: 84, zone: { zoneHrid: "/actions/combat/fly", tier: 0 }, loadout: planLoadout,
             buys: [
-                { kind: "gear", slot: "main_hand", hrid: "/items/cheese_sword", enhancementLevel: 2, cost: 20e6, price: 20e6, owned: false, sold: [] },
-                { kind: "ability", slot: "ability2", hrid: "/abilities/fireball", bookHrid: "/items/fireball", level: 1, books: 1, cost: 5e6, price: 5e6, owned: false },
+                { kind: "gear", slot: "main_hand", hrid: "/items/cheese_sword", enhancementLevel: 2, cost: 20e6, price: 20e6, owned: false, sold: [], delta: 0.123 },
+                { kind: "ability", slot: "ability2", hrid: "/abilities/fireball", bookHrid: "/items/fireball", level: 1, books: 1, cost: 5e6, price: 5e6, owned: false, delta: 0.034 },
             ],
-            changes: [], triggers: [{ hrid: "/abilities/fireball", target: "ability", triggers: planLoadout.abilityTriggers["/abilities/fireball"] }],
+            changes: [], triggers: [{ hrid: "/abilities/fireball", target: "ability", triggers: planLoadout.abilityTriggers["/abilities/fireball"], delta: 0.006 }],
             rates: { levelsPerDay: 2.8, profitPerHour: -3000, consumablesPerHour: { "/items/donut": 2, "/items/wisdom_coffee": 0.2 }, encountersPerHour: 120, xpPerHour: { magic: 3000 } },
             gained: { magic: 19, stamina: 16 }, levels: { magic: 40 }, coins: 5e6,
         },
@@ -194,6 +194,7 @@ try {
     check("missing purchases are red", rowOf(/Cheese Sword \+2/)?.green === false && rowOf(/Fireball/)?.green === false, JSON.stringify(rows));
     check("the donuts you hold are green, the coffee you lack red", rowOf(/× Donut/)?.green === true && rowOf(/× Wisdom Coffee/)?.green === false, JSON.stringify(rows));
     check("the loadout: Water Strike green, Fireball red, the coffee red", rowOf(/Ability 1: Water Strike/)?.green === true && rowOf(/Ability 2: Fireball/)?.green === false && rowOf(/Drink: Wisdom Coffee/)?.green === false, JSON.stringify(rows));
+    check("each change says first what it gives", /^✗ \+12% Buy Cheese Sword \+2/.test(rowOf(/Buy Cheese Sword/)?.text || "") && /^✗ \+3\.4% Ability 2: Fireball/.test(rowOf(/Ability 2: Fireball/)?.text || "") && /^. \+0\.6% Fireball:/.test(rowOf(/^. \+0\.6% Fireball:/)?.text || "") && !/%/.test(rowOf(/Ability 1: Water Strike/)?.text || "%"), JSON.stringify(rows));
     check("the queued fight is green", rowOf(/^✓ Fly/)?.green === true, JSON.stringify(rows));
     await shot(page, `combat-plan${MOBILE ? "-mobile" : ""}.png`);
 

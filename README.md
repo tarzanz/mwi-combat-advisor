@@ -507,7 +507,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     most 72 h, against what you hold; 🛒 puts everything missing in the 🛒 cart), ② the loadout (*Loadout*: the
     game loadout the plan builds in, by default the first whose weapon fits the style – every gear slot, ability in
     order, drink and food against what that loadout holds), ③ the triggers of each ability and food, ④ the fight
-    queued. Red is what still differs.
+    queued. Red is what still differs. Each row a change makes starts with what that change gives on its own
+    (+3.4% = 3.4% faster levels than without it, measured against the same loadout, so they add up only roughly):
+    a purchase, gear or ability it puts in, drink or food, trigger, and an ability out of place the order's gain –
+    to see how much each matters. Plans from before v0.106.0 have it on purchases and gear only.
   - In the game the same plan lights up: the Loadouts panel showing the plan's loadout marks its abilities, drinks
     and food green (as planned) or red (take it out) and lists what to put in, wear and set the triggers of – without
     simulating anything in the browser; the trigger window's ▶ Fill in fills in the plan's triggers; the combat page's

@@ -482,8 +482,8 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
             sales = plan.outlay - plan.spent;
             stats.spent += plan.spent;
             for (const p of plan.picks.filter((x) => x.owned && !(x.cost > 0))) changes.push(purchaseOf(p));
-            for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null) });
-            if (plan.order) changes.push({ kind: "order", order: plan.order.order });
+            for (const c of [plan.drink, plan.food]) if (c) changes.push({ kind: c.kind, slot: c.slot, hrid: c.remove ? null : c.hrid, replaces: c.replaces || (c.remove ? c.hrid : null), delta: c.delta ?? null });
+            if (plan.order) changes.push({ kind: "order", order: plan.order.order, delta: plan.order.delta ?? null });
         }
         // The first fight gets its triggers and order tuned for the loadout it will have.
         let triggerChanges = [];
@@ -500,8 +500,8 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
                 stats.spent -= buys[i].cost;
                 buys.splice(i, 1);
             }
-            triggerChanges = (apply.triggers || []).map((t) => ({ hrid: t.hrid, target: t.target, triggers: t.triggers, was: t.was, why: t.why }));
-            if (apply.order) changes.push({ kind: "order", order: apply.order.order });
+            triggerChanges = (apply.triggers || []).map((t) => ({ hrid: t.hrid, target: t.target, triggers: t.triggers, was: t.was, why: t.why, delta: t.delta ?? null }));
+            if (apply.order) changes.push({ kind: "order", order: apply.order.order, delta: apply.order.delta ?? null });
             for (const p of apply.picks) changes.push(purchaseOf(p));
             tuned = true;
         }
