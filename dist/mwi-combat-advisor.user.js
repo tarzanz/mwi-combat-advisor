@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.106.0
+// @version      0.107.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -51,7 +51,9 @@
       "labyrinth_updated",
       "character_info_updated",
       "setting_updated",
-      "quests_updated"
+      "quests_updated",
+      "party_list_updated",
+      "party_updated"
     ].join("|") + ')"'
   );
   var BUFF_MAPS = [
@@ -139,6 +141,8 @@
     // the game's Loot & XP Log, as last sent
     labyrinth: null,
     // the Labyrinth run, as last sent: { isActive, currentFloor, roomData: rows of { roomType, monsterHrid, recommendedLevel, isCleared } or null (fog) }
+    partyList: null,
+    // the party list last shown in Find Party (party_list_updated), as sent
     orderBooks: loadOrderBooks(),
     // itemHrid -> { at, asks, bids (+0), levels: { level: { asks, bids } }, seen: [levels sent], bands: { level: { min, max } } }, from viewing it on the market
     updatedAt: 0
@@ -291,6 +295,12 @@
           break;
         case "setting_updated":
           copyFields(data, ["characterSetting"]);
+          break;
+        case "party_list_updated":
+          state.partyList = { ...data, receivedAt: Date.now() };
+          break;
+        case "party_updated":
+          state.character.partyInfo = data.partyInfo || null;
           break;
         case "quests_updated":
           mergeQuests(data.endCharacterQuests);
@@ -4489,6 +4499,27 @@
     lastDiagnostics = result;
     return /called/.test(result);
   }
+  function openFindParty(zoneHrid, tier) {
+    let how = null;
+    walkFibers((f) => {
+      const finder = f.stateNode;
+      if (!finder || typeof finder.handleViewPartyList !== "function" || typeof finder.renderPartyList !== "function" || typeof finder.setState !== "function") return false;
+      try {
+        finder.setState({ actionHrid: zoneHrid, difficultyTier: tier }, finder.handleViewPartyList);
+        how = "picker";
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (how) {
+      lastDiagnostics = "react: Find Party told the zone";
+      return true;
+    }
+    const result = callReactHandler(["handleGoToFindParty"], [zoneHrid, tier]);
+    lastDiagnostics = result;
+    return /called/.test(result);
+  }
   function openMarketplace(win2, itemHrid, level = 0) {
     if (/called/.test(callReactHandler(["handleGoToMarketplace"], [itemHrid, level]))) return true;
     try {
@@ -5014,6 +5045,31 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-cp-red { border-left-color: #ff4d4d !important; background: rgba(255, 77, 77, 0.14); }
 .mwia-cp-ok { color: #3ddc84; font-weight: 700; }
 .mwia-cp-no { color: #ff4d4d; font-weight: 700; }
+.mwia-pf-box { margin: 6px 0 8px; padding: 8px 10px; border: 1px solid #4a5a9a; border-radius: 6px; background: rgba(40, 50, 100, 0.55); color: #e8ecff; font-size: 13px; line-height: 1.35; }
+.mwia-pf-head { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.mwia-pf-head span { color: #9aa6d8; font-size: 11px; }
+.mwia-pf-line { margin-bottom: 4px; }
+.mwia-pf-label { margin: 6px 0 4px; color: #c9d4ff; }
+.mwia-pf-dim { margin-top: 6px; color: #9aa6d8; font-size: 12px; }
+.mwia-pf-warn { color: #ffb366; }
+.mwia-pf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mwia-pf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid #5b6aa8; border-radius: 4px; background: #2a3366; color: #e8ecff; font-size: 12px; cursor: pointer; }
+.mwia-pf-chip small { color: #9aa6d8; }
+.mwia-pf-chip.mwia-pf-room { border-color: #3ddc84; }
+.mwia-pf-chip.mwia-pf-noroom { opacity: 0.6; }
+.mwia-pf-chip.mwia-pf-here { box-shadow: 0 0 0 2px #7f9bff; }
+.mwia-pf-ok { color: #3ddc84; font-weight: 700; }
+.mwia-pf-none { color: #9aa6d8; }
+.mwia-pf-all { margin-top: 6px; }
+.mwia-pf-all summary { cursor: pointer; color: #c9d4ff; }
+.mwia-pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
+.mwia-pf-zone { min-width: 9em; }
+.mwia-pf-zone small { color: #9aa6d8; }
+[data-mwia-party="fit"] { outline: 2px solid #3ddc84 !important; outline-offset: -2px; }
+[data-mwia-party="nofit"] { opacity: 0.45; }
+[data-mwia-slot-fit] { outline: 2px solid #3ddc84 !important; outline-offset: -2px; border-radius: 4px; }
+.mwia-pf-tag { margin: 2px 4px; font-size: 12px; font-weight: 700; color: #3ddc84; }
+[data-mwia-party="nofit"] .mwia-pf-tag { color: #9aa6d8; font-weight: 400; }
 .mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
@@ -6516,7 +6572,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.106.0" : "dev";
+  var VERSION = true ? "0.107.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -13053,9 +13109,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return best;
   }
-  function skipValue(highest, myLevel) {
-    if (highest === null) return Math.min(SKIP_NEVER, 1 - myLevel);
-    return Math.min(SKIP_NEVER, highest + 1 - myLevel);
+  function skipValue(highest, myLevel2) {
+    if (highest === null) return Math.min(SKIP_NEVER, 1 - myLevel2);
+    return Math.min(SKIP_NEVER, highest + 1 - myLevel2);
   }
   function combatLevelOf(character) {
     const level = (skill) => (character?.characterSkills || []).find((s4) => s4.skillHrid === `/skills/${skill}`)?.level || 1;
@@ -13068,9 +13124,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (const skill of SKILLS2) {
         const w = who(skill);
         if (!w) continue;
-        const myLevel = w.level;
-        const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel + SKIP_NEVER);
-        rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel, highest, value: skipValue(highest, myLevel) });
+        const myLevel2 = w.level;
+        const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel2 + SKIP_NEVER);
+        rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel: myLevel2, highest, value: skipValue(highest, myLevel2) });
       }
     }
     if (check?.monsters?.length && Number.isFinite(combatLevel2)) {
@@ -15259,7 +15315,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startTriggerWindow(deps) {
     let timer = null;
-    const scan16 = () => {
+    const scan17 = () => {
       timer = null;
       const { box } = triggerWindow();
       if (!box || box.querySelector(".mwia-trig-bar")) return;
@@ -15306,7 +15362,7 @@ ${triggerWindowReport()}`, false);
     };
     new MutationObserver((records) => {
       if (timer || records.every((r2) => r2.target.closest?.(".mwia-trig-bar"))) return;
-      timer = setTimeout(scan16, 200);
+      timer = setTimeout(scan17, 200);
     }).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -18635,7 +18691,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.106.0" : "dev";
+  var VERSION4 = true ? "0.107.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -19777,6 +19833,275 @@ ${triggerWindowReport()}`, false);
     schedule4();
   }
 
+  // src/party-finder.js
+  var ROLE_NAMES = { any_role: "Any role", damage_dealer: "Damage", support: "Support", tank: "Tank" };
+  var SEEN_MAX_AGE_MS = 12 * 3600 * 1e3;
+  var SUGGESTED_MAX = 8;
+  var zoneTierKey = (zoneHrid, tier) => `${zoneHrid}|${Number(tier) || 0}`;
+  function combatLevelFromSkills(levels2) {
+    const L3 = (s4) => Number(levels2[s4]) || 0;
+    const style = Math.max(L3("melee"), L3("ranged"), L3("magic"));
+    return Math.floor(0.1 * (L3("stamina") + L3("intelligence") + L3("attack") + L3("defense") + style) + 0.5 * Math.max(L3("attack"), L3("defense"), style));
+  }
+  function combatLevelOf2(character) {
+    const sent = Number(character?.combatUnit?.combatDetails?.combatLevel);
+    if (sent > 0) return Math.floor(sent);
+    const levels2 = {};
+    for (const s4 of character?.characterSkills || []) levels2[String(s4.skillHrid).split("/").pop()] = Number(s4.level) || 0;
+    return combatLevelFromSkills(levels2);
+  }
+  function partyZones(data) {
+    return Object.values(data?.actionDetailMap || {}).filter((a) => a.type === "/action_types/combat" && (a.maxPartySize || 0) > 1).sort((a, b) => (a.sortIndex || 0) - (b.sortIndex || 0)).map((a) => ({
+      zoneHrid: a.hrid,
+      name: a.name,
+      maxPartySize: a.maxPartySize,
+      isDungeon: !!a.combatZoneInfo?.isDungeon,
+      tiers: Array.from({ length: (a.maxDifficulty || 0) + 1 }, (_, t5) => t5)
+    }));
+  }
+  var fitsSlot = (slot, level) => !slot.characterID && level >= (Number(slot.minCombatLevel) || 0) && level <= (Number(slot.maxCombatLevel) || Infinity);
+  function summarizeParty(info, level) {
+    const slots = Object.values(info?.partySlotMap || {}).map((s4) => ({
+      role: s4.role || "any_role",
+      min: Number(s4.minCombatLevel) || 0,
+      max: Number(s4.maxCombatLevel) || 0,
+      taken: !!s4.characterID,
+      leader: !!s4.isLeader,
+      fits: fitsSlot(s4, level)
+    }));
+    const leaderSlot = Object.values(info?.partySlotMap || {}).find((s4) => s4.isLeader);
+    const leader = leaderSlot && info?.sharableCharacterMap?.[leaderSlot.characterID]?.name || "";
+    const open2 = slots.filter((s4) => s4.fits);
+    return {
+      id: info?.party?.id ?? null,
+      leader,
+      isPrivate: !!info?.party?.isPrivate,
+      repeat: info?.party?.hasRepeatLimit ? Number(info.party.repeatLimit) || 0 : null,
+      slots,
+      empty: slots.filter((s4) => !s4.taken).length,
+      fits: open2.length > 0,
+      roles: [...new Set(open2.map((s4) => s4.role))]
+    };
+  }
+  function summarizeList(message, level, at2 = Date.now()) {
+    const infos = [...message?.linkedPartyInfo ? [message.linkedPartyInfo] : [], ...message?.partyInfoList || []];
+    const seen = /* @__PURE__ */ new Set();
+    const parties = [];
+    for (const info of infos) {
+      const id = info?.party?.id;
+      if (id != null && seen.has(id)) continue;
+      seen.add(id);
+      parties.push(summarizeParty(info, level));
+    }
+    const room = parties.filter((p2) => p2.fits);
+    return {
+      key: zoneTierKey(message?.actionHrid, message?.difficultyTier),
+      zoneHrid: message?.actionHrid || "",
+      tier: Number(message?.difficultyTier) || 0,
+      at: at2,
+      level,
+      parties: parties.length,
+      withRoom: room.length,
+      roles: [...new Set(room.flatMap((p2) => p2.roles))]
+    };
+  }
+  function keepSeen(seen, summary2, now2 = Date.now(), maxAge = SEEN_MAX_AGE_MS) {
+    const out = {};
+    for (const [key3, s4] of Object.entries(seen || {})) if (s4 && now2 - s4.at < maxAge) out[key3] = s4;
+    if (summary2) out[summary2.key] = { zoneHrid: summary2.zoneHrid, tier: summary2.tier, at: summary2.at, level: summary2.level, parties: summary2.parties, withRoom: summary2.withRoom, roles: summary2.roles };
+    return out;
+  }
+  function suggestZones(zones, zonesNow, max = SUGGESTED_MAX) {
+    const group = /* @__PURE__ */ new Map();
+    for (const z of zones || []) for (const t5 of z.tiers) group.set(zoneTierKey(z.zoneHrid, t5), z);
+    const solo = (zonesNow || []).filter((z) => group.has(zoneTierKey(z.zoneHrid, z.tier)) && z.levelsPerDay > 0).sort((a, b) => b.levelsPerDay - a.levelsPerDay);
+    const soloOf = new Map(solo.map((z) => [zoneTierKey(z.zoneHrid, z.tier), z]));
+    const out = [];
+    const taken = /* @__PURE__ */ new Set();
+    const add2 = (zoneHrid, tier, up) => {
+      const key3 = zoneTierKey(zoneHrid, tier);
+      if (taken.has(key3) || out.length >= max) return;
+      taken.add(key3);
+      out.push({ zoneHrid, tier, solo: soloOf.get(key3) || null, up });
+    };
+    for (const z of solo) {
+      if (out.length >= max) break;
+      add2(z.zoneHrid, z.tier, false);
+      const zone = group.get(zoneTierKey(z.zoneHrid, z.tier));
+      if (zone.tiers.includes(z.tier + 1) && !soloOf.has(zoneTierKey(z.zoneHrid, z.tier + 1))) add2(z.zoneHrid, z.tier + 1, true);
+    }
+    return out;
+  }
+  function agoShort(ms, now2 = Date.now()) {
+    const minutes = Math.round((now2 - ms) / 6e4);
+    if (minutes < 1) return "now";
+    if (minutes < 90) return `${minutes}m`;
+    return `${Math.round(minutes / 60)}h`;
+  }
+
+  // src/party-finder-ui.js
+  var FIND = '[class*="FindParty_findParty"]';
+  var PARTY = '[class*="FindParty_party__"]';
+  var PARTY_NAME = '[class*="FindParty_partyName"]';
+  var SLOT = '[class*="FindParty_partySlot__"]';
+  var SEEN_KEY2 = "mwia-party-seen";
+  var SCAN_MS16 = 150;
+  var TAP_COOLDOWN_MS = 5e3;
+  var P2 = { timer: null, cooldownUntil: 0, note: "", open: false };
+  function loadSeen() {
+    try {
+      return keepSeen(JSON.parse(localStorage.getItem(SEEN_KEY2) || "{}"), null);
+    } catch {
+      return {};
+    }
+  }
+  function saveSeen(seen) {
+    try {
+      localStorage.setItem(SEEN_KEY2, JSON.stringify(seen));
+    } catch {
+    }
+  }
+  var myLevel = () => combatLevelOf2(state.character);
+  var zoneName = (hrid) => actionName(hrid) || String(hrid).split("/").pop();
+  var roleText = (roles) => roles.map((r2) => ROLE_NAMES[r2] || r2).join(", ");
+  function seenText(s4) {
+    if (!s4) return "not looked at yet";
+    return `seen ${agoShort(s4.at)} ago: ${s4.parties} ${s4.parties === 1 ? "party" : "parties"}, ${s4.withRoom} with room for you${s4.roles?.length ? ` (${roleText(s4.roles)})` : ""}`;
+  }
+  function chip(zoneHrid, tier, label3, seen, extra = "", title = "") {
+    const s4 = seen[zoneTierKey(zoneHrid, tier)];
+    const here = state.partyList && zoneTierKey(state.partyList.actionHrid, state.partyList.difficultyTier) === zoneTierKey(zoneHrid, tier);
+    const mark3 = !s4 ? "" : s4.withRoom ? `<span class="mwia-pf-ok">\u2713${s4.withRoom}</span>` : `<span class="mwia-pf-none">\u2013</span>`;
+    const cls = ["mwia-pf-chip", s4 ? s4.withRoom ? "mwia-pf-room" : "mwia-pf-noroom" : "", here ? "mwia-pf-here" : ""].filter(Boolean).join(" ");
+    const tip2 = [title, seenText(s4)].filter(Boolean).join(" \xB7 ");
+    return `<button class="${cls}" data-pf-zone="${esc(zoneHrid)}" data-pf-tier="${tier}" title="${esc(tip2)}">${esc(label3)}${extra}${mark3}</button>`;
+  }
+  function boxHtml5() {
+    const data = getClientData();
+    const zones = partyZones(data);
+    const seen = loadSeen();
+    const level = myLevel();
+    const plan = combatPlanResult();
+    const suggested = suggestZones(zones, plan?.zonesNow);
+    const inParty = !!state.character?.partyInfo;
+    const list = state.partyList;
+    let here = "";
+    if (list) {
+      const s4 = summarizeList(list, level, list.receivedAt);
+      here = ` \xB7 ${esc(zoneName(s4.zoneHrid))} T${s4.tier}: <b>${s4.withRoom}</b> of ${s4.parties} ${s4.parties === 1 ? "party has" : "parties have"} room for you`;
+    }
+    let html = `<div class="mwia-pf-head"><b>\u{1F50D} Group finder</b> <span>MWI Advisor</span></div>`;
+    html += `<div class="mwia-pf-line">Your combat level <b>${level}</b>${here}${inParty ? ` \xB7 <span class="mwia-pf-warn">you're in a party</span>` : ""}</div>`;
+    if (suggested.length) {
+      const style = plan?.settings?.style ? ` (${esc(plan.settings.style)}, the \u2694 plan's loadout)` : "";
+      html += `<div class="mwia-pf-label">Look here first \u2013 where you do best on your own${style}; \u2191 a tier up, which a party may carry:</div><div class="mwia-pf-chips">`;
+      for (const z of suggested) {
+        const solo = z.solo ? `<small>${z.solo.levelsPerDay.toFixed(1)}/d</small>` : "";
+        const title = z.solo ? `Solo: ${z.solo.levelsPerDay.toFixed(2)} levels a day, ${(z.solo.deathsPerHour || 0).toFixed(1)} deaths an hour` : "A tier above one you do well in alone";
+        html += chip(z.zoneHrid, z.tier, `${zoneName(z.zoneHrid)} T${z.tier}${z.up ? " \u2191" : ""}`, seen, solo, title);
+      }
+      html += `</div>`;
+    } else {
+      html += `<div class="mwia-pf-dim">Which zones suit you comes with the \u2694 plan's next run on the Pi (its first look simulates every zone and tier with your loadout). Meanwhile every group zone is below.</div>`;
+    }
+    html += `<details class="mwia-pf-all"${P2.open || !suggested.length ? " open" : ""}><summary>All group zones</summary>`;
+    for (const z of zones) {
+      html += `<div class="mwia-pf-row"><span class="mwia-pf-zone">${esc(zoneName(z.zoneHrid))}${z.isDungeon ? " <small>dungeon</small>" : ""}</span><span class="mwia-pf-chips">${z.tiers.map((t5) => chip(z.zoneHrid, t5, `T${t5}`, seen)).join("")}</span></div>`;
+    }
+    html += `</details>`;
+    html += `<div class="mwia-pf-dim">One tap shows that zone's parties (the game's own list, one request). \u2713n: parties with an empty slot for level ${level}; \u2013: none when last seen.${P2.note ? ` <span class="mwia-pf-warn">${esc(P2.note)}</span>` : ""}</div>`;
+    return html;
+  }
+  function ensureBox(find) {
+    let box = find.parentElement?.querySelector(":scope > .mwia-pf-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-pf-box";
+      box.addEventListener("click", onBoxClick);
+      box.addEventListener("toggle", (e2) => {
+        if (e2.target.matches?.("details.mwia-pf-all")) P2.open = e2.target.open;
+      }, true);
+      find.parentElement.insertBefore(box, find);
+    }
+    const html = boxHtml5();
+    if (box.dataset.html !== html) {
+      box.dataset.html = html;
+      box.innerHTML = html;
+    }
+  }
+  function onBoxClick(event) {
+    const button3 = event.target.closest?.("[data-pf-zone]");
+    if (!button3) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (Date.now() < P2.cooldownUntil) {
+      P2.note = "Wait a few seconds between lists (as the game's Refresh does).";
+      schedule5();
+      return;
+    }
+    P2.cooldownUntil = Date.now() + TAP_COOLDOWN_MS;
+    const ok2 = openFindParty(button3.dataset.pfZone, Number(button3.dataset.pfTier) || 0);
+    P2.note = ok2 ? "" : "Couldn't show it \u2013 pick the zone and tier in the game's Find Party.";
+    schedule5();
+  }
+  function markParties(find) {
+    const list = state.partyList;
+    if (!list) return;
+    const level = myLevel();
+    const infos = [...list.linkedPartyInfo ? [list.linkedPartyInfo] : [], ...list.partyInfoList || []];
+    const parties = infos.map((info) => summarizeParty(info, level)).filter((p2) => p2.leader);
+    for (const card of find.querySelectorAll(PARTY)) {
+      const name = card.querySelector(PARTY_NAME)?.textContent || "";
+      const party = parties.find((p2) => name.startsWith(p2.leader + "'")) || parties.find((p2) => name.includes(p2.leader));
+      if (!party) continue;
+      const mark3 = party.fits ? "fit" : "nofit";
+      if (card.dataset.mwiaParty !== mark3) card.dataset.mwiaParty = mark3;
+      let tag = card.querySelector(":scope > .mwia-pf-tag");
+      if (!tag) {
+        tag = document.createElement("div");
+        tag.className = "mwia-pf-tag";
+        card.insertBefore(tag, card.firstChild);
+      }
+      const text = party.fits ? `\u2713 Room for you (level ${level}): ${roleText(party.roles)}` : party.empty ? `No empty slot for level ${level}` : "Full";
+      if (tag.textContent !== text) tag.textContent = text;
+      card.querySelectorAll(SLOT).forEach((slot, i) => {
+        const fit = party.slots[i]?.fits ? "1" : "";
+        if ((slot.dataset.mwiaSlotFit || "") !== fit) {
+          if (fit) slot.dataset.mwiaSlotFit = fit;
+          else delete slot.dataset.mwiaSlotFit;
+        }
+      });
+    }
+  }
+  function scan16() {
+    P2.timer = null;
+    if (!state.character || !getClientData()) return;
+    const find = document.querySelector(FIND);
+    if (!find) return;
+    try {
+      ensureBox(find);
+      markParties(find);
+    } catch (error) {
+      console.warn("[MWI Advisor] group finder", error);
+    }
+  }
+  function schedule5() {
+    if (P2.timer) return;
+    P2.timer = setTimeout(scan16, SCAN_MS16);
+  }
+  function startPartyFinder() {
+    new MutationObserver((records) => {
+      if (records.every((r2) => r2.target.closest?.(".mwia-pf-box, .mwia-pf-tag"))) return;
+      schedule5();
+    }).observe(document.body, { childList: true, subtree: true });
+    onStateChange((type, data) => {
+      if (type === "party_list_updated") saveSeen(keepSeen(loadSeen(), summarizeList(data, myLevel())));
+      if (type === "party_list_updated" || type === "party_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule5();
+    });
+    onCombatPlanChange(schedule5);
+    schedule5();
+  }
+
   // src/main.js
   var win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   installSocketHook(win);
@@ -19803,6 +20128,7 @@ ${triggerWindowReport()}`, false);
     startItemLevels(win);
     startVersionTag();
     startExportButton(win);
+    startPartyFinder();
   }
 })();
 

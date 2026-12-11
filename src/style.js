@@ -360,6 +360,31 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-cp-red { border-left-color: #ff4d4d !important; background: rgba(255, 77, 77, 0.14); }
 .mwia-cp-ok { color: #3ddc84; font-weight: 700; }
 .mwia-cp-no { color: #ff4d4d; font-weight: 700; }
+.mwia-pf-box { margin: 6px 0 8px; padding: 8px 10px; border: 1px solid #4a5a9a; border-radius: 6px; background: rgba(40, 50, 100, 0.55); color: #e8ecff; font-size: 13px; line-height: 1.35; }
+.mwia-pf-head { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.mwia-pf-head span { color: #9aa6d8; font-size: 11px; }
+.mwia-pf-line { margin-bottom: 4px; }
+.mwia-pf-label { margin: 6px 0 4px; color: #c9d4ff; }
+.mwia-pf-dim { margin-top: 6px; color: #9aa6d8; font-size: 12px; }
+.mwia-pf-warn { color: #ffb366; }
+.mwia-pf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mwia-pf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid #5b6aa8; border-radius: 4px; background: #2a3366; color: #e8ecff; font-size: 12px; cursor: pointer; }
+.mwia-pf-chip small { color: #9aa6d8; }
+.mwia-pf-chip.mwia-pf-room { border-color: #3ddc84; }
+.mwia-pf-chip.mwia-pf-noroom { opacity: 0.6; }
+.mwia-pf-chip.mwia-pf-here { box-shadow: 0 0 0 2px #7f9bff; }
+.mwia-pf-ok { color: #3ddc84; font-weight: 700; }
+.mwia-pf-none { color: #9aa6d8; }
+.mwia-pf-all { margin-top: 6px; }
+.mwia-pf-all summary { cursor: pointer; color: #c9d4ff; }
+.mwia-pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
+.mwia-pf-zone { min-width: 9em; }
+.mwia-pf-zone small { color: #9aa6d8; }
+[data-mwia-party="fit"] { outline: 2px solid #3ddc84 !important; outline-offset: -2px; }
+[data-mwia-party="nofit"] { opacity: 0.45; }
+[data-mwia-slot-fit] { outline: 2px solid #3ddc84 !important; outline-offset: -2px; border-radius: 4px; }
+.mwia-pf-tag { margin: 2px 4px; font-size: 12px; font-weight: 700; color: #3ddc84; }
+[data-mwia-party="nofit"] .mwia-pf-tag { color: #9aa6d8; font-weight: 400; }
 .mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }

@@ -391,6 +391,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
     const phases = [];
     const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0, listsMeasured: 0, fightFirst: 0 };
     let lastZones = null;
+    let zonesNow = null; // the first look: every zone and tier with the loadout as it is (the 🔍 group finder's "look here first")
     // After the first checkpoint only what helped before, or wasn't tried yet (newly unlocked or
     // affordable), is tried again: what didn't help at all seldom starts to.
     const seen = new Set();
@@ -411,6 +412,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         const zoneResults = await analyzeZones(pool, profile, { ...aset, zones: zonesToTry(lastZones) }, progress(stage + ": zones"));
         let { best, ranked } = rankZones(zoneResults, aset);
         lastZones = ranked;
+        if (cp === 0) zonesNow = ranked.map((z) => ({ zoneHrid: z.zone.zoneHrid, tier: z.zone.tier, levelsPerDay: Math.round(xpValue(z.result, aset) * 24 * 1000) / 1000, deathsPerHour: Math.round((z.result.deaths || 0) * 100) / 100 }));
         if (!best) throw new Error("No combat zone to simulate.");
 
         // 2. Every upgrade, one at a time, in that zone, within what coins could reach.
@@ -580,6 +582,7 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
         stats: { ...stats, spent: Math.round(stats.spent), skillingGold: Math.round(stats.skillingGold), combatProfit: Math.round(stats.combatProfit) },
         // What skilling would have earned in the combat blocks (the 📈 plan's jobs).
         skillingForgone: Math.round(forgone(input.skilling, phases)),
+        zonesNow,
     };
     result.baseline = await baseline(pool, startProfile, s, skills, table, analysisSettings, progress("as you are"));
     return result;

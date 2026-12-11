@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.106.0" : "dev";
+    VERSION = true ? "0.107.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1949,6 +1949,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
   const phases = [];
   const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0, listsMeasured: 0, fightFirst: 0 };
   let lastZones = null;
+  let zonesNow = null;
   const seen = /* @__PURE__ */ new Set();
   const useful = /* @__PURE__ */ new Set();
   const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
@@ -1964,6 +1965,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
     const zoneResults = await analyzeZones(pool, profile, { ...aset, zones: zonesToTry(lastZones) }, progress(stage + ": zones"));
     let { best, ranked } = rankZones(zoneResults, aset);
     lastZones = ranked;
+    if (cp === 0) zonesNow = ranked.map((z) => ({ zoneHrid: z.zone.zoneHrid, tier: z.zone.tier, levelsPerDay: Math.round(xpValue(z.result, aset) * 24 * 1e3) / 1e3, deathsPerHour: Math.round((z.result.deaths || 0) * 100) / 100 }));
     if (!best) throw new Error("No combat zone to simulate.");
     const remaining = totalBlocks - block;
     const n = Math.min(segment, remaining);
@@ -2110,7 +2112,8 @@ async function planCombat(pool, input, data, { onProgress = () => {
     phases: mergePhases(phases),
     stats: { ...stats, spent: Math.round(stats.spent), skillingGold: Math.round(stats.skillingGold), combatProfit: Math.round(stats.combatProfit) },
     // What skilling would have earned in the combat blocks (the 📈 plan's jobs).
-    skillingForgone: Math.round(forgone(input.skilling, phases))
+    skillingForgone: Math.round(forgone(input.skilling, phases)),
+    zonesNow
   };
   result.baseline = await baseline(pool, startProfile, s, skills, table, analysisSettings, progress("as you are"));
   return result;

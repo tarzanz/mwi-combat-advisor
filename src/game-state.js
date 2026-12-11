@@ -32,6 +32,8 @@ const INTERESTING = new RegExp(
             "character_info_updated",
             "setting_updated",
             "quests_updated",
+            "party_list_updated",
+            "party_updated",
         ].join("|") +
         ')"'
 );
@@ -143,6 +145,7 @@ export const state = {
     items: new Map(), // hash/id -> character item
     lootLog: null, // the game's Loot & XP Log, as last sent
     labyrinth: null, // the Labyrinth run, as last sent: { isActive, currentFloor, roomData: rows of { roomType, monsterHrid, recommendedLevel, isCleared } or null (fog) }
+    partyList: null, // the party list last shown in Find Party (party_list_updated), as sent
     orderBooks: loadOrderBooks(), // itemHrid -> { at, asks, bids (+0), levels: { level: { asks, bids } }, seen: [levels sent], bands: { level: { min, max } } }, from viewing it on the market
     updatedAt: 0,
 };
@@ -309,6 +312,12 @@ function handle(data) {
             case "setting_updated":
                 // Among the rest, the loadout the Labyrinth automation puts on for each room type.
                 copyFields(data, ["characterSetting"]);
+                break;
+            case "party_list_updated":
+                state.partyList = { ...data, receivedAt: Date.now() };
+                break;
+            case "party_updated":
+                state.character.partyInfo = data.partyInfo || null;
                 break;
             case "quests_updated":
                 // The task board (and the tutorial): changed tasks; claimed and discarded ones go.

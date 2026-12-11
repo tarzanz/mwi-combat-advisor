@@ -16,6 +16,7 @@ import { readPairing } from "./pi-sync.js";
 import { startOrderLog } from "./order-log.js";
 import { startVersionTag } from "./version-tag.js";
 import { startExportButton } from "./export.js";
+import { startPartyFinder } from "./party-finder-ui.js";
 import { usePageWindow } from "./game-nav.js";
 
 const win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
@@ -49,4 +50,5 @@ function mount() {
     startItemLevels(win);
     startVersionTag();
     startExportButton(win);
+    startPartyFinder();
 }

@@ -498,6 +498,32 @@ export function moveQueuedAction(move) {
     return /called/.test(result);
 }
 
+// Shows the parties of a zone and tier in the game's Find Party tab – the one list request the
+// game's own zone and tier pickers send (call it from the player's tap: one tap, one request).
+// With Find Party open its component is told the zone and tier, as its pickers do; else the
+// game goes to Find Party with them (handleGoToFindParty), which asks for the list on opening.
+export function openFindParty(zoneHrid, tier) {
+    let how = null;
+    walkFibers((f) => {
+        const finder = f.stateNode;
+        if (!finder || typeof finder.handleViewPartyList !== "function" || typeof finder.renderPartyList !== "function" || typeof finder.setState !== "function") return false;
+        try {
+            finder.setState({ actionHrid: zoneHrid, difficultyTier: tier }, finder.handleViewPartyList);
+            how = "picker";
+            return true;
+        } catch {
+            return false;
+        }
+    });
+    if (how) {
+        lastDiagnostics = "react: Find Party told the zone";
+        return true;
+    }
+    const result = callReactHandler(["handleGoToFindParty"], [zoneHrid, tier]);
+    lastDiagnostics = result;
+    return /called/.test(result);
+}
+
 // Opens the marketplace on an item: the game's own "go to marketplace"
 // handler, else MWITools' public API when it is installed.
 export function openMarketplace(win, itemHrid, level = 0) {

@@ -515,6 +515,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     and food green (as planned) or red (take it out) and lists what to put in, wear and set the triggers of – without
     simulating anything in the browser; the trigger window's ▶ Fill in fills in the plan's triggers; the combat page's
     drink and food slots glow as for the last Upgrades analysis.
+- **🔍 Group finder (in the game's Find Party tab)** – a box above the game's own party list. Only 15 combat zones
+  take a party (11 zones of up to 3 with tiers 0–5, the 4 dungeons of up to 5 with tiers 0–2), and the game sends the
+  parties of one zone and tier at a time, so the box helps you pick where to look:
+  - **Look here first**: the group zones and tiers where you do best on your own, best first (levels a day), from the
+    ⚔ plan's first look of the night – every zone and tier with your loadout as it is – and for each the tier above,
+    which a party may carry you through (↑). Without a ⚔ plan yet, every group zone is listed.
+  - **All group zones**: every zone and tier as a button.
+  - A button shows that zone's parties: **one tap, one request** – the game's own zone and tier pickers are told
+    the zone (or, with another tab open, the game's own "go to Find Party"); a second tap within 5 s sends nothing,
+    as the game's Refresh waits too. Nothing is joined or sent on its own.
+  - In the list: a party with an empty slot your combat level fits (the game's own formula, the same it checks the
+    slots with) is outlined green with the slot's role (Damage, Support, Tank, Any role), the slot too; the rest are
+    dimmed. Each zone's button shows what was seen there last (✓n parties with room for you, – none), kept 12 h.
 - **📊 Progress** – how your levels and what you own have grown: a point an hour while the game is open (the
   first about 20 seconds after it loads). What you own is valued at the best bid now (the vendor's price where that
   is more): coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
