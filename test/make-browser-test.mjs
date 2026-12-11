@@ -47,7 +47,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   window.showTooltip = (name) => {
     const p = document.createElement("div");
     p.className = "MuiTooltip-popper";
-    p.style.cssText = "position:fixed;left:240px;top:10px;background:#222;padding:6px";
+    p.style.cssText = "position:fixed;left:240px;top:10px;background:#222;padding:6px;width:max-content";
     p.innerHTML = '<div class="MuiTooltip-tooltip"><div class="ItemTooltipText_itemTooltipText__x" style="font-size:11px"><div class="ItemTooltipText_name__2JAHA" style="font-size:18px"><span>' + name + '</span></div><div><span>Amount: 1</span></div></div></div>';
     document.body.appendChild(p);
   };
@@ -108,6 +108,14 @@ try {
         const tip = document.querySelector(".MuiTooltip-popper .mwia-make-tip");
         return { line: getComputedStyle(tip).fontSize, amount: getComputedStyle(tip.parentElement.querySelector("span:not(.mwia-make-yes)")).fontSize, inBox: tip.parentElement.className };
     });
+    const widths = await page.evaluate(() => {
+        const box = document.querySelector(".MuiTooltip-popper .ItemTooltipText_itemTooltipText__x");
+        const tip = box.querySelector(".mwia-make-tip");
+        const before = (tip.style.display = "none", box.getBoundingClientRect().width);
+        tip.style.display = "";
+        return { before, after: box.getBoundingClientRect().width, lines: Math.round(tip.getBoundingClientRect().height / parseFloat(getComputedStyle(tip).lineHeight)) };
+    });
+    check("tooltip: the line doesn't widen it (it wraps)", Math.abs(widths.before - widths.after) < 0.5 && widths.lines > 1, JSON.stringify(widths));
     check("tooltip: in the text box, at the size of its lines", sizes.line === "11px" && /itemTooltipText/.test(sizes.inBox), JSON.stringify(sizes));
     check("tooltip: the time's worth in coins", /\+ \d+ s \(≈.+\) · buy/.test(tipText), tipText);
     await page.evaluate(() => window.showTooltip("Milk"));
