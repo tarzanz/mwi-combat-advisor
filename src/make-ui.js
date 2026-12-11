@@ -168,7 +168,11 @@ function decorateTooltip(popper) {
     const line = document.createElement("div");
     line.className = "mwia-make-tip";
     line.innerHTML = quoteHtml(q);
-    (nameEl.parentElement || popper).appendChild(line);
+    // In the tooltip's text box, at the size of its other lines (Amount, Sell Price), not the name's.
+    const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
+    const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length);
+    if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
+    box.appendChild(line);
 }
 
 function decorateMenu(menu) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.109.1
+// @version      0.109.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5178,7 +5178,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-narrow-only { display: inline-block; }
 }
 /* \u{1F528} Make */
-.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 13px; line-height: 1.35; color: inherit; }
+.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; }
 .mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
 .mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }
 .mwia-make-action > span { flex: 1; }
@@ -6613,7 +6613,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.109.1" : "dev";
+  var VERSION = true ? "0.109.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14848,7 +14848,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const line = document.createElement("div");
     line.className = "mwia-make-tip";
     line.innerHTML = quoteHtml(q2);
-    (nameEl.parentElement || popper).appendChild(line);
+    const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
+    const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length);
+    if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
+    box.appendChild(line);
   }
   function decorateMenu(menu) {
     const item = menuItem(menu);
@@ -19455,7 +19458,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.109.1" : "dev";
+  var VERSION4 = true ? "0.109.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

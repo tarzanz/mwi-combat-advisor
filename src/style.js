@@ -485,7 +485,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-narrow-only { display: inline-block; }
 }
 /* 🔨 Make */
-.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 13px; line-height: 1.35; color: inherit; }
+.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; }
 .mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
 .mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }
 .mwia-make-action > span { flex: 1; }

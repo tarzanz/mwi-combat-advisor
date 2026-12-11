@@ -48,7 +48,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
     const p = document.createElement("div");
     p.className = "MuiTooltip-popper";
     p.style.cssText = "position:fixed;left:240px;top:10px;background:#222;padding:6px";
-    p.innerHTML = '<div class="MuiTooltip-tooltip"><div class="ItemTooltipText_itemTooltipText__x"><div class="ItemTooltipText_name__2JAHA"><span>' + name + '</span></div><div><span>Amount: 1</span></div></div></div>';
+    p.innerHTML = '<div class="MuiTooltip-tooltip"><div class="ItemTooltipText_itemTooltipText__x" style="font-size:11px"><div class="ItemTooltipText_name__2JAHA" style="font-size:18px"><span>' + name + '</span></div><div><span>Amount: 1</span></div></div></div>';
     document.body.appendChild(p);
   };
 </script></body></html>`;
@@ -104,6 +104,11 @@ try {
     await page.evaluate(() => window.showTooltip("Cotton Robe Top"));
     check("tooltip: one 🔨 line with the ✓ make badge", await wait(page, () => document.querySelector(".MuiTooltip-popper .mwia-make-tip .mwia-make-yes")));
     const tipText = await page.evaluate(() => document.querySelector(".MuiTooltip-popper .mwia-make-tip").textContent);
+    const sizes = await page.evaluate(() => {
+        const tip = document.querySelector(".MuiTooltip-popper .mwia-make-tip");
+        return { line: getComputedStyle(tip).fontSize, amount: getComputedStyle(tip.parentElement.querySelector("span:not(.mwia-make-yes)")).fontSize, inBox: tip.parentElement.className };
+    });
+    check("tooltip: in the text box, at the size of its lines", sizes.line === "11px" && /itemTooltipText/.test(sizes.inBox), JSON.stringify(sizes));
     check("tooltip: the time's worth in coins", /\+ \d+ s \(≈.+\) · buy/.test(tipText), tipText);
     await page.evaluate(() => window.showTooltip("Milk"));
     await new Promise((r) => setTimeout(r, 600));
