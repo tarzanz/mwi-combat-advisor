@@ -282,6 +282,9 @@ function jobName(e, data) {
     return data.actionDetailMap[e.actionHrid]?.name || e.actionHrid.split("/").pop();
 }
 
+// What drops fetch and food costs, as the fights in the log are valued (the 🔍 group finder too).
+export const fightPrices = () => pricesFor(null);
+
 function pricesFor(forecast) {
     const sellAt = settings().skillingSellAt === "bid" ? "bid" : "ask";
     const market = skillingMarket(sellAt);

@@ -4,23 +4,150 @@
 // list request, one tap each – plus every group zone and tier, marked with what was seen there.
 // In the list the game shows, parties with an empty slot your combat level fits are outlined
 // green with the slot's role, the rest dimmed. Nothing is joined or sent on its own.
+// With the ⚔ plan's group simulation (partyNow) the zones are ranked by your share in a duo or
+// trio of copies of you, against your best zone alone. Your fights (the game's Loot & XP Log,
+// with the party each was fought in) are kept on the Pi and set against the simulation.
 
 import { actionName, getClientData } from "./game-data.js";
 import { esc } from "./format.js";
 import { onStateChange, state } from "./game-state.js";
 import { openFindParty } from "./game-nav.js";
 import { combatPlanResult, onCombatPlanChange } from "./combat-plan-sync.js";
-import { ROLE_NAMES, agoShort, combatLevelOf, keepSeen, partyZones, suggestZones, summarizeList, summarizeParty, zoneTierKey } from "./party-finder.js";
+import { ROLE_NAMES, agoShort, combatLevelOf, keepSeen, partyZones, suggestGroupZones, suggestZones, summarizeList, summarizeParty, zoneTierKey } from "./party-finder.js";
+import { fightRecords, mergeFights, simulatedFor, sizeName, trackSessions } from "./fights.js";
+import { combatResult } from "./combat-log.js";
+import { fightPrices } from "./job-log.js";
+import { piConfig, piStatus } from "./pi-sync.js";
+import { shortCoins } from "./format.js";
 
 const FIND = '[class*="FindParty_findParty"]';
 const PARTY = '[class*="FindParty_party__"]';
 const PARTY_NAME = '[class*="FindParty_partyName"]';
 const SLOT = '[class*="FindParty_partySlot__"]';
 const SEEN_KEY = "mwia-party-seen";
+const SESSIONS_KEY = "mwia-party-sessions";
+const FIGHTS_KEY = "mwia-fights"; // { character: { fights, sent: [keys] } }
+const FIGHTS_IN_BROWSER = 80;
+const SEND_AFTER_MS = 4000;
+const FIGHTS_SHOWN = 6;
 const SCAN_MS = 150;
 const TAP_COOLDOWN_MS = 5000; // the game's own Refresh waits 4.9 s
 
-const P = { timer: null, cooldownUntil: 0, note: "", open: false };
+const P = { timer: null, cooldownUntil: 0, note: "", open: false, sendTimer: null, sending: null, read: null };
+
+const readJson = (key, fallback) => {
+    try {
+        return JSON.parse(localStorage.getItem(key) || "null") ?? fallback;
+    } catch {
+        return fallback;
+    }
+};
+const writeJson = (key, value) => {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // kept for this page only
+    }
+};
+const characterId = () => state.character?.character?.id ?? null;
+
+// ---------- your fights ----------
+
+function fightsKept() {
+    const all = readJson(FIGHTS_KEY, {});
+    return all[characterId()] || { fights: [], sent: [] };
+}
+function keepFights(entry) {
+    const id = characterId();
+    if (id === null) return;
+    const fights = mergeFights(entry.fights, []).slice(0, FIGHTS_IN_BROWSER);
+    const keys = new Set(fights.map((f) => f.key));
+    writeJson(FIGHTS_KEY, { ...readJson(FIGHTS_KEY, {}), [id]: { fights, sent: (entry.sent || []).filter((k) => keys.has(k)) } });
+}
+
+function noteParty(now = Date.now()) {
+    writeJson(SESSIONS_KEY, trackSessions(readJson(SESSIONS_KEY, []), state.character?.partyInfo || null, now));
+}
+
+function noteFights(now = Date.now()) {
+    const records = fightRecords(state.lootLog, readJson(SESSIONS_KEY, []), state.character?.characterActions, now);
+    if (!records.length) return;
+    const kept = fightsKept();
+    const before = new Map(kept.fights.map((f) => [f.key, JSON.stringify(f)]));
+    const changed = records.filter((f) => before.get(f.key) !== JSON.stringify(f)).map((f) => f.key);
+    if (!changed.length) return;
+    keepFights({ fights: mergeFights(kept.fights, records), sent: kept.sent.filter((k) => !changed.includes(k)) });
+    clearTimeout(P.sendTimer);
+    P.sendTimer = setTimeout(sendFights, SEND_AFTER_MS);
+}
+
+const piFights = () => (piConfig() && piStatus().fights ? piConfig() : null);
+
+function sendFights() {
+    const config = piFights();
+    if (!config || P.sending) return P.sending;
+    P.sending = (async () => {
+        await null;
+        try {
+            const kept = fightsKept();
+            const sent = new Set(kept.sent);
+            const fresh = kept.fights.filter((f) => !sent.has(f.key)).slice(0, 100);
+            if (!fresh.length) return;
+            const response = await fetch(`${config.url}/fights`, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify({ character: String(characterId()), fights: fresh }), cache: "no-store", signal: AbortSignal.timeout?.(30000) });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const now = fightsKept();
+            keepFights({ fights: now.fights, sent: [...new Set([...now.sent, ...fresh.map((f) => f.key)])] });
+        } catch (error) {
+            console.warn("[MWI Advisor] fights to the Pi", error);
+        } finally {
+            P.sending = null;
+        }
+    })();
+    return P.sending;
+}
+
+// The Pi's fights (from every device), once a page.
+function readFights() {
+    const config = piFights();
+    if (!config || P.read || characterId() === null) return;
+    P.read = (async () => {
+        await null;
+        try {
+            const response = await fetch(`${config.url}/fights?character=${encodeURIComponent(String(characterId()))}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(30000) });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const answer = await response.json();
+            const kept = fightsKept();
+            const theirs = answer.fights || [];
+            keepFights({ fights: mergeFights(theirs, kept.fights), sent: [...new Set([...kept.sent, ...theirs.map((f) => f.key)])] });
+            schedule();
+        } catch (error) {
+            console.warn("[MWI Advisor] fights from the Pi", error);
+        }
+    })();
+}
+
+const perHour = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n)));
+const duration = (h) => (h >= 1 ? `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, "0")}` : `${Math.max(1, Math.round(h * 60))}m`);
+
+function fightsHtml(plan) {
+    const fights = fightsKept().fights.slice(0, FIGHTS_SHOWN);
+    if (!fights.length) return "";
+    let prices = null;
+    try {
+        prices = fightPrices();
+    } catch {
+        prices = null;
+    }
+    const rows = fights.map((f) => {
+        const r = prices ? combatResult({ drops: f.drops, xpGains: f.xp }, f.hours, prices) : null;
+        const xpH = r ? r.xpTotal / f.hours : null;
+        const lootH = r ? r.lootValue / f.hours : null;
+        const sim = simulatedFor(f, plan?.zonesNow, plan?.partyNow);
+        const vs = (real, simulated) => (simulated ? ` <span class="mwia-pf-dimtext">(sim ${perHour(simulated)})</span>` : "");
+        return `<tr><td>${esc(zoneName(f.zoneHrid))}${f.tier !== null ? ` T${f.tier}` : ""}</td><td>${sizeName(f.size)}</td><td>${duration(f.hours)}</td><td>${xpH !== null ? perHour(xpH) + vs(xpH, sim?.xpPerHour) : "–"}</td><td>${lootH !== null ? shortCoins(lootH) + vs(lootH, sim?.lootPerHour) : "–"}</td></tr>`;
+    });
+    return `<details class="mwia-pf-fights"><summary>Your fights (the game's log, kept on the Pi): XP and loot an hour against the simulation</summary><table class="mwia-pf-table"><tr><th>Zone</th><th>Party</th><th>Time</th><th>XP/h</th><th>Loot/h</th></tr>${rows.join("")}</table></details>`;
+}
 
 function loadSeen() {
     try {
@@ -62,7 +189,8 @@ function boxHtml() {
     const seen = loadSeen();
     const level = myLevel();
     const plan = combatPlanResult();
-    const suggested = suggestZones(zones, plan?.zonesNow);
+    const grouped = plan?.partyNow?.length ? suggestGroupZones(zones, plan.partyNow, plan.zonesNow) : null;
+    const suggested = grouped ? grouped.list : suggestZones(zones, plan?.zonesNow);
     const inParty = !!state.character?.partyInfo;
     const list = state.partyList;
     let here = "";
@@ -72,7 +200,16 @@ function boxHtml() {
     }
     let html = `<div class="mwia-pf-head"><b>🔍 Group finder</b> <span>MWI Advisor</span></div>`;
     html += `<div class="mwia-pf-line">Your combat level <b>${level}</b>${here}${inParty ? ` · <span class="mwia-pf-warn">you're in a party</span>` : ""}</div>`;
-    if (suggested.length) {
+    if (grouped && suggested.length) {
+        const best = grouped.soloBest;
+        html += `<div class="mwia-pf-label">Where a party gives <b>you</b> the most – your share in a duo or trio of players like you${plan?.settings?.style ? ` (${esc(plan.settings.style)}, the ⚔ plan's loadout)` : ""}${best ? `; your best alone: ${esc(zoneName(best.zoneHrid))} T${best.tier}, <b>${best.levelsPerDay.toFixed(1)}</b> levels a day` : ""}. Green: more than that.</div><div class="mwia-pf-chips">`;
+        for (const z of suggested) {
+            const line = (r, name) => (r ? `${name} ${r.levelsPerDay.toFixed(2)} levels a day, ${perHour(r.xpPerHour || 0)} XP and ${shortCoins(r.lootPerHour || 0)} loot an hour, ${(r.deathsPerHour || 0).toFixed(1)} deaths an hour` : "");
+            const title = [line(z.duo, "Duo:"), line(z.trio, "Trio:"), z.solo ? line(z.solo, "Alone:") : "Alone: not simulated"].filter(Boolean).join(" · ");
+            html += chip(z.zoneHrid, z.tier, `${zoneName(z.zoneHrid)} T${z.tier}`, seen, `<small${z.beats ? ' class="mwia-pf-better"' : ""}>${z.best.levelsPerDay.toFixed(1)}/d ${z.best.size === 2 ? "duo" : "trio"}</small>`, title);
+        }
+        html += `</div>`;
+    } else if (suggested.length) {
         const style = plan?.settings?.style ? ` (${esc(plan.settings.style)}, the ⚔ plan's loadout)` : "";
         html += `<div class="mwia-pf-label">Look here first – where you do best on your own${style}; ↑ a tier up, which a party may carry:</div><div class="mwia-pf-chips">`;
         for (const z of suggested) {
@@ -89,6 +226,7 @@ function boxHtml() {
         html += `<div class="mwia-pf-row"><span class="mwia-pf-zone">${esc(zoneName(z.zoneHrid))}${z.isDungeon ? " <small>dungeon</small>" : ""}</span><span class="mwia-pf-chips">${z.tiers.map((t) => chip(z.zoneHrid, t, `T${t}`, seen)).join("")}</span></div>`;
     }
     html += `</details>`;
+    html += fightsHtml(plan);
     html += `<div class="mwia-pf-dim">One tap shows that zone's parties (the game's own list, one request). ✓n: parties with an empty slot for level ${level}; –: none when last seen.${P.note ? ` <span class="mwia-pf-warn">${esc(P.note)}</span>` : ""}</div>`;
     return html;
 }
@@ -160,9 +298,13 @@ function markParties(find) {
 
 function scan() {
     P.timer = null;
-    if (!state.character || !getClientData()) return;
     const find = document.querySelector(FIND);
     if (!find) return;
+    if (!state.character || !getClientData()) {
+        P.timer = setTimeout(scan, 1000); // the game's data still loading: look again
+        return;
+    }
+    readFights();
     try {
         ensureBox(find);
         markParties(find);
@@ -182,8 +324,14 @@ export function startPartyFinder() {
         schedule();
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange((type, data) => {
+        try {
+            if (type === "init_character_data" || type === "party_updated") noteParty();
+            if (type === "loot_log_updated" || type === "init_character_data") noteFights();
+        } catch (error) {
+            console.warn("[MWI Advisor] fights", error);
+        }
         if (type === "party_list_updated") saveSeen(keepSeen(loadSeen(), summarizeList(data, myLevel())));
-        if (type === "party_list_updated" || type === "party_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule();
+        if (type === "party_list_updated" || type === "party_updated" || type === "loot_log_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule();
     });
     onCombatPlanChange(schedule);
     schedule();

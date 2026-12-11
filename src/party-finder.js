@@ -136,3 +136,31 @@ export function agoShort(ms, now = Date.now()) {
     if (minutes < 90) return `${minutes}m`;
     return `${Math.round(minutes / 60)}h`;
 }
+
+// Where to look when the ⚔ plan has simulated the group zones (partyNow: your share in a party
+// of 2 and 3 copies of you, [{ zoneHrid, tier, size, levelsPerDay, xpPerHour, lootPerHour,
+// deathsPerHour }]): each zone and tier at its better party size, best first, with the duo and
+// trio numbers and the solo one for the same zone and tier. soloBest: your best zone alone (any
+// zone, group or not) – what a party has to beat. Returns { list: [{ zoneHrid, tier, best, duo,
+// trio, solo, beats }], soloBest }.
+export function suggestGroupZones(zones, partyNow, zonesNow, max = SUGGESTED_MAX) {
+    const group = new Set();
+    for (const z of zones || []) for (const t of z.tiers) group.add(zoneTierKey(z.zoneHrid, t));
+    const soloBest = [...(zonesNow || [])].sort((a, b) => b.levelsPerDay - a.levelsPerDay)[0] || null;
+    const soloOf = new Map((zonesNow || []).map((z) => [zoneTierKey(z.zoneHrid, z.tier), z]));
+    const by = new Map();
+    for (const r of partyNow || []) {
+        const key = zoneTierKey(r.zoneHrid, r.tier);
+        if (!group.has(key) || !(r.levelsPerDay > 0)) continue;
+        const entry = by.get(key) || { zoneHrid: r.zoneHrid, tier: r.tier, duo: null, trio: null, solo: soloOf.get(key) || null };
+        if (r.size === 2) entry.duo = r;
+        if (r.size === 3) entry.trio = r;
+        by.set(key, entry);
+    }
+    const list = [...by.values()].map((e) => {
+        const best = [e.duo, e.trio].filter(Boolean).sort((a, b) => b.levelsPerDay - a.levelsPerDay)[0];
+        return { ...e, best, beats: !!soloBest && best.levelsPerDay > soloBest.levelsPerDay };
+    });
+    list.sort((a, b) => b.best.levelsPerDay - a.best.levelsPerDay);
+    return { list: list.slice(0, max), soloBest };
+}

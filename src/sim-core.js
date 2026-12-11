@@ -38,14 +38,25 @@ export async function runSim(job) {
         player.zoneBuffs = zone.buffs || [];
         player.extraBuffs = job.extraBuffs || [];
 
-        const simulator = new CombatSimulator([player], zone, null, {});
+        // job.partySize > 1: a party of that many copies of you (same gear, abilities, triggers).
+        // The game gives each monster's XP and drops to the party in equal shares, so the XP is
+        // player1's (the engine divides it) and the kills – what the loot is worked out from – your share.
+        const size = Math.max(1, Math.floor(job.partySize || 1));
+        const players = [player];
+        for (let i = 2; i <= size; i++) {
+            const mate = Player.createFromDTO({ ...structuredClone(job.player), hrid: "player" + i });
+            mate.zoneBuffs = player.zoneBuffs;
+            mate.extraBuffs = player.extraBuffs;
+            players.push(mate);
+        }
+        const simulator = new CombatSimulator(players, zone, null, {});
         const simulate = () => simulator.simulate(job.hours * ONE_HOUR);
         const [result, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
         const hours = result.simulatedTime / ONE_HOUR;
 
         const kills = {};
         for (const [hrid, count] of Object.entries(result.deaths)) {
-            if (hrid !== "player1") kills[hrid] = count / hours;
+            if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / size;
         }
 
         const xp = perHour(result.experienceGained.player1, hours);
@@ -54,6 +65,7 @@ export async function runSim(job) {
             xp,
             xpTotal: Object.values(xp).reduce((sum, value) => sum + value, 0),
             deaths: (result.deaths.player1 || 0) / hours,
+            ...(size > 1 ? { partySize: size } : {}),
             encounters: result.encounters / hours,
             kills,
             consumables: perHour(result.consumablesUsed.player1, hours),

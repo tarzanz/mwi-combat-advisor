@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.107.0" : "dev";
+    VERSION = true ? "0.108.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -951,6 +951,22 @@ async function analyzeZones(pool, profile, settings, onProgress) {
   const player = toDTO(profile, data);
   const hours = Math.max(1, settings.hours / 2);
   const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours, seed: seedFor(0), extraBuffs: profile.extraBuffs }));
+  const results = await runCached(pool, jobs, onProgress);
+  return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
+}
+async function analyzePartyZones(pool, profile, settings, sizes, onProgress) {
+  const variants = [];
+  for (const zone of combatZones()) {
+    if ((zone.maxPartySize || 1) < 2) continue;
+    for (const size of sizes) {
+      if (size > zone.maxPartySize) continue;
+      for (let tier = 0; tier <= Math.min(settings.maxTier, zone.maxDifficulty ?? 0); tier++) variants.push({ zone: { zoneHrid: zone.hrid, tier }, size });
+    }
+  }
+  const data = getClientData();
+  const player = toDTO(profile, data);
+  const hours = Math.max(1, settings.hours / 2);
+  const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours, seed: seedFor(0), extraBuffs: profile.extraBuffs, partySize: v.size }));
   const results = await runCached(pool, jobs, onProgress);
   return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
 }
@@ -1689,6 +1705,7 @@ __export(combat_plan_exports, {
   COMBAT_PLAN_DAYS: () => COMBAT_PLAN_DAYS,
   COMBAT_PLAN_DEFAULTS: () => COMBAT_PLAN_DEFAULTS,
   CONSUMABLE_HOURS_MAX: () => CONSUMABLE_HOURS_MAX,
+  PARTY_SIZES: () => PARTY_SIZES,
   chooseSkilling: () => chooseSkilling,
   combatPlanSettings: () => combatPlanSettings,
   decidePlan: () => decidePlan,
@@ -1950,6 +1967,7 @@ async function planCombat(pool, input, data, { onProgress = () => {
   const stats = { combatBlocks: 0, skillingBlocks: 0, skillingGold: 0, spent: styled.starter?.cost || 0, combatProfit: 0, listsMeasured: 0, fightFirst: 0 };
   let lastZones = null;
   let zonesNow = null;
+  let partyNow = null;
   const seen = /* @__PURE__ */ new Set();
   const useful = /* @__PURE__ */ new Set();
   const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
@@ -1965,7 +1983,13 @@ async function planCombat(pool, input, data, { onProgress = () => {
     const zoneResults = await analyzeZones(pool, profile, { ...aset, zones: zonesToTry(lastZones) }, progress(stage + ": zones"));
     let { best, ranked } = rankZones(zoneResults, aset);
     lastZones = ranked;
-    if (cp === 0) zonesNow = ranked.map((z) => ({ zoneHrid: z.zone.zoneHrid, tier: z.zone.tier, levelsPerDay: Math.round(xpValue(z.result, aset) * 24 * 1e3) / 1e3, deathsPerHour: Math.round((z.result.deaths || 0) * 100) / 100 }));
+    if (cp === 0) {
+      zonesNow = ranked.map((z) => zoneRate(z, aset));
+      if (s.partyZones !== false) {
+        const party = await analyzePartyZones(pool, profile, aset, PARTY_SIZES, progress(stage + ": group zones"));
+        partyNow = party.map((z) => ({ ...zoneRate(z, aset), size: z.size }));
+      }
+    }
     if (!best) throw new Error("No combat zone to simulate.");
     const remaining = totalBlocks - block;
     const n = Math.min(segment, remaining);
@@ -2113,7 +2137,8 @@ async function planCombat(pool, input, data, { onProgress = () => {
     stats: { ...stats, spent: Math.round(stats.spent), skillingGold: Math.round(stats.skillingGold), combatProfit: Math.round(stats.combatProfit) },
     // What skilling would have earned in the combat blocks (the 📈 plan's jobs).
     skillingForgone: Math.round(forgone(input.skilling, phases)),
-    zonesNow
+    zonesNow,
+    partyNow
   };
   result.baseline = await baseline(pool, startProfile, s, skills, table, analysisSettings, progress("as you are"));
   return result;
@@ -2174,7 +2199,7 @@ async function baseline(pool, startProfile, s, skills, table, analysisSettings, 
   const end = levelsOf(profile, skills, table);
   return { levels: end, gained: sum(end) - sum(start), levelsPerDay: rate, score: sum(end) + s.levelDays * rate, combatProfit: Math.round(profit) };
 }
-var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, MIN_GAIN, SWAP_MIN_GAIN, RESALE_SHARE, FIGHT_FIRST_SHARE, FIGHT_FIRST_LOSS, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey;
+var COMBAT_PLAN_DEFAULTS, COMBAT_PLAN_DAYS, BLOCK_HOURS, CONSUMABLE_HOURS_MAX, BLOCKS_A_DAY, MIN_GAIN, SWAP_MIN_GAIN, RESALE_SHARE, FIGHT_FIRST_SHARE, FIGHT_FIRST_LOSS, CHECKPOINTS, MAX_TIER, ZONES_KEPT, SKILL, sum, zoneKey, PARTY_SIZES, zoneRate;
 var init_combat_plan = __esm({
   "src/combat-plan.js"() {
     init_game_data();
@@ -2209,6 +2234,16 @@ var init_combat_plan = __esm({
     SKILL = (name) => "/skills/" + name;
     sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
     zoneKey = (z) => `${z.zoneHrid}#${z.tier}`;
+    PARTY_SIZES = [2, 3];
+    zoneRate = (z, aset) => ({
+      zoneHrid: z.zone.zoneHrid,
+      tier: z.zone.tier,
+      levelsPerDay: Math.round(xpValue(z.result, aset) * 24 * 1e3) / 1e3,
+      xpPerHour: Math.round(z.result.xpTotal || 0),
+      lootPerHour: Math.round(z.result.loot || 0),
+      profitPerHour: Math.round(z.result.profit || 0),
+      deathsPerHour: Math.round((z.result.deaths || 0) * 100) / 100
+    });
   }
 });
 
@@ -7716,13 +7751,21 @@ async function runSim(job) {
     const player = player_default.createFromDTO(structuredClone(job.player));
     player.zoneBuffs = zone.buffs || [];
     player.extraBuffs = job.extraBuffs || [];
-    const simulator = new combatSimulator_default([player], zone, null, {});
+    const size = Math.max(1, Math.floor(job.partySize || 1));
+    const players = [player];
+    for (let i = 2; i <= size; i++) {
+      const mate = player_default.createFromDTO({ ...structuredClone(job.player), hrid: "player" + i });
+      mate.zoneBuffs = player.zoneBuffs;
+      mate.extraBuffs = player.extraBuffs;
+      players.push(mate);
+    }
+    const simulator = new combatSimulator_default(players, zone, null, {});
     const simulate = () => simulator.simulate(job.hours * ONE_HOUR);
     const [result, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
     const hours = result.simulatedTime / ONE_HOUR;
     const kills = {};
     for (const [hrid, count] of Object.entries(result.deaths)) {
-      if (hrid !== "player1") kills[hrid] = count / hours;
+      if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / size;
     }
     const xp = perHour(result.experienceGained.player1, hours);
     return {
@@ -7730,6 +7773,7 @@ async function runSim(job) {
       xp,
       xpTotal: Object.values(xp).reduce((sum2, value) => sum2 + value, 0),
       deaths: (result.deaths.player1 || 0) / hours,
+      ...size > 1 ? { partySize: size } : {},
       encounters: result.encounters / hours,
       kills,
       consumables: perHour(result.consumablesUsed.player1, hours),

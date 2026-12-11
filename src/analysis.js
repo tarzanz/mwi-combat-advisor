@@ -203,6 +203,26 @@ export async function analyzeZones(pool, profile, settings, onProgress) {
     return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
 }
 
+// Group fights: every zone a party fits (not the dungeons) and tier up to maxTier, for each party
+// size in sizes, with a party of copies of you – what your share of the XP and loot comes to
+// (sim-core.js). As analyzeZones: one seed, half the hours. Returns [{ zone, size, result }].
+export async function analyzePartyZones(pool, profile, settings, sizes, onProgress) {
+    const variants = [];
+    for (const zone of combatZones()) {
+        if ((zone.maxPartySize || 1) < 2) continue;
+        for (const size of sizes) {
+            if (size > zone.maxPartySize) continue;
+            for (let tier = 0; tier <= Math.min(settings.maxTier, zone.maxDifficulty ?? 0); tier++) variants.push({ zone: { zoneHrid: zone.hrid, tier }, size });
+        }
+    }
+    const data = getClientData();
+    const player = toDTO(profile, data);
+    const hours = Math.max(1, settings.hours / 2);
+    const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours, seed: seedFor(0), extraBuffs: profile.extraBuffs, partySize: v.size }));
+    const results = await runCached(pool, jobs, onProgress);
+    return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
+}
+
 export function pickBestZone(zoneResults, settings) {
     if (!zoneResults?.length) return null;
     const goal = zoneGoal(zoneResults, settings);

@@ -518,9 +518,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **🔍 Group finder (in the game's Find Party tab)** – a box above the game's own party list. Only 15 combat zones
   take a party (11 zones of up to 3 with tiers 0–5, the 4 dungeons of up to 5 with tiers 0–2), and the game sends the
   parties of one zone and tier at a time, so the box helps you pick where to look:
-  - **Look here first**: the group zones and tiers where you do best on your own, best first (levels a day), from the
-    ⚔ plan's first look of the night – every zone and tier with your loadout as it is – and for each the tier above,
-    which a party may carry you through (↑). Without a ⚔ plan yet, every group zone is listed.
+  - **Where a party gives you the most**: in a party the game gives each monster's XP and drops to one member at
+    a time with equal chance, and as many monsters come as alone – so a party pays where it lets you fight what
+    you can't alone, mostly a higher tier. The ⚔ plan's first look of the night simulates every group zone and tier
+    with a duo and a trio of copies of you (same gear, abilities, triggers; `partySize` in sim-core.js) as well as
+    every zone alone; the box ranks the group zones and tiers by your share at the better size, shows your best
+    zone alone to beat (green where a party gives more), and each button's tooltip has the duo, trio and solo
+    numbers (levels a day, XP, loot and deaths an hour). Before the plan has done that, the zones you do best in
+    alone and the tier above (↑) are shown instead. The game also gives less to a member who is more than 20% and
+    at least 10 levels below the party's highest combat level – the copies of you never are.
+  - **Your fights**: each finished fight in the game's Loot & XP Log is kept – zone, tier, time, XP and drops –
+    with the party it was fought in (from the game's party messages: a party fight when the party was fighting for
+    at least half of it), sent to the Pi (`POST/GET /fights`, `data/fights/<character>.jsonl`) and shown under the
+    box with XP and loot an hour next to what the simulation said for that zone, tier and party size.
   - **All group zones**: every zone and tier as a button.
   - A button shows that zone's parties: **one tap, one request** – the game's own zone and tier pickers are told
     the zone (or, with another tab open, the game's own "go to Find Party"); a second tap within 5 s sends nothing,
@@ -960,6 +970,9 @@ node test/alchemy-pool-test.mjs                           # items that transmute
 node test/alchemy-pool-browser-test.mjs /tmp              # the group row in the Skilling list: the buy, 🛒 with prices, ⛓ Run chain
 node test/prefs-test.mjs                                  # shared settings: merged key by key, the Pi's lead on linking, changes made during a sync kept
 node test/prefs-browser-test.mjs /tmp                     # shared settings between two devices through a real Pi: focus slider, items kept, inventory sort
+node test/party-finder-test.mjs                           # 🔍 group finder: combat level, group zones, party lists, where to look first
+node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
+node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings

@@ -165,6 +165,15 @@ function piFolder() {
     check("what it was made from is written down", r.loadoutsAt === 1234 && r.coinsAt === 77 && r.skillingPlanAt === 99 && r.settingsAt === 5 && r.dataHash === "test" && r.pricesAt === 1794776760000 && r.setup.id === "equipped" && r.settings.days === 3);
     check("skilling forgone counted from the 📈 plan's gold", r.skillingForgone > 0 && r.skillingForgone <= 3 * 3e6 + 1, String(r.skillingForgone));
     check("no charms bought by default", phases.every((p) => (p.buys || []).every((b) => b.slot !== "charm")));
+    // The 🔍 group finder's numbers: every zone alone, and the group zones in a duo and a trio of copies of you.
+    const zn = r.zonesNow || [];
+    const pn = r.partyNow || [];
+    check("every zone and tier alone, with XP, loot and deaths an hour", zn.length > 20 && zn.every((z) => Number.isFinite(z.levelsPerDay) && Number.isFinite(z.xpPerHour) && Number.isFinite(z.lootPerHour) && Number.isFinite(z.deathsPerHour)), String(zn.length));
+    check("the group zones in a duo and a trio", pn.length > 0 && pn.some((z) => z.size === 2) && pn.some((z) => z.size === 3) && pn.every((z) => [2, 3].includes(z.size)), String(pn.length));
+    const pick = (list, size) => list.find((z) => z.zoneHrid === pn[0].zoneHrid && z.tier === pn[0].tier && (size ? z.size === size : true));
+    const alone = pick(zn), duo = pick(pn, 2), trio = pick(pn, 3);
+    console.log(`  ${pn[0].zoneHrid} T${pn[0].tier}: alone ${alone?.xpPerHour} XP/h ${alone?.lootPerHour} loot/h · duo ${duo?.xpPerHour}/${duo?.lootPerHour} · trio ${trio?.xpPerHour}/${trio?.lootPerHour}`);
+    check("your share in a party: XP and loot split, not each player's full take", alone && duo && trio && duo.xpPerHour <= alone.xpPerHour * 1.6 && trio.xpPerHour <= alone.xpPerHour * 1.6 && duo.lootPerHour <= alone.lootPerHour * 1.6, JSON.stringify({ alone, duo, trio }));
 }
 
 // The store: settings in, a run at once (no plan yet), the nightly schedule.

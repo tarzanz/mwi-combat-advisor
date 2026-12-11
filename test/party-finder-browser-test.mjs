@@ -95,7 +95,9 @@ const server = http.createServer((req, res) => {
         res.end();
     }
 });
+const sockets = [];
 new WebSocketServer({ server }).on("connection", (socket) => {
+    sockets.push(socket);
     socket.send(JSON.stringify(character));
     socket.on("message", (raw) => {
         const m = JSON.parse(String(raw));
@@ -111,6 +113,7 @@ try {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => { if (/MWI Advisor/.test(m.text())) console.log("console:", m.text()); });
     await page.setViewport({ width: 400, height: 900, deviceScaleFactor: 2 });
     await page.evaluateOnNewDocument((kept) => localStorage.setItem("mwia-combat-plan", kept), JSON.stringify(plan));
     await page.goto(origin);
@@ -152,6 +155,43 @@ try {
     check("without the picker: the game's go-to-Find-Party, which asks for the list", calls2.slice(1).join() === "go /actions/combat/twilight_zone 0,view /actions/combat/twilight_zone 0", calls2.join());
     await page.waitForFunction(() => /Twilight Zone T0: 0 of 0/.test(document.querySelector(".mwia-pf-box")?.innerText || ""), { timeout: 5000 }).catch(() => null);
     check("an empty list: nothing with room, the box says so", /Twilight Zone T0: 0 of 0/.test(await page.evaluate(() => document.querySelector(".mwia-pf-box")?.innerText || "")));
+
+    // With the ⚔ plan's group simulation: ranked by your share in a duo or trio, against your best alone.
+    const plan2 = structuredClone(plan);
+    plan2[1].result.partyNow = [
+        { zoneHrid: "/actions/combat/golem_cave", tier: 1, size: 2, levelsPerDay: 2.0, xpPerHour: 20000, lootPerHour: 50000, deathsPerHour: 0 },
+        { zoneHrid: "/actions/combat/golem_cave", tier: 1, size: 3, levelsPerDay: 1.7, xpPerHour: 17000, lootPerHour: 40000, deathsPerHour: 0 },
+        { zoneHrid: "/actions/combat/golem_cave", tier: 3, size: 3, levelsPerDay: 9.5, xpPerHour: 90000, lootPerHour: 200000, deathsPerHour: 0.5 },
+    ];
+    await page.evaluateOnNewDocument((kept) => localStorage.setItem("mwia-combat-plan", kept), JSON.stringify(plan2));
+    await page.reload();
+    await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
+    await page.evaluate(() => window.mountFinder());
+    await page.waitForSelector(".mwia-pf-box", { timeout: 10000 }).catch(() => null);
+    const box2 = await page.evaluate(() => document.querySelector(".mwia-pf-box")?.innerText || "");
+    if (!box2) console.log("DEBUG", await page.evaluate(() => "lastType=" + window.lastType + " launcher=" + !!document.querySelector(".mwia-launcher") + " plan=" + (localStorage.getItem("mwia-combat-plan") || "").slice(0, 80)));
+    const chips2 = await page.$$eval(".mwia-pf-box > .mwia-pf-chips .mwia-pf-chip", (b) => b.map((x) => ({ text: x.innerText.replace(/\s+/g, " ").trim(), better: !!x.querySelector(".mwia-pf-better") })));
+    check("with the group simulation: what a party gives you, against your best alone", /Where a party gives you the most/.test(box2) && /your best alone: Black Bear T0, 9\.0/i.test(box2), box2.slice(0, 400));
+    check("…each zone and tier at its better size, best first, green where it beats alone", /^Golem Cave T3 9\.5\/d trio/.test(chips2[0]?.text || "") && chips2[0].better && /^Golem Cave T1 2\.0\/d duo/.test(chips2[1]?.text || "") && !chips2[1].better && chips2.length === 2, JSON.stringify(chips2));
+
+    // Your fights: a trio fight, its log entry kept with the party's size.
+    const t0 = Date.now();
+    const partyMsg = (status) => ({ type: "party_updated", partyInfo: { party: { id: 5, status, actionHrid: "/actions/combat/golem_cave", difficultyTier: 3 }, partySlotMap: { 1: { characterID: 1, isLeader: true }, 2: { characterID: 2 }, 3: { characterID: 3 } }, sharableCharacterMap: {} } });
+    sockets.forEach((so) => so.send(JSON.stringify(partyMsg("battling"))));
+    await wait(1500);
+    const t1 = Date.now();
+    sockets.forEach((so) => so.send(JSON.stringify(partyMsg("recruiting"))));
+    await wait(300);
+    sockets.forEach((so) => so.send(JSON.stringify({ type: "loot_log_updated", lootLog: [{ characterActionId: 1, actionHrid: "/actions/combat/golem_cave", startTime: new Date(t0 + 300).toISOString(), endTime: new Date(t1 - 100).toISOString(), actionCount: 3, drops: { "/items/coin::0": 30 }, xpGains: { "/skills/magic": 50 } }] })));
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem("mwia-fights") || "{}")["1"]?.fights || []).length === 1, { timeout: 8000 }).catch(() => null);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-fights") || "{}")["1"]?.fights?.[0] || null);
+    check("a fight in a party is kept with the party's size and tier", kept && kept.size === 3 && kept.tier === 3 && kept.zoneHrid === "/actions/combat/golem_cave" && kept.extra.actionCount === 3, JSON.stringify(kept));
+    await page.waitForFunction(() => /Your fights/.test(document.querySelector(".mwia-pf-box")?.innerText || ""), { timeout: 5000 }).catch(() => null);
+    await page.evaluate(() => { const d = document.querySelector(".mwia-pf-fights"); if (d) d.open = true; });
+    await wait(300);
+    const row = await page.evaluate(() => document.querySelector(".mwia-pf-fights tr:nth-child(2)")?.innerText.replace(/\s+/g, " ") || "");
+    check("…shown with its XP and loot an hour against the simulation's trio", /Golem Cave T3 trio/.test(row) && /\(sim 90k\)/.test(row) && /\(sim 200/.test(row), row);
+    await page.screenshot({ path: path.join(shotDir, "party-finder-group.png"), fullPage: true });
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();
