@@ -31,3 +31,5 @@
 !src/prefs.js
 !src/progress.js
 !pi/progress-store.mjs
+!src/fights.js
+!pi/fights-store.mjs
