@@ -485,8 +485,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-narrow-only { display: inline-block; }
 }
 /* 🔨 Make */
-.mwia-make-tip { margin-top: 3px; font: 12px/1.3 sans-serif; color: #aab3d6; }
-.mwia-make-tip.mwia-make-worth { color: #7ee2b0; }
+.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 13px; line-height: 1.35; color: inherit; }
+.mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
+.mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }
+.mwia-make-action > span { flex: 1; }
+.mwia-make-plan { flex: none; background: #4c5bd4; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font: 600 13px sans-serif; cursor: pointer; }
 .mwia-make-menu small { display: block; font-size: 10px; opacity: .8; font-weight: 400; }
 .mwia-make-menu.mwia-make-worth { box-shadow: 0 0 0 2px #7ee2b0, 0 0 10px #7ee2b088; }
 .mwia-make-time { display: block; margin: 4px 0; }

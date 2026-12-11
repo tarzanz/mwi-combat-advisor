@@ -717,9 +717,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
   ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
   - **In the game's own item tooltip** (hover, or the game's long press on a phone) one compact line:
-    *🔨 make 680k + 12 min · buy 1.2M ✓* – coins a unit in materials and teas with the parts at their best choice,
-    the hours it takes, the lowest ask; green with ✓ when making it pays. Nothing else is added, so the game's
-    tooltip opens as before. Not on enhanced items or what has no recipe.
+    *🔨 make 680k + 12 min (≈36k) · buy 1.2M* – coins a unit in materials and teas with the parts at their best
+    choice (made where that pays, else bought at the ask), the hours it takes and what they are worth at your rate,
+    the lowest ask; a green **✓ make** badge when making it pays (materials + time's worth below the ask). In the
+    tooltip's own text colour, so it reads on the game's light tooltip. Nothing else is added, so the game's tooltip
+    opens as before. Not on enhanced items or what has no recipe.
+  - **In a production window** the same line above the game's buttons, with **🔨 Plan**: the item into the 🔨 Make
+    tab with the window's count.
   - **In an item's menu** a **🔨 Make or buy** button with the same line, lit green when making pays: a tap puts
     the item in the 🔨 Make tab.
   - **The 🔨 Make tab** keeps what you plan to make (per character): items with a count, or house rooms to a level,

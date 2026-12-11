@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.109.0
+// @version      0.109.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5178,8 +5178,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-narrow-only { display: inline-block; }
 }
 /* \u{1F528} Make */
-.mwia-make-tip { margin-top: 3px; font: 12px/1.3 sans-serif; color: #aab3d6; }
-.mwia-make-tip.mwia-make-worth { color: #7ee2b0; }
+.mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 13px; line-height: 1.35; color: inherit; }
+.mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
+.mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }
+.mwia-make-action > span { flex: 1; }
+.mwia-make-plan { flex: none; background: #4c5bd4; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font: 600 13px sans-serif; cursor: pointer; }
 .mwia-make-menu small { display: block; font-size: 10px; opacity: .8; font-weight: 400; }
 .mwia-make-menu.mwia-make-worth { box-shadow: 0 0 0 2px #7ee2b0, 0 0 10px #7ee2b088; }
 .mwia-make-time { display: block; margin: 4px 0; }
@@ -6610,7 +6613,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.109.0" : "dev";
+  var VERSION = true ? "0.109.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14818,8 +14821,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   };
   function quoteText(q2) {
     if (q2.locked) return `make: ${skillName3(q2.locked.skillHrid)} ${q2.locked.level} needed \xB7 buy ${coins8(q2.ask)}`;
-    return `make ${coins8(q2.make.cash)} + ${dur(q2.make.hours)} \xB7 buy ${coins8(q2.ask)}`;
+    const t5 = timeValue().perHour;
+    return `make ${coins8(q2.make.cash)} + ${dur(q2.make.hours)}${t5 > 0 ? ` (\u2248${coins8(q2.make.hours * t5)})` : ""} \xB7 buy ${coins8(q2.ask)}`;
   }
+  var quoteHtml = (q2) => `\u{1F528} ${esc(quoteText(q2))}${q2.worth ? ` <span class="mwia-make-yes">\u2713 make</span>` : ""}`;
   function quoteTip(q2) {
     if (q2.locked) return `Your ${skillName3(q2.locked.skillHrid)} level is too low to make it (needs ${q2.locked.level}).`;
     const t5 = timeValue();
@@ -14841,8 +14846,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const q2 = hrid ? quoteFor(hrid) : null;
     if (!q2 || !q2.make && !q2.locked) return;
     const line = document.createElement("div");
-    line.className = "mwia-make-tip" + (q2.worth ? " mwia-make-worth" : "");
-    line.textContent = `\u{1F528} ${quoteText(q2)}${q2.worth ? " \u2713" : ""}`;
+    line.className = "mwia-make-tip";
+    line.innerHTML = quoteHtml(q2);
     (nameEl.parentElement || popper).appendChild(line);
   }
   function decorateMenu(menu) {
@@ -14868,11 +14873,31 @@ i.mwia-history-bid { background: #7ee2b0; }
     button3.innerHTML = `\u{1F528} Make or buy<small>${esc(quoteText(q2))}${q2.worth ? " \u2713" : ""}</small>`;
     button3.title = quoteTip(q2) + " Tap to plan it in the advisor's \u{1F528} Make tab.";
   }
+  function decorateAction({ panel, name, buttons: buttons2 }) {
+    const data = getClientData();
+    const action = Object.values(data.actionDetailMap).find((a) => a.name === name && a.function === "/action_functions/production");
+    const hrid = action?.outputItems?.[0]?.itemHrid;
+    const q2 = hrid ? quoteFor(hrid) : null;
+    let box = panel.querySelector(".mwia-make-action");
+    if (!q2 || !q2.make && !q2.locked) return box?.remove();
+    const html = `<span>${quoteHtml(q2)}</span><button type="button" class="mwia-make-plan" data-hrid="${esc(hrid)}" title="Plans it in the advisor's \u{1F528} Make tab (the count in this window): which parts to make, what to buy, the train">\u{1F528} Plan</button>`;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-make-action";
+      if (buttons2) buttons2.insertAdjacentElement("beforebegin", box);
+      else panel.appendChild(box);
+    }
+    box.title = quoteTip(q2);
+    if (box.dataset.html !== html) {
+      box.dataset.html = html;
+      box.innerHTML = html;
+    }
+  }
   function scan13() {
     M.timer = null;
     if (!M.deps) return;
     if (!ready2()) {
-      const wanted = document.querySelector(`${TOOLTIP} ${TOOLTIP_NAME}`) || [...document.querySelectorAll(MENU3)].some(visible);
+      const wanted = document.querySelector(`${TOOLTIP} ${TOOLTIP_NAME}`) || [...document.querySelectorAll(MENU3)].some(visible) || openActionPanels().length;
       if (wanted && state.character && Date.now() - (M.loadingAt || 0) > 6e4) {
         M.loadingAt = Date.now();
         M.deps.prepare().then(schedule2, () => {
@@ -14883,6 +14908,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     try {
       for (const popper of document.querySelectorAll(TOOLTIP)) decorateTooltip(popper);
       for (const menu of document.querySelectorAll(MENU3)) if (visible(menu)) decorateMenu(menu);
+      for (const found of openActionPanels()) decorateAction(found);
     } catch (error) {
       console.warn("[MWI Advisor] \u{1F528}", error);
     }
@@ -14890,10 +14916,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   function schedule2() {
     if (!M.timer) M.timer = setTimeout(scan13, SCAN_MS13);
   }
-  function addTarget(kind, hrid) {
+  function addTarget(kind, hrid, count4 = null) {
     const p2 = plan();
-    if (!p2.targets.some((t5) => t5.kind === kind && t5.hrid === hrid)) {
-      const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : 1;
+    const had = p2.targets.find((t5) => t5.kind === kind && t5.hrid === hrid);
+    if (had && count4 > 0) had.target = count4;
+    if (!had) {
+      const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count4 > 0 ? count4 : 1;
       p2.targets.push({ kind, hrid, target });
     }
     save6();
@@ -15071,7 +15099,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function startMake(deps) {
     M.deps = deps;
     new MutationObserver((records) => {
-      if (records.every((r2) => r2.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-panel"))) return;
+      if (records.every((r2) => r2.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-make-action, .mwia-panel"))) return;
       schedule2();
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange((type) => type === "init_character_data" && schedule2());
@@ -15081,11 +15109,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     document.addEventListener(
       "click",
       (event) => {
-        const button3 = event.target.closest?.(".mwia-make-menu");
+        const button3 = event.target.closest?.(".mwia-make-menu, .mwia-make-plan");
         if (!button3) return;
         event.preventDefault();
         event.stopPropagation();
-        addTarget("item", button3.dataset.hrid);
+        const count4 = button3.classList.contains("mwia-make-plan") ? panelCount(button3.closest(".mwia-make-action")?.parentElement) : null;
+        addTarget("item", button3.dataset.hrid, count4);
         M.deps.show();
       },
       true
@@ -19426,7 +19455,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.109.0" : "dev";
+  var VERSION4 = true ? "0.109.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

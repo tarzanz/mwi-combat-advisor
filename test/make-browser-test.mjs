@@ -102,11 +102,32 @@ try {
 
     // The game's own tooltip: one line added.
     await page.evaluate(() => window.showTooltip("Cotton Robe Top"));
-    check("tooltip: one 🔨 line, lit", await wait(page, () => document.querySelector(".MuiTooltip-popper .mwia-make-tip.mwia-make-worth")));
+    check("tooltip: one 🔨 line with the ✓ make badge", await wait(page, () => document.querySelector(".MuiTooltip-popper .mwia-make-tip .mwia-make-yes")));
+    const tipText = await page.evaluate(() => document.querySelector(".MuiTooltip-popper .mwia-make-tip").textContent);
+    check("tooltip: the time's worth in coins", /\+ \d+ s \(≈.+\) · buy/.test(tipText), tipText);
     await page.evaluate(() => window.showTooltip("Milk"));
     await new Promise((r) => setTimeout(r, 600));
     check("tooltip: nothing on a gathered item (no recipe)", await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper")][1].querySelector(".mwia-make-tip") === null));
     await page.screenshot({ path: path.join(shotDir, "make-1-menu-tooltip.png") });
+
+    // The production window: the line and 🔨 Plan with the window's count.
+    await page.evaluate(() => {
+        const w = document.createElement("div");
+        w.className = "modal";
+        w.innerHTML = '<div class="SkillActionDetail_regularComponent__y"><div class="SkillActionDetail_name__y">Cotton Robe Top</div><div class="SkillActionDetail_maxActionCountInput__y"><input type="text" value="4"></div><div class="SkillActionDetail_buttonsContainer__y"><button>Add Queue</button></div></div>';
+        document.body.appendChild(w);
+    });
+    check("action window: the 🔨 line above the buttons", await wait(page, () => document.querySelector(".SkillActionDetail_buttonsContainer__y")?.previousElementSibling?.matches(".mwia-make-action") && !!document.querySelector(".mwia-make-action .mwia-make-yes")));
+    await page.screenshot({ path: path.join(shotDir, "make-0-window.png") });
+    await page.click(".mwia-make-plan");
+    check("🔨 Plan: the tab with the window's count", await wait(page, () => document.querySelector('.mwia-tab.mwia-active')?.dataset.tab === "make" && document.querySelector("[data-make-count]")?.value === "4"));
+    await page.evaluate(() => {
+        document.querySelector(".modal").remove();
+        document.querySelector(".mwia-panel").classList.add("mwia-hidden");
+        const input = document.querySelector("[data-make-count]");
+        input.value = "1";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
 
     // The button: into the 🔨 Make tab.
     await page.click(".mwia-make-menu");

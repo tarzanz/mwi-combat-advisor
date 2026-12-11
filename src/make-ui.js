@@ -17,7 +17,7 @@ import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
 import { bestSkillingGold, skillingMarket } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
-import { visible } from "./game-nav.js";
+import { openActionPanels, panelCount, visible } from "./game-nav.js";
 
 const KEY = "mwia-make:";
 const TIME_KEY = "mwia-make-time";
@@ -130,8 +130,12 @@ const skillName = (hrid) => {
 // "make 680k + 12 min · buy 1.2M": coins a unit, its hours, its ask.
 function quoteText(q) {
     if (q.locked) return `make: ${skillName(q.locked.skillHrid)} ${q.locked.level} needed · buy ${coins(q.ask)}`;
-    return `make ${coins(q.make.cash)} + ${dur(q.make.hours)} · buy ${coins(q.ask)}`;
+    const t = timeValue().perHour;
+    return `make ${coins(q.make.cash)} + ${dur(q.make.hours)}${t > 0 ? ` (≈${coins(q.make.hours * t)})` : ""} · buy ${coins(q.ask)}`;
 }
+
+// The line as HTML: ✓ make pays as a badge of its own (readable on the game's light tooltip).
+const quoteHtml = (q) => `🔨 ${esc(quoteText(q))}${q.worth ? ` <span class="mwia-make-yes">✓ make</span>` : ""}`;
 
 function quoteTip(q) {
     if (q.locked) return `Your ${skillName(q.locked.skillHrid)} level is too low to make it (needs ${q.locked.level}).`;
@@ -162,8 +166,8 @@ function decorateTooltip(popper) {
     const q = hrid ? quoteFor(hrid) : null;
     if (!q || (!q.make && !q.locked)) return;
     const line = document.createElement("div");
-    line.className = "mwia-make-tip" + (q.worth ? " mwia-make-worth" : "");
-    line.textContent = `🔨 ${quoteText(q)}${q.worth ? " ✓" : ""}`;
+    line.className = "mwia-make-tip";
+    line.innerHTML = quoteHtml(q);
     (nameEl.parentElement || popper).appendChild(line);
 }
 
@@ -191,12 +195,34 @@ function decorateMenu(menu) {
     button.title = quoteTip(q) + " Tap to plan it in the advisor's 🔨 Make tab.";
 }
 
+// A production window: the line and 🔨 Plan above the game's buttons (the count in the window goes to the tab).
+function decorateAction({ panel, name, buttons }) {
+    const data = getClientData();
+    const action = Object.values(data.actionDetailMap).find((a) => a.name === name && a.function === "/action_functions/production");
+    const hrid = action?.outputItems?.[0]?.itemHrid;
+    const q = hrid ? quoteFor(hrid) : null;
+    let box = panel.querySelector(".mwia-make-action");
+    if (!q || (!q.make && !q.locked)) return box?.remove();
+    const html = `<span>${quoteHtml(q)}</span><button type="button" class="mwia-make-plan" data-hrid="${esc(hrid)}" title="Plans it in the advisor's 🔨 Make tab (the count in this window): which parts to make, what to buy, the train">🔨 Plan</button>`;
+    if (!box) {
+        box = document.createElement("div");
+        box.className = "mwia-make-action";
+        if (buttons) buttons.insertAdjacentElement("beforebegin", box);
+        else panel.appendChild(box);
+    }
+    box.title = quoteTip(q);
+    if (box.dataset.html !== html) {
+        box.dataset.html = html;
+        box.innerHTML = html;
+    }
+}
+
 function scan() {
     M.timer = null;
     if (!M.deps) return;
     if (!ready()) {
         // A tooltip or an item menu on screen: load what the line needs, once a minute at most.
-        const wanted = document.querySelector(`${TOOLTIP} ${TOOLTIP_NAME}`) || [...document.querySelectorAll(MENU)].some(visible);
+        const wanted = document.querySelector(`${TOOLTIP} ${TOOLTIP_NAME}`) || [...document.querySelectorAll(MENU)].some(visible) || openActionPanels().length;
         if (wanted && state.character && Date.now() - (M.loadingAt || 0) > 60000) {
             M.loadingAt = Date.now();
             M.deps.prepare().then(schedule, () => {});
@@ -206,6 +232,7 @@ function scan() {
     try {
         for (const popper of document.querySelectorAll(TOOLTIP)) decorateTooltip(popper);
         for (const menu of document.querySelectorAll(MENU)) if (visible(menu)) decorateMenu(menu);
+        for (const found of openActionPanels()) decorateAction(found);
     } catch (error) {
         console.warn("[MWI Advisor] 🔨", error);
     }
@@ -217,10 +244,13 @@ function schedule() {
 
 // ---------- the tab ----------
 
-function addTarget(kind, hrid) {
+// count: how many (the action window's count); an item already planned gets it, else keeps its own.
+function addTarget(kind, hrid, count = null) {
     const p = plan();
-    if (!p.targets.some((t) => t.kind === kind && t.hrid === hrid)) {
-        const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : 1;
+    const had = p.targets.find((t) => t.kind === kind && t.hrid === hrid);
+    if (had && count > 0) had.target = count;
+    if (!had) {
+        const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count > 0 ? count : 1;
         p.targets.push({ kind, hrid, target });
     }
     save();
@@ -416,7 +446,7 @@ function onInput(event) {
 export function startMake(deps) {
     M.deps = deps;
     new MutationObserver((records) => {
-        if (records.every((r) => r.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-panel"))) return;
+        if (records.every((r) => r.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-make-action, .mwia-panel"))) return;
         schedule();
     }).observe(document.body, { childList: true, subtree: true });
     // A menu already open when the character or the prices come in.
@@ -428,11 +458,12 @@ export function startMake(deps) {
     document.addEventListener(
         "click",
         (event) => {
-            const button = event.target.closest?.(".mwia-make-menu");
+            const button = event.target.closest?.(".mwia-make-menu, .mwia-make-plan");
             if (!button) return;
             event.preventDefault();
             event.stopPropagation();
-            addTarget("item", button.dataset.hrid);
+            const count = button.classList.contains("mwia-make-plan") ? panelCount(button.closest(".mwia-make-action")?.parentElement) : null;
+            addTarget("item", button.dataset.hrid, count);
             M.deps.show();
         },
         true,
