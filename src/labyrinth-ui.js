@@ -7,6 +7,7 @@ import { esc, shortCoins } from "./format.js";
 import {
     ATTACK_STYLES,
     CRATE_KINDS,
+    SHOP_COMBAT,
     CRATE_TIERS,
     FLOOR_ONE_LEVEL,
     FLOOR_STEP,
@@ -21,7 +22,7 @@ import {
     winAt,
     yourMatch,
 } from "./labyrinth.js";
-import { SKIP_NEVER } from "./labyrinth-skip.js";
+import { SKIP_NEVER, SKIP_SLACK } from "./labyrinth-skip.js";
 import { describeTriggers } from "./triggers.js";
 import { allOpen, labyInfo, labySection } from "./laby-sections.js";
 
@@ -165,7 +166,7 @@ function bestSwaps(improve) {
 }
 
 function improveLine(improve) {
-    if (!improve) return "tests crates, skill and ability levels";
+    if (!improve) return "tests crates, shop upgrades, skill and ability levels";
     const best = improve.candidates.filter((c) => c.kind !== "swap" && c.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
     return best.length ? best.map((c) => `${esc(c.label)} +${c.levels.toFixed(1)}`).join(", ") : "nothing tested takes you clearly further";
 }
@@ -177,7 +178,7 @@ function improveHtml(improve) {
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
       all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
       <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
-    if (!useful.length) html += `<p>None of the crates, skill levels or ability levels tested here takes you clearly further.</p>`;
+    if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
         html += `<table class="mwia-table mwia-wide"><thead><tr><th>Work on</th><th class="mwia-num" title="Room levels gained, averaged over the ten room types">≈ Room levels</th><th>Helps most against</th></tr></thead><tbody>`;
         for (const c of useful) {
@@ -352,7 +353,8 @@ export function skipHtml(advice, settings, maxAttempts) {
       <b>✎ Fill in … skip levels</b> above the table fills them in row by row (Edit and the value) – you tap the game's Save, as the game takes a setting only from a real tap.`)}
       <div class="mwia-settings">
         <label title="The share of the rooms you should clear within the tries">Clear at least <input data-setting="labySkipTarget" type="number" min="50" max="99.9" step="1" size="3" value="${rule ? Math.round(1000 * rule.target) / 10 : 95}">%</label>
-        <label title="How many tries the share counts on – usually the game's Max attempts per room">within <input data-setting="labySkipTries" type="number" min="1" max="20" step="1" size="2" value="${rule ? rule.tries : 3}"> tries</label></div>`;
+        <label title="How many tries the share counts on – usually the game's Max attempts per room">within <input data-setting="labySkipTries" type="number" min="1" max="20" step="1" size="2" value="${rule ? rule.tries : 3}"> tries</label>
+        <label title="A skip level set this close to the advice is left as it is – a level or so is mostly the simulation's noise. 0: always the exact value">leave values within ±<input data-setting="labySkipSlack" type="number" min="0" max="20" step="1" size="2" value="${rule ? rule.slack : SKIP_SLACK}"></label></div>`;
     const title = "Skip levels for the automation";
     if (!advice) return labySection("skip", title, "needs the game's Labyrinth", html + `<p class="mwia-dim">Needs the game's data and your character – open the game's Labyrinth once.</p>`);
     const fewTries = maxAttempts !== null && maxAttempts !== undefined && maxAttempts < rule.tries;
@@ -363,7 +365,8 @@ export function skipHtml(advice, settings, maxAttempts) {
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Skilling: your level in the skill. Combat: your combat level (assumed to be what the game compares a combat room with)">Your level</th>
       <th title="The highest room level you clear ${Math.round(1000 * rule.target) / 10}% of the time within ${rule.tries} tries">Tried up to</th><th title="Skip if room level is above my skill level by ≥ this">Skip if above by</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
     if (!advice.checkedAt) html += `<p class="mwia-dim">Combat rooms need a <b>Check the rooms</b> first.</p>`;
-    html += labyInfo("skip-how", `Skilling rooms: worked out exactly with your level and buffs and the run's tea crate. Combat rooms: from the last <b>Check the rooms</b>, with the loadout it found best
+    html += labyInfo("skip-how", `Skilling rooms: worked out exactly with your level and buffs, the run's tea crate and the best of your loadouts for the skill (shown beside it –
+      the game's Automation table says 👉 Pick when the loadout set for the skill isn't it). Combat rooms: from the last <b>Check the rooms</b>, with the loadout it found best
       (put it on for the room type), against your combat level ${advice.combatLevel} – which level the game compares a combat room with isn't known yet; if a room of a level shown here is skipped, say so.
       A value of ${SKIP_NEVER} never skips.`, "Where the values come from");
     const line = fewTries ? `<span class="mwia-warn">⚠ Max attempts per room is ${maxAttempts} – raise it to ${rule.tries}</span>` : `clear ${Math.round(1000 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
@@ -386,7 +389,9 @@ export function renderLabyrinth({ lab, improve, build, profileOf, data, settings
         <input data-setting="labyLevel" type="number" min="1" max="300" step="1" size="4" value="${level}"></label></div>
       <button class="mwia-btn" data-action="laby-check" ${busy ? "disabled" : ""}>Check the rooms</button>`;
     if (lab) {
-        const crates = Object.entries(lab.crates).filter(([, t]) => t).map(([k, t]) => `${cap(t)} ${CRATE_KINDS[k]}`);
+        const crates = Object.entries(lab.crates).filter(([k, t]) => t && CRATE_KINDS[k]).map(([k, t]) => `${cap(t)} ${CRATE_KINDS[k]}`);
+        const shop = Object.entries(lab.crates.shop || {}).map(([k, level]) => `${SHOP_COMBAT[k]?.label.replace("1%", `${level}%`) || k}`);
+        if (shop.length) crates.push(`the shop's ${shop.join(", ")}`);
         html += `<p class="mwia-dim">Simulated with ${crates.length ? crates.join(" and ") : "no crates"}, ${lab.rooms} rooms per monster and room level, ${lab.setups.length} loadout${lab.setups.length === 1 ? "" : "s"}${lab.fromPi ? ` – worked out on your Pi ${whenText(lab.fromPi)}` : ""}.</p>`;
         html += summaryHtml(lab, level);
         html += roomGuide(lab, data, level);

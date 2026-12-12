@@ -44,6 +44,8 @@ character.characterLoadoutMap = {
     2: { name: "Ranged", actionTypeHrid: "/action_types/combat", ordinal: 2,
         wearableMap: Object.fromEntries([...Object.entries(gear).filter(([slot]) => slot !== "two_hand"), ["two_hand", "cedar_crossbow"]].map(([slot, hrid]) => wear(slot, `1::/item_locations/${slot}::/items/${hrid}::0`))),
         abilityMap: { 1: "/abilities/quick_shot" } },
+    // A milking loadout: the best for Milking rooms, though the automation has none set for them.
+    3: { name: "Milking", actionTypeHrid: "/action_types/milking", ordinal: 3, wearableMap: Object.fromEntries([wear("milking_tool", "1::/item_locations/inventory::/items/holy_brush::5")]) },
 };
 // The crates are chosen on the game's Labyrinth page (kept in the character's settings).
 character.characterSetting = { ...(character.characterSetting || {}), labyrinthCoffeeCrateHrid: "/items/basic_coffee_crate", labyrinthTeaCrateHrid: "", labyrinthFoodCrateHrid: "" };
@@ -216,10 +218,10 @@ try {
     check("safe levels carry the guessed floor", rows.some((r) => /\((fl\. \d+|below fl\. 1)\)/.test(r[5])), rows.map((r) => r[5]).join(" / "));
     check("a verdict for each monster at the room level", rows.every((r) => /fight|risky|shroud/.test(r[7])), rows.map((r) => r[7]).join(" / "));
     // The marks in the game's automation table, next to each monster's loadout chooser.
-    await page.waitForFunction(() => document.querySelectorAll(".mwia-laby-mark").length === 3, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll(".mwia-laby-mark").length === 4, { timeout: 5000 }).catch(() => {});
     const marks = await page.$$eval("table[class*=automationTable] tbody tr", (trs) => trs.map((tr) => [tr.querySelector("span")?.textContent, tr.querySelector(".mwia-laby-mark")?.textContent || ""]));
     const markOf = (name) => marks.find((x) => x[0] === name)?.[1] ?? "";
-    check("automation: no mark on a skilling room", markOf("Milking") === "", JSON.stringify(marks));
+    check("automation: a skilling room – pick the loadout best for the skill", /^👉 Pick Milking · \d+%$/.test(markOf("Milking")), JSON.stringify(marks));
     check("automation: Cyclops has Magic chosen – marked right", /^✅ Magic · \d+%$/.test(markOf("Cyclops")), markOf("Cyclops"));
     check("automation: Dryad with no loadout – pick one, or shroud", /^(👉 Pick (Magic|Ranged)|✖ Shroud or go around · best (Magic|Ranged)): \d+%$|^👉 Pick (Magic|Ranged) · \d+%$/.test(markOf("Dryad")), markOf("Dryad"));
     check("automation: Mimic marked", /(Magic|Ranged)/.test(markOf("Mimic")), markOf("Mimic"));

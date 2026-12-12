@@ -2304,7 +2304,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.112.0" : "dev";
+    VERSION = true ? "0.113.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2935,21 +2935,41 @@ function slottedCrate(character, kind) {
   }
   return null;
 }
+function shopCombatLevels(character) {
+  const info = character?.characterInfo || {};
+  const out = {};
+  for (const [key, x] of Object.entries(SHOP_COMBAT)) {
+    const level = Math.round(Number(info[`labyrinth${x.field}`]) || 0);
+    if (level > 0) out[key] = level;
+  }
+  return Object.keys(out).length ? out : null;
+}
+function shopCombatBuffs(shop) {
+  const buffs = [];
+  for (const [key, level] of Object.entries(shop || {})) {
+    const x = SHOP_COMBAT[key];
+    if (!x || !(level > 0)) continue;
+    const amount = 0.01 * level;
+    buffs.push({ uniqueHrid: `/buff_uniques/labyrinth_shop_${key}`, typeHrid: x.typeHrid, ratioBoost: x.ratio ? amount : 0, ratioBoostLevelBonus: 0, flatBoost: x.ratio ? 0 : amount, flatBoostLevelBonus: 0, duration: 0 });
+  }
+  return buffs;
+}
 function chosenCrates(settings, character) {
   const pick = (kind) => {
     const value = settings[kind === "coffee" ? "labyCoffee" : "labyFood"] || "slots";
     if (value === "slots") return slottedCrate(character, kind);
     return CRATE_TIERS.includes(value) ? value : null;
   };
-  return { coffee: pick("coffee"), food: pick("food") };
+  const shop = character ? shopCombatLevels(character) : settings.labyShop || null;
+  return { coffee: pick("coffee"), food: pick("food"), ...shop ? { shop } : {} };
 }
 function crateBuffs(data, crates) {
   const buffs = [];
   for (const [kind, tier] of Object.entries(crates)) {
-    if (!tier) continue;
+    if (!tier || !CRATE_KINDS[kind]) continue;
     for (const buff of data.labyrinthCrateDetailMap?.[crateHrid(tier, kind)] || []) buffs.push({ ...buff, uniqueHrid: `${buff.uniqueHrid}#${kind}`, duration: 0 });
   }
-  return buffs;
+  return [...buffs, ...shopCombatBuffs(crates.shop)];
 }
 function roomFighter(profile, data, crates) {
   const fighter = cloneProfile(profile);
@@ -3104,6 +3124,14 @@ function improvementCandidates(profile, data, crates) {
     for (const tier of CRATE_TIERS.slice(now2 + 1)) {
       list.push({ id: `crate:${kind}:${tier}`, kind: "crate", label: `${tier[0].toUpperCase() + tier.slice(1)} ${CRATE_KINDS[kind]}`, crates: { ...crates, [kind]: tier }, profile });
     }
+  }
+  for (const [key, x] of Object.entries(SHOP_COMBAT)) {
+    const now2 = crates.shop?.[key] || 0;
+    const step = Math.min(SHOP_STEP, SHOP_COMBAT_MAX - now2);
+    if (step <= 0) continue;
+    let tokens = 0;
+    for (let k = 1; k <= step; k++) tokens += SHOP_COMBAT_TOKENS * (now2 + k);
+    list.push({ id: `shop:${key}`, kind: "shop", tokens, label: `${x.label.replace("1%", `${step}%`)} (Labyrinth shop, ${tokens} tokens)`, crates: { ...crates, shop: { ...crates.shop || {}, [key]: now2 + step } }, profile });
   }
   for (const skill of Object.keys(SKILL_LABEL)) {
     const changed = cloneProfile(profile);
@@ -3379,7 +3407,7 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
     profile: built
   };
 }
-var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
+var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, SHOP_COMBAT, SHOP_COMBAT_MAX, SHOP_COMBAT_TOKENS, SHOP_STEP, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
 var init_labyrinth = __esm({
   "src/labyrinth.js"() {
     init_analysis();
@@ -3404,6 +3432,15 @@ var init_labyrinth = __esm({
     crateHrid = (tier, kind) => `/items/${tier}_${kind}_crate`;
     LABYRINTH = "/action_types/labyrinth";
     seedFor = (index) => Math.imul(index + 1, 2654435761) >>> 1 || 1;
+    SHOP_COMBAT = {
+      damage: { field: "CombatDamageLevel", typeHrid: "/buff_types/damage", ratio: true, label: "+1% damage" },
+      attackSpeed: { field: "AttackSpeedLevel", typeHrid: "/buff_types/attack_speed", ratio: true, label: "+1% attack speed" },
+      castSpeed: { field: "CastSpeedLevel", typeHrid: "/buff_types/cast_speed", ratio: false, label: "+1% cast speed" },
+      critRate: { field: "CriticalRateLevel", typeHrid: "/buff_types/critical_rate", ratio: false, label: "+1% critical rate" }
+    };
+    SHOP_COMBAT_MAX = 12;
+    SHOP_COMBAT_TOKENS = 40;
+    SHOP_STEP = 3;
     DAMAGE_TYPES = ["physical", "water", "nature", "fire"];
     RESISTANCE_STAT = { physical: "armor", water: "waterResistance", nature: "natureResistance", fire: "fireResistance" };
     ATTACK_STYLES = ["stab", "slash", "smash", "ranged", "magic"];
@@ -3440,7 +3477,8 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
   const settings = {
     ...request2.settings || {},
     labyCoffee: crates.coffee || "none",
-    labyFood: crates.food || "none"
+    labyFood: crates.food || "none",
+    labyShop: crates.shop || null
   };
   const out = { lab: null, improve: null, builds: [] };
   out.lab = await analyzeLabyrinth(pool, setups, data, settings, null, (done, total) => onProgress("check", done, total));
@@ -3850,7 +3888,7 @@ var EnemyRespawnEvent = class _EnemyRespawnEvent extends combatEvent_default {
 };
 var enemyRespawnEvent_default = EnemyRespawnEvent;
 
-// ../../../node_modules/heap-js/dist/heap-js.es5.js
+// node_modules/heap-js/dist/heap-js.es5.js
 var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve) {

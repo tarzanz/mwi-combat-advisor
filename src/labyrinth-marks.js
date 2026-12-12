@@ -12,8 +12,9 @@ import { esc } from "./format.js";
 import { onStateChange, state } from "./game-state.js";
 import { visible } from "./game-nav.js";
 import { RISKY_WIN, SAFE_WIN, floorAt, floorLevel, winAt } from "./labyrinth.js";
-import { skillingRoomChance, skillingWho } from "./labyrinth-skilling.js";
-import { combatLevelOf, parseSkipText, skipAdvice } from "./labyrinth-skip.js";
+import { skillingRoomChance } from "./labyrinth-skilling.js";
+import { chosenSkillLoadout, skillLoadoutPick, skillingWhoWith } from "./labyrinth-skill-loadouts.js";
+import { combatLevelOf, parseSkipText, skipAdvice, skipCloseEnough } from "./labyrinth-skip.js";
 import { setReactInput } from "./game-nav.js";
 import { SKILLS } from "./labyrinth-run.js";
 
@@ -154,16 +155,48 @@ function scan() {
             const cell = row.children[1] || row.lastElementChild;
             const chosenId = row.querySelector(CHOSEN)?.value ?? "";
             const mark = markFor(monster, chosenId, level);
-            const cls = `${MARK} mwia-laby-${mark.kind}${mark.chosen ? "" : " mwia-laby-pick"}`;
-            let el = cell.querySelector(`.${MARK}`);
-            if (!el) {
-                el = document.createElement("div");
-                cell.appendChild(el);
-            }
-            if (el.className !== cls) el.className = cls;
-            if (el.dataset.html !== mark.text) el.innerHTML = el.dataset.html = mark.text;
-            if (el.title !== mark.title) el.title = mark.title;
+            putMark(cell, mark);
         }
+    }
+    for (const table of tables) skillLoadoutMarks(table, advice, level);
+}
+
+function putMark(cell, mark) {
+    const cls = `${MARK} mwia-laby-${mark.kind}${mark.chosen ? "" : " mwia-laby-pick"}`;
+    let el = cell.querySelector(`.${MARK}`);
+    if (!el) {
+        el = document.createElement("div");
+        cell.appendChild(el);
+    }
+    if (el.className !== cls) el.className = cls;
+    if (el.dataset.html !== mark.text) el.innerHTML = el.dataset.html = mark.text;
+    if (el.title !== mark.title) el.title = mark.title;
+}
+
+// A skilling row's loadout: ✅ when the one chosen is the best of your loadouts for the skill
+// (or as good), else 👉 the one to pick; with the chance at the room level of the marks.
+export function skillMarkFor(skill, pick, chosenId, chance) {
+    const chosen = String(chosenId || "") === String(pick.best.id || "") || (!pick.better && String(chosenId || "") === String(pick.chosen.id || ""));
+    const kind = chance.win >= SAFE_WIN ? "ok" : chance.win >= RISKY_WIN ? "warn" : "bad";
+    const name = esc(pick.best.name);
+    const text = chosen ? `${kind === "ok" ? "✅" : "⚠"} ${name} · ${pct(chance.win)}` : `👉 Pick ${name} · ${pct(chance.win)}`;
+    const title = `MWI Advisor: ${pct(chance.win)} to clear a level ${chance.level} ${skill} room with ${pick.best.name} – the best of your loadouts for ${skill}`;
+    return { kind, chosen, text, title };
+}
+
+function skillLoadoutMarks(table, advice, level) {
+    if (!advice?.picks || !state.character) return;
+    const data = getClientData();
+    for (const row of table.querySelectorAll("tbody tr")) {
+        const key = rowKey(row);
+        if (!key?.startsWith("skill:")) continue;
+        const skill = key.slice(6);
+        const pick = advice.picks[skill];
+        if (!pick || !data) continue;
+        const chosenId = row.querySelector(CHOSEN)?.value ?? "";
+        const who = { ...skillingWhoWith(state.character, data, skill, advice.teaHrid, pick.best.id), penalty: advice.penalty };
+        const mark = skillMarkFor(skill, pick, chosenId, { win: skillingRoomChance({ skill, level }, who).chance, level });
+        putMark(row.children[1] || row.lastElementChild, mark);
     }
 }
 
@@ -186,13 +219,18 @@ export function skipAdviceNow() {
     const check = lastCheck();
     const penalty = m.deps.penalty?.();
     const levels = (character.characterSkills || []).map((x) => x.level).join(",");
-    const key = [rule.tries, rule.target, teaCrate, check?.at, penalty, levels, !!data].join("|");
+    const loadouts = SKILLS.map((skill) => chosenSkillLoadout(character, skill)).join(",");
+    const key = [rule.tries, rule.target, rule.slack, teaCrate, check?.at, penalty, levels, loadouts, Object.keys(character.characterLoadoutMap || {}).length, !!data].join("|");
     if (m.advice?.key === key && Date.now() - m.advice.at < SKIP_CACHE_MS) return m.advice;
     const teaHrid = teaCrate ? `/items/${teaCrate}_tea_crate` : null;
-    const who = data ? (skill) => ({ ...skillingWho(character, data, skill, teaHrid), penalty }) : null;
+    // Skilling rooms with the best of your loadouts for the skill (as combat rooms with the check's best):
+    // the automation table says which to pick.
+    const picks = {};
+    if (data) for (const skill of SKILLS) picks[skill] = skillLoadoutPick(character, data, skill, teaHrid, penalty);
+    const who = data ? (skill) => ({ ...skillingWhoWith(character, data, skill, teaHrid, picks[skill].best.id), penalty, loadoutName: picks[skill].best.id ? picks[skill].best.name : null }) : null;
     const combatLevel = combatLevelOf(character);
     const rows = skipAdvice({ who, check, combatLevel, rule });
-    m.advice = { key, at: Date.now(), rule, rows, combatLevel, checkedAt: check?.at ?? null, skilling: !!who };
+    m.advice = { key, at: Date.now(), rule, rows, combatLevel, checkedAt: check?.at ?? null, skilling: !!who, picks, teaHrid, penalty };
     return m.advice;
 }
 
@@ -259,9 +297,11 @@ function skipMarks(table, advice) {
             continue;
         }
         const editing = !!cell.querySelector(`input:not(.${SKIP_MARK} input)`);
-        const same = current === a.value && !editing;
+        const exact = current === a.value && !editing;
+        // Off by no more than the slack set: left as it is (✓ with the advice beside it).
+        const same = exact || (!editing && skipCloseEnough(current, a.value, advice.rule.slack));
         if (!same) differ++;
-        const html = same ? "✓" : editing && current === a.value ? "👉 Save" : `👉 ${a.value}`;
+        const html = exact ? "✓" : same ? `✓ <span class="mwia-dim">(${a.value})</span>` : editing && current === a.value ? "👉 Save" : `👉 ${a.value}`;
         const cls = `${SKIP_MARK} ${same ? "mwia-laby-ok" : "mwia-laby-pick"}`;
         if (!el) {
             el = document.createElement("div");
@@ -269,7 +309,7 @@ function skipMarks(table, advice) {
         }
         if (el.className !== cls) el.className = cls;
         if (el.dataset.html !== html) el.innerHTML = el.dataset.html = html;
-        const title = skipTitle(a, advice.rule);
+        const title = skipTitle(a, advice.rule) + (same && !exact ? ` – ${current} is within ±${advice.rule.slack} of it, so it is left as it is` : "");
         if (el.title !== title) el.title = title;
     }
     skipBar(table, advice, rows.filter((r) => r.advice).length, differ);
@@ -288,7 +328,7 @@ function skipBar(table, advice, known, differ) {
     let html;
     if (!advice) html = "";
     else {
-        const rule = `${Math.round(100 * advice.rule.target * 10) / 10}% within ${advice.rule.tries} tr${advice.rule.tries === 1 ? "y" : "ies"}`;
+        const rule = `${Math.round(100 * advice.rule.target * 10) / 10}% within ${advice.rule.tries} tr${advice.rule.tries === 1 ? "y" : "ies"}${advice.rule.slack ? `, a value within ±${advice.rule.slack} left as it is` : ""}`;
         const combat = advice.checkedAt ? "" : " Combat rooms need a <b>Check the rooms</b> first.";
         const action = m.filling
             ? `<button class="mwia-btn" data-mwia-skip-fill>■ Stop</button>`
@@ -368,7 +408,7 @@ export function fillSkipLevels() {
             const table = () => [...document.querySelectorAll(TABLE)].find(visible);
             const advice = skipAdviceNow();
             if (!table() || !advice) throw new Error("open the Labyrinth's Automation tab first");
-            const todo = rowsWithAdvice(table(), advice).filter((r) => r.advice && r.current !== r.advice.value).map((r) => r.advice);
+            const todo = rowsWithAdvice(table(), advice).filter((r) => r.advice && r.current !== r.advice.value && !skipCloseEnough(r.current, r.advice.value, advice.rule.slack)).map((r) => r.advice);
             total = todo.length;
             for (const a of todo) {
                 const find = () => {
@@ -498,13 +538,16 @@ function combatMark(room, check, data) {
     return { win, kind, title: `MWI Advisor: Lv.${room.level} ${who} – ${kind === "bad" ? "shroud it or go around; best" : "take"} ${loadout}: ${pct(win)} won` };
 }
 
+// You in a skilling room of the run: with the loadout the automation puts on for it (what you wear when none is set).
+const roomWho = (skill, teaHrid, data) => skillingWhoWith(state.character, data, skill, teaHrid, chosenSkillLoadout(state.character, skill));
+
 // The advisor's chance for a room, for the attempt log: a combat room's from the last
 // check (with the loadout it found best), a skilling room's worked out.
 export function roomPrediction(room, labyrinth) {
     if (room.skillHrid) {
         const data = getClientData();
         if (!state.character || !data) return null;
-        const r = skillingRoomChance({ skill: room.skillHrid.split("/").pop(), level: room.recommendedLevel }, { ...skillingWho(state.character, data, room.skillHrid.split("/").pop(), labyrinth.teaCrateItemHrid), penalty: m.deps?.penalty?.() });
+        const r = skillingRoomChance({ skill: room.skillHrid.split("/").pop(), level: room.recommendedLevel }, { ...roomWho(room.skillHrid.split("/").pop(), labyrinth.teaCrateItemHrid, data), penalty: m.deps?.penalty?.() });
         return { win: Math.round(1000 * r.chance) / 1000, how: "formula", success: Math.round(1000 * r.success) / 1000, tries: r.tries, needed: Number.isFinite(r.needed) ? r.needed : null, double: Math.round(1000 * r.double) / 1000, level: Math.round(10 * r.level) / 10, seconds: Math.round(100 * r.seconds) / 100 };
     }
     const check = lastCheck();
@@ -516,7 +559,7 @@ export function roomPrediction(room, labyrinth) {
 // A skilling room: the chance to fill its progress bar in 2 minutes, worked out from your level and buffs.
 function skillingMark(room, labyrinth, data) {
     if (!state.character || !data) return null;
-    const result = skillingRoomChance({ skill: room.skill, level: room.level }, { ...skillingWho(state.character, data, room.skill, labyrinth.teaCrateItemHrid), penalty: m.deps?.penalty?.() });
+    const result = skillingRoomChance({ skill: room.skill, level: room.level }, { ...roomWho(room.skill, labyrinth.teaCrateItemHrid, data), penalty: m.deps?.penalty?.() });
     const win = result.chance;
     const kind = verdict(win);
     const skill = room.skill.charAt(0).toUpperCase() + room.skill.slice(1);

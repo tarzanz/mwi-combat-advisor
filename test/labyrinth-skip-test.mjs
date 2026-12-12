@@ -1,7 +1,7 @@
 // Skip levels for the game's Labyrinth automation: the highest room level cleared by the
 // rule (95% within 3 tries by default) and the value "Skip if room level is above my skill
 // level by ≥ N" that tries exactly the rooms up to it.
-import { SKIP_NEVER, clearWithin, combatLevelOf, highestRoom, parseSkipText, skipAdvice, skipRule, skipValue } from "../src/labyrinth-skip.js";
+import { SKIP_NEVER, clearWithin, combatLevelOf, highestRoom, parseSkipText, skipAdvice, skipCloseEnough, skipRule, skipValue } from "../src/labyrinth-skip.js";
 import { skillingRoomChance } from "../src/labyrinth-skilling.js";
 
 let failed = 0;
@@ -12,8 +12,8 @@ const check = (name, ok, detail = "") => {
 const near = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
 
 // The rule.
-check("default rule: 95% within 3 tries", JSON.stringify(skipRule({})) === JSON.stringify({ tries: 3, target: 0.95 }), JSON.stringify(skipRule({})));
-check("rule from the tab, kept in bounds", JSON.stringify(skipRule({ labySkipTries: "5", labySkipTarget: "90" })) === JSON.stringify({ tries: 5, target: 0.9 }) && skipRule({ labySkipTries: 0, labySkipTarget: 120 }).tries === 1 && skipRule({ labySkipTarget: 120 }).target === 0.999);
+check("default rule: 95% within 3 tries, ±1 left", JSON.stringify(skipRule({})) === JSON.stringify({ tries: 3, target: 0.95, slack: 1 }), JSON.stringify(skipRule({})));
+check("rule from the tab, kept in bounds", JSON.stringify(skipRule({ labySkipTries: "5", labySkipTarget: "90", labySkipSlack: "0" })) === JSON.stringify({ tries: 5, target: 0.9, slack: 0 }) && skipRule({ labySkipSlack: -3 }).slack === 0 && skipRule({ labySkipSlack: 2 }).slack === 2 && skipRule({ labySkipTries: 0, labySkipTarget: 120 }).tries === 1 && skipRule({ labySkipTarget: 120 }).target === 0.999);
 
 // Within three tries a room won 63.2% of the time is cleared 95% of the time.
 check("clear within tries", near(clearWithin(0.5, 1), 0.5) && near(clearWithin(0.5, 3), 0.875) && clearWithin(1 - Math.cbrt(0.05), 3) >= 0.95 - 1e-12 && clearWithin(0, 5) === 0);
@@ -33,6 +33,9 @@ check("value: nothing worth trying skips every room", skipValue(null, 80) === -7
 // What the game then does with it: a room at level L is tried when L − level < N.
 const tried = (level, myLevel, n) => level - myLevel < n;
 check("value: tries exactly the rooms up to the highest", tried(86, 80, skipValue(86, 80)) && !tried(87, 80, skipValue(86, 80)) && tried(60, 80, skipValue(60, 80)) && !tried(61, 80, skipValue(60, 80)));
+
+// A value close to the advice is left as it is; nothing set never is.
+check("close enough: within the slack", skipCloseEnough(7, 8, 1) && skipCloseEnough(9, 8, 1) && !skipCloseEnough(10, 8, 1) && !skipCloseEnough(7, 8, 0) && skipCloseEnough(8, 8, 0) && !skipCloseEnough(null, 8, 5));
 
 // The game's row text, as shown and while edited.
 check("parse the game's row", parseSkipText("≥ 100Edit") === 100 && parseSkipText("≥ −5") === -5 && parseSkipText("≥ -12 Edit") === -12 && parseSkipText("Edit") === null);

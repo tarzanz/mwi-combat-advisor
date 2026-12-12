@@ -16,13 +16,24 @@ import { skillingRoomChance } from "./labyrinth-skilling.js";
 export const SKIP_NEVER = 100;
 export const SKIP_TRIES = 3;
 export const SKIP_TARGET = 95;
+// A value set within this of the advice is left as it is (±1 is mostly the simulation's noise).
+export const SKIP_SLACK = 1;
 
 const whole = (value, fallback, min, max) => (value === undefined || value === null || value === "" || !Number.isFinite(Number(value)) ? fallback : Math.max(min, Math.min(max, Math.round(Number(value)))));
 const share = (value, fallback, min, max) => (value === undefined || value === null || value === "" || !Number.isFinite(Number(value)) ? fallback : Math.max(min, Math.min(max, Number(value))));
 
-// The rule from the Labyrinth tab's settings: { tries, target (0–1) }.
+// The rule from the Labyrinth tab's settings: { tries, target (0–1), slack (levels a value set may be off the advice) }.
 export function skipRule(settings = {}) {
-    return { tries: whole(settings.labySkipTries, SKIP_TRIES, 1, 20), target: Math.round(10 * share(settings.labySkipTarget, SKIP_TARGET, 50, 99.9)) / 1000 };
+    return {
+        tries: whole(settings.labySkipTries, SKIP_TRIES, 1, 20),
+        target: Math.round(10 * share(settings.labySkipTarget, SKIP_TARGET, 50, 99.9)) / 1000,
+        slack: whole(settings.labySkipSlack, SKIP_SLACK, 0, 20),
+    };
+}
+
+// Whether the value set in the game is close enough to the advice to leave (null: nothing set → change it).
+export function skipCloseEnough(current, value, slack = 0) {
+    return current !== null && current !== undefined && Number.isFinite(current) && Math.abs(current - value) <= slack;
 }
 
 // The chance to clear a room within `tries` tries, each won with `p`.
@@ -55,7 +66,7 @@ export function combatLevelOf(character) {
 }
 
 // Per room type, what to set:
-//   skilling: who(skill) -> { level, buffs, crateBuffs, shop, penalty } (skillingWho with the run's tea crate)
+//   skilling: who(skill) -> { level, buffs, crateBuffs, shop, penalty, loadoutName } (skillingWho with the run's tea crate and the best loadout)
 //   combat: check.monsters [{ hrid, setupName, curve }] and combatLevel
 // -> [{ key ("skill:milking" / "monster:/monsters/…"), skill | hrid, myLevel, highest, value, loadout }]
 export function skipAdvice({ who, check, combatLevel, rule }) {
@@ -66,7 +77,7 @@ export function skipAdvice({ who, check, combatLevel, rule }) {
             if (!w) continue;
             const myLevel = w.level;
             const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel + SKIP_NEVER);
-            rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel, highest, value: skipValue(highest, myLevel) });
+            rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel, highest, value: skipValue(highest, myLevel), loadout: w.loadoutName || null });
         }
     }
     if (check?.monsters?.length && Number.isFinite(combatLevel)) {

@@ -593,8 +593,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     around, with why rooms are lost (*you die* or *too slow*) and the typical time to win. *All your loadouts* shows
     every loadout against every monster. Floor 1 ≈ room level 30 and about 20 levels a floor (a recorded run: floor 1 at
     21–40, floor 2 at 40–60, floor 3 at 61–80, floor 4 at 80–100, floor 5 at 101–120). The crates are the ones chosen
-    on the game's Labyrinth page.
-  - **What should I improve?** – the next coffee and food crates, +5 in each combat skill, +5 levels in each ability,
+    on the game's Labyrinth page; the **Labyrinth shop's combat upgrades** you have bought count in every room fight as
+    the game's Labyrinth info shows them (+1% damage and +1% attack speed a level, +1% cast speed and +1% critical rate
+    a level).
+  - **What should I improve?** – the next coffee and food crates, +3 levels of each of the shop's combat upgrades
+    (with the tokens they cost), +5 in each combat skill, +5 levels in each ability,
     taking an ability off and an ability you know in place of one you use – each against every monster with the
     loadout you'd use for it, at the room level where you win about half the rooms; the gain is shown as room levels.
     The setup now gets four runs with other seeds, so its luck in one run doesn't count for or against every change.
@@ -664,9 +667,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     Labyrinth tab): the highest room level where that holds, and N = that level + 1 − your level (at most 100, which
     never skips). With rooms you don't get past skipped, *Max attempts per room* can go up without wasting time on
     them; the tab warns when it is below the tries the rule counts on. Skilling rooms are worked out exactly against
-    your level in the skill (with your buffs and the run's tea crate); combat rooms are read off the last *Check the
+    your level in the skill (with your buffs, the run's tea crate and the **best of your loadouts for the skill** –
+    the Automation table's skill rows get ✅ when the loadout set for the skill is that one, else 👉 *Pick …*; the map
+    and the attempt log use the loadout set); combat rooms are read off the last *Check the
     rooms* (with the loadout it found best) against your **combat level** – assumed: which level the game compares
     a combat room with isn't known yet (📋 *Read the game's Labyrinth* now lists the Labyrinth settings to find out).
+    A value already set within **±1** of the advice (*leave values within ±N* in the tab; 0 for the exact value) is
+    left as it is – a level or so is mostly the simulation's noise – and gets ✓ with the advice beside it.
     On the game's Automation tab each row gets 👉 the value to set (✓ when set), and **✎ Fill in N skip levels** above
     the table fills them in row by row in the game itself – Edit and the value (typed, and if the game doesn't take
     what is typed – as on an iPhone – stepped there with the game's − and +) – and **you tap the game's Save**; when
@@ -950,7 +957,8 @@ the game after installing or updating it. It works next to MWITools/Toolasha.
   the room as it was; the shop's upgrade prices are the wiki's (base + increment × levels bought). The level penalty
   fitted to your attempts rests on few tries at first and moves with every run. Enhancing rooms went faster in a
   recorded run than the formula has them (about 6.7 s an action, +5 reached in three). The room rules (no food or drinks, crates, 2 minutes, full HP each room) are the community simulator's, and
-  the floors' room levels are a guess. The shop's combat upgrades (+% damage, speed, crit) are not counted. The
+  the floors' room levels are a guess. A loadout's skilling gear is read from the loadout as saved (its items at
+  their saved +level); slots it leaves empty count as empty. The
   loadout builder adds one change at a time; combinations are only found that way.
 - Labyrinth attempt log: a floor's last room (the one whose clearing takes you to the next floor) isn't logged – the
   game sends the next floor instead. How the game reports a lost room isn't seen yet – the log counts a room's fields named
@@ -1026,6 +1034,7 @@ node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling 
 node test/labyrinth-run-test.mjs                           # whole Labyrinth runs: floors learned from recorded states, a run's rules, what takes you further
 node test/labyrinth-log-test.mjs                           # Labyrinth attempt log: won, lost, shrouded, the loadout chosen, the summary
 node test/labyrinth-skip-test.mjs                          # skip levels for the Labyrinth automation: the rule, the value, per room type
+node test/labyrinth-skill-loadouts-test.mjs                # Labyrinth: skilling rooms with the automation's / best loadout, the shop's combat upgrades
 MOBILE=1 node test/browser-test.mjs …                     # any browser test at iPhone size with a touch screen
 BROWSER_PATH=/path/to/chromium node test/skilling-browser-test.mjs /tmp  # any browser test in Chromium instead of Firefox
 ```

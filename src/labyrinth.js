@@ -61,23 +61,62 @@ export function slottedCrate(character, kind) {
     return null;
 }
 
-// The crate tiers in use: a setting is "slots" (what your Labyrinth slots hold), "none" or a tier.
+// The Labyrinth shop's combat upgrades: the level bought of each (characterInfo.labyrinth<Field>)
+// and what a level gives in every Labyrinth fight, as the game's own Labyrinth info shows them.
+export const SHOP_COMBAT = {
+    damage: { field: "CombatDamageLevel", typeHrid: "/buff_types/damage", ratio: true, label: "+1% damage" },
+    attackSpeed: { field: "AttackSpeedLevel", typeHrid: "/buff_types/attack_speed", ratio: true, label: "+1% attack speed" },
+    castSpeed: { field: "CastSpeedLevel", typeHrid: "/buff_types/cast_speed", ratio: false, label: "+1% cast speed" },
+    critRate: { field: "CriticalRateLevel", typeHrid: "/buff_types/critical_rate", ratio: false, label: "+1% critical rate" },
+};
+
+// The combat upgrades bought, from the character: { damage, attackSpeed, castSpeed, critRate } (only those above 0), or null.
+export function shopCombatLevels(character) {
+    const info = character?.characterInfo || {};
+    const out = {};
+    for (const [key, x] of Object.entries(SHOP_COMBAT)) {
+        const level = Math.round(Number(info[`labyrinth${x.field}`]) || 0);
+        if (level > 0) out[key] = level;
+    }
+    return Object.keys(out).length ? out : null;
+}
+
+const SHOP_COMBAT_MAX = 12;
+const SHOP_COMBAT_TOKENS = 40;
+const SHOP_STEP = 3;
+
+// The shop's combat upgrades as buffs: 1% a level each.
+export function shopCombatBuffs(shop) {
+    const buffs = [];
+    for (const [key, level] of Object.entries(shop || {})) {
+        const x = SHOP_COMBAT[key];
+        if (!x || !(level > 0)) continue;
+        const amount = 0.01 * level;
+        buffs.push({ uniqueHrid: `/buff_uniques/labyrinth_shop_${key}`, typeHrid: x.typeHrid, ratioBoost: x.ratio ? amount : 0, ratioBoostLevelBonus: 0, flatBoost: x.ratio ? 0 : amount, flatBoostLevelBonus: 0, duration: 0 });
+    }
+    return buffs;
+}
+
+// The crate tiers in use: a setting is "slots" (what your Labyrinth slots hold), "none" or a tier;
+// with the shop's combat upgrades as shop (from the character, else settings.labyShop – the Pi has no character).
 export function chosenCrates(settings, character) {
     const pick = (kind) => {
         const value = settings[kind === "coffee" ? "labyCoffee" : "labyFood"] || "slots";
         if (value === "slots") return slottedCrate(character, kind);
         return CRATE_TIERS.includes(value) ? value : null;
     };
-    return { coffee: pick("coffee"), food: pick("food") };
+    const shop = character ? shopCombatLevels(character) : settings.labyShop || null;
+    return { coffee: pick("coffee"), food: pick("food"), ...(shop ? { shop } : {}) };
 }
 
+// The buffs every Labyrinth fight starts with: the crates' and the shop's combat upgrades.
 export function crateBuffs(data, crates) {
     const buffs = [];
     for (const [kind, tier] of Object.entries(crates)) {
-        if (!tier) continue;
+        if (!tier || !CRATE_KINDS[kind]) continue;
         for (const buff of data.labyrinthCrateDetailMap?.[crateHrid(tier, kind)] || []) buffs.push({ ...buff, uniqueHrid: `${buff.uniqueHrid}#${kind}`, duration: 0 });
     }
-    return buffs;
+    return [...buffs, ...shopCombatBuffs(crates.shop)];
 }
 
 // Saved loadouts for the Labyrinth itself, if the character has any.
@@ -336,7 +375,7 @@ const SKILL_STEP = 5;
 const ABILITY_STEP = 5;
 const SKILL_LABEL = { stamina: "Stamina", intelligence: "Intelligence", attack: "Attack", melee: "Melee", defense: "Defense", ranged: "Ranged", magic: "Magic" };
 
-// Things to work on: the next crates, a few levels in each combat skill and in each
+// Things to work on: the next crates, a few levels of the shop's combat upgrades, a few levels in each combat skill and in each
 // ability the setup uses, and an ability you know in place of one it uses.
 export function improvementCandidates(profile, data, crates) {
     const list = [];
@@ -345,6 +384,15 @@ export function improvementCandidates(profile, data, crates) {
         for (const tier of CRATE_TIERS.slice(now + 1)) {
             list.push({ id: `crate:${kind}:${tier}`, kind: "crate", label: `${tier[0].toUpperCase() + tier.slice(1)} ${CRATE_KINDS[kind]}`, crates: { ...crates, [kind]: tier }, profile });
         }
+    }
+    // The Labyrinth shop's combat upgrades: a few levels more of each (40 tokens × the level bought next).
+    for (const [key, x] of Object.entries(SHOP_COMBAT)) {
+        const now = crates.shop?.[key] || 0;
+        const step = Math.min(SHOP_STEP, SHOP_COMBAT_MAX - now);
+        if (step <= 0) continue;
+        let tokens = 0;
+        for (let k = 1; k <= step; k++) tokens += SHOP_COMBAT_TOKENS * (now + k);
+        list.push({ id: `shop:${key}`, kind: "shop", tokens, label: `${x.label.replace("1%", `${step}%`)} (Labyrinth shop, ${tokens} tokens)`, crates: { ...crates, shop: { ...(crates.shop || {}), [key]: now + step } }, profile });
     }
     for (const skill of Object.keys(SKILL_LABEL)) {
         const changed = cloneProfile(profile);

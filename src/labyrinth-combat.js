@@ -6,7 +6,7 @@
 
 import { analyzeImprovements, analyzeLabyrinth, buildLoadout, yourStyle } from "./labyrinth.js";
 
-// request: { setups: [{ id, name, profile }], crates: { coffee, food }, settings: { accuracy, budget, spending }, buildFor?: [setup id] }
+// request: { setups: [{ id, name, profile }], crates: { coffee, food, shop? }, settings: { accuracy, budget, spending }, buildFor?: [setup id] }
 // onStage(stage, partial): called as each part is done, so what is ready can be kept.
 // onProgress(stage, done, total).
 export async function runLabyrinthCombat(pool, request, data, { enhanceCost = null, onStage = () => {}, onProgress = () => {} } = {}) {
@@ -17,6 +17,7 @@ export async function runLabyrinthCombat(pool, request, data, { enhanceCost = nu
         ...(request.settings || {}),
         labyCoffee: crates.coffee || "none",
         labyFood: crates.food || "none",
+        labyShop: crates.shop || null,
     };
     const out = { lab: null, improve: null, builds: [] };
 

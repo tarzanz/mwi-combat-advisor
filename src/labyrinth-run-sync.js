@@ -9,7 +9,7 @@ import { state } from "./game-state.js";
 import { slottedCrate } from "./labyrinth.js";
 import { lastLabyrinthCheck } from "./labyrinth-marks.js";
 import { PATIENCE, SKILLS, TIERS } from "./labyrinth-run.js";
-import { skillingWho } from "./labyrinth-skilling.js";
+import { skillLoadoutPick, skillingWhoWith } from "./labyrinth-skill-loadouts.js";
 import { onPiSync, piConfig, piStatus } from "./pi-sync.js";
 import { scriptVersion } from "./version-tag.js";
 
@@ -102,7 +102,8 @@ export function runRequest(settings) {
     const skills = {};
     const xp = {};
     for (const skill of SKILLS) {
-        const who = skillingWho(character, data, skill, null);
+        // With the best of your loadouts for the skill, as the skip levels and the automation's marks have it.
+        const who = skillingWhoWith(character, data, skill, null, skillLoadoutPick(character, data, skill, null).best.id);
         skills[skill] = { level: who.level, buffs: who.buffs, shop: who.shop };
         xp[skill] = (character.characterSkills || []).find((s) => s.skillHrid === `/skills/${skill}`)?.experience ?? null;
     }
