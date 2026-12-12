@@ -104,6 +104,13 @@ check("the run says its threads and saved its simulated rooms beside the charact
     check("built: the check's picks when nothing is marked", ids(buildsWanted(setups, lab, [], data)) === "7,9");
     check("built: a marked loadout stands in for the check's pick of its style, others stay", ids(buildsWanted(setups, lab, ["8"], data)) === "9,8", ids(buildsWanted(setups, lab, ["8"], data)));
     check("built: a pick that is marked itself stays", ids(buildsWanted(setups, lab, ["7", "8"], data)) === "7,9,8");
+    // The game's own Labyrinth loadouts count as marked: the plan's Magic (a combat loadout the
+    // check picked for one monster) isn't built next to "Magi (lab)" any more.
+    const { labyrinthLoadoutIdsOf } = await import("../src/labyrinth.js");
+    const character = { characterLoadoutMap: { 7: { name: "Magic", actionTypeHrid: "/action_types/combat" }, 8: { name: "Magi (lab)", actionTypeHrid: "/action_types/labyrinth" }, 11: { name: "Milking", actionTypeHrid: "/action_types/milking" } } };
+    const forPi = labyrinthLoadoutIdsOf(character, {});
+    check("built: a Labyrinth loadout is sent as marked, unmarked combat and skilling loadouts aren't", JSON.stringify(forPi) === '["8"]', JSON.stringify(forPi));
+    check("built: …so the check's Magic of the same style isn't built", ids(buildsWanted(setups, lab, forPi, data)) === "9,8");
     const builds = [{ setupId: "7", setupName: "Magic", style: "magic", build: { setup: { equipment: profile.equipment } } }, { setupId: "9", setupName: "Punch", style: "smash", build: { setup: { equipment: {} } } }];
     const own = labyrinthBuildFor(builds, "7", profile, data);
     const twin = labyrinthBuildFor(builds, "8", profile, data);

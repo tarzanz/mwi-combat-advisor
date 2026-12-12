@@ -17,7 +17,7 @@ import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
 import { LOADOUT_ROUNDS } from "./analysis.js";
 import { battleAbilityOrder, combatLoadouts, slotCounts } from "./profile.js";
-import { labyrinthBuildFor } from "./labyrinth.js";
+import { labyrinthBuildFor, labyrinthLoadoutIdsOf } from "./labyrinth.js";
 import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
@@ -296,10 +296,9 @@ function setPurpose(id, purpose) {
     g.deps.onPurpose?.();
 }
 
-// The ids of the combat loadouts marked for the Labyrinth (that still exist), for the Pi's builds.
+// The ids of the loadouts for the Labyrinth (that still exist), for the Pi's builds (labyrinthLoadoutIdsOf).
 export function labyrinthLoadoutIds(character = state.character) {
-    const map = purposes();
-    return combatLoadouts(character).filter((l) => map[l.id] === "labyrinth").map((l) => l.id);
+    return labyrinthLoadoutIdsOf(character, purposes());
 }
 
 // The Labyrinth build's triggers for an ability, while the box shows that build: for ▶ Fill in.

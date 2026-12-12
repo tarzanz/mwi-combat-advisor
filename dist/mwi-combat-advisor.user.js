@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.111.0
+// @version      0.111.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6618,7 +6618,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.111.0" : "dev";
+  var VERSION = true ? "0.111.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -11995,6 +11995,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   function labyrinthLoadouts(character) {
     return Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2?.actionTypeHrid === LABYRINTH).map(([id, l2]) => ({ ...l2, id: String(id) })).sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
   }
+  function labyrinthLoadoutIdsOf(character, purposes2 = {}) {
+    const marked = combatLoadouts(character).filter((l2) => purposes2[l2.id] === "labyrinth").map((l2) => l2.id);
+    return [.../* @__PURE__ */ new Set([...marked, ...labyrinthLoadouts(character).map((l2) => l2.id)])];
+  }
   function roomFighter(profile, data, crates) {
     const fighter = cloneProfile(profile);
     fighter.food = [];
@@ -12683,8 +12687,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.deps.onPurpose?.();
   }
   function labyrinthLoadoutIds(character = state.character) {
-    const map = purposes();
-    return combatLoadouts(character).filter((l2) => map[l2.id] === "labyrinth").map((l2) => l2.id);
+    return labyrinthLoadoutIdsOf(character, purposes());
   }
   function labyrinthTriggerAdvice(hrid) {
     const triggers = g3.laby?.setup?.abilityTriggers?.[hrid];
@@ -19659,7 +19662,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.111.0" : "dev";
+  var VERSION4 = true ? "0.111.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

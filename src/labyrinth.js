@@ -7,7 +7,7 @@
 
 import { abilityCandidates, abilityOrderCandidates, gearCandidates } from "./analysis.js";
 import { askPrice } from "./game-data.js";
-import { battleAbilityOrder, cloneProfile, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
+import { battleAbilityOrder, cloneProfile, combatLoadouts, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
 import { runCached } from "./sim-cache.js";
 import { abilityTriggers, cleanTriggers, mergeTelemetry, triggerChanges } from "./triggers.js";
 
@@ -86,6 +86,15 @@ export function labyrinthLoadouts(character) {
         .filter(([, l]) => l?.actionTypeHrid === LABYRINTH)
         .map(([id, l]) => ({ ...l, id: String(id) }))
         .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+}
+
+// The ids of the loadouts for the Labyrinth: the combat loadouts marked 🌀 (purposes: id ->
+// "labyrinth") and the game's own Labyrinth loadouts – those always are. Without the latter a
+// "Magi (lab)" Labyrinth loadout didn't count as the magic style's, and the ⚔ plan's Magic was
+// built every night too when the room check picked it for one monster.
+export function labyrinthLoadoutIdsOf(character, purposes = {}) {
+    const marked = combatLoadouts(character).filter((l) => purposes[l.id] === "labyrinth").map((l) => l.id);
+    return [...new Set([...marked, ...labyrinthLoadouts(character).map((l) => l.id)])];
 }
 
 // The character as it fights in a room: no food or drinks, the crates' buffs on top.
