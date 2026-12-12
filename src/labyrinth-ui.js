@@ -323,6 +323,8 @@ const OUTCOME = { win: "✅ won", loss: "✖ lost", shroud: "🌫 shrouded", cle
 function attemptName(a) {
     return a.type === "combat" ? monsterName(`/monsters/${a.what}`) : cap(a.what);
 }
+const xpText = (x) => (x >= 10000 ? `${(x / 1000).toFixed(1)}k` : String(Math.round(x)));
+
 export function attemptsHtml(summary, recent) {
     let html = "";
     if (!summary.length) {
@@ -331,11 +333,11 @@ export function attemptsHtml(summary, recent) {
     }
     const levels = (s) => (s.minLevel === null ? "–" : s.minLevel === s.maxLevel ? String(s.minLevel) : `${s.minLevel}–${s.maxLevel}`);
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Room levels tried">Level</th><th title="Fights or skilling tries (shrouds not counted)">Tries</th>
-      <th title="Share of the tries won">Won</th><th title="The advisor's average chance for those tries (combat: with the loadout the last check found best)">Advisor said</th><th title="Rooms shrouded">🌫</th></tr></thead><tbody>
+      <th title="Share of the tries won">Won</th><th title="The advisor's average chance for those tries (combat: with the loadout the last check found best)">Advisor said</th><th title="Rooms shrouded">🌫</th><th title="XP a cleared room gave, on average (in its skill; a combat room's in all its combat skills) – logged since v0.114.0">XP</th></tr></thead><tbody>
       ${summary.map((s) => `<tr><td>${esc(attemptName(s))}</td><td>${levels(s)}</td><td>${s.tries}</td><td>${s.won === null ? "–" : `${pctText(s.won)} <span class="mwia-dim">(${s.wins}/${s.tries})</span>`}</td>
-        <td>${s.predicted === null ? "–" : pctText(s.predicted)}</td><td>${s.shrouds || ""}</td></tr>`).join("")}</tbody></table>`;
+        <td>${s.predicted === null ? "–" : pctText(s.predicted)}</td><td>${s.shrouds || ""}</td><td>${s.xpPerWin === null ? "–" : xpText(s.xpPerWin)}</td></tr>`).join("")}</tbody></table>`;
     html += `<details class="mwia-skill-sec"><summary>The latest ${recent.length}</summary><ol class="mwia-plan">${recent
-        .map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · floor ${a.floor} · Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.loadout?.name ? ` · ${esc(a.loadout.name)}` : ""}${a.predicted ? ` · advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`)
+        .map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · floor ${a.floor} · Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.xp ? ` · +${xpText(Object.values(a.xp).reduce((sum, x) => sum + x, 0))} XP` : ""}${a.loadout?.name ? ` · ${esc(a.loadout.name)}` : ""}${a.predicted ? ` · advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`)
         .join("")}</ol></details>`;
     const tries = summary.reduce((sum, x) => sum + x.tries, 0);
     const wins = summary.reduce((sum, x) => sum + (x.wins || 0), 0);

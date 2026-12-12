@@ -4,7 +4,8 @@
 // And the game's Labyrinth states kept whole for the Pi (labyrinth-states.js).
 const stored = new Map();
 globalThis.localStorage = { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) };
-const { addAttempts, attemptSummary, attemptsForPi, attemptsSentToPi, failsOf, labyrinthAttempts, roomLoadoutId, roomOutcomes, slim } = await import("../src/labyrinth-log.js");
+const { addAttempts, attemptSummary, attemptsForPi, attemptsSentToPi, failsOf, labyrinthAttempts, roomLoadoutId, roomOutcomes, slim, startLabyrinthLog, xpFor, xpGains, xpOf } = await import("../src/labyrinth-log.js");
+const { installSocketHook } = await import("../src/game-state.js");
 const { recordState, statesForPi, statesSentToPi, stateContext } = await import("../src/labyrinth-states.js");
 
 let failures = 0;
@@ -95,6 +96,40 @@ check("slim: what the Pi took is kept in short, the rest whole", kept.find((a) =
 addAttempts([full("pc|x")], { fromPi: true });
 check("slim: another device's attempt from the Pi comes in short", labyrinthAttempts().find((a) => a.uid === "pc|x")?.slim === true && attemptsForPi().length === 1);
 check("slim: the summary is the same in short", JSON.stringify(attemptSummary([full("q")]).map(({ last, ...x }) => x)) === JSON.stringify(attemptSummary([slim(full("q"))]).map(({ last, ...x }) => x)));
+
+// ---------- XP per room ----------
+const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
+check("xp: every skill's experience, the gains only", JSON.stringify(xpOf({ characterSkills: [{ skillHrid: "/skills/milking", experience: 10 }, { skillHrid: "/skills/total_level", experience: 99 }] })) === '{"milking":10}'
+    && JSON.stringify(xpGains({ milking: 10, magic: 5 }, { milking: 25.5, magic: 5, cooking: 3 })) === '{"milking":15.5}');
+check("xp: a room's part – a skilling room its skill, a combat room its combat skills", JSON.stringify(xpFor({ type: "skilling", what: "milking" }, { milking: 5, magic: 2 })) === '{"milking":5}'
+    && same(xpFor({ type: "combat", what: "cyclops" }, { milking: 5, magic: 2, stamina: 1 }), { magic: 2, stamina: 1 }) && xpFor({ type: "skilling", what: "cooking" }, { milking: 5 }) === null);
+
+// The game's messages through the socket hook: XP before the room's state, and after it.
+const win = { WebSocket: class { constructor(url) { this.url = url; this.handlers = []; } addEventListener(t, fn) { this.handlers.push(fn); } } };
+installSocketHook(win);
+const socket = new win.WebSocket("wss://api.milkywayidle.com/ws");
+const send = (msg) => socket.handlers.forEach((fn) => fn({ data: JSON.stringify(msg) }));
+const skills = (milking, magic) => [{ skillHrid: "/skills/milking", level: 62, experience: milking }, { skillHrid: "/skills/magic", level: 69, experience: magic }, { skillHrid: "/skills/stamina", level: 50, experience: 1000 }];
+const run = (rooms) => ({ characterID: 1, isActive: true, currentFloor: 1, startedAt: "xp", shroudCount: 4, roomData: [rooms, [null, null]] });
+startLabyrinthLog({ predict: () => null });
+send({ type: "init_character_data", character: { id: 1 }, characterSkills: skills(100, 500), characterItems: [], characterSetting: {}, characterInfo: {}, labyrinth: run([cyclops(), milking()]) });
+// The milking room: its XP comes first, then the state with it cleared.
+send({ type: "skills_updated", endCharacterSkills: [{ skillHrid: "/skills/milking", level: 62, experience: 340 }] });
+send({ type: "labyrinth_updated", labyrinth: run([cyclops(), milking({ isCleared: true })]) });
+// The Cyclops: lost once (no XP), then won – its XP comes after the state.
+send({ type: "labyrinth_updated", labyrinth: run([cyclops({ failCount: 1 }), milking({ isCleared: true })]) });
+send({ type: "labyrinth_updated", labyrinth: run([cyclops({ failCount: 1, isCleared: true }), milking({ isCleared: true })]) });
+send({ type: "skills_updated", endCharacterSkills: [{ skillHrid: "/skills/magic", level: 69, experience: 620 }, { skillHrid: "/skills/stamina", level: 50, experience: 1040 }] });
+const ofRun = labyrinthAttempts().filter((a) => a.run === "xp");
+const milked = ofRun.find((a) => a.what === "milking");
+const won = ofRun.find((a) => a.what === "cyclops" && a.outcome === "win");
+const lost = ofRun.find((a) => a.what === "cyclops" && a.outcome === "loss");
+check("xp: XP that came before the room's state goes to that room", JSON.stringify(milked?.xp) === '{"milking":240}', JSON.stringify(milked));
+check("xp: XP that came after goes to the room just won (combat skills), not to the lost try", same(won?.xp, { magic: 120, stamina: 40 }) && !lost?.xp, JSON.stringify([won?.xp, lost?.xp]));
+const sum = attemptSummary(ofRun);
+check("xp: the summary's XP per cleared room", sum.find((x) => x.what === "milking")?.xpPerWin === 240 && sum.find((x) => x.what === "cyclops")?.xpPerWin === 160, JSON.stringify(sum.map((x) => [x.what, x.xpPerWin])));
+check("xp: kept in short", slim(won).xp?.magic === 120);
+check("xp: the states for the Pi carry every skill's XP", statesForPi().some((x) => x.xp?.milking === 340));
 
 if (failures) {
     console.log(`${failures} failed`);

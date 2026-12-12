@@ -53,10 +53,14 @@ function save() {
     }
 }
 
-// What you had: levels, the shop's upgrades, the Labyrinth settings, the supplies you hold.
+// What you had: levels and XP (to check the attempt log's XP against), the shop's upgrades, the Labyrinth settings, the supplies you hold.
 export function stateContext(character) {
     const levels = {};
-    for (const skill of character?.characterSkills || []) levels[skill.skillHrid.split("/").pop()] = skill.level;
+    const xp = {};
+    for (const skill of character?.characterSkills || []) {
+        levels[skill.skillHrid.split("/").pop()] = skill.level;
+        if (Number.isFinite(skill.experience)) xp[skill.skillHrid.split("/").pop()] = skill.experience;
+    }
     const shop = {};
     for (const [k, v] of Object.entries(character?.characterInfo || {})) if (/^labyrinth/.test(k) && (Number.isFinite(v) || typeof v === "string" || typeof v === "boolean")) shop[k.slice(9)] = v;
     const setting = {};
@@ -66,7 +70,7 @@ export function stateContext(character) {
         const name = String(item.itemHrid || "").split("/").pop();
         if (SUPPLY.test(name) && item.itemLocationHrid === "/item_locations/inventory") supplies[name] = (supplies[name] || 0) + (item.count || 0);
     }
-    return { levels, shop, setting, supplies };
+    return { levels, xp, shop, setting, supplies };
 }
 
 // Keeps a state of the Labyrinth for the Pi, unless it is the one kept last: whether it was new.

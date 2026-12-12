@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.113.0
+// @version      0.114.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1753,15 +1753,15 @@
       if (!best || score2(result) > score2(best) + 1e-12) best = result;
     }
     const worth2 = best.teas.map((hrid) => {
-      const without = evaluate(best.teas.filter((t5) => t5 !== hrid), score2);
-      return { itemHrid: hrid, gainPerDay: best.goldPerDay - without.goldPerDay, xpPerDay: best.xpPerDay - without.xpPerDay };
+      const without2 = evaluate(best.teas.filter((t5) => t5 !== hrid), score2);
+      return { itemHrid: hrid, gainPerDay: best.goldPerDay - without2.goldPerDay, xpPerDay: best.xpPerDay - without2.xpPerDay };
     });
     return { result: best, worth: worth2 };
   }
   var CHAIN_XP_VALUES = [0, 3, 10, 30, 100];
   var XP_PER_DAY = (r2) => r2.xpPerDay;
-  function focusScore(goldWeight, refs, xpOf = XP_PER_DAY) {
-    return (r2) => goldWeight * r2.goldPerDay / refs.gold + (1 - goldWeight) * xpOf(r2) / refs.xp;
+  function focusScore(goldWeight, refs, xpOf2 = XP_PER_DAY) {
+    return (r2) => goldWeight * r2.goldPerDay / refs.gold + (1 - goldWeight) * xpOf2(r2) / refs.xp;
   }
   function levelProgress(who, data, countLevels) {
     const table = data.levelExperienceTable;
@@ -1772,11 +1772,11 @@
     };
   }
   var coinsPerXp = (r2) => coinsPer(r2, XP_PER_DAY);
-  var coinsPer = (r2, xpOf) => r2.valid && xpOf(r2) > 0 ? -r2.goldPerDay / xpOf(r2) : Infinity;
-  function timeMoneyScore(goldWeight, refs, xpOf = XP_PER_DAY) {
+  var coinsPer = (r2, xpOf2) => r2.valid && xpOf2(r2) > 0 ? -r2.goldPerDay / xpOf2(r2) : Infinity;
+  function timeMoneyScore(goldWeight, refs, xpOf2 = XP_PER_DAY) {
     const costScale = Math.max(1e-9, Math.abs(Number.isFinite(refs.cost) ? refs.cost : 1));
     return (r2) => {
-      const xp = xpOf(r2);
+      const xp = xpOf2(r2);
       return xp > 0 && r2.valid !== false ? -(goldWeight * -r2.goldPerDay / xp / costScale + (1 - goldWeight) * refs.xp / xp) : -Infinity;
     };
   }
@@ -2303,7 +2303,7 @@
   }
   function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan: plan2 = null, goldWeight = 1, countLevels = false, leveling: levelingOptions2 = {} } = {}) {
     var _a;
-    const xpOf = levelProgress(who, data, countLevels);
+    const xpOf2 = levelProgress(who, data, countLevels);
     const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
     const alchemyOptions = { plusBuy: levelingOptions2.plusBuy, plusHeld: levelingOptions2.plusHeld };
     const finish2 = decomposeFinisher(who, data, market);
@@ -2341,17 +2341,17 @@
     };
     for (const { action, evaluate } of doable) {
       const own = skillRefs[_a = action.type] || (skillRefs[_a] = { gold: 1, xp: XP_FLOOR, cost: Infinity });
-      const gold = bestTeas(action, who, data, market, evaluate, leveling(action) ? (r2) => -coinsPer(r2, xpOf) : (r2) => r2.goldPerDay).result;
-      const xp = bestTeas(action, who, data, market, evaluate, xpOf).result;
+      const gold = bestTeas(action, who, data, market, evaluate, leveling(action) ? (r2) => -coinsPer(r2, xpOf2) : (r2) => r2.goldPerDay).result;
+      const xp = bestTeas(action, who, data, market, evaluate, xpOf2).result;
       const goldDay = gold.valid ? gold.goldPerDay * fillOf(gold) : 0;
-      const xpDay = xp.valid ? xpOf({ ...xp, xpPerDay: xp.xpPerDay * fillOf(xp) }) : 0;
+      const xpDay = xp.valid ? xpOf2({ ...xp, xpPerDay: xp.xpPerDay * fillOf(xp) }) : 0;
       for (const r2 of [refs, own]) {
         r2.gold = Math.max(r2.gold, goldDay);
         r2.xp = Math.max(r2.xp, xpDay);
-        if (leveling(action)) r2.cost = Math.min(r2.cost, coinsPer(gold, xpOf));
+        if (leveling(action)) r2.cost = Math.min(r2.cost, coinsPer(gold, xpOf2));
       }
     }
-    const scoreFor = (r2, type) => levelingList ? timeMoneyScore(weightOf(type), r2, xpOf) : focusScore(weightOf(type), r2, xpOf);
+    const scoreFor = (r2, type) => levelingList ? timeMoneyScore(weightOf(type), r2, xpOf2) : focusScore(weightOf(type), r2, xpOf2);
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = /* @__PURE__ */ new Map();
     const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions2.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
@@ -6626,7 +6626,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.113.0" : "dev";
+  var VERSION = true ? "0.114.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7921,22 +7921,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     const seeds = (n8) => Array.from({ length: n8 }, (_, i) => i);
     const drinks = profile.drinks.slice(0, slots.drinks);
     const food = profile.food.slice(0, slots.food);
-    const without = [];
+    const without2 = [];
     for (let i = 1; i <= slots.abilities; i++) {
       if (!profile.abilities[i]) continue;
       const variant = cloneProfile(profile);
       variant.abilities[i] = null;
-      without.push({ kind: "ability", index: i, profile: variant });
+      without2.push({ kind: "ability", index: i, profile: variant });
     }
     const removals = [...consumableCandidates(profile, "drinks", { onlyUseful: true }), ...consumableCandidates(profile, "food", { onlyUseful: true })].filter((c4) => c4.remove);
     const baseItem2 = { profile, seeds: seeds(settings2.seeds * BASE_SEED_FACTOR) };
-    const first = [baseItem2, ...[...without, ...removals].map((c4) => ({ profile: c4.profile, seeds: seeds(settings2.seeds) }))];
+    const first = [baseItem2, ...[...without2, ...removals].map((c4) => ({ profile: c4.profile, seeds: seeds(settings2.seeds) }))];
     const firstRuns = first.reduce((sum, item) => sum + item.seeds.length, 0);
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings2.hours, (done2) => onProgress?.(done2, planned));
     const base = summarize3(baseRuns, zone.tier, profile);
     const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot });
-    const scored = [...without, ...removals].map((c4, i) => ({ ...c4, score: score(summarize3(stepOne[i], zone.tier, c4.profile), goal), runs: stepOne[i] }));
+    const scored = [...without2, ...removals].map((c4, i) => ({ ...c4, score: score(summarize3(stepOne[i], zone.tier, c4.profile), goal), runs: stepOne[i] }));
     const weakest = (pick3) => scored.filter(pick3).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c4) => c4.kind === "ability");
     const drink = weakest((c4) => c4.kind === "drinks");
@@ -9398,7 +9398,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function stateContext(character) {
     const levels2 = {};
-    for (const skill of character?.characterSkills || []) levels2[skill.skillHrid.split("/").pop()] = skill.level;
+    const xp = {};
+    for (const skill of character?.characterSkills || []) {
+      levels2[skill.skillHrid.split("/").pop()] = skill.level;
+      if (Number.isFinite(skill.experience)) xp[skill.skillHrid.split("/").pop()] = skill.experience;
+    }
     const shop = {};
     for (const [k, v] of Object.entries(character?.characterInfo || {})) if (/^labyrinth/.test(k) && (Number.isFinite(v) || typeof v === "string" || typeof v === "boolean")) shop[k.slice(9)] = v;
     const setting = {};
@@ -9408,7 +9412,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const name = String(item.itemHrid || "").split("/").pop();
       if (SUPPLY.test(name) && item.itemLocationHrid === "/item_locations/inventory") supplies[name] = (supplies[name] || 0) + (item.count || 0);
     }
-    return { levels: levels2, shop, setting, supplies };
+    return { levels: levels2, xp, shop, setting, supplies };
   }
   function recordState(labyrinth, character, late = false, now2 = Date.now()) {
     if (!labyrinth || typeof labyrinth !== "object") return false;
@@ -9444,7 +9448,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SKILLING = "/labyrinth_room_types/skilling";
   var FAIL = /fail/i;
   var REFRESH_MS = 2e3;
-  var g2 = { log: null, prev: void 0, predict: null, timer: null, listeners: /* @__PURE__ */ new Set() };
+  var g2 = { log: null, prev: void 0, predict: null, timer: null, listeners: /* @__PURE__ */ new Set(), xp: { base: null, pending: null, recent: [] } };
   function failsOf(room) {
     let n8 = 0;
     for (const [k, v] of Object.entries(room || {})) if (FAIL.test(k) && Number.isFinite(v)) n8 += v;
@@ -9580,6 +9584,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
       predicted: p2 ? { win: p2.win, how: p2.how, ...p2.forChosen !== void 0 ? { forChosen: p2.forChosen } : {} } : null,
       run: a.run ?? null,
+      ...a.xp ? { xp: a.xp } : {},
       slim: true
     };
   }
@@ -9652,6 +9657,81 @@ i.mwia-history-bid { background: #7ee2b0; }
       save4();
     }
   }
+  var XP_MATCH_MS = 2e4;
+  function xpOf(character) {
+    const out = {};
+    for (const s4 of character?.characterSkills || []) {
+      const name = String(s4.skillHrid || "").split("/").pop();
+      if (name && name !== "total_level" && Number.isFinite(s4.experience)) out[name] = s4.experience;
+    }
+    return out;
+  }
+  function xpGains(before, after) {
+    const out = {};
+    for (const [skill, x] of Object.entries(after || {})) {
+      const gain = x - (before?.[skill] ?? x);
+      if (gain > 0) out[skill] = Math.round(gain * 10) / 10;
+    }
+    return out;
+  }
+  function xpFor(attempt4, gains) {
+    const skills = attempt4.type === "skilling" ? [attempt4.what] : COMBAT_SKILLS;
+    const out = {};
+    for (const skill of skills) if (gains?.[skill] > 0) out[skill] = gains[skill];
+    return Object.keys(out).length ? out : null;
+  }
+  var addXp = (a, b) => {
+    const out = { ...a || {} };
+    for (const [k, v] of Object.entries(b || {})) out[k] = Math.round(((out[k] || 0) + v) * 10) / 10;
+    return out;
+  };
+  var without = (gains, taken) => {
+    const out = {};
+    for (const [k, v] of Object.entries(gains || {})) if (!(k in taken)) out[k] = v;
+    return Object.keys(out).length ? out : null;
+  };
+  function giveXp(attempt4, gains) {
+    const part2 = xpFor(attempt4, gains);
+    if (!part2) return gains;
+    attempt4.xp = addXp(attempt4.xp, part2);
+    return without(gains, part2);
+  }
+  function xpToNew(found, now2) {
+    const pending2 = g2.xp.pending;
+    if (pending2 && now2 - pending2.at <= XP_MATCH_MS) {
+      let left = pending2.gains;
+      for (const a of [...found].sort((x, y) => (y.outcome === "win") - (x.outcome === "win"))) if (left && a.outcome !== "shroud" && !a.late) left = giveXp(a, left);
+      g2.xp.pending = left ? { gains: left, at: pending2.at } : null;
+    } else g2.xp.pending = null;
+    g2.xp.recent = found.filter((a) => !a.late && a.outcome !== "shroud").map((a) => a.uid);
+    g2.xp.recentAt = now2;
+  }
+  function onSkills() {
+    const now2 = xpOf(state.character);
+    const base = g2.xp.base;
+    g2.xp.base = now2;
+    if (!base || !state.labyrinth?.isActive) return;
+    let gains = xpGains(base, now2);
+    if (!Object.keys(gains).length) return;
+    const at2 = Date.now();
+    if (g2.xp.recent.length && at2 - g2.xp.recentAt <= XP_MATCH_MS) {
+      const L3 = log();
+      const unsent = new Set(L3.unsent);
+      const recent = L3.list.filter((a) => g2.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
+      let changed3 = false;
+      for (const a of recent) {
+        if (!gains) break;
+        const before = gains;
+        gains = giveXp(a, gains);
+        changed3 || (changed3 = gains !== before);
+      }
+      if (changed3) {
+        save4();
+        for (const fn of g2.listeners) fn();
+      }
+    }
+    if (gains) g2.xp.pending = { gains: addXp(g2.xp.pending && at2 - g2.xp.pending.at <= XP_MATCH_MS ? g2.xp.pending.gains : null, gains), at: at2 };
+  }
   function loadPrev() {
     if (g2.prev === void 0) {
       try {
@@ -9675,7 +9755,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (prev?.labyrinth && labyrinth) {
       const now2 = Date.now();
       const found = roomOutcomes(prev.labyrinth, labyrinth).map((x) => record(x, prev, now2, late));
-      if (found.length) addAttempts(found);
+      if (found.length) {
+        xpToNew(found, now2);
+        addAttempts(found);
+      }
     }
     keepPrev(labyrinth?.isActive && Array.isArray(labyrinth.roomData) ? snapshot(labyrinth, state.character) : null);
   }
@@ -9695,14 +9778,20 @@ i.mwia-history-bid { background: #7ee2b0; }
     onStateChange((type) => {
       try {
         if (type === "init_character_data" || type === "labyrinth_updated") recordState(state.labyrinth, state.character, type === "init_character_data");
-        if (type === "init_character_data") onLabyrinth(state.labyrinth, true);
-        else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
-        else if (state.labyrinth?.isActive) refreshSoon();
+        if (type === "init_character_data") {
+          g2.xp = { base: xpOf(state.character), pending: null, recent: [] };
+          onLabyrinth(state.labyrinth, true);
+        } else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
+        else {
+          if (type === "skills_updated" || type === "action_completed") onSkills();
+          if (state.labyrinth?.isActive) refreshSoon();
+        }
       } catch (error) {
         console.warn("[MWI Advisor] labyrinth log", error);
       }
     });
     if (state.character) {
+      g2.xp.base = xpOf(state.character);
       recordState(state.labyrinth, state.character, true);
       onLabyrinth(state.labyrinth, true);
     }
@@ -9712,7 +9801,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const by = /* @__PURE__ */ new Map();
     for (const a of list) {
       const k = `${a.type}|${a.what}`;
-      const s4 = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0 };
+      const s4 = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0, xp: 0, xpN: 0 };
+      if (a.outcome === "win" && a.xp) {
+        s4.xp += Object.values(a.xp).reduce((sum, x) => sum + x, 0);
+        s4.xpN++;
+      }
       if (a.outcome === "loss") s4.losses++;
       else if (a.outcome === "win") s4.wins++;
       else s4.shrouds++;
@@ -9727,7 +9820,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       s4.last = Math.max(s4.last, a.at);
       by.set(k, s4);
     }
-    return [...by.values()].map((s4) => ({ ...s4, won: s4.tries ? s4.wins / s4.tries : null, predicted: s4.predictedN ? s4.predicted / s4.predictedN : null, minLevel: s4.levels.length ? Math.min(...s4.levels) : null, maxLevel: s4.levels.length ? Math.max(...s4.levels) : null })).sort((a, b) => b.tries - a.tries || b.last - a.last);
+    return [...by.values()].map((s4) => ({ ...s4, xpPerWin: s4.xpN ? s4.xp / s4.xpN : null, won: s4.tries ? s4.wins / s4.tries : null, predicted: s4.predictedN ? s4.predicted / s4.predictedN : null, minLevel: s4.levels.length ? Math.min(...s4.levels) : null, maxLevel: s4.levels.length ? Math.max(...s4.levels) : null })).sort((a, b) => b.tries - a.tries || b.last - a.last);
   }
 
   // src/prefs.js
@@ -12415,9 +12508,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     ];
     start2.abilities.forEach((entry, index) => {
       if (!entry || index === 0) return;
-      const without = cloneProfile(start2);
-      without.abilities[index] = null;
-      candidates.push({ kind: "drop", slot: "ability" + index, hrid: entry.hrid, cost: 0, owned: true, profile: without });
+      const without2 = cloneProfile(start2);
+      without2.abilities[index] = null;
+      candidates.push({ kind: "drop", slot: "ability" + index, hrid: entry.hrid, cost: 0, owned: true, profile: without2 });
     });
     if (start2.abilities.slice(1).filter(Boolean).length > 1) {
       const bare = cloneProfile(start2);
@@ -17116,6 +17209,7 @@ ${triggerWindowReport()}`, false);
   function attemptName(a) {
     return a.type === "combat" ? monsterName(`/monsters/${a.what}`) : cap4(a.what);
   }
+  var xpText2 = (x) => x >= 1e4 ? `${(x / 1e3).toFixed(1)}k` : String(Math.round(x));
   function attemptsHtml(summary2, recent) {
     let html = "";
     if (!summary2.length) {
@@ -17124,10 +17218,10 @@ ${triggerWindowReport()}`, false);
     }
     const levels2 = (s4) => s4.minLevel === null ? "\u2013" : s4.minLevel === s4.maxLevel ? String(s4.minLevel) : `${s4.minLevel}\u2013${s4.maxLevel}`;
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Room levels tried">Level</th><th title="Fights or skilling tries (shrouds not counted)">Tries</th>
-      <th title="Share of the tries won">Won</th><th title="The advisor's average chance for those tries (combat: with the loadout the last check found best)">Advisor said</th><th title="Rooms shrouded">\u{1F32B}</th></tr></thead><tbody>
+      <th title="Share of the tries won">Won</th><th title="The advisor's average chance for those tries (combat: with the loadout the last check found best)">Advisor said</th><th title="Rooms shrouded">\u{1F32B}</th><th title="XP a cleared room gave, on average (in its skill; a combat room's in all its combat skills) \u2013 logged since v0.114.0">XP</th></tr></thead><tbody>
       ${summary2.map((s4) => `<tr><td>${esc(attemptName(s4))}</td><td>${levels2(s4)}</td><td>${s4.tries}</td><td>${s4.won === null ? "\u2013" : `${pctText(s4.won)} <span class="mwia-dim">(${s4.wins}/${s4.tries})</span>`}</td>
-        <td>${s4.predicted === null ? "\u2013" : pctText(s4.predicted)}</td><td>${s4.shrouds || ""}</td></tr>`).join("")}</tbody></table>`;
-    html += `<details class="mwia-skill-sec"><summary>The latest ${recent.length}</summary><ol class="mwia-plan">${recent.map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} \xB7 floor ${a.floor} \xB7 Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.loadout?.name ? ` \xB7 ${esc(a.loadout.name)}` : ""}${a.predicted ? ` \xB7 advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`).join("")}</ol></details>`;
+        <td>${s4.predicted === null ? "\u2013" : pctText(s4.predicted)}</td><td>${s4.shrouds || ""}</td><td>${s4.xpPerWin === null ? "\u2013" : xpText2(s4.xpPerWin)}</td></tr>`).join("")}</tbody></table>`;
+    html += `<details class="mwia-skill-sec"><summary>The latest ${recent.length}</summary><ol class="mwia-plan">${recent.map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} \xB7 floor ${a.floor} \xB7 Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.xp ? ` \xB7 +${xpText2(Object.values(a.xp).reduce((sum, x) => sum + x, 0))} XP` : ""}${a.loadout?.name ? ` \xB7 ${esc(a.loadout.name)}` : ""}${a.predicted ? ` \xB7 advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`).join("")}</ol></details>`;
     const tries = summary2.reduce((sum, x) => sum + x.tries, 0);
     const wins = summary2.reduce((sum, x) => sum + (x.wins || 0), 0);
     return labySection("attempts", "Your attempts", `${tries} tr${tries === 1 ? "y" : "ies"} logged, ${tries ? pctText(wins / tries) : "\u2013"} won`, html);
@@ -19874,7 +19968,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.113.0" : "dev";
+  var VERSION4 = true ? "0.114.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

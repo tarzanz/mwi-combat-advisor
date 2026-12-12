@@ -699,14 +699,17 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     run's crates, the shop's upgrades and the chance the advisor gave the room (combat: from the last *Check the
     rooms*, with the loadout it found best – `forChosen` says whether that was the one chosen; skilling: worked out).
     What you have is taken 2 s after anything changes, so an attempt keeps what you had just before it. Rooms that
-    changed while the game was closed are found on the next login, marked *late*. The tab sums it up per monster or
-    skill – tries, the share won, what the advisor said – with the latest 15; the 📋 export has it too. Kept in this
+    changed while the game was closed are found on the next login, marked *late*. Since v0.114.0 an attempt also
+    keeps the **XP** its room gave (`xp`: per skill – a skilling room's skill, a combat room's combat skills): the game
+    sends it in its own message a little before or after the room's state, and it goes to the room it fits (not
+    for late rooms). The tab sums it up per monster or
+    skill – tries, the share won, what the advisor said, the XP a cleared room gave on average – with the latest 15; the 📋 export has it too. Kept in this
     browser (the newest 600) and, when your Pi takes them (`MWIA_ORDERS=1`), sent there and shared between your
     devices; once the Pi has one, the browser keeps it in short (room, outcome, levels, the loadout's name, the
     advisor's chance) – the gear, shop and crates stay on the Pi, so the log doesn't fill the phone's storage. A cleared room the game sends without its monster or skill counts as won, as the room it was.
   - **The run itself, for your Pi** – every state of the Labyrinth the game sends (each floor's rooms as they come
     into sight, are failed and cleared, the supplies left) goes to your Pi whole, a few seconds after it changes,
-    with your levels, the shop's upgrades, the Labyrinth settings and the torches, shrouds, beacons and crates you
+    with your levels and every skill's XP, the shop's upgrades, the Labyrinth settings and the torches, shrouds, beacons and crates you
     hold. It is what *How far do you get?* learns the floors from – room levels per floor, how often each room type
     comes.
     Each state is kept once and waits in this browser (up to about 800 kB) until the Pi has it.
@@ -1032,7 +1035,7 @@ node test/labyrinth-browser-test.mjs /tmp                 # Labyrinth tab: loado
 node test/loadout-advice-browser-test.mjs /tmp            # Loadouts panel: the next fight's loadout simulated, marks, 🛒 8 h / 24 h
 node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling rooms: exact clear chance against a simulation
 node test/labyrinth-run-test.mjs                           # whole Labyrinth runs: floors learned from recorded states, a run's rules, what takes you further
-node test/labyrinth-log-test.mjs                           # Labyrinth attempt log: won, lost, shrouded, the loadout chosen, the summary
+node test/labyrinth-log-test.mjs                           # Labyrinth attempt log: won, lost, shrouded, the loadout chosen, the XP, the summary
 node test/labyrinth-skip-test.mjs                          # skip levels for the Labyrinth automation: the rule, the value, per room type
 node test/labyrinth-skill-loadouts-test.mjs                # Labyrinth: skilling rooms with the automation's / best loadout, the shop's combat upgrades
 MOBILE=1 node test/browser-test.mjs …                     # any browser test at iPhone size with a touch screen

@@ -20,7 +20,7 @@ const SKILLING = "/labyrinth_room_types/skilling";
 const FAIL = /fail/i;
 const REFRESH_MS = 2000;
 
-const g = { log: null, prev: undefined, predict: null, timer: null, listeners: new Set() };
+const g = { log: null, prev: undefined, predict: null, timer: null, listeners: new Set(), xp: { base: null, pending: null, recent: [] } };
 
 // ---------- the rooms' changes ----------
 
@@ -177,6 +177,7 @@ export function slim(a) {
         loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
         predicted: p ? { win: p.win, how: p.how, ...(p.forChosen !== undefined ? { forChosen: p.forChosen } : {}) } : null,
         run: a.run ?? null,
+        ...(a.xp ? { xp: a.xp } : {}),
         slim: true,
     };
 }
@@ -260,6 +261,101 @@ export function attemptsFromPi(wire) {
     }
 }
 
+// ---------- XP ----------
+// The game sends a room's XP in its own message (skills_updated), a little before or after
+// the Labyrinth's state that shows the room cleared. XP that comes first waits (pending) for
+// the room it fits; XP that comes after goes to the room just logged that it fits – a
+// skilling room's skill, or a combat room's combat skills. Within a run nothing else gives XP.
+
+const XP_MATCH_MS = 20000;
+
+// Every skill's experience: { skill: experience }.
+export function xpOf(character) {
+    const out = {};
+    for (const s of character?.characterSkills || []) {
+        const name = String(s.skillHrid || "").split("/").pop();
+        if (name && name !== "total_level" && Number.isFinite(s.experience)) out[name] = s.experience;
+    }
+    return out;
+}
+
+// What went up between two such: { skill: XP gained } (only gains).
+export function xpGains(before, after) {
+    const out = {};
+    for (const [skill, x] of Object.entries(after || {})) {
+        const gain = x - (before?.[skill] ?? x);
+        if (gain > 0) out[skill] = Math.round(gain * 10) / 10;
+    }
+    return out;
+}
+
+// The part of some gains that an attempt's room gives XP in (null: none of it).
+export function xpFor(attempt, gains) {
+    const skills = attempt.type === "skilling" ? [attempt.what] : COMBAT_SKILLS;
+    const out = {};
+    for (const skill of skills) if (gains?.[skill] > 0) out[skill] = gains[skill];
+    return Object.keys(out).length ? out : null;
+}
+
+const addXp = (a, b) => {
+    const out = { ...(a || {}) };
+    for (const [k, v] of Object.entries(b || {})) out[k] = Math.round(((out[k] || 0) + v) * 10) / 10;
+    return out;
+};
+const without = (gains, taken) => {
+    const out = {};
+    for (const [k, v] of Object.entries(gains || {})) if (!(k in taken)) out[k] = v;
+    return Object.keys(out).length ? out : null;
+};
+
+// Gives an attempt the XP that fits it, out of the gains: what is left.
+function giveXp(attempt, gains) {
+    const part = xpFor(attempt, gains);
+    if (!part) return gains;
+    attempt.xp = addXp(attempt.xp, part);
+    return without(gains, part);
+}
+
+// New attempts: the XP that came before them (pending) goes to the first that fits – a won room before a lost one.
+function xpToNew(found, now) {
+    const pending = g.xp.pending;
+    if (pending && now - pending.at <= XP_MATCH_MS) {
+        let left = pending.gains;
+        for (const a of [...found].sort((x, y) => (y.outcome === "win") - (x.outcome === "win"))) if (left && a.outcome !== "shroud" && !a.late) left = giveXp(a, left);
+        g.xp.pending = left ? { gains: left, at: pending.at } : null;
+    } else g.xp.pending = null;
+    g.xp.recent = found.filter((a) => !a.late && a.outcome !== "shroud").map((a) => a.uid);
+    g.xp.recentAt = now;
+}
+
+// Your skills changed: in a run, the XP goes to the room just logged that it fits, else waits for its room.
+function onSkills() {
+    const now = xpOf(state.character);
+    const base = g.xp.base;
+    g.xp.base = now;
+    if (!base || !state.labyrinth?.isActive) return;
+    let gains = xpGains(base, now);
+    if (!Object.keys(gains).length) return;
+    const at = Date.now();
+    if (g.xp.recent.length && at - g.xp.recentAt <= XP_MATCH_MS) {
+        const L = log();
+        const unsent = new Set(L.unsent);
+        const recent = L.list.filter((a) => g.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
+        let changed = false;
+        for (const a of recent) {
+            if (!gains) break;
+            const before = gains;
+            gains = giveXp(a, gains);
+            changed ||= gains !== before;
+        }
+        if (changed) {
+            save();
+            for (const fn of g.listeners) fn();
+        }
+    }
+    if (gains) g.xp.pending = { gains: addXp(g.xp.pending && at - g.xp.pending.at <= XP_MATCH_MS ? g.xp.pending.gains : null, gains), at };
+}
+
 // ---------- listening ----------
 
 function loadPrev() {
@@ -288,7 +384,10 @@ function onLabyrinth(labyrinth, late) {
     if (prev?.labyrinth && labyrinth) {
         const now = Date.now();
         const found = roomOutcomes(prev.labyrinth, labyrinth).map((x) => record(x, prev, now, late));
-        if (found.length) addAttempts(found);
+        if (found.length) {
+            xpToNew(found, now);
+            addAttempts(found);
+        }
     }
     keepPrev(labyrinth?.isActive && Array.isArray(labyrinth.roomData) ? snapshot(labyrinth, state.character) : null);
 }
@@ -315,14 +414,20 @@ export function startLabyrinthLog(deps) {
         try {
             // The state itself, whole, for the Pi (labyrinth-states.js).
             if (type === "init_character_data" || type === "labyrinth_updated") recordState(state.labyrinth, state.character, type === "init_character_data");
-            if (type === "init_character_data") onLabyrinth(state.labyrinth, true);
-            else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
-            else if (state.labyrinth?.isActive) refreshSoon();
+            if (type === "init_character_data") {
+                g.xp = { base: xpOf(state.character), pending: null, recent: [] };
+                onLabyrinth(state.labyrinth, true);
+            } else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
+            else {
+                if (type === "skills_updated" || type === "action_completed") onSkills();
+                if (state.labyrinth?.isActive) refreshSoon();
+            }
         } catch (error) {
             console.warn("[MWI Advisor] labyrinth log", error);
         }
     });
     if (state.character) {
+        g.xp.base = xpOf(state.character);
         recordState(state.labyrinth, state.character, true);
         onLabyrinth(state.labyrinth, true);
     }
@@ -339,7 +444,12 @@ export function attemptSummary(list = labyrinthAttempts()) {
     const by = new Map();
     for (const a of list) {
         const k = `${a.type}|${a.what}`;
-        const s = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0 };
+        const s = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0, xp: 0, xpN: 0 };
+        // XP per room cleared: logged since v0.114.0.
+        if (a.outcome === "win" && a.xp) {
+            s.xp += Object.values(a.xp).reduce((sum, x) => sum + x, 0);
+            s.xpN++;
+        }
         if (a.outcome === "loss") s.losses++;
         else if (a.outcome === "win") s.wins++;
         else s.shrouds++;
@@ -355,6 +465,6 @@ export function attemptSummary(list = labyrinthAttempts()) {
         by.set(k, s);
     }
     return [...by.values()]
-        .map((s) => ({ ...s, won: s.tries ? s.wins / s.tries : null, predicted: s.predictedN ? s.predicted / s.predictedN : null, minLevel: s.levels.length ? Math.min(...s.levels) : null, maxLevel: s.levels.length ? Math.max(...s.levels) : null }))
+        .map((s) => ({ ...s, xpPerWin: s.xpN ? s.xp / s.xpN : null, won: s.tries ? s.wins / s.tries : null, predicted: s.predictedN ? s.predicted / s.predictedN : null, minLevel: s.levels.length ? Math.min(...s.levels) : null, maxLevel: s.levels.length ? Math.max(...s.levels) : null }))
         .sort((a, b) => b.tries - a.tries || b.last - a.last);
 }
