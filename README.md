@@ -777,7 +777,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   When the game confirms that the action reached the queue, the next stop opens. If nothing arrives (full queue), it
   waits and says so. Progress survives a reload. Raw materials you have the level to gather (foraging, woodcutting,
   milking) become stops of their own at the start, enough actions that the average yield plus a margin covers the need
-  about nine times in ten; *buy instead* / *gather* switches each one. The panel also lists the materials left to buy
+  about nine times in ten – the yield with your gathering bonuses and the teas in your slots (Gathering Tea, community
+  and house buffs, Processing), and production counted with your Gourmet the same way (before v0.118.0 both on the
+  base drops, which queued ~50 % too much gathering); *buy instead* / *gather* switches each one. The panel also lists the materials left to buy
   (with a 🛒 button for the 🛒 cart) and warns where your skill level is too low. Inputs are counted without Artisan Tea, so you may
   end up with a little spare material.
 - **Material costs** – in the MWITools planning tab, every step-2 row shows what the item costs to *Buy*, to make in

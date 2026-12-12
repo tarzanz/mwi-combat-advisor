@@ -8,6 +8,7 @@ import { onStateChange, state } from "./game-state.js";
 import { esc } from "./format.js";
 import { addToCart } from "./mwitools-cart.js";
 import { buildTrain, inventoryCounts, readPlanningTab, toBuy, trainStops } from "./plan-train.js";
+import { actionYield, skillingCharacter } from "./skilling.js";
 import { findActionPanel, navDiagnostics, openAction, setReactInput } from "./game-nav.js";
 import { enableTapTips, isNarrow } from "./touch.js";
 import { showPlanCosts } from "./plan-costs-ui.js";
@@ -87,7 +88,15 @@ export async function startTrain(plan) {
         for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels[room.houseRoomHrid] = room.level;
         const skills = {};
         for (const skill of state.character.characterSkills || []) skills[skill.skillHrid] = skill.level;
-        const train = buildTrain(plan, data, { owned: inventoryCounts(state.items), houseLevels, skills });
+        // Counted with your buffs and the teas in your slots now (Gathering Tea, Gourmet, Processing).
+        let yields = null;
+        try {
+            const who = skillingCharacter(state.character, state.items, data);
+            yields = (action, itemHrid) => actionYield(action, itemHrid, who, data);
+        } catch {
+            // without your buffs: the base drops (more than you need)
+        }
+        const train = buildTrain(plan, data, { owned: inventoryCounts(state.items), houseLevels, skills, yields });
         if (plan.title) train.title = plan.title;
         t.train = { ...train, made: train.stops, index: 0 };
         t.train.stops = trainStops(t.train);

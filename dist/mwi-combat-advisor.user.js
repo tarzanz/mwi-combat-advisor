@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.117.1
+// @version      0.118.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1729,6 +1729,14 @@
       warnings,
       buffsKnown: !!who.buffs
     };
+  }
+  function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
+    const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
+    const fraction = (type) => buff(type).flat + buff(type).ratio;
+    const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));
+    const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
+    const keep4 = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
+    return { quantity, keep: keep4 };
   }
   function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
     const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
@@ -6656,7 +6664,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.117.1" : "dev";
+  var VERSION = true ? "0.118.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -11198,6 +11206,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     while (count4 * mean - SAFETY_Z2 * Math.sqrt(count4 * variance) < need - 1e-9) count4++;
     return count4;
   }
+  function makeCount(need, perAction, quantity = 0) {
+    const mean = perAction * (1 + quantity);
+    const chance = quantity - Math.floor(quantity);
+    let count4 = Math.max(0, Math.ceil(need / mean - 1e-9));
+    while (count4 > 0 && count4 * mean - SAFETY_Z2 * perAction * Math.sqrt(count4 * chance * (1 - chance)) < need - 1e-9) count4++;
+    return count4;
+  }
   function inputsOf(action) {
     const inputs = (action.inputItems || []).map((input) => ({ hrid: input.itemHrid, count: input.count }));
     if (action.upgradeItemHrid) inputs.push({ hrid: action.upgradeItemHrid, count: 1 });
@@ -11223,7 +11238,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return { demand, titles };
   }
-  function resolve(goalItems, produced, actions2, owned, name) {
+  function resolve(goalItems, produced, actions2, owned, name, quantityOf = () => 0) {
     const demand = new Map(goalItems);
     const add2 = (hrid, count4) => demand.set(hrid, (demand.get(hrid) || 0) + count4);
     const order = [];
@@ -11245,14 +11260,15 @@ i.mwia-history-bid { background: #7ee2b0; }
         const action = actions2.get(hrid);
         const perAction = action.outputItems[0].count || 1;
         row2.action = action;
-        row2.count = Math.ceil(need / perAction - 1e-9);
+        row2.quantity = quantityOf(action, hrid);
+        row2.count = makeCount(need, perAction, row2.quantity);
         for (const input of inputsOf(action)) add2(input.hrid, row2.count * input.count);
       }
       rows.set(hrid, row2);
     }
     return { order, rows };
   }
-  function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels: houseLevels2 = {}, skills = {} }) {
+  function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels: houseLevels2 = {}, skills = {}, yields = null }) {
     const actions2 = productionActions(data);
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const warnings = [];
@@ -11262,7 +11278,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (policy === "mixed") warnings.push(`${name(hrid)} has different choices per goal; the train makes all of it.`);
       if (PRODUCE.has(policy) && !actions2.has(hrid)) warnings.push(`${name(hrid)} has no production action; get it yourself.`);
     }
-    const { order, rows } = resolve(demand, produced, actions2, owned, name);
+    const { order, rows } = resolve(demand, produced, actions2, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0);
     const height = /* @__PURE__ */ new Map();
     const heightOf = (hrid) => {
       if (height.has(hrid)) return height.get(hrid);
@@ -11282,7 +11298,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         skill: row2.action.type.split("/").pop(),
         category: row2.action.category,
         count: row2.count,
-        output: row2.count * (row2.action.outputItems[0].count || 1),
+        output: Math.round(row2.count * (row2.action.outputItems[0].count || 1) * (1 + (row2.quantity || 0))),
         need: row2.need,
         levelRequired: required?.level || 0,
         level: skills[required?.skillHrid] ?? null,
@@ -11293,7 +11309,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const shortages = order.map((hrid) => rows.get(hrid)).filter((row2) => !row2.action && row2.need > 0).map((row2) => ({ itemHrid: row2.hrid, name: row2.name, need: Math.ceil(row2.need - 1e-9), buy: policies.get(row2.hrid) === "buy" }));
     const sources = gatheringSources(data);
     const gather = shortages.filter((shortage) => sources.has(shortage.itemHrid)).map((shortage) => {
-      const { action, mean, variance } = sources.get(shortage.itemHrid);
+      const { action, mean: base, variance: baseVariance } = sources.get(shortage.itemHrid);
+      const y = yields?.(action, shortage.itemHrid);
+      const scale = y ? (1 + y.quantity) * y.keep : 1;
+      const mean = base * scale;
+      const variance = baseVariance * scale * scale;
       const required = action.levelRequirement;
       const level = skills[required?.skillHrid] ?? null;
       const count4 = gatherCount(shortage.need, { mean, variance });
@@ -14485,7 +14505,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels2[room.houseRoomHrid] = room.level;
       const skills = {};
       for (const skill of state.character.characterSkills || []) skills[skill.skillHrid] = skill.level;
-      const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills });
+      let yields = null;
+      try {
+        const who = skillingCharacter(state.character, state.items, data);
+        yields = (action, itemHrid) => actionYield(action, itemHrid, who, data);
+      } catch {
+      }
+      const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills, yields });
       if (plan2.title) train.title = plan2.title;
       t4.train = { ...train, made: train.stops, index: 0 };
       t4.train.stops = trainStops(t4.train);
@@ -20065,7 +20091,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.117.1" : "dev";
+  var VERSION4 = true ? "0.118.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

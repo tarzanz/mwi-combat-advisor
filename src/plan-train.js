@@ -100,11 +100,23 @@ export function gatheringSources(data) {
 }
 
 // Actions to queue so the gathered amount covers the need about nine times in
-// ten (normal approximation). Gathering bonuses such as teas only add to it.
+// ten (normal approximation). mean and variance with your gathering bonuses
+// (scaled by yields, see buildTrain).
 const SAFETY_Z = 1.28;
 export function gatherCount(need, { mean, variance }) {
     let count = Math.max(1, Math.ceil(need / mean - 1e-9));
     while (count * mean - SAFETY_Z * Math.sqrt(count * variance) < need - 1e-9) count++;
+    return count;
+}
+
+// Production actions for need items at perAction each, with a chance quantity
+// (Gourmet: 0.12 = 12 % of actions give one more – above 1, the whole part is
+// sure) of an extra: enough about nine times in ten.
+export function makeCount(need, perAction, quantity = 0) {
+    const mean = perAction * (1 + quantity);
+    const chance = quantity - Math.floor(quantity);
+    let count = Math.max(0, Math.ceil(need / mean - 1e-9));
+    while (count > 0 && count * mean - SAFETY_Z * perAction * Math.sqrt(count * chance * (1 - chance)) < need - 1e-9) count++;
     return count;
 }
 
@@ -140,7 +152,7 @@ export function goalDemand(goals, data, houseLevels) {
 // made (its inputs are then needed too) or bought. Returns the items with inputs
 // before what is made from them, and per item { hrid, name, wanted, have, need,
 // action?, count? }.
-function resolve(goalItems, produced, actions, owned, name) {
+function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0) {
     const demand = new Map(goalItems);
     const add = (hrid, count) => demand.set(hrid, (demand.get(hrid) || 0) + count);
 
@@ -166,7 +178,8 @@ function resolve(goalItems, produced, actions, owned, name) {
             const action = actions.get(hrid);
             const perAction = action.outputItems[0].count || 1;
             row.action = action;
-            row.count = Math.ceil(need / perAction - 1e-9);
+            row.quantity = quantityOf(action, hrid);
+            row.count = makeCount(need, perAction, row.quantity);
             for (const input of inputsOf(action)) add(input.hrid, row.count * input.count);
         }
         rows.set(hrid, row);
@@ -176,7 +189,9 @@ function resolve(goalItems, produced, actions, owned, name) {
 
 // goals: [{kind:"house"|"item", hrid, target}], policies: Map itemHrid -> policy,
 // owned: Map itemHrid -> count, houseLevels: {roomHrid: level}, skills: {skillHrid: level}.
-export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels = {}, skills = {} }) {
+// yields(action, itemHrid) -> { quantity, keep } (skilling.js actionYield, your buffs and teas): the counts
+// count on your Gourmet and gathering bonuses; without it, on the base drops alone (more than you need).
+export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels = {}, skills = {}, yields = null }) {
     const actions = productionActions(data);
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const warnings = [];
@@ -187,7 +202,7 @@ export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, 
         if (policy === "mixed") warnings.push(`${name(hrid)} has different choices per goal; the train makes all of it.`);
         if (PRODUCE.has(policy) && !actions.has(hrid)) warnings.push(`${name(hrid)} has no production action; get it yourself.`);
     }
-    const { order, rows } = resolve(demand, produced, actions, owned, name);
+    const { order, rows } = resolve(demand, produced, actions, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0);
 
     const height = new Map();
     const heightOf = (hrid) => {
@@ -211,7 +226,7 @@ export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, 
                 skill: row.action.type.split("/").pop(),
                 category: row.action.category,
                 count: row.count,
-                output: row.count * (row.action.outputItems[0].count || 1),
+                output: Math.round(row.count * (row.action.outputItems[0].count || 1) * (1 + (row.quantity || 0))),
                 need: row.need,
                 levelRequired: required?.level || 0,
                 level: skills[required?.skillHrid] ?? null,
@@ -228,7 +243,11 @@ export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, 
     const gather = shortages
         .filter((shortage) => sources.has(shortage.itemHrid))
         .map((shortage) => {
-            const { action, mean, variance } = sources.get(shortage.itemHrid);
+            const { action, mean: base, variance: baseVariance } = sources.get(shortage.itemHrid);
+            const y = yields?.(action, shortage.itemHrid);
+            const scale = y ? (1 + y.quantity) * y.keep : 1;
+            const mean = base * scale;
+            const variance = baseVariance * scale * scale;
             const required = action.levelRequirement;
             const level = skills[required?.skillHrid] ?? null;
             const count = gatherCount(shortage.need, { mean, variance });

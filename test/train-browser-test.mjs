@@ -10,6 +10,7 @@ import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
 import { fixtureCharacter } from "./fixture-character.js";
 import { buildTrain, inventoryCounts, itemCosts, planCosts, productionActions, trainStops } from "../src/plan-train.js";
+import { actionYield, skillingCharacter } from "../src/skilling.js";
 import { shortCoins } from "../src/format.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -46,7 +47,10 @@ for (const cost of clientData.houseRoomDetailMap[HOUSE].upgradeCostsMap["2"]) wa
 const steps = [...policies].map(([hrid, policy]) => ({ hrid, name: clientData.itemDetailMap[hrid].name, policy }));
 const owned = inventoryCounts(character.characterItems);
 const skills = Object.fromEntries(character.characterSkills.map((s) => [s.skillHrid, s.level]));
-const expected = buildTrain({ goals: [{ kind: "house", hrid: HOUSE, target: 2 }], policies }, clientData, { owned, houseLevels: { [HOUSE]: 1 }, skills });
+// The train counts with your buffs and slot teas, as the page does.
+const trainWho = skillingCharacter(character, new Map(character.characterItems.map((i) => [i.hash, i])), clientData);
+const yields = (action, itemHrid) => actionYield(action, itemHrid, trainWho, clientData);
+const expected = buildTrain({ goals: [{ kind: "house", hrid: HOUSE, target: 2 }], policies }, clientData, { owned, houseLevels: { [HOUSE]: 1 }, skills, yields });
 // Foraging 28 gathers Flax; without Woodcutting the logs are bought.
 expected.made = expected.stops;
 expected.stops = trainStops(expected);

@@ -1131,6 +1131,7 @@ __export(skilling_exports, {
   SHORTLIST: () => SHORTLIST,
   SKILLING_SKILLS: () => SKILLING_SKILLS,
   WIDE_SPREAD: () => WIDE_SPREAD,
+  actionYield: () => actionYield,
   bestTeas: () => bestTeas,
   coinsPerXp: () => coinsPerXp,
   daily: () => daily,
@@ -1395,6 +1396,14 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
     warnings,
     buffsKnown: !!who.buffs
   };
+}
+function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
+  const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
+  const fraction = (type) => buff(type).flat + buff(type).ratio;
+  const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));
+  const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
+  const keep = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
+  return { quantity, keep };
 }
 function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
   const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
@@ -2331,7 +2340,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.117.1" : "dev";
+    VERSION = true ? "0.118.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

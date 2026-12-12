@@ -343,6 +343,18 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     };
 }
 
+// What an action yields beyond its base drops for you, with these teas: quantity
+// – the extra share (Gathering Tea, Gourmet, community and house buffs), keep –
+// the share of a raw item left after Processing turns some into its product.
+export function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
+    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration ?? 1, data)]);
+    const fraction = (type) => buff(type).flat + buff(type).ratio;
+    const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));
+    const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
+    const keep = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
+    return { quantity, keep };
+}
+
 // Every tea setup that fits the slots (teas sharing a buff don't stack: Foraging and Super Foraging Tea).
 // The lowest level of an action's skill that unlocks it with these teas – the
 // game's own check (checkLevelRequirementsWithBuff): the level as the teas and
