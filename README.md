@@ -728,7 +728,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Guide** – short explanation of how combat XP, skills, abilities and consumables work.
 - **🔨 Make** – make or buy, counting your time. An hour spent making parts is an hour not spent on your best
   skilling, so a part made yourself costs its materials and teas (less the essences, rare drops and extra it gives,
-  at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; set it
+  at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; as the list
+  shows it – what a planned job gives when the market and your coins cap it, not a whole day sold at the ask; set it
   yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
   ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
   - **In the game's own item tooltip** (hover, or the game's long press on a phone) one compact line:

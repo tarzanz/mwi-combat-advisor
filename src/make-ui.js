@@ -79,10 +79,11 @@ export function timeValue(fresh = false) {
     } catch {
         kept = null;
     }
-    if (!fresh && kept?.owner === charId() && Date.now() - kept.at < TIME_FRESH_MS) return kept;
+    // v2: the planned rate (before v0.117.0 the full day's, ~25 % more).
+    if (!fresh && kept?.owner === charId() && kept.v === 2 && Date.now() - kept.at < TIME_FRESH_MS) return kept;
     const best = M.deps ? bestSkillingGold(M.deps.settings()) : null;
     if (!best) return kept?.owner === charId() ? kept : { perHour: 0, name: null };
-    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now() };
+    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now(), v: 2 };
     try {
         localStorage.setItem(TIME_KEY, JSON.stringify(value));
     } catch {

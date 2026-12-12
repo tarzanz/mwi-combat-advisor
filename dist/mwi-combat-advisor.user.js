@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.116.0
+// @version      0.117.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3989,11 +3989,12 @@
   }
   function bestSkillingGold(settings2) {
     if (!state.character || !getClientData()) return null;
+    const day2 = (e2) => Number.isFinite(e2.plannedGoldPerDay) ? e2.plannedGoldPerDay : e2.goldPerDay;
     let best = null;
     for (const e2 of ranking({ ...settings2, skillingSkill: "all" }).available) {
-      if (e2.valid && e2.goldPerDay > 0 && (!best || e2.goldPerDay > best.goldPerDay)) best = e2;
+      if (e2.valid && day2(e2) > 0 && (!best || day2(e2) > day2(best))) best = e2;
     }
-    return best ? { perHour: best.goldPerDay / 24, name: adviceName(best) } : null;
+    return best ? { perHour: day2(best) / 24, name: adviceName(best) } : null;
   }
   var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion()].join("|");
   var topLevelingEntry = (settings2, skill) => ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid) || null;
@@ -6655,7 +6656,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.116.0" : "dev";
+  var VERSION = true ? "0.117.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15179,10 +15180,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch {
       kept4 = null;
     }
-    if (!fresh && kept4?.owner === charId() && Date.now() - kept4.at < TIME_FRESH_MS) return kept4;
+    if (!fresh && kept4?.owner === charId() && kept4.v === 2 && Date.now() - kept4.at < TIME_FRESH_MS) return kept4;
     const best = M.deps ? bestSkillingGold(M.deps.settings()) : null;
     if (!best) return kept4?.owner === charId() ? kept4 : { perHour: 0, name: null };
-    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now() };
+    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now(), v: 2 };
     try {
       localStorage.setItem(TIME_KEY, JSON.stringify(value));
     } catch {
@@ -20063,7 +20064,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.116.0" : "dev";
+  var VERSION4 = true ? "0.117.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

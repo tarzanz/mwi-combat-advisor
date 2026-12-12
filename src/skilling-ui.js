@@ -937,13 +937,17 @@ export function topActionHrid(settings, skill) {
 // 🔨 What an hour of your time is worth: the most gold a day the Skilling list
 // finds over all skills (as the tab ranks it), an hour. Null before the game
 // data, prices and character are in.
+// The gold a day of the list's best job as the list shows it: what a planned job
+// gives when the market and your coins cap it (46.8M/day, not the 58M/day a
+// whole day at the ask would give if it all sold) – your time's real worth.
 export function bestSkillingGold(settings) {
     if (!state.character || !getClientData()) return null;
+    const day = (e) => (Number.isFinite(e.plannedGoldPerDay) ? e.plannedGoldPerDay : e.goldPerDay);
     let best = null;
     for (const e of ranking({ ...settings, skillingSkill: "all" }).available) {
-        if (e.valid && e.goldPerDay > 0 && (!best || e.goldPerDay > best.goldPerDay)) best = e;
+        if (e.valid && day(e) > 0 && (!best || day(e) > day(best))) best = e;
     }
-    return best ? { perHour: best.goldPerDay / 24, name: adviceName(best) } : null;
+    return best ? { perHour: day(best) / 24, name: adviceName(best) } : null;
 }
 
 // What the top action depends on, for caches.
