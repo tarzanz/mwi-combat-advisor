@@ -222,6 +222,17 @@ try {
 
     await page.click(".mwia-train-start");
     await page.waitForSelector(".mwia-train:not(.mwia-hidden) .mwia-train-now", { timeout: 5000 });
+    // The page counts each job with the teas the advisor advises for it (the action window's 🍵 box), not the
+    // slots' (here none): its counts are taken from the train it saved, the same stops otherwise.
+    const pageTrain = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((k) => k.startsWith("mwia-train") && k !== "mwia-train-low");
+        return key ? JSON.parse(localStorage.getItem(key)) : null;
+    });
+    const pageStops = pageTrain ? trainStops(pageTrain) : [];
+    const plainFlax = expected.stops.find((s) => s.itemHrid === "/items/flax")?.count;
+    const advisedFlax = pageStops.find((s) => s.itemHrid === "/items/flax")?.count;
+    check("the page's stops are the plan's, Flax with the advised teas: fewer actions than on the base drops", pageStops.length === expected.stops.length && pageStops.every((s, i) => s.actionHrid === expected.stops[i].actionHrid) && advisedFlax > 0 && advisedFlax < plainFlax, `${advisedFlax} vs ${plainFlax}`);
+    for (const [i, stop] of pageStops.entries()) if (expected.stops[i]?.actionHrid === stop.actionHrid) expected.stops[i].count = stop.count;
     if (MOBILE) {
         const first = expected.stops[0];
         await page.waitForFunction((name) => [...document.querySelectorAll('[class*="SkillActionDetail_name"]')].some((n) => n.textContent === name), { timeout: 8000 }, first.actionName);

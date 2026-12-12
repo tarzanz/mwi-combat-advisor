@@ -45,7 +45,7 @@ import { SimPool } from "./pool.js";
 import { CSS } from "./style.js";
 import { coinsInput, esc, parseCoins } from "./format.js";
 import { addToCart } from "./mwitools-cart.js";
-import { rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
+import { advisedTeas, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
 import { rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
@@ -61,7 +61,7 @@ import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsCha
 import { startEnhancePlan } from "./enhance-plan-ui.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
-import { startTrain } from "./train-ui.js";
+import { setTrainTeas, startTrain } from "./train-ui.js";
 import { makeAct, makeOpened, renderMake, startMake } from "./make-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
@@ -1928,6 +1928,7 @@ export function mountUI(win, workerSource) {
         hide: () => ui.root.classList.add("mwia-hidden"),
         rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render(),
     });
+    setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });

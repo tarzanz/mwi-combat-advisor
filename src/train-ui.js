@@ -80,6 +80,12 @@ async function startFromPlanning() {
 
 // Starts a train for plan: { goals: [{kind, hrid, target}], policies: Map itemHrid -> "chain"|"single"|"buy", title? }.
 // Used by the planning tab's button and the Skilling tab's 🚂 Train.
+// teasFor(actionHrid) -> the teas the advisor advises for it (null: your slots'); set by ui.js.
+let teasFor = () => null;
+export function setTrainTeas(fn) {
+    teasFor = fn;
+}
+
 export async function startTrain(plan) {
     try {
         const data = getClientData() || (await loadClientData(t.win));
@@ -88,11 +94,12 @@ export async function startTrain(plan) {
         for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels[room.houseRoomHrid] = room.level;
         const skills = {};
         for (const skill of state.character.characterSkills || []) skills[skill.skillHrid] = skill.level;
-        // Counted with your buffs and the teas in your slots now (Gathering Tea, Gourmet, Processing).
+        // Counted with your buffs and the teas the advisor advises for each job (the action window's 🍵 box) –
+        // Gathering Tea, Gourmet, Processing – whatever is in your slots now; your slots' where it has no advice.
         let yields = null;
         try {
             const who = skillingCharacter(state.character, state.items, data);
-            yields = (action, itemHrid) => actionYield(action, itemHrid, who, data);
+            yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
         } catch {
             // without your buffs: the base drops (more than you need)
         }

@@ -66,7 +66,8 @@ export function skillingSettingsHtml(s) {
 
 // The last few rankings (the tab's skill, and the one open in the game's action window).
 const rankings = new Map();
-const KEPT_RANKINGS = 4;
+// One per skill 🔨 and 🚂 ask for teas in a single plan, besides the tab's own.
+const KEPT_RANKINGS = 12;
 
 // fixed: { hrid, target } – an Enhancing or Alchemy action always listed, at the target set in the game.
 function ranking(settings, fixed = null) {
@@ -97,6 +98,14 @@ export function skillingAdvice(actionHrid, settings, job = null) {
     if (!SKILLING_SKILLS.includes(skill)) return null;
     const result = ranking({ ...settings, skillingSkill: skill });
     return result.available.find((entry) => entry.hrid === actionHrid) || null;
+}
+
+// The teas the advisor tells you to put in for an action (the action window's
+// 🍵 box): the best setup for it at the tab's settings, or null when it isn't
+// in the list (a locked job, Enhancing, Alchemy). 🔨 Make and 🚂 count with them.
+export function advisedTeas(actionHrid, settings) {
+    const entry = SKILLING_SKILLS.includes(actionHrid.split("/")[2]) ? skillingAdvice(actionHrid, settings) : null;
+    return entry ? (entry.betterTeas ? entry.best.result.teas : entry.current.teas) : null;
 }
 
 // "Tome Of Healing → +6" for Enhancing; the action's name otherwise.

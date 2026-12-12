@@ -732,6 +732,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   shows it – what a planned job gives when the market and your coins cap it, not a whole day sold at the ask; set it
   yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
   ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
+  Each job is counted with the teas the advisor advises for it (the action window's 🍵 box), not the ones in your
+  slots now; your slots' for what has no advice (a locked recipe).
   - **In the game's own item tooltip** (hover, or the game's long press on a phone) one compact line:
     *🔨 make 680k + 12 min (≈36k) · buy 1.2M* – coins a unit in materials and teas with the parts at their best
     choice (made where that pays, else bought at the ask), the hours it takes and what they are worth at your rate,
@@ -739,7 +741,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     tooltip's own text colour, so it reads on the game's light tooltip. Nothing else is added, so the game's tooltip
     opens as before. Not on enhanced items or what has no recipe.
   - **Your level, as the game counts it**: a level tea (Brewing Tea +3, Super +6, Ultra +8) lifts your level for
-    the requirement too, so a recipe up to that many levels above you counts as yours – with the teas in your slots,
+    the requirement too, so a recipe up to that many levels above you counts as yours – with the advised teas,
     or else with the cheapest setup of teas that unlocks it (the tooltip says which tea). Artisan Tea raises the
     requirement by 5. A recipe out of reach even with teas is priced at the lowest level that unlocks it (the
     slowest, with the best level tea): *🔨 🔒 3 levels short · make 9.8k + 1 min · buy 13.9k* and a **would pay**
@@ -777,7 +779,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   When the game confirms that the action reached the queue, the next stop opens. If nothing arrives (full queue), it
   waits and says so. Progress survives a reload. Raw materials you have the level to gather (foraging, woodcutting,
   milking) become stops of their own at the start, enough actions that the average yield plus a margin covers the need
-  about nine times in ten – the yield with your gathering bonuses and the teas in your slots (Gathering Tea, community
+  about nine times in ten – the yield with your gathering bonuses and the teas the advisor advises for that job (the
+  action window's 🍵 box, whatever is in your slots when the train starts; Gathering Tea, community
   and house buffs, Processing), and production counted with your Gourmet the same way (before v0.118.0 both on the
   base drops, which queued ~50 % too much gathering); *buy instead* / *gather* switches each one. The panel also lists the materials left to buy
   (with a 🛒 button for the 🛒 cart) and warns where your skill level is too low. Inputs are counted without Artisan Tea, so you may

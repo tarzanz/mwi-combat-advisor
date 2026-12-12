@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.118.0
+// @version      0.119.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3308,7 +3308,7 @@
     </div>`;
   }
   var rankings = /* @__PURE__ */ new Map();
-  var KEPT_RANKINGS = 4;
+  var KEPT_RANKINGS = 12;
   function ranking(settings2, fixed = null) {
     const key3 = [state.updatedAt, pricesStamp(), settings2.skillingSkill, settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion(), JSON.stringify(fixed)].join("|");
     if (!rankings.has(key3)) {
@@ -3330,6 +3330,10 @@
     if (!SKILLING_SKILLS.includes(skill)) return null;
     const result = ranking({ ...settings2, skillingSkill: skill });
     return result.available.find((entry) => entry.hrid === actionHrid) || null;
+  }
+  function advisedTeas(actionHrid, settings2) {
+    const entry = SKILLING_SKILLS.includes(actionHrid.split("/")[2]) ? skillingAdvice(actionHrid, settings2) : null;
+    return entry ? entry.betterTeas ? entry.best.result.teas : entry.current.teas : null;
   }
   var adviceName = (entry) => entry.action.name + (entry.target ? ` \u2192 +${entry.target}` : "");
   var itemOfHash = (hash3) => String(hash3 || "").split("::")[2] || null;
@@ -6664,7 +6668,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.118.0" : "dev";
+  var VERSION = true ? "0.119.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14497,6 +14501,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       showStandaloneError(error.message);
     }
   }
+  var teasFor = () => null;
+  function setTrainTeas(fn) {
+    teasFor = fn;
+  }
   async function startTrain(plan2) {
     try {
       const data = getClientData() || await loadClientData(t4.win);
@@ -14508,7 +14516,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       let yields = null;
       try {
         const who = skillingCharacter(state.character, state.items, data);
-        yields = (action, itemHrid) => actionYield(action, itemHrid, who, data);
+        yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
       } catch {
       }
       const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills, yields });
@@ -15221,12 +15229,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     const data = getClientData();
     return { data, who: skillingCharacter(state.character, state.items, data), market: skillingMarket(M.deps.settings().skillingSellAt) };
   }
+  var teasOf = (who, settings2) => (action) => advisedTeas(action.hrid, settings2) || who.drinks?.[action.type] || [];
   function autoCosts() {
     const time2 = timeValue().perHour;
-    const key3 = [state.updatedAt, pricesStamp(), time2, M.deps.settings().skillingSellAt].join("|");
+    const settings2 = M.deps.settings();
+    const key3 = [state.updatedAt, pricesStamp(), time2, JSON.stringify(settings2)].join("|");
     if (M.auto.key !== key3) {
       const { data, who, market } = context2();
-      M.auto = { key: key3, costs: makeCosts(who, data, market, { timeValue: time2 }) };
+      M.auto = { key: key3, costs: makeCosts(who, data, market, { timeValue: time2, teas: teasOf(who, settings2) }) };
     }
     return M.auto.costs;
   }
@@ -15447,7 +15457,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     });
     const made = /* @__PURE__ */ new Set([...p2.targets.filter((t5) => t5.kind === "item" && !(t5.level > 0)).map((t5) => t5.hrid), ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => c4.t.hrid)]);
     const policy = (hrid) => p2.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
-    const costs = makeCosts(who, data, market, { timeValue: time2.perHour, policy });
+    const costs = makeCosts(who, data, market, { timeValue: time2.perHour, policy, teas: teasOf(who, M.deps.settings()) });
     const auto = autoCosts();
     const goals = [
       ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: goalOf(t5) })),
@@ -20091,7 +20101,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.118.0" : "dev";
+  var VERSION4 = true ? "0.119.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -20464,6 +20474,7 @@ ${triggerWindowReport()}`, false);
       hide: () => ui.root.classList.add("mwia-hidden"),
       rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render5()
     });
+    setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });

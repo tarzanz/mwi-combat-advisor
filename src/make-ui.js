@@ -16,7 +16,7 @@ import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planTree, plusRoute
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
-import { bestSkillingGold, skillingMarket } from "./skilling-ui.js";
+import { advisedTeas, bestSkillingGold, skillingMarket } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
 import { inventoryItemHash, openActionPanels, openEnhancing, panelCount, visible } from "./game-nav.js";
 
@@ -101,13 +101,18 @@ function context() {
     return { data, who: skillingCharacter(state.character, state.items, data), market: skillingMarket(M.deps.settings().skillingSellAt) };
 }
 
+// The teas a job is counted with: what the advisor advises for it (the action
+// window's 🍵 box), not what happens to be in your slots; your slots' where it has none.
+const teasOf = (who, settings) => (action) => advisedTeas(action.hrid, settings) || who.drinks?.[action.type] || [];
+
 // Every part at its best choice: the tooltip and the item menu.
 function autoCosts() {
     const time = timeValue().perHour;
-    const key = [state.updatedAt, pricesStamp(), time, M.deps.settings().skillingSellAt].join("|");
+    const settings = M.deps.settings();
+    const key = [state.updatedAt, pricesStamp(), time, JSON.stringify(settings)].join("|");
     if (M.auto.key !== key) {
         const { data, who, market } = context();
-        M.auto = { key, costs: makeCosts(who, data, market, { timeValue: time }) };
+        M.auto = { key, costs: makeCosts(who, data, market, { timeValue: time, teas: teasOf(who, settings) }) };
     }
     return M.auto.costs;
 }
@@ -387,7 +392,7 @@ function worked() {
     });
     const made = new Set([...p.targets.filter((t) => t.kind === "item" && !(t.level > 0)).map((t) => t.hrid), ...chosen.filter((c) => c.route?.key === "make").map((c) => c.t.hrid)]);
     const policy = (hrid) => p.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
-    const costs = makeCosts(who, data, market, { timeValue: time.perHour, policy });
+    const costs = makeCosts(who, data, market, { timeValue: time.perHour, policy, teas: teasOf(who, M.deps.settings()) });
     const auto = autoCosts();
     const goals = [
         ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: goalOf(t) })),
