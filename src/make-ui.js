@@ -447,8 +447,10 @@ function searchResults(query) {
 
 function choiceButton(row, p) {
     const c = row.cost;
-    if (!c.make && !c.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
     const own = p.overrides[row.itemHrid];
+    // Your "buy": the recipe isn't looked up then (no make, no lock), but the button stays – a tap gives it back.
+    if (own === "buy") return `<button class="mwia-make-choice mwia-make-own" data-action="make-choice" data-hrid="${esc(row.itemHrid)}" data-choice="buy" title="Your choice: buy. Tap for the advisor's choice.">buy •</button>`;
+    if (!c.make && !c.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
     if (!c.make || c.whatIf) {
         const l = c.locked;
         const what = `Needs ${skillName(l.skillHrid)} ${l.level} (${levelsShort(l.short)}, with the best teas).`;

@@ -199,6 +199,21 @@ try {
     check("your choice: fabric made (•)", await wait(page, () => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.textContent === "make •"));
     r = await page.evaluate(rows);
     check("its cotton comes in (bought at that time value)", r === "make Cotton Robe Top | make • Cotton Fabric | buy Cotton", r);
+    // Round the choices: make • → buy • → the advisor's buy → make • again; each one a button you can tap.
+    const fabricChoice = () => page.evaluate(() => { const b = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]'); return b ? `${b.tagName} ${b.textContent}` : ""; });
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_fabric"]');
+    check("your choice: buy (•), still a button", await wait(page, () => { const b = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]'); return b?.tagName === "BUTTON" && b.textContent === "buy •"; }), await fabricChoice());
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_fabric"]');
+    check("…a tap gives it back to the advisor (buy, no •)", await wait(page, () => { const b = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]'); return b?.tagName === "BUTTON" && b.textContent === "buy"; }), await fabricChoice());
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_fabric"]');
+    check("…and made again (•)", await wait(page, () => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.textContent === "make •"), await fabricChoice());
+    // The item planned itself: made → buy • → made again.
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_robe_top"]');
+    check("the robe: your buy (•), a button", await wait(page, () => { const b = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_robe_top"]'); return b?.tagName === "BUTTON" && b.textContent === "buy •"; }));
+    await page.click('.mwia-make-choice[data-hrid="/items/cotton_robe_top"]');
+    check("…a tap and it is made again", await wait(page, () => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_robe_top"]')?.textContent === "make"));
+    r = await page.evaluate(rows);
+    check("back as it was", r === "make Cotton Robe Top | make • Cotton Fabric | buy Cotton", r);
 
     // 🛒: the cotton in the advisor's cart.
     await page.click('[data-action="make-cart"]');

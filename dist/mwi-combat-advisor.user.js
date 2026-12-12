@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.117.0
+// @version      0.117.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6656,7 +6656,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.117.0" : "dev";
+  var VERSION = true ? "0.117.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15474,8 +15474,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function choiceButton(row2, p2) {
     const c4 = row2.cost;
-    if (!c4.make && !c4.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
     const own = p2.overrides[row2.itemHrid];
+    if (own === "buy") return `<button class="mwia-make-choice mwia-make-own" data-action="make-choice" data-hrid="${esc(row2.itemHrid)}" data-choice="buy" title="Your choice: buy. Tap for the advisor's choice.">buy \u2022</button>`;
+    if (!c4.make && !c4.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
     if (!c4.make || c4.whatIf) {
       const l2 = c4.locked;
       const what = `Needs ${skillName3(l2.skillHrid)} ${l2.level} (${levelsShort(l2.short)}, with the best teas).`;
@@ -20064,7 +20065,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.117.0" : "dev";
+  var VERSION4 = true ? "0.117.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
