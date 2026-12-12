@@ -54,6 +54,7 @@ import { startTaskBoard } from "./task-board-ui.js";
 import { fightOption, judgeMonsterTask, monsterZones, taskRewards } from "./task-board.js";
 import { startTeaSlots } from "./tea-slots.js";
 import { labyrinthLoadoutIds, labyrinthTriggerAdvice, refreshLoadoutBox, startLoadoutAdvice } from "./loadout-advice.js";
+import { allOpen, setAllOpen } from "./laby-sections.js";
 import { lastLabyrinthCheck, rememberLabyrinth, roomPrediction, scheduleScan as refreshLabyrinthMarks, skipAdviceNow, startLabyrinthMarks } from "./labyrinth-marks.js";
 import { skipRule } from "./labyrinth-skip.js";
 import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, startLabyrinthLog } from "./labyrinth-log.js";
@@ -1643,6 +1644,10 @@ function act(target) {
             break;
         case "laby-combat-now":
             askCombatNow().finally(() => ui.tab === "labyrinth" && !ui.busy && render());
+            render();
+            break;
+        case "laby-sections":
+            setAllOpen(!allOpen());
             render();
             break;
         case "laby-read":

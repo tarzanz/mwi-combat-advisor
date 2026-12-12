@@ -6,6 +6,7 @@
 
 import { monsterName } from "./game-data.js";
 import { esc } from "./format.js";
+import { labyInfo, labySection } from "./laby-sections.js";
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const pct = (x) => `${Math.round(100 * x)}%`;
@@ -72,11 +73,11 @@ function calibrationHtml(c) {
 
 // run: labyrinth-run-sync.js's runsState(); setup: its runSetup(settings).
 export function runsHtml({ run, setup }) {
-    let html = `<h3>How far do you get?</h3>
-      <p>Whole runs, simulated on your Pi: floor after floor – a torch for each room entered, a lost try costs 2 minutes but no torch – with the skilling rooms'
+    const title = "How far do you get?";
+    let html = labyInfo("runs", `Whole runs, simulated on your Pi: floor after floor – a torch for each room entered, a lost try costs 2 minutes but no torch – with the skilling rooms'
       chance worked out and the combat rooms' taken from your last <b>Check the rooms</b>; then the same runs again with one thing changed at a time: a level of each
-      shop upgrade, +5 and +10 in each skill, better crates, torches and shrouds, other settings, and room levels gained against the monsters.</p>`;
-    if (!run.linked) return html + `<p class="mwia-dim">Needs your own Pi with <code>MWIA_ORDERS=1</code> (see pi/README.md): the runs are worked out there, not in the browser.</p>`;
+      shop upgrade, +5 and +10 in each skill, better crates, torches and shrouds, other settings, and room levels gained against the monsters.`);
+    if (!run.linked) return labySection("runs", title, "needs your own Pi", html + `<p class="mwia-dim">Needs your own Pi with <code>MWIA_ORDERS=1</code> (see pi/README.md): the runs are worked out there, not in the browser.</p>`);
     const auto = setup.autoFloors ? `full automation up to floor ${setup.autoFloors}${setup.rushFloors ? `, rushing for the exit up to floor ${setup.rushFloors}` : ""}, ${setup.maxAttempts} attempt${setup.maxAttempts === 1 ? "" : "s"} a room, shrouds ${setup.shroudWhenStuck ? "when stuck" : "not used by it"}` : "no full automation";
     html += `<div class="mwia-settings">
       ${numberInput("labyPatience", setup.patience, 1, 99, "Tries a room by hand", "How many lost tries (2 minutes each) you give a room before you go another way. On the floors you play by hand a room can be tried again without a new torch.")}
@@ -88,7 +89,7 @@ export function runsHtml({ run, setup }) {
     if (run.error) html += `<p class="mwia-bad">${esc(run.error)}</p>`;
     const result = run.result;
     // A result of an older version (other rules): simulate again.
-    if (!result || result.now?.minutes === undefined) return html;
+    if (!result || result.now?.minutes === undefined) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "▶ simulate whole runs on your Pi", html);
 
     const s = result.setup;
     html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.
@@ -101,7 +102,7 @@ export function runsHtml({ run, setup }) {
       ${result.reach.filter((f) => f.share >= 0.005).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}–${f.levels[1]}${f.learned ? " ✓" : ""}</span></td><td>${pct(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
 
     const rows = candidateRows(result);
-    html += `<h3>What takes you further</h3>`;
+    html += `<p><b>What takes you further</b> (whole runs)</p>`;
     html += rows.html
         ? `<table class="mwia-table"><thead><tr><th>Change</th><th title="Floors cleared more on average, on the same floors with the same luck">Floors more</th><th title="Share of the runs that then reach floor ${result.target}">Reach floor ${result.target}</th><th title="Time a run takes more or less">Time</th><th>Costs</th></tr></thead><tbody>${rows.html}</tbody></table>`
         : `<p class="mwia-dim">Nothing tried takes you measurably further.</p>`;
@@ -113,12 +114,14 @@ export function runsHtml({ run, setup }) {
       ${result.rooms.map((x) => `<tr><td>${esc(roomName(x))}${x.loadout ? ` <span class="mwia-dim">${esc(x.loadout)}</span>` : ""}</td><td>Lv.${x.passes}</td><td>${x.tries.toFixed(1)}</td><td>${x.lost.toFixed(1)}</td><td>${x.shrouds ? x.shrouds.toFixed(1) : ""}</td><td>${x.gaveUp ? x.gaveUp.toFixed(2) : ""}</td></tr>`).join("")}</tbody></table>
       <p class="mwia-dim">The weakest first. A room type far below a floor's levels shows few tries: it is gone around or shrouded.</p></details>`;
 
+    const best = result.candidates.filter((c) => c.sure && c.floors >= WORTH).sort((a, b) => b.floors - a.floors)[0];
     const learned = result.model.rooms ? `${result.model.rooms} rooms of ${result.model.runs} recorded run${result.model.runs === 1 ? "" : "s"}${result.model.learnedFloors.length ? ` (floor${result.model.learnedFloors.length > 1 ? "s" : ""} ${result.model.learnedFloors.join(", ")} as recorded)` : " (too few yet to replace the assumed levels)"}` : "none recorded yet";
     html += `<p class="mwia-dim">As your recorded runs showed the game (${learned}): a torch for each room entered – treasure rooms and the way down too – and none for trying a room again; a shroud clears a room without a torch;
       the way down is in the bottom right corner; a floor has as many treasure rooms as its number. Assumed where not recorded: room levels 20 × floor … + 20, every room type as likely.
       Floors by hand are played as the advisor would – the cheapest way down, trying again or going around, a shroud where it saves the most – so they show what careful play gets, not what you did.
       Beacons, the shop's combat upgrades and rewards aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
-    return html;
+    const line = `floor ${result.target} in ${pct(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` · most: ${esc(best.label)} ${signed(best.floors)}` : ""}`;
+    return labySection("runs", title, line, html);
 }
 
 export function runsExportLines(result) {

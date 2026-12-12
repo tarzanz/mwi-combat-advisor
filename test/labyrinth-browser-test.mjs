@@ -161,7 +161,8 @@ try {
     await page.waitForSelector(".mwia-panel:not(.mwia-hidden)");
     await page.click('[data-tab="labyrinth"]');
     const intro = await body(page);
-    check("the tab explains the room rules", /no food or drinks/.test(intro) && /2 minutes/.test(intro), intro.slice(0, 200));
+    const introAll = await domText(page);
+    check("the tab explains the room rules, behind an ⓘ", /no food or drinks/.test(introAll) && /2 minutes/.test(introAll) && !/no food or drinks/.test(intro) && /ⓘ How the rooms are simulated/.test(intro), intro.slice(0, 200));
     check("the crate chosen in the game is offered", /As chosen in the game \(Basic\)/.test(intro));
 
     check("both saved loadouts are listed", /Loadouts: Magic, Ranged/.test(intro), intro.match(/Loadouts:[^\n]*/)?.[0]);
@@ -175,6 +176,15 @@ try {
     await idle(page, "At room level 30");
     console.log(`room check took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let text = await body(page);
+    // Folded: each section a line of what is in it; ▾ Open all shows everything (and stays so).
+    const folded = text;
+    const openSections = await page.$$eval("details[data-laby-sec]", (ds) => ds.filter((d) => d.open).length);
+    check("sections start folded, each with a line", openSections === 0 && /Every room type in detail · weaknesses/.test(folded) && /What should I improve\? · tests crates/.test(folded) && /How far do you get\? · needs your own Pi/.test(folded) && /Tools · 📋/.test(folded), `${openSections} open\n${folded.slice(0, 1500)}`);
+    await page.screenshot({ path: path.join(shotDir, "laby-0-folded.png"), fullPage: !MOBILE });
+    await page.click('[data-action="laby-sections"]');
+    await page.waitForFunction(() => [...document.querySelectorAll("details[data-laby-sec]")].every((d) => d.open));
+    text = await body(page);
+    check("▾ Open all opens every section and ⓘ, and the folded tab was far shorter", /Fold all/.test(text) && /no food or drinks/.test(text) && folded.length < 0.6 * text.length, `${folded.length} folded, ${text.length} open`);
     check("simulated with the slotted crate and both loadouts", /Simulated with Basic Coffee crate, 20 rooms per monster and room level, 2 loadouts/.test(text), text.match(/Simulated with[^\n]*/)?.[0]);
     check("room level 30 is floor 1 (roughly)", /At room level 30 \(floor 1, roughly\)/.test(text));
     check("whole runs: offered in the tab, and without a Pi it says they need one", /How far do you get\?/.test(text) && /Needs your own Pi/.test(text) && !(await page.$('[data-action="laby-runs"]')));
@@ -310,10 +320,10 @@ try {
 
     t0 = Date.now();
     await page.click('[data-action="laby-improve"]');
-    await idle(page, "What takes you further");
+    await idle(page, "Test again");
     console.log(`improvements took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     text = await body(page);
-    check("improvements listed or none found", /Work on/.test(await domText(page)) || /None of the crates/.test(text), text.slice(text.indexOf("What takes you further"), text.indexOf("What takes you further") + 600));
+    check("improvements listed or none found", /Work on/.test(await domText(page)) || /None of the crates/.test(text), text.slice(text.indexOf("What should I improve?"), text.indexOf("What should I improve?") + 600));
     check("the next coffee crate helps", /Advanced Coffee crate|Expert Coffee crate/.test(text));
     const better = await page.$$eval(".mwia-laby-rooms tbody tr", (trs) => trs.map((tr) => [tr.cells[0].innerText, tr.cells[tr.cells.length - 1].innerText]));
     check("a 'better with' column per monster", better.length === 10, JSON.stringify(better));

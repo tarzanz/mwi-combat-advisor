@@ -267,6 +267,9 @@ try {
     await page.click(".mwia-launcher");
     await page.waitForSelector(".mwia-panel:not(.mwia-hidden)");
     await page.click('[data-tab="labyrinth"]');
+    // Every section open (▾ Open all, kept): the checks below read and tap what is inside them.
+    await page.waitForSelector('[data-action="laby-sections"]');
+    if (!/Fold all/.test(await page.$eval('[data-action="laby-sections"]', (b) => b.textContent))) await page.click('[data-action="laby-sections"]');
     // (the Pi's run done – not only its first parts shown – before the test goes on: it would slow down what follows)
     // (waited for a minute at a time: one wait for longer runs into the browser protocol's own time limit)
     for (let k = 0; k < 15; k++) {
@@ -292,8 +295,8 @@ try {
     const piLog = await fetch(`${piUrl}/labyrinth/combat?character=${character.character.id}`, { headers: { Authorization: `Bearer ${KEY}` } }).then((r) => r.json()).catch(() => null);
     check("combat on the Pi: the game's data and the loadouts sent by themselves, worked out at once (once)", !!onPiCombat?.dataHash && !piLog?.status?.queued && !piLog?.status?.running && onPiCombat.result?.done && onPiCombat.result.lab.monsters.length === 10 && onPiCombat.result.builds.length >= 1 && onPiCombat.status.error === null
         && piRequest.setups.length >= 1 && piRequest.settings.accuracy === "normal" && piRequest.setups.every((s) => s.profile.inventory.every((i) => clientData.itemDetailMap[i.hrid]?.equipmentDetail)), JSON.stringify(onPiCombat && { status: onPiCombat.status, hash: onPiCombat.dataHash, stage: onPiCombat.result?.stage }));
-    check("combat on the Pi: the tab shows it – when, the rooms, the upgrades for each loadout, a run now", /Your Pi works out Check the rooms, What should I improve\? and a loadout build for each loadout in use every night at/.test(combatShown) && /Shown: worked out /.test(combatShown)
-        && /worked out on your Pi/.test(combatShown) && /What takes you further/.test(combatShown) && /Upgrades for each loadout \(from your Pi/.test(combatShown) && /Work it out on the Pi now/.test(combatShown), combatShown.slice(0, 1200));
+    check("combat on the Pi: the tab shows it – when, the rooms, the upgrades for each loadout, a run now", /Your Pi works out Check the rooms, What should I improve\? and a loadout build for each loadout in use every night at/.test(combatShown) && /Your Pi: worked out /.test(combatShown)
+        && /worked out on your Pi/.test(combatShown) && /What should I improve\? · /.test(combatShown) && /Upgrades for each loadout · /.test(combatShown) && /Work it out on the Pi now/.test(combatShown), combatShown.slice(0, 1200));
     const keptCheck = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-laby-check") || "null"));
     check("combat on the Pi: the map's marks and skip levels use the Pi's check", keptCheck?.fromPi === true && keptCheck.at === onPiCombat?.result?.at && keptCheck.monsters.length === 10, JSON.stringify(keptCheck && { at: keptCheck.at, fromPi: keptCheck.fromPi }));
     await page.$eval('.mwia-panel [data-action="close"]', (b) => b.click()).catch(() => null);

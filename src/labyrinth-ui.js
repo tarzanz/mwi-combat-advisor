@@ -23,6 +23,7 @@ import {
 } from "./labyrinth.js";
 import { SKIP_NEVER } from "./labyrinth-skip.js";
 import { describeTriggers } from "./triggers.js";
+import { allOpen, labyInfo, labySection } from "./laby-sections.js";
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const pctText = (x) => `${Math.round(100 * x)}%`;
@@ -163,13 +164,19 @@ function bestSwaps(improve) {
     return new Map([...out].map(([hrid, s]) => [hrid, `${esc(s.label)} <span class="mwia-dim">(≈ +${s.levels.toFixed(1)} levels)</span>`]));
 }
 
+function improveLine(improve) {
+    if (!improve) return "tests crates, skill and ability levels";
+    const best = improve.candidates.filter((c) => c.kind !== "swap" && c.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
+    return best.length ? best.map((c) => `${esc(c.label)} +${c.levels.toFixed(1)}`).join(", ") : "nothing tested takes you clearly further";
+}
+
 function improveHtml(improve) {
     const general = improve.candidates.filter((c) => c.kind !== "swap").sort((a, b) => b.levels - a.levels);
     const useful = general.filter((c) => c.levels >= 0.5);
-    let html = `<h3>What takes you further</h3>
-      <p class="mwia-dim">Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
+    let html = labyInfo("improve", `Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
-      all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.</p>`;
+      all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
+      <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
     if (!useful.length) html += `<p>None of the crates, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
         html += `<table class="mwia-table mwia-wide"><thead><tr><th>Work on</th><th class="mwia-num" title="Room levels gained, averaged over the ten room types">≈ Room levels</th><th>Helps most against</th></tr></thead><tbody>`;
@@ -182,7 +189,6 @@ function improveHtml(improve) {
     }
     const flat = [...new Set(general.filter((c) => c.levels < 0.5).map((c) => c.label))].map(esc);
     if (flat.length) html += `<p class="mwia-dim">No clear effect (within the noise): ${flat.join(", ")}.</p>`;
-    html += `<p class="mwia-dim"><b>Better with</b> in the table above: an ability you know in place of one that monster's loadout uses.</p>`;
     return html;
 }
 
@@ -221,44 +227,50 @@ function cartOf(build) {
 function buildHtml(build, data, settings, busy, settingsHtml, cartButton, coins) {
     const style = buildStyleSetting(settings);
     const targets = monstersFor(data, style).map((h) => esc(monsterName(h)));
-    let html = `<h3>Build a loadout for the Labyrinth</h3>
-      <p>Starts from your gear (<b>Gear from</b>) with a weapon for the style – yours, else the cheapest – and tries every piece of gear, every ability
+    let html = `${labyInfo("build", `Starts from your gear (<b>Gear from</b>) with a weapon for the style – yours, else the cheapest – and tries every piece of gear, every ability
       (new, or levelled with books), taking abilities off and running them without triggers – and at the end their order and triggers – against the room types weak to that style, at the room level where you now
-      win about half. Ranked by room levels per coin – for winning 2-minute duels, not for XP or loot.</p>
+      win about half. Ranked by room levels per coin – for winning 2-minute duels, not for XP or loot.`)}
       <div class="mwia-settings"><label title="The attack style to build for; the room types weak to it are the targets">Fight as
         <select data-setting="labyStyle">${ATTACK_STYLES.map((s) => `<option value="${s}" ${s === style ? "selected" : ""}>${cap(s)}</option>`).join("")}</select></label></div>
       ${settingsHtml(["gear", "budget", "spending"])}
       <p class="mwia-dim">For: ${targets.join(", ") || "no room type"}.</p>
       <button class="mwia-btn" data-action="laby-build" ${busy ? "disabled" : ""}>Build loadout</button>`;
-    if (!build || build.style !== style) return html;
-    return html + builtHtml(build, `<b>${cap(build.style)} loadout</b>`, cartButton, coins);
+    const done = build && build.style === style;
+    if (done) html += builtHtml(build, `<b>${cap(build.style)} loadout</b>`, cartButton, coins, "own");
+    const line = done ? `${cap(style)}: ${buildLine(build, coins)}` : `for one attack style (${cap(style)}: ${targets.join(", ") || "no room type"})`;
+    return labySection("build", "Build a loadout yourself", line, html);
+}
+
+// A build in a line: what it gains and costs.
+function buildLine(build, coins) {
+    if (!build.picks.length && !build.starter) return "nothing to change";
+    const gain = build.picks.reduce((sum, p) => sum + (p.levels || 0), 0);
+    return `${build.picks.length} change${build.picks.length === 1 ? "" : "s"}, ≈ +${gain.toFixed(1)} room levels${build.spent ? `, ${coins(build.spent)}` : ", free"}`;
 }
 
 // A built loadout: what to buy or change, the room levels before and after.
-function builtHtml(build, title, cartButton, coins) {
+function builtHtml(build, title, cartButton, coins, key) {
     const before = new Map(build.before.map((m) => [m.hrid, m]));
     let html = `<div class="mwia-reco">${title} – ${build.picks.length || build.starter ? `for ${coins(build.spent)} of your ${coins(build.budget)}` : "nothing to buy"}`;
     if (build.starter) html += `<br>Weapon: <b>${esc(itemName(build.starter.hrid))}${build.starter.enhancementLevel ? " +" + build.starter.enhancementLevel : ""}</b> ${build.starter.owned ? '<span class="mwia-ok">you own it</span>' : "– " + coins(build.starter.cost)}`;
     html += `<ol class="mwia-plan">${build.picks.map((p) => `<li>${pickText(p, coins)}</li>`).join("") || "<li>Nothing tested takes these rooms clearly further within the budget.</li>"}</ol>`;
     const cart = cartOf(build);
     if (cart.length) html += cartButton(cart, "🛒 Add all to the cart");
-    html += `</div><table class="mwia-table mwia-wide mwia-laby-built"><thead><tr><th>Monster</th><th class="mwia-num" title="Highest room level with at least ${pctText(SAFE_WIN)} of the rooms won">Safe: now</th><th class="mwia-num">Safe: built</th><th class="mwia-num" title="Room level where you win half the rooms">50%: now</th><th class="mwia-num">50%: built</th></tr></thead><tbody>`;
+    html += `</div>`;
+    let rooms = `<table class="mwia-table mwia-wide mwia-laby-built"><thead><tr><th>Monster</th><th class="mwia-num" title="Highest room level with at least ${pctText(SAFE_WIN)} of the rooms won">Safe: now</th><th class="mwia-num">Safe: built</th><th class="mwia-num" title="Room level where you win half the rooms">50%: now</th><th class="mwia-num">50%: built</th></tr></thead><tbody>`;
     for (const m of build.after) {
         const b = before.get(m.hrid);
         const cell = (x) => (x === null ? "below 5" : lvl(x));
-        html += `<tr><td>${esc(monsterName(m.hrid))}</td><td class="mwia-num">${cell(b.safe)}</td><td class="mwia-num"><span><b>${cell(m.safe)}</b>${floorText(m.safe)}</span></td>
+        rooms += `<tr><td>${esc(monsterName(m.hrid))}</td><td class="mwia-num">${cell(b.safe)}</td><td class="mwia-num"><span><b>${cell(m.safe)}</b>${floorText(m.safe)}</span></td>
           <td class="mwia-num">${cell(b.half)}</td><td class="mwia-num"><b>${cell(m.half)}</b></td></tr>`;
     }
-    html += `</tbody></table>`;
-    if (build.nearMisses?.length) {
-        html += `<details class="mwia-skill-sec"><summary>Also tested: the closest that didn't make the list (on top of it)</summary><ul>${build.nearMisses
-            .map((p) => `<li>${pickText(p, coins)}</li>`)
-            .join("")}</ul></details>`;
-    }
-    html += `<p class="mwia-dim">"Now" is the loadout's gear${build.starter ? " with the weapon above" : ""}. Put the list on in the game, save it as a
+    rooms += `</tbody></table>`;
+    if (build.nearMisses?.length) rooms += `<p><b>Also tested</b>, the closest that didn't make the list (on top of it):</p><ul>${build.nearMisses.map((p) => `<li>${pickText(p, coins)}</li>`).join("")}</ul>`;
+    rooms += `<p class="mwia-dim">"Now" is the loadout's gear${build.starter ? " with the weapon above" : ""}. Put the list on in the game, save it as a
       loadout and pick it for these room types in the Labyrinth automation. ${build.tested} changes tested; each has to take you at least half a room level further
       (and a purchase, under <b>Spending</b>, Frugal: 2 levels per 1M, Balanced: 0.5, All in: anything within the budget).</p>`;
-    return html;
+    const half = build.after.filter((m) => m.half !== null).map((m) => `${esc(monsterName(m.hrid))} ${lvl(m.half)}`);
+    return html + labySection("built-" + key, "Room levels per monster", half.length ? `50% at ${half.join(", ")}` : "", rooms);
 }
 
 // ---------- worked out on your Pi every night ----------
@@ -272,11 +284,11 @@ export function piCombatHtml(combat, busy) {
     if (!combat.works) return `<p class="mwia-dim">🥧 Your Pi can work all of this out every night – update it (git pull, docker compose up -d --build).</p>`;
     const { result, status } = combat;
     const nightly = status?.hour !== null && status?.hour !== undefined ? new Date(Date.UTC(2026, 0, 1, status.hour)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "night";
-    let html = `<div class="mwia-reco">🥧 <b>Your Pi</b> works out <b>Check the rooms</b>, <b>What should I improve?</b> and a <b>loadout build for each loadout in use</b> every night at ${nightly}, from your loadouts as they were last sent (they go when they change).`;
+    let html = `<div class="mwia-reco">🥧 <b>Your Pi</b>`;
     if (result) {
         const partial = !result.done ? ` <span class="mwia-warn">(not finished: ${esc(STAGES[result.stage] ? `done up to ${result.stage}` : result.stage)})</span>` : "";
-        html += `<br>Shown: worked out ${whenText(result.at)}${result.finishedAt ? `–${new Date(result.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}, loadouts as of ${whenText(result.requestAt)}${partial}.`;
-    } else html += `<br>Nothing worked out yet.`;
+        html += `: worked out ${whenText(result.at)}${result.finishedAt ? `–${new Date(result.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}, loadouts as of ${whenText(result.requestAt)}${partial}.`;
+    } else html += `: nothing worked out yet.`;
     if (status?.running) {
         const p = status.progress;
         html += `<br><span class="mwia-dim">Working on it now${p ? `: ${esc(STAGES[p.stage] || p.stage)} ${Math.round((100 * p.done) / Math.max(1, p.total))}%` : ""} (started ${whenText(status.running)}).</span>`;
@@ -285,22 +297,23 @@ export function piCombatHtml(combat, busy) {
     if (status?.error && !status.running) html += `<br><span class="mwia-bad">Last run failed: ${esc(status.error)}</span>`;
     if (combat.error) html += `<br><span class="mwia-bad">${esc(combat.error)}</span>`;
     html += `<br><button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy ? "disabled" : ""}>▶ Work it out on the Pi now</button>
-      <span class="mwia-dim">after changing gear or loadouts (it takes a while; you can close the game meanwhile).</span></div>`;
+      ${labyInfo("pi", `Your Pi works out <b>Check the rooms</b>, <b>What should I improve?</b> and a <b>loadout build for each loadout in use</b> every night at ${nightly}, from your loadouts as they were last sent (they go when they change).
+      Tap ▶ after changing gear or loadouts (it takes a while; you can close the game meanwhile).`, "What the Pi does")}</div>`;
     return html;
 }
 
 // The Pi's build for each loadout in use, in that loadout's attack style.
 export function piBuildsHtml(result, data, cartButton, coins = shortCoins) {
     if (!result?.builds?.length) return "";
-    let html = `<h3>Upgrades for each loadout <span class="mwia-dim">(from your Pi, ${whenText(result.at)})</span></h3>
-      <p class="mwia-dim">For every loadout the check picks for some room type: starting from what it wears, every piece of gear, ability and book within your
-      budget (${coins(result.builds.find((b) => b.build)?.build.budget || 0)}) tried against the room types weak to its attack style – as <b>Build a loadout</b> below does.</p>`;
+    let html = labyInfo("pi-builds", `For every loadout the check picks for some room type – one per attack style, a 🌀 Labyrinth loadout standing in for the others of its style: starting from what it wears, every piece of gear, ability and book within your
+      budget (${coins(result.builds.find((b) => b.build)?.build.budget || 0)}) tried against the room types weak to its attack style – as <b>Build a loadout yourself</b> does. Worked out ${whenText(result.at)}.`);
     for (const b of result.builds) {
         const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap(b.style)}: ${monstersFor(data, b.style).map((h) => esc(monsterName(h))).join(", ") || "no room type"})</span>`;
         if (b.error || !b.build) html += `<div class="mwia-reco">${title}: <span class="mwia-bad">${esc(b.error || "no result")}</span></div>`;
-        else html += builtHtml(b.build, title, cartButton, coins);
+        else html += builtHtml(b.build, title, cartButton, coins, b.setupId);
     }
-    return html;
+    const line = result.builds.map((b) => `${esc(b.setupName)}: ${b.build ? buildLine(b.build, coins) : "no result"}`).join(" · ");
+    return labySection("pi-builds", "Upgrades for each loadout", line, html);
 }
 
 // Your attempts, as the log kept them (labyrinth-log.js): per monster or skill how often you
@@ -310,10 +323,10 @@ function attemptName(a) {
     return a.type === "combat" ? monsterName(`/monsters/${a.what}`) : cap(a.what);
 }
 export function attemptsHtml(summary, recent) {
-    let html = `<h3>Your attempts</h3>`;
+    let html = "";
     if (!summary.length) {
-        return html + `<p class="mwia-dim">Each room you fight or skill in the Labyrinth is logged here from now on (and sent to your Pi when it takes them):
-          won, lost or shrouded, at what room level, with your levels, the loadout chosen for it, crates and shop upgrades, and the chance the advisor gave it.</p>`;
+        return labySection("attempts", "Your attempts", "none logged yet", `<p class="mwia-dim">Each room you fight or skill in the Labyrinth is logged here from now on (and sent to your Pi when it takes them):
+          won, lost or shrouded, at what room level, with your levels, the loadout chosen for it, crates and shop upgrades, and the chance the advisor gave it.</p>`);
     }
     const levels = (s) => (s.minLevel === null ? "–" : s.minLevel === s.maxLevel ? String(s.minLevel) : `${s.minLevel}–${s.maxLevel}`);
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Room levels tried">Level</th><th title="Fights or skilling tries (shrouds not counted)">Tries</th>
@@ -323,7 +336,9 @@ export function attemptsHtml(summary, recent) {
     html += `<details class="mwia-skill-sec"><summary>The latest ${recent.length}</summary><ol class="mwia-plan">${recent
         .map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} · floor ${a.floor} · Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.loadout?.name ? ` · ${esc(a.loadout.name)}` : ""}${a.predicted ? ` · advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`)
         .join("")}</ol></details>`;
-    return html;
+    const tries = summary.reduce((sum, x) => sum + x.tries, 0);
+    const wins = summary.reduce((sum, x) => sum + (x.wins || 0), 0);
+    return labySection("attempts", "Your attempts", `${tries} tr${tries === 1 ? "y" : "ies"} logged, ${tries ? pctText(wins / tries) : "–"} won`, html);
 }
 
 // The skip levels for the game's automation ("Skip if room level is above my skill level by ≥ N"):
@@ -331,33 +346,40 @@ export function attemptsHtml(summary, recent) {
 // advice: labyrinth-marks.js's skipAdviceNow(); maxAttempts: the game's Max attempts per room.
 export function skipHtml(advice, settings, maxAttempts) {
     const rule = advice?.rule;
-    let html = `<h3>Skip levels for the automation</h3>
-      <p>The game's automation skips a room whose level is above yours by the value set for its room type. Set so it only tries rooms you
+    let html = `${labyInfo("skip", `The game's automation skips a room whose level is above yours by the value set for its room type. Set so it only tries rooms you
       clear at least <b>this often within this many tries</b> – the rest it goes around or shrouds – then <b>Max attempts per room</b> can go up without wasting
       time on rooms you don't get past. On the game's Labyrinth → Automation tab each row gets 👉 the value to set (✓ when it is set), and
-      <b>✎ Fill in … skip levels</b> above the table fills them in row by row (Edit and the value) – you tap the game's Save, as the game takes a setting only from a real tap.</p>
+      <b>✎ Fill in … skip levels</b> above the table fills them in row by row (Edit and the value) – you tap the game's Save, as the game takes a setting only from a real tap.`)}
       <div class="mwia-settings">
         <label title="The share of the rooms you should clear within the tries">Clear at least <input data-setting="labySkipTarget" type="number" min="50" max="99.9" step="1" size="3" value="${rule ? Math.round(1000 * rule.target) / 10 : 95}">%</label>
         <label title="How many tries the share counts on – usually the game's Max attempts per room">within <input data-setting="labySkipTries" type="number" min="1" max="20" step="1" size="2" value="${rule ? rule.tries : 3}"> tries</label></div>`;
-    if (!advice) return html + `<p class="mwia-dim">Needs the game's data and your character – open the game's Labyrinth once.</p>`;
-    if (maxAttempts !== null && maxAttempts !== undefined && maxAttempts < rule.tries) html += `<p class="mwia-warn">⚠ The automation gives a room ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"} (Max attempts per room in the game); these levels count on ${rule.tries} – raise it to ${rule.tries}.</p>`;
+    const title = "Skip levels for the automation";
+    if (!advice) return labySection("skip", title, "needs the game's Labyrinth", html + `<p class="mwia-dim">Needs the game's data and your character – open the game's Labyrinth once.</p>`);
+    const fewTries = maxAttempts !== null && maxAttempts !== undefined && maxAttempts < rule.tries;
+    if (fewTries) html += `<p class="mwia-warn">⚠ The automation gives a room ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"} (Max attempts per room in the game); these levels count on ${rule.tries} – raise it to ${rule.tries}.</p>`;
     const name = (r) => (r.type === "combat" ? monsterName(r.hrid) : cap(r.skill));
     const rows = advice.rows.map((r) => `<tr><td>${esc(name(r))}${r.loadout ? ` <span class="mwia-dim">${esc(r.loadout)}</span>` : ""}</td><td>${r.myLevel}</td>
       <td>${r.highest === null ? "–" : `Lv.${r.highest}`}</td><td><b>≥ ${r.value}</b></td></tr>`);
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Skilling: your level in the skill. Combat: your combat level (assumed to be what the game compares a combat room with)">Your level</th>
       <th title="The highest room level you clear ${Math.round(1000 * rule.target) / 10}% of the time within ${rule.tries} tries">Tried up to</th><th title="Skip if room level is above my skill level by ≥ this">Skip if above by</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
     if (!advice.checkedAt) html += `<p class="mwia-dim">Combat rooms need a <b>Check the rooms</b> first.</p>`;
-    html += `<p class="mwia-dim">Skilling rooms: worked out exactly with your level and buffs and the run's tea crate. Combat rooms: from the last <b>Check the rooms</b>, with the loadout it found best
+    html += labyInfo("skip-how", `Skilling rooms: worked out exactly with your level and buffs and the run's tea crate. Combat rooms: from the last <b>Check the rooms</b>, with the loadout it found best
       (put it on for the room type), against your combat level ${advice.combatLevel} – which level the game compares a combat room with isn't known yet; if a room of a level shown here is skipped, say so.
-      A value of ${SKIP_NEVER} never skips.</p>`;
-    return html;
+      A value of ${SKIP_NEVER} never skips.`, "Where the values come from");
+    const line = fewTries ? `<span class="mwia-warn">⚠ Max attempts per room is ${maxAttempts} – raise it to ${rule.tries}</span>` : `clear ${Math.round(1000 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
+    return labySection("skip", title, line, html);
 }
 
 export function renderLabyrinth({ lab, improve, build, profileOf, data, settings, busy, settingsHtml, slotted, setupsNote, cartButton, coins = shortCoins, attempts = "", runs = "", skip = "", pi = "", piBuilds = "" }) {
     const level = roomLevelSetting(settings);
-    let html = `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
+    let html = `<div class="mwia-laby-top"><button class="mwia-link" data-action="laby-sections" title="Show or fold every section">${allOpen() ? "▸ Fold all" : "▾ Open all"}</button>
+      ${labyInfo("about", `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
       1 against 1, scaled to the room level, from full HP and mana, <b>no food or drinks</b> (only the crates you open on entry) and <b>2 minutes</b> to win.
       The game's Labyrinth automation can put on a loadout for each room type, so every monster is judged with the loadout that does best against it.</p>
+      <p>Each monster hardly dodges one or two attack styles and takes far more of one damage type (<b>Weak to</b>): the Labyrinth wants
+      magic for some rooms, ranged for others and melee (stab, slash or smash) for the rest. Single-target damage is what counts in a 1-against-1 room.
+      Shrouds clear a room without a fight (Basic: 2% fail chance per level above 50, Advanced above 100, Expert never fails).
+      Floors are rough (floor 1 ≈ room level ${FLOOR_ONE_LEVEL}, +${FLOOR_STEP} a floor; rooms on a floor differ). Estimates from the community simulator's Labyrinth rules – the game can differ.</p>`, "How the rooms are simulated")}</div>
       ${pi}${settingsHtml(["accuracy"])}${setupsNote}
       <div class="mwia-settings">${crateSelect(settings, "coffee", slotted.coffee)}${crateSelect(settings, "food", slotted.food)}${floorSelect(level)}
       <label title="The room level to judge the rooms at; changing it needs no new simulation">Room level
@@ -368,25 +390,18 @@ export function renderLabyrinth({ lab, improve, build, profileOf, data, settings
         html += `<p class="mwia-dim">Simulated with ${crates.length ? crates.join(" and ") : "no crates"}, ${lab.rooms} rooms per monster and room level, ${lab.setups.length} loadout${lab.setups.length === 1 ? "" : "s"}${lab.fromPi ? ` – worked out on your Pi ${whenText(lab.fromPi)}` : ""}.</p>`;
         html += summaryHtml(lab, level);
         html += roomGuide(lab, data, level);
-        html += monsterTable(lab, profileOf, data, level, improve);
-        html += loadoutMatrix(lab);
-        html += `<button class="mwia-btn" data-action="laby-improve" ${busy ? "disabled" : ""}>What should I improve?</button>`;
-        if (improve) html += improveHtml(improve);
+        const safe = lab.monsters.filter((m) => m.safe !== null).length;
+        html += labySection("rooms", "Every room type in detail", `weaknesses, your hit, safe and 50% levels, win times – ${safe} of ${lab.monsters.length} safe somewhere`, monsterTable(lab, profileOf, data, level, improve) + loadoutMatrix(lab));
+        html += labySection("improve", "What should I improve?", improveLine(improve), `<button class="mwia-btn" data-action="laby-improve" ${busy ? "disabled" : ""}>${improve ? "Test again" : "What should I improve?"}</button>${improve ? improveHtml(improve) : ""}`);
     }
+    html += piBuilds;
     html += skip;
     html += runs;
-    html += piBuilds;
     html += buildHtml(build, data, settings, busy, settingsHtml, cartButton, coins);
     html += attempts;
-    html += `<h3>On the Labyrinth map</h3>
-      <p>Next: marks on the game's Labyrinth map (and later its automation settings) saying which loadout to use in each room. For that the script
-      first has to learn how the game shows the Labyrinth: it keeps what the game sends about it while you play. After a run (or with the Labyrinth
+    html += labySection("tools", "Tools", "📋 read the game's Labyrinth for a report", `<p class="mwia-dim">For marks on the game's Labyrinth map and its automation the script learns how the game shows the Labyrinth: it keeps what the game sends about it while you play. After a run (or with the Labyrinth
       open – on its Automation tab for the per-room settings), tap this and paste the report into the chat – it only reads, nothing is changed.</p>
-      <button class="mwia-btn" data-action="laby-read">📋 Read the game's Labyrinth</button>`;
-    html += `<p class="mwia-dim">Each monster hardly dodges one or two attack styles and takes far more of one damage type (<b>Weak to</b>): the Labyrinth wants
-      magic for some rooms, ranged for others and melee (stab, slash or smash) for the rest. Single-target damage is what counts in a 1-against-1 room.
-      Shrouds clear a room without a fight (Basic: 2% fail chance per level above 50, Advanced above 100, Expert never fails).
-      Floors are rough (floor 1 ≈ room level ${FLOOR_ONE_LEVEL}, +${FLOOR_STEP} a floor; rooms on a floor differ). Estimates from the community simulator's Labyrinth rules – the game can differ.</p>`;
+      <button class="mwia-btn" data-action="laby-read">📋 Read the game's Labyrinth</button>`);
     return html;
 }
 

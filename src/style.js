@@ -237,6 +237,14 @@ export const CSS = `
 .mwia-skill-sec > summary::-webkit-details-marker { display: none; }
 .mwia-skill-sec > summary::before { content: "▸ "; color: #5b6bb0; }
 .mwia-skill-sec[open] > summary::before { content: "▾ "; }
+.mwia-laby-sec > summary > .mwia-dim { font-weight: normal; }
+.mwia-laby-sec-body { padding: 2px 0 8px 14px; }
+.mwia-laby-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.mwia-laby-top > .mwia-laby-info { order: -1; flex: 1; }
+.mwia-laby-info { margin: 2px 0 6px; font-size: 0.92em; }
+.mwia-laby-info > summary { cursor: pointer; color: #8a96c8; list-style: none; }
+.mwia-laby-info > summary::-webkit-details-marker { display: none; }
+.mwia-laby-info[open] > summary { margin-bottom: 4px; }
 .mwia-skill-sec > p { margin: 2px 0 6px 14px; }
 .mwia-history { box-sizing: border-box; width: 100%; height: auto; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 6px 0; padding: 6px 10px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
 .mwia-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
