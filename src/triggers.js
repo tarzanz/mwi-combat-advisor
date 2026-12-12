@@ -9,9 +9,17 @@
 //             "own MP ≥ both costs" on the cheaper one;
 // - overkill: a single-target hit that often lands on a nearly dead monster –
 //             "target's HP ≥ half / one typical hit";
-// - aoe:      an area ability with more than one monster up at times – "monsters up ≥ 1, 2, …" up to
-//             the most the zone brings at once (a higher bar only when it often went off on fewer);
-//             and one that asks for more monsters than ever come at once, so it never goes off;
+// - aoe:      an area ability that asks for more monsters than ever come at once, so it never goes
+//             off ("monsters up ≥ 3" in a 1-monster Labyrinth room) – a lower count. A higher count
+//             isn't tried: in 7 zones (Jungle, Aqua, Gobo, Swamp T0/T1, Myconid) it never paid
+//             (−3 to −18% XP); the total HP below does the job better;
+// - aoe-hp:   an area ability cast at monsters with little HP left between them (the last of a wave)
+//             spends its mana and cooldown on a hit that mostly goes to waste – "monsters' total HP ≥
+//             ½, 1, 1½ of one typical hit per monster" (its damage over time counted). Measured for a
+//             mage (Flame Blast, Firestorm, Fireball, short of mana): the best bar is about one hit
+//             whatever the monsters' HP (150–1600), +2 to +4.5% XP against total HP ≥ 100, the two
+//             spells' bars adding up; finer steps than these three only chase noise (±0.5%), and
+//             "own MP ≥" or "monsters up ≥" next to it changed nothing or less;
 // - heal:     a heal that goes past full or goes off for a scratch – "missing HP ≥" a part of what it heals;
 // - food:     HP or MP food eaten later (less food) or earlier (when you die or run dry).
 // Buffs and drinks keep "is inactive": they already go off as soon as they can.
@@ -143,10 +151,21 @@ export function triggerChanges(profile, battle, telemetry, data, options = {}) {
         if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || (telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies))) {
             const now = aoeNow;
             const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum, [n, count]) => sum + (Number(n) < k ? count : 0), 0);
-            for (let k = 1; k <= telemetry.maxEnemies; k++) {
-                if (k === now) continue;
-                if (k > now && castsBelow(k) < SHARE * Math.max(1, s.casts)) continue;
-                add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now, to: k });
+            for (let k = 1; k <= Math.min(telemetry.maxEnemies, now - 1); k++) {
+                add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now, to: k, castsBelow: castsBelow(now) });
+            }
+        }
+        // aoe-hp: the monsters' total HP an area hit needs to find, about one typical hit of it per monster.
+        if (kinds.includes("damage:allEnemies") && s.hits > 0) {
+            const effect = (ability.abilityEffects || []).find((e) => e.targetType === "allEnemies" && e.effectType.endsWith("/damage"));
+            const typical = (s.hitDamage / s.hits) * (1 + (effect?.damageOverTimeRatio || 0));
+            const now = valueOf(was, ENEMIES, C("current_hp"), GTE) ?? 0;
+            if (typical >= 2) {
+                for (const factor of [0.5, 1, 1.5]) {
+                    const value = whole(factor * typical);
+                    if (Math.abs(value - now) <= 0.1 * Math.max(now, 1)) continue;
+                    add("ability", hrid, was, setCondition(was, ENEMIES, C("current_hp"), GTE, value), "aoe-hp", { typical: Math.round(typical), from: now, to: value });
+                }
             }
         }
         // heal: how much HP must be missing first.

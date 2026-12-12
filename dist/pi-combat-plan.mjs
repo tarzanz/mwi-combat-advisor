@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.110.1" : "dev";
+    VERSION = true ? "0.111.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -784,10 +784,20 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
     if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
       const now2 = aoeNow;
       const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum2, [n, count]) => sum2 + (Number(n) < k ? count : 0), 0);
-      for (let k = 1; k <= telemetry.maxEnemies; k++) {
-        if (k === now2) continue;
-        if (k > now2 && castsBelow(k) < SHARE * Math.max(1, s.casts)) continue;
-        add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k });
+      for (let k = 1; k <= Math.min(telemetry.maxEnemies, now2 - 1); k++) {
+        add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k, castsBelow: castsBelow(now2) });
+      }
+    }
+    if (kinds.includes("damage:allEnemies") && s.hits > 0) {
+      const effect = (ability.abilityEffects || []).find((e) => e.targetType === "allEnemies" && e.effectType.endsWith("/damage"));
+      const typical = s.hitDamage / s.hits * (1 + (effect?.damageOverTimeRatio || 0));
+      const now2 = valueOf(was, ENEMIES, C("current_hp"), GTE) ?? 0;
+      if (typical >= 2) {
+        for (const factor of [0.5, 1, 1.5]) {
+          const value = whole(factor * typical);
+          if (Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, setCondition(was, ENEMIES, C("current_hp"), GTE, value), "aoe-hp", { typical: Math.round(typical), from: now2, to: value });
+        }
       }
     }
     if (kinds.some((k) => k.startsWith("heal:")) && (s.heals > 0 || s.blocked > 0)) {

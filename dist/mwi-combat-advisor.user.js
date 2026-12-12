@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.110.1
+// @version      0.111.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6618,7 +6618,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.110.1" : "dev";
+  var VERSION = true ? "0.111.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -6962,10 +6962,20 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
         const now2 = aoeNow;
         const castsBelow = (k) => Object.entries(s4.enemiesAtCast).reduce((sum, [n8, count4]) => sum + (Number(n8) < k ? count4 : 0), 0);
-        for (let k = 1; k <= telemetry.maxEnemies; k++) {
-          if (k === now2) continue;
-          if (k > now2 && castsBelow(k) < SHARE * Math.max(1, s4.casts)) continue;
-          add2("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k });
+        for (let k = 1; k <= Math.min(telemetry.maxEnemies, now2 - 1); k++) {
+          add2("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k, castsBelow: castsBelow(now2) });
+        }
+      }
+      if (kinds.includes("damage:allEnemies") && s4.hits > 0) {
+        const effect = (ability.abilityEffects || []).find((e2) => e2.targetType === "allEnemies" && e2.effectType.endsWith("/damage"));
+        const typical = s4.hitDamage / s4.hits * (1 + (effect?.damageOverTimeRatio || 0));
+        const now2 = valueOf(was, ENEMIES, C("current_hp"), GTE) ?? 0;
+        if (typical >= 2) {
+          for (const factor of [0.5, 1, 1.5]) {
+            const value = whole(factor * typical);
+            if (Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+            add2("ability", hrid, was, setCondition(was, ENEMIES, C("current_hp"), GTE, value), "aoe-hp", { typical: Math.round(typical), from: now2, to: value });
+          }
         }
       }
       if (kinds.some((k) => k.startsWith("heal:")) && (s4.heals > 0 || s4.blocked > 0)) {
@@ -19649,7 +19659,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.110.1" : "dev";
+  var VERSION4 = true ? "0.111.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
