@@ -396,7 +396,7 @@ function planBoxHtml(found, planned, loadout, marked) {
         const wear = [];
         for (const [slot, w] of Object.entries(want.equipment || {})) {
             const has = profile.equipment?.[slot];
-            if (!w || (has && has.hrid === w.hrid && (has.enhancementLevel || 0) === (w.enhancementLevel || 0))) continue;
+            if (!w || (has && has.hrid === w.hrid && (has.enhancementLevel || 0) >= (w.enhancementLevel || 0))) continue; // a higher +level does as well
             wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
         }
         if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
@@ -477,7 +477,7 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     const wear = [];
     for (const [slot, w] of Object.entries(want.equipment || {})) {
         const now = profile.equipment?.[slot];
-        if (now && now.hrid === w.hrid && (now.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+        if (now && now.hrid === w.hrid && (now.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue; // a higher +level does as well
         wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
     }
     if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));

@@ -35,6 +35,8 @@ character.characterActions = [{ id: 5, actionHrid: "/actions/combat/fly", diffic
 // The plan: Water Strike and Fireball (a book to buy), Donut, a Wisdom Coffee to buy, a better
 // staff to buy, Fly T0 – the fight queued.
 const equipment = Object.fromEntries(worn.map((i) => [i.itemLocationHrid.split("/").pop(), { hrid: i.itemHrid, enhancementLevel: 0 }]));
+// You wear the helmet at +3 where the plan says +0: a higher +level does as well.
+worn.find((i) => i.itemHrid === "/items/cheese_helmet").enhancementLevel = 3;
 const planLoadout = {
     equipment: { ...equipment, main_hand: { hrid: "/items/cheese_sword", enhancementLevel: 2 } },
     abilities: [null, { hrid: "/abilities/water_strike", level: 6 }, { hrid: "/abilities/fireball", level: 1 }],
@@ -194,6 +196,7 @@ try {
     check("missing purchases are red", rowOf(/Cheese Sword \+2/)?.green === false && rowOf(/Fireball/)?.green === false, JSON.stringify(rows));
     check("the donuts you hold are green, the coffee you lack red", rowOf(/× Donut/)?.green === true && rowOf(/× Wisdom Coffee/)?.green === false, JSON.stringify(rows));
     check("the loadout: Water Strike green, Fireball red, the coffee red", rowOf(/Ability 1: Water Strike/)?.green === true && rowOf(/Ability 2: Fireball/)?.green === false && rowOf(/Drink: Wisdom Coffee/)?.green === false, JSON.stringify(rows));
+    check("gear worn at a higher +level than the plan's is green", rowOf(/head: Cheese Helmet/)?.green === true && /you wear Cheese Helmet \+3/.test(rowOf(/head: Cheese Helmet/)?.text || ""), JSON.stringify(rowOf(/head:/)));
     check("each change says first what it gives", /^✗ \+12% Buy Cheese Sword \+2/.test(rowOf(/Buy Cheese Sword/)?.text || "") && /^✗ \+3\.4% Ability 2: Fireball/.test(rowOf(/Ability 2: Fireball/)?.text || "") && /^. \+0\.6% Fireball:/.test(rowOf(/^. \+0\.6% Fireball:/)?.text || "") && !/%/.test(rowOf(/Ability 1: Water Strike/)?.text || "%"), JSON.stringify(rows));
     check("the queued fight is green", rowOf(/^✓ Fly/)?.green === true, JSON.stringify(rows));
     await shot(page, `combat-plan${MOBILE ? "-mobile" : ""}.png`);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.110.0
+// @version      0.110.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6618,7 +6618,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.110.0" : "dev";
+  var VERSION = true ? "0.110.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12754,7 +12754,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const wear = [];
       for (const [slot, w] of Object.entries(want.equipment || {})) {
         const has = profile.equipment?.[slot];
-        if (!w || has && has.hrid === w.hrid && (has.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+        if (!w || has && has.hrid === w.hrid && (has.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue;
         wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
       }
       if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
@@ -12830,7 +12830,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const wear = [];
     for (const [slot, w] of Object.entries(want.equipment || {})) {
       const now2 = profile.equipment?.[slot];
-      if (now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) === (w.enhancementLevel || 0)) continue;
+      if (now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue;
       wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
     }
     if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
@@ -18203,6 +18203,7 @@ ${triggerWindowReport()}`, false);
   }
   var sameTriggers2 = (a, b) => JSON.stringify(cleanTriggers(a || [])) === JSON.stringify(cleanTriggers(b || []));
   var gearKey = (g4) => g4 ? `${g4.hrid}+${g4.enhancementLevel || 0}` : "";
+  var wearsAtLeast = (worn2, want) => !!worn2 && !!want && worn2.hrid === want.hrid && (worn2.enhancementLevel || 0) >= (want.enhancementLevel || 0);
   var normalAbilities = (list) => (list || []).slice(1).map((a) => a?.hrid || null);
   function consumablesToBuy(phase, have6) {
     const hours2 = Math.min(CONSUMABLE_HOURS_MAX, (phase.to - phase.from) * 24);
@@ -18259,7 +18260,9 @@ ${triggerWindowReport()}`, false);
         continue;
       }
       const gear = changes.find((c4) => c4.kind === "gear" && c4.hrid === w.hrid && (c4.enhancementLevel || 0) === (w.enhancementLevel || 0));
-      rows.push(row(gearKey(w) === gearKey(g4), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g4 && gearKey(w) !== gearKey(g4) ? ` <span class="mwia-dim">(now ${plus(g4.hrid, g4.enhancementLevel)})</span>` : ""}`, gear?.delta));
+      const good = wearsAtLeast(g4, w);
+      const note2 = g4 && gearKey(w) !== gearKey(g4) ? ` <span class="mwia-dim">(${good ? "you wear" : "now"} ${plus(g4.hrid, g4.enhancementLevel)})</span>` : "";
+      rows.push(row(good, `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${note2}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
     const hasAbilities = normalAbilities(has?.abilities);
@@ -19646,7 +19649,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.110.0" : "dev";
+  var VERSION4 = true ? "0.110.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

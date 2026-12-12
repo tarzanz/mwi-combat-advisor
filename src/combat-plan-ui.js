@@ -74,6 +74,8 @@ function planLoadout(result, setups) {
 
 const sameTriggers = (a, b) => JSON.stringify(cleanTriggers(a || [])) === JSON.stringify(cleanTriggers(b || []));
 const gearKey = (g) => (g ? `${g.hrid}+${g.enhancementLevel || 0}` : "");
+// Worn gear does the plan's job when it is the same item at the plan's +level or higher.
+const wearsAtLeast = (worn, want) => !!worn && !!want && worn.hrid === want.hrid && (worn.enhancementLevel || 0) >= (want.enhancementLevel || 0);
 const normalAbilities = (list) => (list || []).slice(1).map((a) => a?.hrid || null);
 
 // The phase's drinks and food for its hours (at most CONSUMABLE_HOURS_MAX), less what you hold.
@@ -141,7 +143,9 @@ function loadoutRows(phase, game) {
             continue;
         }
         const gear = changes.find((c) => c.kind === "gear" && c.hrid === w.hrid && (c.enhancementLevel || 0) === (w.enhancementLevel || 0));
-        rows.push(row(gearKey(w) === gearKey(g), `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${g && gearKey(w) !== gearKey(g) ? ` <span class="mwia-dim">(now ${plus(g.hrid, g.enhancementLevel)})</span>` : ""}`, gear?.delta));
+        const good = wearsAtLeast(g, w);
+        const note = g && gearKey(w) !== gearKey(g) ? ` <span class="mwia-dim">(${good ? "you wear" : "now"} ${plus(g.hrid, g.enhancementLevel)})</span>` : "";
+        rows.push(row(good, `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${note}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
     const hasAbilities = normalAbilities(has?.abilities);
