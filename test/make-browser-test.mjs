@@ -121,6 +121,9 @@ try {
     await page.evaluate(() => window.showTooltip("Milk"));
     await new Promise((r) => setTimeout(r, 600));
     check("tooltip: nothing on a gathered item (no recipe)", await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper")][1].querySelector(".mwia-make-tip") === null));
+    // Out of reach (Bamboo Robe Bottoms: Tailoring 44, you have 20): how many levels short, and what it would cost there.
+    await page.evaluate(() => window.showTooltip("Bamboo Robe Bottoms"));
+    check("tooltip: a locked recipe says how many levels short, priced at that level", await wait(page, () => /^🔨 🔒 \d+ levels short · make .+ · buy /.test([...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent || "")), await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent));
     await page.screenshot({ path: path.join(shotDir, "make-1-menu-tooltip.png") });
 
     // The production window: the line and 🔨 Plan with the window's count.

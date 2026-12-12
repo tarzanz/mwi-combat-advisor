@@ -1158,6 +1158,7 @@ __export(skilling_exports, {
   teaSetups: () => teaSetups,
   thinMargin: () => thinMargin,
   totals: () => totals,
+  unlockLevel: () => unlockLevel,
   usableTeas: () => usableTeas
 });
 function skillingCharacter(character, items, data) {
@@ -1391,6 +1392,12 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
     warnings,
     buffsKnown: !!who.buffs
   };
+}
+function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
+  const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
+  const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
+  const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
+  return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
 }
 function teaSetups(data, type, slots, candidates) {
   const unique = (hrid) => data.itemDetailMap[hrid]?.consumableDetail?.buffs?.[0]?.uniqueHrid || hrid;
@@ -2304,7 +2311,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.114.0" : "dev";
+    VERSION = true ? "0.115.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

@@ -341,6 +341,17 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
 }
 
 // Every tea setup that fits the slots (teas sharing a buff don't stack: Foraging and Super Foraging Tea).
+// The lowest level of an action's skill that unlocks it with these teas – the
+// game's own check (checkLevelRequirementsWithBuff): the level as the teas and
+// other buffs boost it, rounded down, at least the requirement plus the action
+// level Artisan adds. A level tea lets you make things above your level.
+export function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
+    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration ?? 1, data)]);
+    const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
+    const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
+    return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
+}
+
 export function teaSetups(data, type, slots, candidates) {
     const unique = (hrid) => data.itemDetailMap[hrid]?.consumableDetail?.buffs?.[0]?.uniqueHrid || hrid;
     const setups = [[]];

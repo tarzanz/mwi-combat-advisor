@@ -10,7 +10,7 @@
 //
 // Pure: who (skillingCharacter), data (client data), market (marketPricer).
 
-import { evaluateAction, skillingActions } from "./skilling.js";
+import { evaluateAction, skillingActions, teaSetups, unlockLevel, usableTeas } from "./skilling.js";
 
 export const COIN = "/items/coin";
 
@@ -40,7 +40,12 @@ export const hasRecipe = (data, itemHrid) => (makeSources(data).get(itemHrid) ||
 //          (materials bought, teas, less the action's other drops), hours a unit (the parts made too),
 //          ownHours, perAction – units an action, xp { skillHrid: xp a unit },
 //          inputs [{ itemHrid, count a unit, made }] },
-//   locked: null | { skillHrid, level } – the best recipe your level doesn't reach yet,
+//          teaUnlock – true when only a level tea (not your slots' teas) lets you make it,
+//   locked: null | { skillHrid, level – the recipe's requirement, at – the lowest level of yours
+//          that unlocks it with the best teas for it, short – at − your level, teas,
+//          option – the make option at that level (as make; what it would cost once you get there) }
+//          – the recipe nearest your level when none is within reach even with teas,
+//   whatIf – true when policy "make" took a locked recipe's option as make,
 //   choice "make" | "buy" | null (neither), cost – the chosen one's coins a unit, time counted,
 //   gain – ask − make.unitCost (what making saves a unit; < 0: buying is cheaper) }
 // options: timeValue (coins an hour of your time), policy(itemHrid) -> "auto" | "make" | "buy",
@@ -48,9 +53,41 @@ export const hasRecipe = (data, itemHrid) => (makeSources(data).get(itemHrid) ||
 export function makeCosts(who, data, market, { timeValue = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [] } = {}) {
     const sources = makeSources(data);
     const runs = new Map();
-    const run = (action) => {
-        if (!runs.has(action.hrid)) runs.set(action.hrid, evaluateAction(action, who, data, market, teas(action)));
-        return runs.get(action.hrid);
+    const run = (action, teaList, level) => {
+        const key = `${action.hrid}|${teaList.join(",")}|${level}`;
+        if (!runs.has(key)) runs.set(key, evaluateAction(action, who, data, market, teaList, level));
+        return runs.get(key);
+    };
+    const levelOf = (action) => who.levels?.[action.levelRequirement.skillHrid] ?? 1;
+    // Tea setups to try when your own teas don't unlock a recipe: every setup of
+    // the teas for sale (or in your slots) that fits your slots.
+    const setups = new Map();
+    const setupsFor = (action) => {
+        if (!setups.has(action.type)) {
+            const own = who.drinks?.[action.type] || [];
+            const candidates = usableTeas(data, action.type).filter((hrid) => market.buy(hrid) !== null || own.includes(hrid));
+            setups.set(action.type, teaSetups(data, action.type, Math.max(who.slots?.[action.type] ?? 3, own.length), candidates));
+        }
+        return setups.get(action.type);
+    };
+    // A recipe's make option: with your teas when they unlock it; else with the
+    // cheapest setup that unlocks it at your level (a level tea); else, locked,
+    // at the lowest level any setup unlocks it at.
+    const recipe = (action, itemHrid) => {
+        const have = levelOf(action);
+        const own = teas(action);
+        if (unlockLevel(action, who, data, own) <= have) return { option: makeOption(action, itemHrid, own, have) };
+        const levels = setupsFor(action).map((teaList) => [teaList, unlockLevel(action, who, data, teaList)]);
+        const at = Math.max(have, Math.min(...levels.map(([, l]) => l)));
+        let option = null;
+        for (const [teaList, l] of levels) {
+            if (l > at) continue;
+            const o = makeOption(action, itemHrid, teaList, at);
+            if (o && (!option || o.unitCost < option.unitCost)) option = o;
+        }
+        if (at === have) return { option: option && { ...option, teaUnlock: true } };
+        const required = action.levelRequirement;
+        return { locked: { skillHrid: required.skillHrid, level: required.level, at, short: at - have, teas: option?.teas || [], option, action } };
     };
     const memo = new Map();
     const inProgress = new Set();
@@ -66,16 +103,20 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
         let locked = null;
         if (wanted !== "buy") {
             for (const action of sources.get(itemHrid) || []) {
-                const required = action.levelRequirement;
-                if ((who.levels?.[required.skillHrid] ?? 1) < required.level) {
-                    if (!locked || required.level < locked.level) locked = { skillHrid: required.skillHrid, level: required.level, action };
+                const r = recipe(action, itemHrid);
+                if (r.locked) {
+                    const l = r.locked;
+                    const better = !locked || l.short < locked.short || (l.short === locked.short && (l.option?.unitCost ?? Infinity) < (locked.option?.unitCost ?? Infinity));
+                    if (better) locked = l;
                     continue;
                 }
-                const option = makeOption(action, itemHrid);
-                if (option && (!make || option.unitCost < make.unitCost)) make = option;
+                if (r.option && (!make || r.option.unitCost < make.unitCost)) make = r.option;
             }
         }
         if (make) locked = null;
+        // "make" for a recipe out of reach: what it would be at the level that unlocks it.
+        const whatIf = !make && wanted === "make" && !!locked?.option;
+        if (whatIf) make = locked.option;
         let choice = null;
         if (make && (wanted === "make" || ask === null || make.unitCost < ask)) choice = "make";
         else if (ask !== null) choice = "buy";
@@ -84,6 +125,7 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
             ask,
             make,
             locked,
+            whatIf,
             choice,
             cost: choice === "make" ? make.unitCost : choice === "buy" ? ask : null,
             gain: make && ask !== null ? ask - make.unitCost : null,
@@ -94,8 +136,8 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
     };
 
     // One unit made by this action: the action's materials at their own best choice.
-    const makeOption = (action, itemHrid) => {
-        const r = run(action);
+    const makeOption = (action, itemHrid, teaList, level) => {
+        const r = run(action, teaList, level);
         if (!(r.actionsPerHour > 0)) return null;
         const out = r.outputs.find((o) => o.itemHrid === itemHrid && o.kind === "product");
         if (!out || !(out.count > 0)) return null;
@@ -153,7 +195,8 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
 // worth: making it beats its ask (or nobody sells it).
 export function makeQuote(costs, itemHrid) {
     const c = costs(itemHrid);
-    return { itemHrid, ask: c.ask, make: c.make, locked: c.locked, worth: !!c.make && (c.ask === null || c.make.unitCost < c.ask), gain: c.gain };
+    const real = c.whatIf ? null : c.make;
+    return { itemHrid, ask: c.ask, make: real, locked: c.locked, worth: !!real && (c.ask === null || real.unitCost < c.ask), gain: real ? c.gain : null };
 }
 
 // The tree of a plan: demand of items (Map hrid -> count), followed down

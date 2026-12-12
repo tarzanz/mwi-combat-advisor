@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.114.0
+// @version      0.115.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1727,6 +1727,12 @@
       warnings,
       buffsKnown: !!who.buffs
     };
+  }
+  function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
+    const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
+    const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
+    const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
+    return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
   }
   function teaSetups(data, type, slots, candidates) {
     const unique = (hrid) => data.itemDetailMap[hrid]?.consumableDetail?.buffs?.[0]?.uniqueHrid || hrid;
@@ -5188,6 +5194,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 /* \u{1F528} Make */
 .mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* width 0 + min-width 100%: never widens the tooltip the game has placed, wraps within it */
 .mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
+.mwia-make-locked { display: inline-block; padding: 0 6px; border-radius: 8px; background: #8a5a12; color: #fff; font-weight: 700; white-space: nowrap; }
 .mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }
 .mwia-make-action > span { flex: 1; }
 .mwia-make-plan { flex: none; background: #4c5bd4; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; font: 600 13px sans-serif; cursor: pointer; }
@@ -6626,7 +6633,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.114.0" : "dev";
+  var VERSION = true ? "0.115.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14727,9 +14734,36 @@ i.mwia-history-bid { background: #7ee2b0; }
   function makeCosts(who, data, market, { timeValue: timeValue2 = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [] } = {}) {
     const sources = makeSources(data);
     const runs = /* @__PURE__ */ new Map();
-    const run = (action) => {
-      if (!runs.has(action.hrid)) runs.set(action.hrid, evaluateAction(action, who, data, market, teas(action)));
-      return runs.get(action.hrid);
+    const run = (action, teaList, level) => {
+      const key3 = `${action.hrid}|${teaList.join(",")}|${level}`;
+      if (!runs.has(key3)) runs.set(key3, evaluateAction(action, who, data, market, teaList, level));
+      return runs.get(key3);
+    };
+    const levelOf2 = (action) => who.levels?.[action.levelRequirement.skillHrid] ?? 1;
+    const setups = /* @__PURE__ */ new Map();
+    const setupsFor = (action) => {
+      if (!setups.has(action.type)) {
+        const own = who.drinks?.[action.type] || [];
+        const candidates = usableTeas(data, action.type).filter((hrid) => market.buy(hrid) !== null || own.includes(hrid));
+        setups.set(action.type, teaSetups(data, action.type, Math.max(who.slots?.[action.type] ?? 3, own.length), candidates));
+      }
+      return setups.get(action.type);
+    };
+    const recipe = (action, itemHrid) => {
+      const have6 = levelOf2(action);
+      const own = teas(action);
+      if (unlockLevel(action, who, data, own) <= have6) return { option: makeOption(action, itemHrid, own, have6) };
+      const levels2 = setupsFor(action).map((teaList) => [teaList, unlockLevel(action, who, data, teaList)]);
+      const at2 = Math.max(have6, Math.min(...levels2.map(([, l2]) => l2)));
+      let option = null;
+      for (const [teaList, l2] of levels2) {
+        if (l2 > at2) continue;
+        const o2 = makeOption(action, itemHrid, teaList, at2);
+        if (o2 && (!option || o2.unitCost < option.unitCost)) option = o2;
+      }
+      if (at2 === have6) return { option: option && { ...option, teaUnlock: true } };
+      const required = action.levelRequirement;
+      return { locked: { skillHrid: required.skillHrid, level: required.level, at: at2, short: at2 - have6, teas: option?.teas || [], option, action } };
     };
     const memo = /* @__PURE__ */ new Map();
     const inProgress = /* @__PURE__ */ new Set();
@@ -14743,16 +14777,19 @@ i.mwia-history-bid { background: #7ee2b0; }
       let locked2 = null;
       if (wanted !== "buy") {
         for (const action of sources.get(itemHrid) || []) {
-          const required = action.levelRequirement;
-          if ((who.levels?.[required.skillHrid] ?? 1) < required.level) {
-            if (!locked2 || required.level < locked2.level) locked2 = { skillHrid: required.skillHrid, level: required.level, action };
+          const r2 = recipe(action, itemHrid);
+          if (r2.locked) {
+            const l2 = r2.locked;
+            const better2 = !locked2 || l2.short < locked2.short || l2.short === locked2.short && (l2.option?.unitCost ?? Infinity) < (locked2.option?.unitCost ?? Infinity);
+            if (better2) locked2 = l2;
             continue;
           }
-          const option = makeOption(action, itemHrid);
-          if (option && (!make || option.unitCost < make.unitCost)) make = option;
+          if (r2.option && (!make || r2.option.unitCost < make.unitCost)) make = r2.option;
         }
       }
       if (make) locked2 = null;
+      const whatIf = !make && wanted === "make" && !!locked2?.option;
+      if (whatIf) make = locked2.option;
       let choice = null;
       if (make && (wanted === "make" || ask === null || make.unitCost < ask)) choice = "make";
       else if (ask !== null) choice = "buy";
@@ -14761,6 +14798,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         ask,
         make,
         locked: locked2,
+        whatIf,
         choice,
         cost: choice === "make" ? make.unitCost : choice === "buy" ? ask : null,
         gain: make && ask !== null ? ask - make.unitCost : null
@@ -14769,8 +14807,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       memo.set(itemHrid, result);
       return result;
     };
-    const makeOption = (action, itemHrid) => {
-      const r2 = run(action);
+    const makeOption = (action, itemHrid, teaList, level) => {
+      const r2 = run(action, teaList, level);
       if (!(r2.actionsPerHour > 0)) return null;
       const out = r2.outputs.find((o2) => o2.itemHrid === itemHrid && o2.kind === "product");
       if (!out || !(out.count > 0)) return null;
@@ -14821,7 +14859,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function makeQuote(costs, itemHrid) {
     const c4 = costs(itemHrid);
-    return { itemHrid, ask: c4.ask, make: c4.make, locked: c4.locked, worth: !!c4.make && (c4.ask === null || c4.make.unitCost < c4.ask), gain: c4.gain };
+    const real = c4.whatIf ? null : c4.make;
+    return { itemHrid, ask: c4.ask, make: real, locked: c4.locked, worth: !!real && (c4.ask === null || real.unitCost < c4.ask), gain: real ? c4.gain : null };
   }
   function planTree(costs, demand, have6 = () => 0) {
     const order = [];
@@ -15187,17 +15226,34 @@ i.mwia-history-bid { background: #7ee2b0; }
     const s4 = String(hrid).split("/").pop();
     return s4.charAt(0).toUpperCase() + s4.slice(1);
   };
+  var levelsShort = (n8) => `${n8} level${n8 === 1 ? "" : "s"} short`;
+  var levelTeas = (teas) => (teas || []).filter((hrid) => (getClientData()?.itemDetailMap[hrid]?.consumableDetail?.buffs || []).some((b) => /_level$/.test(b.typeHrid) && b.typeHrid !== "/buff_types/action_level"));
+  var wouldPay = (q2) => !!q2.locked?.option && (q2.ask === null || q2.locked.option.unitCost < q2.ask);
   function quoteText(q2) {
-    if (q2.locked) return `make: ${skillName3(q2.locked.skillHrid)} ${q2.locked.level} needed \xB7 buy ${coins8(q2.ask)}`;
     const t5 = timeValue().perHour;
-    return `make ${coins8(q2.make.cash)} + ${dur(q2.make.hours)}${t5 > 0 ? ` (\u2248${coins8(q2.make.hours * t5)})` : ""} \xB7 buy ${coins8(q2.ask)}`;
+    const made = (m2) => `make ${coins8(m2.cash)} + ${dur(m2.hours)}${t5 > 0 ? ` (\u2248${coins8(m2.hours * t5)})` : ""}`;
+    if (q2.locked) {
+      const l2 = q2.locked;
+      if (!l2.option) return `\u{1F512} ${levelsShort(l2.short)} (${skillName3(l2.skillHrid)} ${l2.level}) \xB7 buy ${coins8(q2.ask)}`;
+      return `\u{1F512} ${levelsShort(l2.short)} \xB7 ${made(l2.option)} \xB7 buy ${coins8(q2.ask)}`;
+    }
+    return `${made(q2.make)} \xB7 buy ${coins8(q2.ask)}`;
   }
-  var quoteHtml = (q2) => `\u{1F528} ${esc(quoteText(q2))}${q2.worth ? ` <span class="mwia-make-yes">\u2713 make</span>` : ""}`;
+  var quoteHtml = (q2) => `\u{1F528} ${esc(quoteText(q2))}${q2.worth ? ` <span class="mwia-make-yes">\u2713 make</span>` : wouldPay(q2) ? ` <span class="mwia-make-locked">would pay</span>` : ""}`;
   function quoteTip(q2) {
-    if (q2.locked) return `Your ${skillName3(q2.locked.skillHrid)} level is too low to make it (needs ${q2.locked.level}).`;
     const t5 = timeValue();
+    if (q2.locked) {
+      const l2 = q2.locked;
+      const name = skillName3(l2.skillHrid);
+      const teas = levelTeas(l2.teas);
+      const reach = `Needs ${name} ${l2.level}; ${teas.length ? `with ${teas.map(itemName).join(", ")} it unlocks at ${name} ${l2.at}` : `it unlocks at ${name} ${l2.at}`} \u2013 ${levelsShort(l2.short)}.`;
+      if (!l2.option) return `${reach} Some of its materials can't be priced, so there is no cost to show.`;
+      const time3 = l2.option.hours * t5.perHour;
+      return `${reach} Made at ${name} ${l2.at} (the lowest level that unlocks it, so the slowest): ${coins8(l2.option.cash)} a unit in materials and teas and ${dur(l2.option.hours)} of your time \u2013 ${coins8(time3)} at ${coins8(t5.perHour)}/h: ${coins8(l2.option.unitCost)} in all, against ${coins8(q2.ask)} to buy. ` + (wouldPay(q2) ? "Making it would pay once you get there." : "Buying it would still be cheaper.");
+    }
+    const unlock = q2.make.teaUnlock ? ` Your level is below the recipe's ${q2.make.action.levelRequirement.level}: made with ${levelTeas(q2.make.teas).map(itemName).join(", ") || "a level tea"} in your slots, which lifts it there.` : "";
     const time2 = q2.make.hours * t5.perHour;
-    return `Made by you: ${coins8(q2.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) and ${dur(q2.make.hours)} of your time \u2013 ${coins8(time2)} at your best skilling's ${coins8(t5.perHour)}/h${t5.name ? ` (${t5.name})` : ""}: ${coins8(q2.make.unitCost)} in all, against ${coins8(q2.ask)} to buy. ` + (q2.worth ? "Making it pays." : "Buying it is cheaper.");
+    return `Made by you: ${coins8(q2.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) and ${dur(q2.make.hours)} of your time \u2013 ${coins8(time2)} at your best skilling's ${coins8(t5.perHour)}/h${t5.name ? ` (${t5.name})` : ""}: ${coins8(q2.make.unitCost)} in all, against ${coins8(q2.ask)} to buy. ` + (q2.worth ? "Making it pays." : "Buying it is cheaper.") + unlock;
   }
   function nameMap() {
     const data = getClientData();
@@ -15394,8 +15450,14 @@ i.mwia-history-bid { background: #7ee2b0; }
   function choiceButton(row2, p2) {
     const c4 = row2.cost;
     if (!c4.make && !c4.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
-    if (!c4.make) return `<span class="mwia-make-choice mwia-dim" title="Needs ${esc(skillName3(c4.locked.skillHrid))} ${c4.locked.level}">buy \xB7 \u{1F512}${c4.locked.level}</span>`;
     const own = p2.overrides[row2.itemHrid];
+    if (!c4.make || c4.whatIf) {
+      const l2 = c4.locked;
+      const what = `Needs ${skillName3(l2.skillHrid)} ${l2.level} (${levelsShort(l2.short)}, with the best teas).`;
+      if (!l2.option) return `<span class="mwia-make-choice mwia-dim" title="${esc(what)}">buy \xB7 \u{1F512}${l2.short}</span>`;
+      const tip3 = c4.whatIf ? `${what} Planned as if you had ${skillName3(l2.skillHrid)} ${l2.at}. Tap to buy it.` : `${what} Tap to plan it as if you had ${skillName3(l2.skillHrid)} ${l2.at}.`;
+      return `<button class="mwia-make-choice mwia-make-lock${own ? " mwia-make-own" : ""}" data-action="make-choice" data-hrid="${esc(row2.itemHrid)}" data-choice="${row2.choice}" title="${esc(tip3)}">${c4.whatIf ? `make \u{1F512}${l2.short}` : `buy \xB7 \u{1F512}${l2.short}`}${own ? " \u2022" : ""}</button>`;
+    }
     const label3 = row2.choice === "make" ? c4.make.gather ? "gather" : "make" : "buy";
     const tip2 = own ? `Your choice: ${own}. Tap for ${own === "make" ? "buy" : "the advisor's choice"}.` : `The advisor's choice (counting your time). Tap to ${row2.choice === "make" ? "buy it" : "make it"} instead.`;
     return `<button class="mwia-make-choice${own ? " mwia-make-own" : ""}${row2.choice === "make" ? " mwia-make-made" : ""}" data-action="make-choice" data-hrid="${esc(row2.itemHrid)}" data-choice="${row2.choice}" title="${esc(tip2)}">${label3}${own ? " \u2022" : ""}</button>`;
@@ -15407,7 +15469,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     let detail = "";
     if (row2.itemHrid !== COIN15) {
       const parts = [`ask ${coins8(c4.ask)}`];
-      if (c4.make) parts.push(`${c4.make.gather ? "gather" : "make"} ${coins8(c4.make.cash)} + ${dur(c4.make.hours)}`);
+      if (c4.make) parts.push(`${c4.make.gather ? "gather" : "make"} ${coins8(c4.make.cash)} + ${dur(c4.make.hours)}${c4.whatIf ? ` at ${skillName3(c4.locked.skillHrid)} ${c4.locked.at}` : ""}`);
+      else if (c4.locked?.option) parts.push(`\u{1F512} ${levelsShort(c4.locked.short)}: make ${coins8(c4.locked.option.cash)} + ${dur(c4.locked.option.hours)}`);
       if (row2.choice === "make") parts.push(`${row2.actions.toLocaleString("en-US")} action${row2.actions === 1 ? "" : "s"}, ${dur(row2.hours)}`);
       else if (row2.short > 0) parts.push(`buy ${Math.ceil(row2.short).toLocaleString("en-US")} = ${coins8(Math.ceil(row2.short) * (c4.ask || 0))}`);
       detail = parts.join(" \xB7 ");
@@ -15437,7 +15500,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return `<div class="mwia-make-target">${head4}${held2 ? ` <span class="mwia-dim">(have ${held2})</span>` : ""}<div class="mwia-make-routes">${routes}</div>${how}</div>`;
     }
     const q2 = hasRecipe(getClientData(), t5.hrid) ? makeQuote(costs, t5.hrid) : null;
-    return `<div class="mwia-make-target">${head4}${q2?.make || q2?.locked ? `<div class="mwia-dim">${esc(quoteText(q2))} a unit \u2013 ${q2.locked ? "buy it" : q2.worth ? "making it pays \u2713" : "buying it is cheaper"}</div>` : ""}</div>`;
+    return `<div class="mwia-make-target">${head4}${q2?.make || q2?.locked ? `<div class="mwia-dim" title="${esc(quoteTip(q2))}">${esc(quoteText(q2))} a unit \u2013 ${q2.locked ? wouldPay(q2) ? "making it would pay once you have the level" : "buy it" : q2.worth ? "making it pays \u2713" : "buying it is cheaper"}</div>` : ""}</div>`;
   }
   function enhanceButton(t5, route) {
     const held2 = heldAt2(t5.hrid, route.start);
@@ -15539,7 +15602,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       case "make-train": {
         const w = worked();
         const { tree } = w;
-        const made = new Map(tree.rows.filter((r2) => r2.choice === "make").map((r2) => [r2.itemHrid, r2.cost.make.gather]));
+        const made = new Map(tree.rows.filter((r2) => r2.choice === "make" && !r2.cost.whatIf).map((r2) => [r2.itemHrid, r2.cost.make.gather]));
         const policies = new Map(tree.rows.map((r2) => [r2.itemHrid, made.has(r2.itemHrid) && !made.get(r2.itemHrid) ? "chain" : "buy"]));
         const title = p2.targets.map((t5) => t5.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t5.hrid]?.name || t5.hrid} \u2192 ${t5.target}` : `${itemName(t5.hrid)}${t5.level > 0 ? ` +${t5.level}` : ""} \xD7${t5.target}`).join(", ");
         const goals = [
@@ -19968,7 +20031,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.114.0" : "dev";
+  var VERSION4 = true ? "0.115.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

@@ -168,24 +168,50 @@ const skillName = (hrid) => {
     return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-// "make 680k + 12 min · buy 1.2M": coins a unit, its hours, its ask.
+const levelsShort = (n) => `${n} level${n === 1 ? "" : "s"} short`;
+// The level teas among a setup ("Ultra Brewing Tea"): what lets you make it above your level.
+const levelTeas = (teas) => (teas || []).filter((hrid) => (getClientData()?.itemDetailMap[hrid]?.consumableDetail?.buffs || []).some((b) => /_level$/.test(b.typeHrid) && b.typeHrid !== "/buff_types/action_level"));
+// A locked recipe that would beat the ask once you reach its level.
+const wouldPay = (q) => !!q.locked?.option && (q.ask === null || q.locked.option.unitCost < q.ask);
+
+// "make 680k + 12 min · buy 1.2M": coins a unit, its hours, its ask. Locked:
+// "🔒 3 levels short · make 9k + 2 min · buy 13.9k" – made at the lowest level that unlocks it.
 function quoteText(q) {
-    if (q.locked) return `make: ${skillName(q.locked.skillHrid)} ${q.locked.level} needed · buy ${coins(q.ask)}`;
     const t = timeValue().perHour;
-    return `make ${coins(q.make.cash)} + ${dur(q.make.hours)}${t > 0 ? ` (≈${coins(q.make.hours * t)})` : ""} · buy ${coins(q.ask)}`;
+    const made = (m) => `make ${coins(m.cash)} + ${dur(m.hours)}${t > 0 ? ` (≈${coins(m.hours * t)})` : ""}`;
+    if (q.locked) {
+        const l = q.locked;
+        if (!l.option) return `🔒 ${levelsShort(l.short)} (${skillName(l.skillHrid)} ${l.level}) · buy ${coins(q.ask)}`;
+        return `🔒 ${levelsShort(l.short)} · ${made(l.option)} · buy ${coins(q.ask)}`;
+    }
+    return `${made(q.make)} · buy ${coins(q.ask)}`;
 }
 
 // The line as HTML: ✓ make pays as a badge of its own (readable on the game's light tooltip).
-const quoteHtml = (q) => `🔨 ${esc(quoteText(q))}${q.worth ? ` <span class="mwia-make-yes">✓ make</span>` : ""}`;
+const quoteHtml = (q) => `🔨 ${esc(quoteText(q))}${q.worth ? ` <span class="mwia-make-yes">✓ make</span>` : wouldPay(q) ? ` <span class="mwia-make-locked">would pay</span>` : ""}`;
 
 function quoteTip(q) {
-    if (q.locked) return `Your ${skillName(q.locked.skillHrid)} level is too low to make it (needs ${q.locked.level}).`;
     const t = timeValue();
+    if (q.locked) {
+        const l = q.locked;
+        const name = skillName(l.skillHrid);
+        const teas = levelTeas(l.teas);
+        const reach = `Needs ${name} ${l.level}; ${teas.length ? `with ${teas.map(itemName).join(", ")} it unlocks at ${name} ${l.at}` : `it unlocks at ${name} ${l.at}`} – ${levelsShort(l.short)}.`;
+        if (!l.option) return `${reach} Some of its materials can't be priced, so there is no cost to show.`;
+        const time = l.option.hours * t.perHour;
+        return (
+            `${reach} Made at ${name} ${l.at} (the lowest level that unlocks it, so the slowest): ${coins(l.option.cash)} a unit in materials and teas and ${dur(l.option.hours)} of your time – ` +
+            `${coins(time)} at ${coins(t.perHour)}/h: ${coins(l.option.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
+            (wouldPay(q) ? "Making it would pay once you get there." : "Buying it would still be cheaper.")
+        );
+    }
+    const unlock = q.make.teaUnlock ? ` Your level is below the recipe's ${q.make.action.levelRequirement.level}: made with ${levelTeas(q.make.teas).map(itemName).join(", ") || "a level tea"} in your slots, which lifts it there.` : "";
     const time = q.make.hours * t.perHour;
     return (
         `Made by you: ${coins(q.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) ` +
         `and ${dur(q.make.hours)} of your time – ${coins(time)} at your best skilling's ${coins(t.perHour)}/h${t.name ? ` (${t.name})` : ""}: ${coins(q.make.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
-        (q.worth ? "Making it pays." : "Buying it is cheaper.")
+        (q.worth ? "Making it pays." : "Buying it is cheaper.") +
+        unlock
     );
 }
 
@@ -414,8 +440,14 @@ function searchResults(query) {
 function choiceButton(row, p) {
     const c = row.cost;
     if (!c.make && !c.locked) return `<span class="mwia-make-choice mwia-dim">buy</span>`;
-    if (!c.make) return `<span class="mwia-make-choice mwia-dim" title="Needs ${esc(skillName(c.locked.skillHrid))} ${c.locked.level}">buy · 🔒${c.locked.level}</span>`;
     const own = p.overrides[row.itemHrid];
+    if (!c.make || c.whatIf) {
+        const l = c.locked;
+        const what = `Needs ${skillName(l.skillHrid)} ${l.level} (${levelsShort(l.short)}, with the best teas).`;
+        if (!l.option) return `<span class="mwia-make-choice mwia-dim" title="${esc(what)}">buy · 🔒${l.short}</span>`;
+        const tip = c.whatIf ? `${what} Planned as if you had ${skillName(l.skillHrid)} ${l.at}. Tap to buy it.` : `${what} Tap to plan it as if you had ${skillName(l.skillHrid)} ${l.at}.`;
+        return `<button class="mwia-make-choice mwia-make-lock${own ? " mwia-make-own" : ""}" data-action="make-choice" data-hrid="${esc(row.itemHrid)}" data-choice="${row.choice}" title="${esc(tip)}">${c.whatIf ? `make 🔒${l.short}` : `buy · 🔒${l.short}`}${own ? " •" : ""}</button>`;
+    }
     const label = row.choice === "make" ? (c.make.gather ? "gather" : "make") : "buy";
     const tip = own ? `Your choice: ${own}. Tap for ${own === "make" ? "buy" : "the advisor's choice"}.` : `The advisor's choice (counting your time). Tap to ${row.choice === "make" ? "buy it" : "make it"} instead.`;
     return `<button class="mwia-make-choice${own ? " mwia-make-own" : ""}${row.choice === "make" ? " mwia-make-made" : ""}" data-action="make-choice" data-hrid="${esc(row.itemHrid)}" data-choice="${row.choice}" title="${esc(tip)}">${label}${own ? " •" : ""}</button>`;
@@ -428,7 +460,8 @@ function rowHtml(row, p) {
     let detail = "";
     if (row.itemHrid !== COIN) {
         const parts = [`ask ${coins(c.ask)}`];
-        if (c.make) parts.push(`${c.make.gather ? "gather" : "make"} ${coins(c.make.cash)} + ${dur(c.make.hours)}`);
+        if (c.make) parts.push(`${c.make.gather ? "gather" : "make"} ${coins(c.make.cash)} + ${dur(c.make.hours)}${c.whatIf ? ` at ${skillName(c.locked.skillHrid)} ${c.locked.at}` : ""}`);
+        else if (c.locked?.option) parts.push(`🔒 ${levelsShort(c.locked.short)}: make ${coins(c.locked.option.cash)} + ${dur(c.locked.option.hours)}`);
         if (row.choice === "make") parts.push(`${row.actions.toLocaleString("en-US")} action${row.actions === 1 ? "" : "s"}, ${dur(row.hours)}`);
         else if (row.short > 0) parts.push(`buy ${Math.ceil(row.short).toLocaleString("en-US")} = ${coins(Math.ceil(row.short) * (c.ask || 0))}`);
         detail = parts.join(" · ");
@@ -463,7 +496,7 @@ function targetHtml(t, i, costs, chosen) {
         return `<div class="mwia-make-target">${head}${held ? ` <span class="mwia-dim">(have ${held})</span>` : ""}<div class="mwia-make-routes">${routes}</div>${how}</div>`;
     }
     const q = hasRecipe(getClientData(), t.hrid) ? makeQuote(costs, t.hrid) : null;
-    return `<div class="mwia-make-target">${head}${q?.make || q?.locked ? `<div class="mwia-dim">${esc(quoteText(q))} a unit – ${q.locked ? "buy it" : q.worth ? "making it pays ✓" : "buying it is cheaper"}</div>` : ""}</div>`;
+    return `<div class="mwia-make-target">${head}${q?.make || q?.locked ? `<div class="mwia-dim" title="${esc(quoteTip(q))}">${esc(quoteText(q))} a unit – ${q.locked ? (wouldPay(q) ? "making it would pay once you have the level" : "buy it") : q.worth ? "making it pays ✓" : "buying it is cheaper"}</div>` : ""}</div>`;
 }
 
 // ⚒ Enhance: the game's Enhancing window with the item at the route's start and the target set (one you have).
@@ -571,7 +604,8 @@ export function makeAct(target) {
         case "make-train": {
             const w = worked();
             const { tree } = w;
-            const made = new Map(tree.rows.filter((r) => r.choice === "make").map((r) => [r.itemHrid, r.cost.make.gather]));
+            // A recipe out of your reach (🔒, planned as if you had the level) can't be made yet: the train buys it.
+            const made = new Map(tree.rows.filter((r) => r.choice === "make" && !r.cost.whatIf).map((r) => [r.itemHrid, r.cost.make.gather]));
             const policies = new Map(tree.rows.map((r) => [r.itemHrid, made.has(r.itemHrid) && !made.get(r.itemHrid) ? "chain" : "buy"]));
             const title = p.targets.map((t) => (t.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t.hrid]?.name || t.hrid} → ${t.target}` : `${itemName(t.hrid)}${t.level > 0 ? ` +${t.level}` : ""} ×${t.target}`)).join(", ");
             const goals = [

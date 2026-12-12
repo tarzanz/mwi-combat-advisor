@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
-import { marketPricer, skillingCharacter } from "../src/skilling.js";
+import { marketPricer, skillingCharacter, unlockLevel } from "../src/skilling.js";
 import { hasRecipe, makeCosts, makeQuote, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -77,11 +77,42 @@ check("recipes: a robe has one, cotton is gathered", hasRecipe(data, ROBE) && !h
     check("policy make: made although its ask is lower", forced(ROBE).choice === "make");
 }
 
-// Level too low (Linen Robe Top: Tailoring 27, you have 20): locked, bought.
+// Level teas count, as in the game: Linen Robe Top needs Tailoring 27, you have 20; Ultra Tailoring Tea is +8.
+const ULTRA = "/items/ultra_tailoring_tea";
+const ARTISAN = "/items/artisan_tea";
+const TAILORING = "/action_types/tailoring";
+const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
 {
+    const action = data.actionDetailMap["/actions/tailoring/linen_robe_top"];
+    check("unlockLevel: 27 without teas, 19 with Ultra (+8), 24 with Artisan too (+5 action level)",
+        unlockLevel(action, who, data, []) === 27 && unlockLevel(action, who, data, [ULTRA]) === 19 && unlockLevel(action, who, data, [ULTRA, ARTISAN]) === 24);
     const costs = makeCosts(who, data, prices(), { timeValue: 0 });
     const linen = costs(LINEN_ROBE);
-    check("locked: the level it needs", linen.make === null && linen.locked?.level === 27 && linen.choice === "buy");
+    check("tea unlocks: made with a level tea that isn't in your slots", linen.make && !linen.locked && linen.make.teaUnlock && linen.make.teas.includes(ULTRA), JSON.stringify(linen.make?.teas));
+    const slotted = { ...who, drinks: { ...who.drinks, [TAILORING]: [ULTRA] } };
+    const own = makeCosts(slotted, data, prices(), { timeValue: 0 })(LINEN_ROBE);
+    check("your own Ultra Tailoring Tea unlocks it: your teas, no teaUnlock", own.make && !own.make.teaUnlock && JSON.stringify(own.make.teas) === JSON.stringify([ULTRA]));
+    // No level tea for sale and none in your slots: locked, but priced at the level that unlocks it.
+    const noTeas = (() => {
+        const book = {};
+        for (const item of Object.values(data.itemDetailMap)) book[item.hrid] = /_tea$/.test(item.hrid) ? undefined : { a: 3 * (item.sellPrice || 1), b: item.sellPrice || 1 };
+        return marketPricer((hrid) => book[hrid], data, "ask");
+    })();
+    const locked = makeCosts(who, data, noTeas, { timeValue: 0 })(LINEN_ROBE);
+    check("no teas: locked 7 levels short, made at 27, bought", locked.make === null && locked.choice === "buy" && locked.locked?.level === 27 && locked.locked.at === 27 && locked.locked.short === 7 && Number.isFinite(locked.locked.option?.unitCost), JSON.stringify({ make: locked.make, choice: locked.choice, unit: locked.locked?.option?.unitCost }));
+}
+// Out of reach even with teas: Bamboo Robe Bottoms (44) at 20 – 16 levels short with Ultra (36 + 8).
+{
+    const costs = makeCosts(who, data, prices(), { timeValue: 0 });
+    const far = costs(BAMBOO_BOTTOMS);
+    check("far: locked, 16 levels short at 36 with the level tea, a cost to show", far.make === null && far.locked?.short === 16 && far.locked.at === 36 && far.locked.teas.includes(ULTRA) && far.locked.option.unitCost > 0, JSON.stringify({ short: far.locked?.short, at: far.locked?.at, teas: far.locked?.teas }));
+    const q = makeQuote(costs, BAMBOO_BOTTOMS);
+    check("far: the quote has no make (and isn't worth it), the locked option instead", q.make === null && !q.worth && q.locked?.option);
+    const whatIf = makeCosts(who, data, prices(), { timeValue: 0, policy: (hrid) => (hrid === BAMBOO_BOTTOMS ? "make" : "auto") })(BAMBOO_BOTTOMS);
+    check("far, policy make: planned as if you had the level (whatIf)", whatIf.whatIf && whatIf.choice === "make" && Math.abs(whatIf.make.unitCost - far.locked.option.unitCost) < 1e-9);
+    const plan = planTree(makeCosts(who, data, prices(), { timeValue: 0, policy: (hrid) => (hrid === BAMBOO_BOTTOMS ? "make" : "auto") }), new Map([[BAMBOO_BOTTOMS, 1]]));
+    check("far, policy make: the tree makes it from its fabric", plan.rows[0].choice === "make" && plan.rows.some((r) => r.itemHrid === "/items/bamboo_fabric"));
+    check("far: the quote of whatIf costs still says locked, not make", makeQuote(makeCosts(who, data, prices(), { timeValue: 0, policy: () => "make" }), BAMBOO_BOTTOMS).make === null);
 }
 
 // The plan's tree: what you have first, then the parts of what is made.

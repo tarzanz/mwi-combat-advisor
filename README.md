@@ -732,6 +732,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the lowest ask; a green **✓ make** badge when making it pays (materials + time's worth below the ask). In the
     tooltip's own text colour, so it reads on the game's light tooltip. Nothing else is added, so the game's tooltip
     opens as before. Not on enhanced items or what has no recipe.
+  - **Your level, as the game counts it**: a level tea (Brewing Tea +3, Super +6, Ultra +8) lifts your level for
+    the requirement too, so a recipe up to that many levels above you counts as yours – with the teas in your slots,
+    or else with the cheapest setup of teas that unlocks it (the tooltip says which tea). Artisan Tea raises the
+    requirement by 5. A recipe out of reach even with teas is priced at the lowest level that unlocks it (the
+    slowest, with the best level tea): *🔨 🔒 3 levels short · make 9.8k + 1 min · buy 13.9k* and a **would pay**
+    badge when making it would beat the ask once you get there. In the Make tab its row reads *buy · 🔒3*; a tap
+    plans it as if you had the level (*make 🔒3*), the tree with its parts and time – 🚂 still buys it.
   - **+N items**: the cheapest way to an item at a +level, counting your time the same way – bought ready at
     +N, bought at a lower +k (or at +0) and enhanced yourself, or made at +0 (its parts as above) and enhanced. The
     enhancing is priced as the Upgrades analysis does it: your Enhancing level, tool and house, the cheapest teas and
