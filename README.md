@@ -186,6 +186,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   catalyst (counted again on the click); then craft again with what comes back.
   *Unlocks soon* lists the actions within 10 levels, with how long it takes to get there
   using the skill's fastest XP action you have now. The same formulas as MWITools.
+  Your level counts as the game counts it: a level tea (Brewing Tea +3, Super +6, Ultra +8) lifts it for the
+  requirement too (Artisan Tea raises the requirement by 5), so an action up to that many levels above you is listed
+  – with the best teas when yours don't unlock it, marked *🍵 needs Ultra Brewing Tea* – and *Unlocks soon* counts
+  the levels to where the tea unlocks it (*Brewing 95 (87 + Ultra Brewing Tea) · in 8 levels*). The ⛓ chains, the
+  🔨 Make tab and the 📈 plan count it the same way.
 - **Levelling Enhancing and Alchemy** – two more choices in the Skilling tab's *Skill* list (not part of *All
   skills*). These skills mostly cost gold, so the **Focus** slider weighs time against money there: *Gold only* ranks
   the cheapest coins per XP first, *XP only* the most XP a day whatever it costs, and in between each counts as a
@@ -754,7 +759,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **In an item's menu** a **🔨 Make or buy** button with the same line, lit green when making pays: a tap puts
     the item in the 🔨 Make tab.
   - **The 🔨 Make tab** keeps what you plan to make (per character): items with a count, or house rooms to a level,
-    found by name. Below, the tree of parts with what you need and have, each one *make*/*gather* or *buy* as the
+    found by name. What you have of an item counts towards its count, unless you tick **on top of the N you have**
+    under it (off by default): then the count is made on top – for a task that wants N made. The parts you have are
+    used either way. Below, the tree of parts with what you need and have, each one *make*/*gather* or *buy* as the
     advisor chooses – tap it to choose yourself (• marks your choice; a third tap gives it back) – with its ask,
     its cost made, the actions and the time. Then the total: coins in materials and teas, hours of making (and
     their worth at your rate), against buying it ready-made, and the XP it gives. **🛒 N to buy** puts what to buy

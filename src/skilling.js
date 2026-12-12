@@ -248,6 +248,8 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     const effectiveLevel = (1 + levelBuff.ratio) * level + levelBuff.flat;
     const requiredLevel = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
     const levelEfficiency = Math.max(0, effectiveLevel - requiredLevel) / 100;
+    // The game's own check: with these teas (a level tea lifts the level, Artisan the requirement) the action can't be started.
+    const locked = Math.floor(effectiveLevel + 1e-9) < requiredLevel;
     const efficiency = buff(BUFF.efficiency).flat + levelEfficiency;
     const speed = fraction(BUFF.speed);
     const baseSeconds = action.baseTimeCost / 1e9;
@@ -334,7 +336,8 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
         salesCap: main?.salesCap || null,
         xpPerAction,
         xpPerHour: actionsPerHour * xpPerAction,
-        valid: missing.length === 0 && !!main && main.sell.note !== "unsellable",
+        valid: !locked && missing.length === 0 && !!main && main.sell.note !== "unsellable",
+        locked,
         warnings,
         buffsKnown: !!who.buffs,
     };
@@ -350,6 +353,23 @@ export function unlockLevel(action, who, data, teas = who.drinks?.[action.type] 
     const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
     const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
     return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
+}
+
+// How low your level can be for an action, as the game counts it: with your
+// slots' teas, with none, or with the strongest level tea for its skill that is
+// for sale (or in your slots). { level, tea – the level tea it takes, null when
+// your slots (or no teas) do it }.
+export function levelTeaReach(action, who, data, market) {
+    const own = who.drinks?.[action.type] || [];
+    const type = `/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`;
+    const boost = (hrid) => (data.itemDetailMap[hrid]?.consumableDetail?.buffs || []).filter((b) => b.typeHrid === type).reduce((sum, b) => sum + (b.flatBoost || 0), 0);
+    let tea = null;
+    for (const hrid of usableTeas(data, action.type)) {
+        if (boost(hrid) > 0 && (market.buy(hrid) !== null || own.includes(hrid)) && (!tea || boost(hrid) > boost(tea))) tea = hrid;
+    }
+    const plain = Math.min(unlockLevel(action, who, data, own), unlockLevel(action, who, data, []));
+    const withTea = tea ? unlockLevel(action, who, data, [tea]) : Infinity;
+    return withTea < plain ? { level: withTea, tea } : { level: plain, tea: null };
 }
 
 export function teaSetups(data, type, slots, candidates) {
@@ -376,10 +396,12 @@ export const daily = (result) => ({ ...result, goldPerDay: result.profitPerHour 
 export function bestTeas(action, who, data, market, evaluate, score = (r) => r.goldPerDay) {
     const type = action.type;
     const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || (who.drinks[type] || []).includes(hrid));
+    // A setup the action's level requirement shuts out (no level tea, or Artisan's +5) never wins.
+    const scored = (r) => (r.locked ? -Infinity : score(r));
     let best = null;
     for (const teas of teaSetups(data, type, who.slots[type], candidates)) {
         const result = evaluate(teas, score);
-        if (!best || score(result) > score(best) + 1e-12) best = result;
+        if (!best || scored(result) > scored(best) + 1e-12) best = result;
     }
     const worth = best.teas.map((hrid) => {
         const without = evaluate(best.teas.filter((t) => t !== hrid), score);
@@ -875,7 +897,9 @@ function chainBuilder(who, data, market, teaMode) {
     const run = (action) => {
         if (!runs.has(action.hrid)) {
             const plain = (teas) => daily(evaluateAction(action, who, data, market, teas));
-            runs.set(action.hrid, teaMode === "best" ? bestTeas(action, who, data, market, plain).result : plain(who.drinks[action.type] || []));
+            const own = teaMode === "best" ? null : plain(who.drinks[action.type] || []);
+            // Your teas don't unlock it (a level tea does): with the best teas.
+            runs.set(action.hrid, own && !own.locked ? own : bestTeas(action, who, data, market, plain).result);
         }
         return runs.get(action.hrid);
     };
@@ -887,7 +911,7 @@ function chainBuilder(who, data, market, teaMode) {
         if (seen.has(itemHrid)) return null;
         let best = null;
         for (const action of sources.get(itemHrid) || []) {
-            if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < action.levelRequirement.level) continue;
+            if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < levelTeaReach(action, who, data, market).level) continue;
             const r = run(action);
             const out = r.outputs.find((o) => o.itemHrid === itemHrid && o.kind === "product");
             if (!out || out.count <= 0) continue;
@@ -1101,11 +1125,12 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         // A skill the character has no entry for isn't one it can train.
         if (!wanted(action) || who.levels[action.levelRequirement.skillHrid] === undefined) continue;
         const level = who.levels[action.levelRequirement.skillHrid];
-        const required = action.levelRequirement.level;
-        if (required <= level) {
-            doable.push({ action, evaluate: evaluator(action, level) });
-        } else if (required <= level + NEAR_LEVELS) {
-            near.push(action);
+        // As the game counts it: a level tea lets you do actions above your level.
+        const reach = levelTeaReach(action, who, data, market);
+        if (reach.level <= level) {
+            doable.push({ action, evaluate: evaluator(action, level), reach });
+        } else if (reach.level <= level + NEAR_LEVELS) {
+            near.push({ action, reach });
         }
     }
     // Any item can be enhanced or alchemised; a level below the item's only lowers the odds.
@@ -1151,11 +1176,12 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = new Map();
     const heldPrice = (hrid, level = 0) => (level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid));
-    const available = doable.map(({ action, evaluate }) => {
+    const available = doable.map(({ action, evaluate, reach }) => {
         const teaScore = scoreFor(skillRefs[action.type], action.type);
         const current = evaluate(who.drinks[action.type] || [], teaScore);
         const best = bestTeas(action, who, data, market, evaluate, teaScore);
-        let shown = teaMode === "best" ? best.result : current;
+        // Your teas don't unlock it: shown with the best teas, which hold the level tea it takes.
+        let shown = teaMode === "best" || current.locked ? best.result : current;
         // Alchemy: what it gives may be worth more processed further (a chain) – when that suits the focus better.
         // Levelling at a price: with the XP worth something, a step that loses a little gold can still be the better chain.
         if (action.function === ALCHEMY_FUNCTION) {
@@ -1187,6 +1213,8 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         const entry = {
             ...shown,
             teaMode,
+            // The level tea it takes when your slots' teas don't unlock it.
+            unlockTea: current.locked ? reach?.tea || null : null,
             current,
             best,
             suggestion,
@@ -1203,7 +1231,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],
             pouch: who.pouch,
-            betterTeas: !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9,
+            betterTeas: (current.locked && !best.result.locked) || (!sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9),
         };
         if (plan) {
             // Teas for the suggested job; a gathering job runs for the hours planned.
@@ -1220,15 +1248,17 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     const fastestXp = {};
     for (const entry of available) fastestXp[entry.skill] = Math.max(fastestXp[entry.skill] || 0, entry.current.xpPerHour);
     const table = data.levelExperienceTable;
-    const upcoming = near.map((action) => {
+    const upcoming = near.map(({ action, reach }) => {
         const skillHrid = action.levelRequirement.skillHrid;
-        const required = action.levelRequirement.level;
+        // The level it unlocks at, a level tea counted.
+        const required = reach.level;
         const evaluate = evaluator(action, required);
-        const atUnlock = teaMode === "best" ? bestTeas(action, who, data, market, evaluate).result : evaluate(who.drinks[action.type] || []);
+        const own = teaMode === "best" ? null : evaluate(who.drinks[action.type] || []);
+        const atUnlock = own && !own.locked ? own : bestTeas(action, who, data, market, evaluate).result;
         const have = who.experience[skillHrid];
         const needXp = Array.isArray(table) && have !== null && table[required] !== undefined ? Math.max(0, table[required] - have) : null;
         const hours = needXp !== null && fastestXp[skillHrid] > 0 ? needXp / fastestXp[skillHrid] : null;
-        return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), needXp, hoursToUnlock: hours };
+        return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), unlockAt: required, unlockTea: reach.tea, needXp, hoursToUnlock: hours };
     });
     upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
     return { available, upcoming };

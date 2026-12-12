@@ -1142,6 +1142,7 @@ __export(skilling_exports, {
   heldStock: () => heldStock,
   heldValue: () => heldValue,
   levelProgress: () => levelProgress,
+  levelTeaReach: () => levelTeaReach,
   liquidityRating: () => liquidityRating,
   marketPricer: () => marketPricer,
   poolBuys: () => poolBuys,
@@ -1309,6 +1310,7 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
   const effectiveLevel = (1 + levelBuff.ratio) * level + levelBuff.flat;
   const requiredLevel = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
   const levelEfficiency = Math.max(0, effectiveLevel - requiredLevel) / 100;
+  const locked = Math.floor(effectiveLevel + 1e-9) < requiredLevel;
   const efficiency = buff(BUFF.efficiency).flat + levelEfficiency;
   const speed = fraction(BUFF.speed);
   const baseSeconds = action.baseTimeCost / 1e9;
@@ -1388,7 +1390,8 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
     salesCap: main2?.salesCap || null,
     xpPerAction,
     xpPerHour: actionsPerHour * xpPerAction,
-    valid: missing.length === 0 && !!main2 && main2.sell.note !== "unsellable",
+    valid: !locked && missing.length === 0 && !!main2 && main2.sell.note !== "unsellable",
+    locked,
     warnings,
     buffsKnown: !!who.buffs
   };
@@ -1398,6 +1401,18 @@ function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) 
   const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
   const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
   return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
+}
+function levelTeaReach(action, who, data, market) {
+  const own = who.drinks?.[action.type] || [];
+  const type = `/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`;
+  const boost = (hrid) => (data.itemDetailMap[hrid]?.consumableDetail?.buffs || []).filter((b) => b.typeHrid === type).reduce((sum, b) => sum + (b.flatBoost || 0), 0);
+  let tea = null;
+  for (const hrid of usableTeas(data, action.type)) {
+    if (boost(hrid) > 0 && (market.buy(hrid) !== null || own.includes(hrid)) && (!tea || boost(hrid) > boost(tea))) tea = hrid;
+  }
+  const plain = Math.min(unlockLevel(action, who, data, own), unlockLevel(action, who, data, []));
+  const withTea = tea ? unlockLevel(action, who, data, [tea]) : Infinity;
+  return withTea < plain ? { level: withTea, tea } : { level: plain, tea: null };
 }
 function teaSetups(data, type, slots, candidates) {
   const unique = (hrid) => data.itemDetailMap[hrid]?.consumableDetail?.buffs?.[0]?.uniqueHrid || hrid;
@@ -1417,10 +1432,11 @@ function teaSetups(data, type, slots, candidates) {
 function bestTeas(action, who, data, market, evaluate, score = (r) => r.goldPerDay) {
   const type = action.type;
   const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || (who.drinks[type] || []).includes(hrid));
+  const scored = (r) => r.locked ? -Infinity : score(r);
   let best = null;
   for (const teas of teaSetups(data, type, who.slots[type], candidates)) {
     const result = evaluate(teas, score);
-    if (!best || score(result) > score(best) + 1e-12) best = result;
+    if (!best || scored(result) > scored(best) + 1e-12) best = result;
   }
   const worth = best.teas.map((hrid) => {
     const without = evaluate(best.teas.filter((t) => t !== hrid), score);
@@ -1771,7 +1787,8 @@ function chainBuilder(who, data, market, teaMode) {
   const run = (action) => {
     if (!runs.has(action.hrid)) {
       const plain = (teas) => daily(evaluateAction(action, who, data, market, teas));
-      runs.set(action.hrid, teaMode === "best" ? bestTeas(action, who, data, market, plain).result : plain(who.drinks[action.type] || []));
+      const own = teaMode === "best" ? null : plain(who.drinks[action.type] || []);
+      runs.set(action.hrid, own && !own.locked ? own : bestTeas(action, who, data, market, plain).result);
     }
     return runs.get(action.hrid);
   };
@@ -1781,7 +1798,7 @@ function chainBuilder(who, data, market, teaMode) {
     if (seen.has(itemHrid)) return null;
     let best = null;
     for (const action of sources.get(itemHrid) || []) {
-      if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < action.levelRequirement.level) continue;
+      if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < levelTeaReach(action, who, data, market).level) continue;
       const r = run(action);
       const out = r.outputs.find((o) => o.itemHrid === itemHrid && o.kind === "product");
       if (!out || out.count <= 0) continue;
@@ -1961,11 +1978,11 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   for (const action of skillingActions(data)) {
     if (!wanted(action) || who.levels[action.levelRequirement.skillHrid] === void 0) continue;
     const level = who.levels[action.levelRequirement.skillHrid];
-    const required = action.levelRequirement.level;
-    if (required <= level) {
-      doable.push({ action, evaluate: evaluator(action, level) });
-    } else if (required <= level + NEAR_LEVELS) {
-      near.push(action);
+    const reach = levelTeaReach(action, who, data, market);
+    if (reach.level <= level) {
+      doable.push({ action, evaluate: evaluator(action, level), reach });
+    } else if (reach.level <= level + NEAR_LEVELS) {
+      near.push({ action, reach });
     }
   }
   const levelingList = skill === ENHANCING || skill === ALCHEMY;
@@ -1997,11 +2014,11 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   const chain = chainBuilder(who, data, market, teaMode);
   const chainCaches = /* @__PURE__ */ new Map();
   const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
-  const available = doable.map(({ action, evaluate }) => {
+  const available = doable.map(({ action, evaluate, reach }) => {
     const teaScore = scoreFor(skillRefs[action.type], action.type);
     const current = evaluate(who.drinks[action.type] || [], teaScore);
     const best = bestTeas(action, who, data, market, evaluate, teaScore);
-    let shown = teaMode === "best" ? best.result : current;
+    let shown = teaMode === "best" || current.locked ? best.result : current;
     if (action.function === ALCHEMY_FUNCTION) {
       const single = shown;
       for (const xpValue of CHAIN_XP_VALUES) {
@@ -2023,6 +2040,8 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     const entry = {
       ...shown,
       teaMode,
+      // The level tea it takes when your slots' teas don't unlock it.
+      unlockTea: current.locked ? reach?.tea || null : null,
       current,
       best,
       suggestion,
@@ -2039,7 +2058,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
       teaSlots: who.slots[action.type],
       pouch: who.pouch,
-      betterTeas: !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9
+      betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9
     };
     if (plan) {
       const runs = action.function === "/action_functions/gathering" || action.function === ENHANCE_FUNCTION;
@@ -2052,15 +2071,16 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   const fastestXp = {};
   for (const entry of available) fastestXp[entry.skill] = Math.max(fastestXp[entry.skill] || 0, entry.current.xpPerHour);
   const table = data.levelExperienceTable;
-  const upcoming = near.map((action) => {
+  const upcoming = near.map(({ action, reach }) => {
     const skillHrid = action.levelRequirement.skillHrid;
-    const required = action.levelRequirement.level;
+    const required = reach.level;
     const evaluate = evaluator(action, required);
-    const atUnlock = teaMode === "best" ? bestTeas(action, who, data, market, evaluate).result : evaluate(who.drinks[action.type] || []);
+    const own = teaMode === "best" ? null : evaluate(who.drinks[action.type] || []);
+    const atUnlock = own && !own.locked ? own : bestTeas(action, who, data, market, evaluate).result;
     const have = who.experience[skillHrid];
     const needXp = Array.isArray(table) && have !== null && table[required] !== void 0 ? Math.max(0, table[required] - have) : null;
     const hours = needXp !== null && fastestXp[skillHrid] > 0 ? needXp / fastestXp[skillHrid] : null;
-    return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), needXp, hoursToUnlock: hours };
+    return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), unlockAt: required, unlockTea: reach.tea, needXp, hoursToUnlock: hours };
   });
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
@@ -2311,7 +2331,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.115.0" : "dev";
+    VERSION = true ? "0.116.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

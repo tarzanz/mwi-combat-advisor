@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.115.0
+// @version      0.116.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1644,6 +1644,7 @@
     const effectiveLevel = (1 + levelBuff.ratio) * level + levelBuff.flat;
     const requiredLevel = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
     const levelEfficiency = Math.max(0, effectiveLevel - requiredLevel) / 100;
+    const locked2 = Math.floor(effectiveLevel + 1e-9) < requiredLevel;
     const efficiency = buff(BUFF.efficiency).flat + levelEfficiency;
     const speed = fraction(BUFF.speed);
     const baseSeconds = action.baseTimeCost / 1e9;
@@ -1723,7 +1724,8 @@
       salesCap: main?.salesCap || null,
       xpPerAction,
       xpPerHour: actionsPerHour * xpPerAction,
-      valid: missing.length === 0 && !!main && main.sell.note !== "unsellable",
+      valid: !locked2 && missing.length === 0 && !!main && main.sell.note !== "unsellable",
+      locked: locked2,
       warnings,
       buffsKnown: !!who.buffs
     };
@@ -1733,6 +1735,18 @@
     const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
     const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
     return Math.max(1, Math.ceil((need - boost.flat) / (1 + boost.ratio) - 1e-9));
+  }
+  function levelTeaReach(action, who, data, market) {
+    const own = who.drinks?.[action.type] || [];
+    const type = `/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`;
+    const boost = (hrid) => (data.itemDetailMap[hrid]?.consumableDetail?.buffs || []).filter((b) => b.typeHrid === type).reduce((sum, b) => sum + (b.flatBoost || 0), 0);
+    let tea = null;
+    for (const hrid of usableTeas(data, action.type)) {
+      if (boost(hrid) > 0 && (market.buy(hrid) !== null || own.includes(hrid)) && (!tea || boost(hrid) > boost(tea))) tea = hrid;
+    }
+    const plain = Math.min(unlockLevel(action, who, data, own), unlockLevel(action, who, data, []));
+    const withTea = tea ? unlockLevel(action, who, data, [tea]) : Infinity;
+    return withTea < plain ? { level: withTea, tea } : { level: plain, tea: null };
   }
   function teaSetups(data, type, slots, candidates) {
     const unique = (hrid) => data.itemDetailMap[hrid]?.consumableDetail?.buffs?.[0]?.uniqueHrid || hrid;
@@ -1753,10 +1767,11 @@
   function bestTeas(action, who, data, market, evaluate, score2 = (r2) => r2.goldPerDay) {
     const type = action.type;
     const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || (who.drinks[type] || []).includes(hrid));
+    const scored = (r2) => r2.locked ? -Infinity : score2(r2);
     let best = null;
     for (const teas of teaSetups(data, type, who.slots[type], candidates)) {
       const result = evaluate(teas, score2);
-      if (!best || score2(result) > score2(best) + 1e-12) best = result;
+      if (!best || scored(result) > scored(best) + 1e-12) best = result;
     }
     const worth2 = best.teas.map((hrid) => {
       const without2 = evaluate(best.teas.filter((t5) => t5 !== hrid), score2);
@@ -2130,7 +2145,8 @@
     const run = (action) => {
       if (!runs.has(action.hrid)) {
         const plain = (teas) => daily(evaluateAction(action, who, data, market, teas));
-        runs.set(action.hrid, teaMode === "best" ? bestTeas(action, who, data, market, plain).result : plain(who.drinks[action.type] || []));
+        const own = teaMode === "best" ? null : plain(who.drinks[action.type] || []);
+        runs.set(action.hrid, own && !own.locked ? own : bestTeas(action, who, data, market, plain).result);
       }
       return runs.get(action.hrid);
     };
@@ -2140,7 +2156,7 @@
       if (seen.has(itemHrid)) return null;
       let best = null;
       for (const action of sources.get(itemHrid) || []) {
-        if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < action.levelRequirement.level) continue;
+        if ((who.levels[action.levelRequirement.skillHrid] ?? 1) < levelTeaReach(action, who, data, market).level) continue;
         const r2 = run(action);
         const out = r2.outputs.find((o2) => o2.itemHrid === itemHrid && o2.kind === "product");
         if (!out || out.count <= 0) continue;
@@ -2325,11 +2341,11 @@
     for (const action of skillingActions(data)) {
       if (!wanted(action) || who.levels[action.levelRequirement.skillHrid] === void 0) continue;
       const level = who.levels[action.levelRequirement.skillHrid];
-      const required = action.levelRequirement.level;
-      if (required <= level) {
-        doable.push({ action, evaluate: evaluator(action, level) });
-      } else if (required <= level + NEAR_LEVELS) {
-        near.push(action);
+      const reach = levelTeaReach(action, who, data, market);
+      if (reach.level <= level) {
+        doable.push({ action, evaluate: evaluator(action, level), reach });
+      } else if (reach.level <= level + NEAR_LEVELS) {
+        near.push({ action, reach });
       }
     }
     const levelingList = skill === ENHANCING || skill === ALCHEMY;
@@ -2361,11 +2377,11 @@
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = /* @__PURE__ */ new Map();
     const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions2.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
-    const available = doable.map(({ action, evaluate }) => {
+    const available = doable.map(({ action, evaluate, reach }) => {
       const teaScore = scoreFor(skillRefs[action.type], action.type);
       const current = evaluate(who.drinks[action.type] || [], teaScore);
       const best = bestTeas(action, who, data, market, evaluate, teaScore);
-      let shown = teaMode === "best" ? best.result : current;
+      let shown = teaMode === "best" || current.locked ? best.result : current;
       if (action.function === ALCHEMY_FUNCTION) {
         const single = shown;
         for (const xpValue2 of CHAIN_XP_VALUES) {
@@ -2387,6 +2403,8 @@
       const entry = {
         ...shown,
         teaMode,
+        // The level tea it takes when your slots' teas don't unlock it.
+        unlockTea: current.locked ? reach?.tea || null : null,
         current,
         best,
         suggestion,
@@ -2403,7 +2421,7 @@
         thinMargin: !!plan2?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
         teaSlots: who.slots[action.type],
         pouch: who.pouch,
-        betterTeas: !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9
+        betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9
       };
       if (plan2) {
         const runs = action.function === "/action_functions/gathering" || action.function === ENHANCE_FUNCTION;
@@ -2416,15 +2434,16 @@
     const fastestXp = {};
     for (const entry of available) fastestXp[entry.skill] = Math.max(fastestXp[entry.skill] || 0, entry.current.xpPerHour);
     const table = data.levelExperienceTable;
-    const upcoming = near.map((action) => {
+    const upcoming = near.map(({ action, reach }) => {
       const skillHrid = action.levelRequirement.skillHrid;
-      const required = action.levelRequirement.level;
+      const required = reach.level;
       const evaluate = evaluator(action, required);
-      const atUnlock = teaMode === "best" ? bestTeas(action, who, data, market, evaluate).result : evaluate(who.drinks[action.type] || []);
+      const own = teaMode === "best" ? null : evaluate(who.drinks[action.type] || []);
+      const atUnlock = own && !own.locked ? own : bestTeas(action, who, data, market, evaluate).result;
       const have6 = who.experience[skillHrid];
       const needXp = Array.isArray(table) && have6 !== null && table[required] !== void 0 ? Math.max(0, table[required] - have6) : null;
       const hours2 = needXp !== null && fastestXp[skillHrid] > 0 ? needXp / fastestXp[skillHrid] : null;
-      return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), needXp, hoursToUnlock: hours2 };
+      return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), unlockAt: required, unlockTea: reach.tea, needXp, hoursToUnlock: hours2 };
     });
     upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
     return { available, upcoming };
@@ -3516,9 +3535,9 @@
     const leveling2 = isEnhance(entry) || isAlchemy(entry);
     const perXp = leveling2 && entry.coinsPerXp !== null ? ` \xB7 ${entry.coinsPerXp >= 0 ? `${dec(entry.coinsPerXp, 1)} coins/XP` : `earns ${dec(-entry.coinsPerXp, 1)}/XP`}` : "";
     const levelText2 = leveling2 ? `item level ${entry.action.levelRequirement.level}${isAlchemy(entry) ? ` \xB7 ${pct(entry.successRate).replace("+", "")} success` : ""}${entry.protect ? ` \xB7 protect from +${entry.protect.from}` : ""}${perXp}${suggestionShort(entry.suggestion)}${budgetShort(entry.budget)}` : "";
-    const sub = leveling2 ? levelText2 : upcoming ? `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level} \xB7 in ${entry.needLevels} level${entry.needLevels === 1 ? "" : "s"}${entry.hoursToUnlock !== null ? ` \xB7 ~${hoursText(entry.hoursToUnlock)}` : ""}` : `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.salesCap ? ` \xB7 sells ~${soldText(entry.salesCap.perDay)}/day` : ""}${suggestionShort(entry.suggestion)}`;
+    const sub = leveling2 ? levelText2 : upcoming ? `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` (${entry.unlockAt} + ${esc(itemName(entry.unlockTea))})` : ""} \xB7 in ${entry.needLevels} level${entry.needLevels === 1 ? "" : "s"}${entry.hoursToUnlock !== null ? ` \xB7 ~${hoursText(entry.hoursToUnlock)}` : ""}` : `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` <span class="mwia-skill-needtea" title="Above your level: the game lets you do it with ${esc(itemName(entry.unlockTea))} drunk (it lifts your level for the requirement too). Your teas now don't unlock it.">\u{1F375} needs ${esc(itemName(entry.unlockTea))}</span>` : ""}${entry.salesCap ? ` \xB7 sells ~${soldText(entry.salesCap.perDay)}/day` : ""}${suggestionShort(entry.suggestion)}`;
     const warn = entry.warnings.length ? ` <span class="mwia-warn" title="${esc(entry.warnings.map(warningText).join(" "))}">\u26A0</span>` : "";
-    const teaHint = !upcoming && entry.teaMode === "current" && entry.betterTeas ? `<span class="mwia-skill-hint">\u{1F375} ${teaGain(entry.best.result, entry.current)} with other teas</span>` : "";
+    const teaHint = !upcoming && entry.teaMode === "current" && entry.betterTeas && !entry.unlockTea ? `<span class="mwia-skill-hint">\u{1F375} ${teaGain(entry.best.result, entry.current)} with other teas</span>` : "";
     const planned = (!leveling2 || isAlchemy(entry)) && !upcoming && entry.suggestion?.count && Number.isFinite(entry.plannedGoldPerDay);
     const fill = planned && entry.fill < 1 ? entry.fill : 1;
     const shownDay = planned ? entry.plannedGoldPerDay : day2;
@@ -4916,6 +4935,7 @@
 .mwia-skill-name { flex: 1; min-width: 0; }
 .mwia-skill-name small, .mwia-skill-hint { display: block; color: #8189b0; font-size: 11px; }
 .mwia-skill-hint { color: #7ee2b0; }
+.mwia-skill-needtea { color: #f0b860; }
 .mwia-skill-nums { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-skill-nums .mwia-dim { font-size: 11px; }
 .mwia-skill-full { font-size: 11px; color: #8189b0; }
@@ -5208,6 +5228,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-hit.mwia-make-worth { border-color: #7ee2b0; }
 .mwia-make-targets { margin: 6px 0; }
 .mwia-make-target { margin: 4px 0; }
+.mwia-make-extra { font-size: 12px; color: #aab2d5; cursor: pointer; }
+.mwia-make-extra input { vertical-align: middle; margin: 0 4px 0 0; }
 .mwia-make .mwia-make-target input { width: 64px; box-sizing: border-box; }
 .mwia-make .mwia-make-target input.mwia-make-level { width: 44px; }
 .mwia-make-routes { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
@@ -6633,7 +6655,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.115.0" : "dev";
+  var VERSION = true ? "0.116.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14891,7 +14913,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short5, choice: c4.choice, cost: c4 };
       if (c4.choice === "make") {
         const m2 = c4.make;
-        row2.actions = Math.ceil(short5 / m2.perAction - 1e-9);
+        row2.actions = Math.max(0, Math.ceil(short5 / m2.perAction - 1e-9));
         const units = row2.actions * m2.perAction;
         for (const input of m2.inputs) add2(input.itemHrid, input.count * units);
         const own = row2.actions / m2.actionsPerHour;
@@ -15381,6 +15403,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const item of state.items.values()) if (item.itemHrid === hrid && (item.enhancementLevel || 0) === level && item.itemLocationHrid === "/item_locations/inventory") n8 += item.count || 0;
     return n8;
   }
+  var goalOf = (t5) => (Number(t5.target) || 0) + (t5.kind === "item" && t5.extra ? heldAt2(t5.hrid, t5.level || 0) : 0);
+  var unitsOf = (t5) => Math.max(0, (Number(t5.target) || 0) - (t5.extra ? 0 : heldAt2(t5.hrid, t5.level)));
   var routeId = (t5) => `${t5.hrid}#${t5.level}`;
   function worked() {
     const p2 = plan();
@@ -15399,8 +15423,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const costs = makeCosts(who, data, market, { timeValue: time2.perHour, policy });
     const auto = autoCosts();
     const goals = [
-      ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })),
-      ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: Math.max(0, (Number(c4.t.target) || 0) - heldAt2(c4.t.hrid, c4.t.level)) }))
+      ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: goalOf(t5) })),
+      ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: unitsOf(c4.t) }))
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
@@ -15412,7 +15436,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let extraCash = 0;
     let extraHours = 0;
     for (const c4 of chosen) {
-      const units = Math.max(0, (Number(c4.t.target) || 0) - heldAt2(c4.t.hrid, c4.t.level));
+      const units = unitsOf(c4.t);
       c4.units = units;
       if (!c4.route || !units) continue;
       const direct = c4.rt.routes.find((r3) => r3.kind === "buy");
@@ -15485,12 +15509,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const level = t5.level || 0;
     const plus2 = enhanceable(t5.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
-    const head4 = `<b>${esc(itemName(t5.hrid))}</b>${plus2} \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}`;
+    const held2 = heldAt2(t5.hrid, level);
+    const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have \u2013 for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t5.extra ? " checked" : ""}> on top of the ${held2.toLocaleString("en-US")} you have</label>`;
+    const head4 = `<b>${esc(itemName(t5.hrid))}</b>${plus2} \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}</div>`;
     if (level > 0) {
       const c4 = chosen.find((x) => x.t === t5);
       if (!c4?.rt?.routes.length) return `<div class="mwia-make-target">${head4}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
       const own = plan().routes?.[routeId(t5)];
-      const held2 = heldAt2(t5.hrid, level);
       const routes = c4.rt.routes.map((r2) => {
         const picked = r2 === c4.route;
         return `<button class="mwia-make-route${picked ? " mwia-make-chosen" : ""}${r2 === c4.rt.best ? " mwia-make-cheapest" : ""}" data-action="make-route" data-index="${i}" data-key="${esc(r2.key)}" title="${r2 === c4.rt.best ? "The cheapest, counting your time" : "Tap to take this way"}">${esc(routeText(r2))} = <b>${coins8(r2.total)}</b>${r2 === c4.rt.best ? " \u2713" : ""}${picked && own ? " \u2022" : ""}</button>`;
@@ -15606,7 +15631,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const policies = new Map(tree.rows.map((r2) => [r2.itemHrid, made.has(r2.itemHrid) && !made.get(r2.itemHrid) ? "chain" : "buy"]));
         const title = p2.targets.map((t5) => t5.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t5.hrid]?.name || t5.hrid} \u2192 ${t5.target}` : `${itemName(t5.hrid)}${t5.level > 0 ? ` +${t5.level}` : ""} \xD7${t5.target}`).join(", ");
         const goals = [
-          ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Number(t5.target) || 0 })),
+          ...p2.targets.filter((t5) => t5.kind === "house" || !(t5.level > 0)).map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: goalOf(t5) })),
           ...w.chosen.filter((c4) => c4.route?.key === "make" && c4.units > 0).map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: c4.units }))
         ];
         return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
@@ -15623,6 +15648,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (!t5) return;
       const n8 = Math.max(1, Math.floor(Number(el.value) || 1));
       t5.target = t5.kind === "house" ? Math.min(n8, maxHouse(t5.hrid)) : n8;
+      save7();
+      M.deps.rerender();
+    } else if (el.dataset.makeExtra !== void 0) {
+      const t5 = p2.targets[Number(el.dataset.makeExtra)];
+      if (!t5) return;
+      if (el.checked) t5.extra = true;
+      else delete t5.extra;
       save7();
       M.deps.rerender();
     } else if (el.dataset.makeLevel !== void 0) {
@@ -20031,7 +20063,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.115.0" : "dev";
+  var VERSION4 = true ? "0.116.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

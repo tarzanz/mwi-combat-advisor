@@ -56,6 +56,9 @@ for (const item of Object.values(clientData.itemDetailMap)) {
     marketData[item.hrid] = { 0: { a: 3 * vendor, b: item.hrid === "/items/cotton_fabric" ? -1 : 2.5 * vendor } };
 }
 marketData["/items/gathering_tea"] = { 0: { a: -1, b: 10 } };
+// Nobody sells Super or Ultra level teas: the lists stay within your levels + 3 (a level tea unlocks jobs above
+// your level – skilling-test checks that; here the plain +3 teas are for sale, Tailoring Tea cheaply).
+for (const item of Object.values(clientData.itemDetailMap)) if (/^\/items\/(super|ultra)_\w+_tea$/.test(item.hrid) && (item.consumableDetail?.buffs || []).some((b) => /_level$/.test(b.typeHrid))) marketData[item.hrid] = { 0: { a: -1, b: 10 } };
 // Cheap Efficiency and Tailoring Tea: a third tea slot pays for itself.
 marketData["/items/efficiency_tea"] = { 0: { a: 2, b: 1 } };
 marketData["/items/tailoring_tea"] = { 0: { a: 2, b: 1 } };
@@ -90,7 +93,9 @@ marketData[LONE] = { ...marketData[LONE], 1: { a: 1e9, b: -1 } };
 
 // The best tailoring item: 5 in the inventory, 3 on a sell order, and an order
 // book where some buy orders pay above break-even and some don't.
-const topTailoring = rankSkilling(skillingCharacter(character, items(character), clientData), clientData, market("ask"), { skill: "tailoring" }).available[0];
+// The best Tailoring job within your level (not one a Tailoring Tea unlocks): the ledger checks swap in Artisan Tea,
+// which would shut a tea-unlocked job out, as in the game.
+const topTailoring = rankSkilling(skillingCharacter(character, items(character), clientData), clientData, market("ask"), { skill: "tailoring" }).available.find((e) => !e.unlockTea && !e.current.locked);
 const PRODUCT = topTailoring.action.outputItems[0].itemHrid;
 character.characterItems.push({ hash: "stock", itemHrid: PRODUCT, itemLocationHrid: "/item_locations/inventory", enhancementLevel: 0, count: 5 });
 character.myMarketListings = [{ id: 1, itemHrid: PRODUCT, enhancementLevel: 0, isSell: true, orderQuantity: 10, filledQuantity: 7, status: "/market_order_status/active" }];
@@ -250,8 +255,9 @@ try {
         JSON.stringify(shown.slice(0, 3)) + " vs " + expected.available.slice(0, 3).map((e) => `${e.action.name} ${coinText(e.goldPerDay)}`).join(", "));
     check("XP per day shown", shown.every((r) => /XP\/day$/.test(r.xp)));
     const levels = Object.fromEntries(character.characterSkills.map((s) => [s.skillHrid.split("/").pop(), s.level]));
-    const tooHigh = shown.filter((r) => { const [skill, level] = r.sub.toLowerCase().split(" "); return !(Number(level) <= (levels[skill] ?? 0)); });
-    check("only actions within your levels", tooHigh.length === 0, JSON.stringify(tooHigh.slice(0, 2)));
+    // Above your level only with a level tea (+3 for sale here), and then marked.
+    const tooHigh = shown.filter((r) => { const [skill, level] = r.sub.toLowerCase().split(" "); return !(Number(level) <= (levels[skill] ?? 0) || (Number(level) <= (levels[skill] ?? 0) + 3 && /🍵 needs \w+ Tea/.test(r.sub))); });
+    check("only actions within your levels (or a level tea's +3, marked)", tooHigh.length === 0, JSON.stringify(tooHigh.slice(0, 2)));
     check("no woodcutting without the skill", !shown.some((r) => /^Woodcutting/.test(r.sub)));
     await page.screenshot({ path: path.join(shotDir, "skilling-1-all.png") });
 
@@ -479,7 +485,8 @@ try {
     const otherTier = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " "));
     check("another tier hides the hour buttons", /The advice is for T0\. Pick T2/.test(otherTier) && /What's missing for 1 day/.test(otherTier) && !(await page.$(".modal [data-guide-hours]")), otherTier);
     // A combat loadout picked in the window: compared with its drinks and food (the fight puts it on), not the slots now.
-    await sendAll({ type: "loadouts_updated", characterLoadoutMap: { 9: { name: "Fly kit", actionTypeHrid: "/action_types/combat", wearableMap: {}, drinkItemHrids: ["/items/attack_coffee"], foodItemHrids: ["/items/donut"] } } });
+    for (const socket of sockets) socket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { 9: { name: "Fly kit", actionTypeHrid: "/action_types/combat", wearableMap: {}, drinkItemHrids: ["/items/attack_coffee"], foodItemHrids: ["/items/donut"] } } }));
+    await new Promise((r) => setTimeout(r, 300));
     await page.evaluate(() => document.querySelector(".modal .SkillActionDetail_name__y").insertAdjacentHTML("afterend", '<select class="loadout"><option>All Skills</option><option selected>Fly kit</option></select>'));
     await page.waitForFunction(() => /vs the Fly kit loadout/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 4000 }).catch(() => null);
     const withLoadout = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");

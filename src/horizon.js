@@ -55,7 +55,7 @@
 // on activities with an XP rate per skill, items made and used per hour and
 // coins per hour (see rates()), not on skilling actions as such.
 
-import { MARKET_TAX, SKILLING_SKILLS, WIDE_SPREAD, bestTeas, daily, evaluateAction, marketPricer, skillingActions } from "./skilling.js";
+import { MARKET_TAX, SKILLING_SKILLS, WIDE_SPREAD, bestTeas, daily, evaluateAction, levelTeaReach, marketPricer, skillingActions } from "./skilling.js";
 import { itemSkillBuffs } from "./skilling-upgrades.js";
 import { experienceOf, fractionalLevel } from "./levels.js";
 
@@ -256,6 +256,7 @@ function context(snapshot, data, prices, options) {
         loadoutCache: new Map(),
         offerCache: new Map(),
         buffCache: new Map(),
+        reachCache: new Map(),
         whoCache: new Map(),
         relevantCache: new Map(),
         actionsOf: Object.fromEntries(skills.map((s) => [s, actions.filter((a) => a.levelRequirement.skillHrid === s)])),
@@ -378,7 +379,8 @@ function rates(ctx, market, action, level, tool, mode, gear = ctx.wornGear, fixe
     const who = whoWith(ctx, action.type, tool, gear, house);
     const evaluate = (teas) => daily(evaluateAction(action, who, ctx.data, market, teas, level));
     // The teas are picked once per tool tier and few levels: its +level, clothes and the house hardly change which pay.
-    const teaKey = `${market.name}|${action.hrid}|${Math.floor(level / TEA_BUCKET)}|${tool?.itemHrid || "-"}|${mode}`;
+    // Below the action's own level (a level tea unlocks it) the teas are picked for the exact level: a setup picked higher up may not unlock it.
+    const teaKey = `${market.name}|${action.hrid}|${level < action.levelRequirement.level ? `=${level}` : Math.floor(level / TEA_BUCKET)}|${tool?.itemHrid || "-"}|${mode}`;
     let teas = fixedTeas || ctx.teaCache.get(teaKey);
     if (!teas) {
         teas = bestTeas(action, who, ctx.data, market, evaluate, mode === "xp" ? (x) => x.xpPerDay : (x) => x.goldPerDay).result.teas;
@@ -443,6 +445,14 @@ const meets = (ctx, state, itemHrid) => (ctx.data.itemDetailMap[itemHrid]?.equip
 // The clothes a skill is worked in – a loadout of its own, swapped for nothing:
 // of each slot, what the character owns that earns the most on the skill's best
 // job (as it is worn now when nothing owned does better).
+// The lowest level that unlocks an action, as the game counts it: a level tea for sale lifts yours.
+function unlockAtOf(ctx, market, action) {
+    const key = `${market.name}|${action.hrid}`;
+    let level = ctx.reachCache.get(key);
+    if (level === undefined) ctx.reachCache.set(key, (level = levelTeaReach(action, ctx.who, ctx.data, market).level));
+    return level;
+}
+
 function loadoutOf(ctx, market, state, skill) {
     const level = state.level[skill];
     const tools = (type) => state.tools[toolTypeOf(type)] || null;
@@ -453,7 +463,7 @@ function loadoutOf(ctx, market, state, skill) {
     gear = { ...ctx.wornGear };
     let top = null;
     for (const action of ctx.actionsOf[skill]) {
-        if (action.levelRequirement.level > level) continue;
+        if (unlockAtOf(ctx, market, action) > level) continue;
         const r = rates(ctx, market, action, level, tools(action.type), "gold", ctx.wornGear, null, state.house);
         if (r.valid && (!top || r.marketPerHour > top.marketPerHour)) top = r;
     }
@@ -487,7 +497,7 @@ function skillJobs(ctx, market, state, mode, skill) {
     if (list) return list;
     list = [];
     for (const action of ctx.actionsOf[skill]) {
-        if (action.levelRequirement.level > level) continue;
+        if (unlockAtOf(ctx, market, action) > level) continue;
         const r = rates(ctx, market, action, level, tool, mode, gear, null, state.house);
         if (r.valid) list.push(r);
     }
@@ -1077,7 +1087,9 @@ function detourTargets(ctx) {
     for (const list of Object.values(ctx.shop)) {
         for (const { itemHrid } of list) for (const req of ctx.data.itemDetailMap[itemHrid]?.equipmentDetail?.levelRequirements || []) wanted.get(req.skillHrid)?.add(req.level);
     }
-    for (const a of ctx.actions) wanted.get(a.levelRequirement.skillHrid)?.add(a.levelRequirement.level);
+    // Where a job unlocks: with the strongest level tea, as the game counts it (any tea assumed for sale).
+    const anyTea = { name: "any-tea", buy: () => 1 };
+    for (const a of ctx.actions) wanted.get(a.levelRequirement.skillHrid)?.add(unlockAtOf(ctx, anyTea, a));
     for (const list of Object.values(ctx.tiers)) for (const t of list) wanted.get(t.skillHrid)?.add(t.level);
     const out = [];
     for (const skill of ctx.skills) {

@@ -355,5 +355,22 @@ check("a +level's step over the next lower one", n5?.step && n5.step.from === 3 
 check("thin margin under 5%", thinMargin({ costPerAction: 1, profitPerHour: 1, margin: 0.03 }) && !thinMargin({ costPerAction: 1, profitPerHour: 1, margin: 0.2 }));
 check("thin margin under the price's swing", thinMargin({ costPerAction: 1, profitPerHour: 1, margin: 0.08 }, 0.12) && !thinMargin({ costPerAction: 0, profitPerHour: 1, margin: 1 }, 0.5));
 
+// Level teas unlock jobs above your level, as the game counts it (Tailoring 20; Ultra Tailoring Tea +8).
+{
+    const who = skillingCharacter(character, items, data);
+    who.drinks["/action_types/tailoring"] = [];
+    const { available, upcoming } = rankSkilling(who, data, market, { skill: "tailoring", goldWeight: 1 });
+    const linen = available.find((e) => e.hrid === "/actions/tailoring/linen_robe_top"); // Tailoring 27
+    check("a job 7 levels up is listed: a level tea unlocks it", linen && linen.unlockTea === "/items/ultra_tailoring_tea" && linen.teas.includes("/items/ultra_tailoring_tea") && !linen.locked && linen.betterTeas, JSON.stringify(linen && { tea: linen.unlockTea, teas: linen.teas }));
+    check("…but not one 9 levels up (Linen Hat would be fine, Bamboo Boots 35 isn't)", !available.some((e) => e.action.levelRequirement.level > 28));
+    const boots = upcoming.find((e) => e.hrid === "/actions/tailoring/bamboo_boots");
+    check("upcoming: Bamboo Boots (35) in 7 levels, at 27 with the tea", boots && boots.needLevels === 7 && boots.unlockAt === 27 && boots.unlockTea === "/items/ultra_tailoring_tea" && !boots.locked, JSON.stringify(boots && { n: boots.needLevels, at: boots.unlockAt, tea: boots.unlockTea }));
+    const own = evaluateAction(data.actionDetailMap["/actions/tailoring/linen_robe_top"], who, data, market, []);
+    check("evaluateAction without the tea: locked, not valid", own.locked && !own.valid);
+    who.drinks["/action_types/tailoring"] = ["/items/ultra_tailoring_tea"];
+    const slotted = rankSkilling(who, data, market, { skill: "tailoring", goldWeight: 1 }).available.find((e) => e.hrid === "/actions/tailoring/linen_robe_top");
+    check("with the tea in your slots: no note", slotted && slotted.unlockTea === null && !slotted.current.locked);
+}
+
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");
 process.exit(failures ? 1 : 0);

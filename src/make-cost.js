@@ -236,7 +236,7 @@ export function planTree(costs, demand, have = () => 0) {
         const row = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held, short, choice: c.choice, cost: c };
         if (c.choice === "make") {
             const m = c.make;
-            row.actions = Math.ceil(short / m.perAction - 1e-9);
+            row.actions = Math.max(0, Math.ceil(short / m.perAction - 1e-9));
             const units = row.actions * m.perAction;
             for (const input of m.inputs) add(input.itemHrid, input.count * units);
             const own = row.actions / m.actionsPerHour;

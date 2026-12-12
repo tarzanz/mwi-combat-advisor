@@ -217,6 +217,7 @@ export const CSS = `
 .mwia-skill-name { flex: 1; min-width: 0; }
 .mwia-skill-name small, .mwia-skill-hint { display: block; color: #8189b0; font-size: 11px; }
 .mwia-skill-hint { color: #7ee2b0; }
+.mwia-skill-needtea { color: #f0b860; }
 .mwia-skill-nums { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-skill-nums .mwia-dim { font-size: 11px; }
 .mwia-skill-full { font-size: 11px; color: #8189b0; }
@@ -509,6 +510,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-hit.mwia-make-worth { border-color: #7ee2b0; }
 .mwia-make-targets { margin: 6px 0; }
 .mwia-make-target { margin: 4px 0; }
+.mwia-make-extra { font-size: 12px; color: #aab2d5; cursor: pointer; }
+.mwia-make-extra input { vertical-align: middle; margin: 0 4px 0 0; }
 .mwia-make .mwia-make-target input { width: 64px; box-sizing: border-box; }
 .mwia-make .mwia-make-target input.mwia-make-level { width: 44px; }
 .mwia-make-routes { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }

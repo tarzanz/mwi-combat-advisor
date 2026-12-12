@@ -362,10 +362,10 @@ function rowHtml(entry, best, upcoming = false, first = false) {
     const sub = leveling
         ? levelText
         : upcoming
-        ? `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level} · in ${entry.needLevels} level${entry.needLevels === 1 ? "" : "s"}${entry.hoursToUnlock !== null ? ` · ~${hoursText(entry.hoursToUnlock)}` : ""}`
-        : `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.salesCap ? ` · sells ~${soldText(entry.salesCap.perDay)}/day` : ""}${suggestionShort(entry.suggestion)}`;
+        ? `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` (${entry.unlockAt} + ${esc(itemName(entry.unlockTea))})` : ""} · in ${entry.needLevels} level${entry.needLevels === 1 ? "" : "s"}${entry.hoursToUnlock !== null ? ` · ~${hoursText(entry.hoursToUnlock)}` : ""}`
+        : `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` <span class="mwia-skill-needtea" title="Above your level: the game lets you do it with ${esc(itemName(entry.unlockTea))} drunk (it lifts your level for the requirement too). Your teas now don't unlock it.">🍵 needs ${esc(itemName(entry.unlockTea))}</span>` : ""}${entry.salesCap ? ` · sells ~${soldText(entry.salesCap.perDay)}/day` : ""}${suggestionShort(entry.suggestion)}`;
     const warn = entry.warnings.length ? ` <span class="mwia-warn" title="${esc(entry.warnings.map(warningText).join(" "))}">⚠</span>` : "";
-    const teaHint = !upcoming && entry.teaMode === "current" && entry.betterTeas
+    const teaHint = !upcoming && entry.teaMode === "current" && entry.betterTeas && !entry.unlockTea
         ? `<span class="mwia-skill-hint">🍵 ${teaGain(entry.best.result, entry.current)} with other teas</span>`
         : "";
     // A job shorter than the planned hours, or with materials bought up the order

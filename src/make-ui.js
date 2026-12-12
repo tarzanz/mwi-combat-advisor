@@ -360,6 +360,13 @@ function heldAt(hrid, level) {
     return n;
 }
 
+// An item target's count as the plan sees it: what you have counts towards it,
+// unless it is to be made on top of that (t.extra – a task that wants N made).
+// The parts you have are used either way.
+const goalOf = (t) => (Number(t.target) || 0) + (t.kind === "item" && t.extra ? heldAt(t.hrid, t.level || 0) : 0);
+// Units of a +N target still to get: on top of what you have when t.extra.
+const unitsOf = (t) => Math.max(0, (Number(t.target) || 0) - (t.extra ? 0 : heldAt(t.hrid, t.level)));
+
 const routeId = (t) => `${t.hrid}#${t.level}`;
 
 // The plan worked out: costs with your choices (what you want made is made), the
@@ -382,8 +389,8 @@ function worked() {
     const costs = makeCosts(who, data, market, { timeValue: time.perHour, policy });
     const auto = autoCosts();
     const goals = [
-        ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })),
-        ...chosen.filter((c) => c.route?.key === "make").map((c) => ({ kind: "item", hrid: c.t.hrid, target: Math.max(0, (Number(c.t.target) || 0) - heldAt(c.t.hrid, c.t.level)) })),
+        ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: goalOf(t) })),
+        ...chosen.filter((c) => c.route?.key === "make").map((c) => ({ kind: "item", hrid: c.t.hrid, target: unitsOf(c.t) })),
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
@@ -397,7 +404,7 @@ function worked() {
     let extraCash = 0;
     let extraHours = 0;
     for (const c of chosen) {
-        const units = Math.max(0, (Number(c.t.target) || 0) - heldAt(c.t.hrid, c.t.level));
+        const units = unitsOf(c.t);
         c.units = units;
         if (!c.route || !units) continue;
         const direct = c.rt.routes.find((r) => r.kind === "buy");
@@ -477,12 +484,13 @@ function targetHtml(t, i, costs, chosen) {
     }
     const level = t.level || 0;
     const plus = enhanceable(t.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
-    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}`;
+    const held = heldAt(t.hrid, level);
+    const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have – for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t.extra ? " checked" : ""}> on top of the ${held.toLocaleString("en-US")} you have</label>`;
+    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}</div>`;
     if (level > 0) {
         const c = chosen.find((x) => x.t === t);
         if (!c?.rt?.routes.length) return `<div class="mwia-make-target">${head}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
         const own = plan().routes?.[routeId(t)];
-        const held = heldAt(t.hrid, level);
         const routes = c.rt.routes
             .map((r) => {
                 const picked = r === c.route;
@@ -609,7 +617,7 @@ export function makeAct(target) {
             const policies = new Map(tree.rows.map((r) => [r.itemHrid, made.has(r.itemHrid) && !made.get(r.itemHrid) ? "chain" : "buy"]));
             const title = p.targets.map((t) => (t.kind === "house" ? `${getClientData().houseRoomDetailMap?.[t.hrid]?.name || t.hrid} → ${t.target}` : `${itemName(t.hrid)}${t.level > 0 ? ` +${t.level}` : ""} ×${t.target}`)).join(", ");
             const goals = [
-                ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: Number(t.target) || 0 })),
+                ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: goalOf(t) })),
                 ...w.chosen.filter((c) => c.route?.key === "make" && c.units > 0).map((c) => ({ kind: "item", hrid: c.t.hrid, target: c.units })),
             ];
             return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
@@ -627,6 +635,13 @@ function onChange(event) {
         if (!t) return;
         const n = Math.max(1, Math.floor(Number(el.value) || 1));
         t.target = t.kind === "house" ? Math.min(n, maxHouse(t.hrid)) : n;
+        save();
+        M.deps.rerender();
+    } else if (el.dataset.makeExtra !== undefined) {
+        const t = p.targets[Number(el.dataset.makeExtra)];
+        if (!t) return;
+        if (el.checked) t.extra = true;
+        else delete t.extra;
         save();
         M.deps.rerender();
     } else if (el.dataset.makeLevel !== undefined) {
