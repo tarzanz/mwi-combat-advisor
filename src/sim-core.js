@@ -5,7 +5,10 @@ import CombatSimulator from "../engine/combatSimulator";
 import Player from "../engine/player";
 import Zone from "../engine/zone";
 import Labyrinth from "../engine/labyrinth";
+import Monster from "../engine/monster";
+import combatMonsterDetailMap from "../engine/data/combatMonsterDetailMap.json";
 import { measured } from "./sim-telemetry.js";
+import { mergeTelemetry } from "./triggers.js";
 
 const ONE_HOUR = 3600e9;
 const ROOM_LIMIT_NS = 120e9; // the game gives a Labyrinth combat room 2 minutes
@@ -177,6 +180,153 @@ export async function runLabyrinthSim(job) {
         const { winSeconds, ...counts } = out;
         const hours = Number.isFinite(lastStart) ? lastStart / ONE_HOUR : 0;
         return { ...counts, medianWinSeconds: at(0.5), slowWinSeconds: at(0.9), ...(telemetry ? { telemetry: { ...telemetry, maxEnemies: Math.max(1, telemetry.maxEnemies), hours } } : {}) }; // a room holds one monster
+    } finally {
+        Math.random = nativeRandom;
+    }
+}
+
+// ---------- guild trials ----------
+// A combat trial run as the game fights it: tier after tier from level 100 (10 levels a tier, up to
+// 300), each one fight from full HP and MP against the trial's monsters scaled to the tier like
+// Labyrinth monsters (their stats are for level 100), until the party falls or the hour is used.
+// Every participant makes the monsters 1 % tougher (HP), 2 % faster (attack and cast) and +2 ability
+// haste; no food or drinks, +3 % HP and MP regen instead. job.trial: { monsters, participants,
+// seconds? }, job.player (you) and job.mates [{ player, extraBuffs }] (the rest of the party).
+// Returns the tiers cleared, the last one's progress (the share of its monsters' HP taken), the
+// points, the HP your heals put into the others, and – for the advisor's other sums – zeros.
+const TRIAL_SECONDS = 3600;
+const TRIAL_MAX_TIER = 21;
+const TRIAL_REGEN = ["hp_regen", "mp_regen"].map((t) => ({ uniqueHrid: "/buff_uniques/guild_trial_" + t, typeHrid: "/buff_types/" + t, ratioBoost: 0, ratioBoostLevelBonus: 0, flatBoost: 0.03, flatBoostLevelBonus: 0, startTime: "0001-01-01T00:00:00Z", duration: 0 }));
+
+function trialMonsters(hrids, participants) {
+    return hrids.map((hrid, i) => {
+        const key = `${hrid}#trial${participants}#${i}`;
+        if (!combatMonsterDetailMap[key]) {
+            const m = structuredClone(combatMonsterDetailMap[hrid]);
+            if (!m) throw new Error("No trial monster " + hrid);
+            const s = m.combatDetails.combatStats;
+            s.maxHitpointsRatio = (1 + (s.maxHitpointsRatio || 0)) * (1 + 0.01 * participants) - 1;
+            s.attackSpeed = (s.attackSpeed || 0) + 0.02 * participants;
+            s.castSpeed = (s.castSpeed || 0) + 0.02 * participants;
+            s.abilityHaste = (s.abilityHaste || 0) + 2 * participants;
+            m.hrid = key;
+            m.dropTable = [];
+            m.rareDropTable = [];
+            combatMonsterDetailMap[key] = m;
+        }
+        return key;
+    });
+}
+
+class TrialRoom {
+    constructor(monsters, level, budgetNs) {
+        this.monsters = monsters;
+        this.level = level;
+        this.budgetNs = budgetNs;
+        this.attemptCount = 0;
+    }
+    getMonster() {
+        this.attemptCount++;
+        return this.monsters.map((hrid) => new Monster(hrid, 0, this.level));
+    }
+    updateEnconterStartTime(t) {
+        this.start = t;
+    }
+    checkTimeout(t) {
+        return t - this.start > this.budgetNs;
+    }
+}
+
+const noConsumables = (dto) => ({ ...structuredClone(dto), food: (dto.food || []).map(() => null), drinks: (dto.drinks || []).map(() => null) });
+
+async function trialFight(job, monsters, level, budgetNs, wantTelemetry) {
+    const unit = (dto, hrid, extra) => {
+        const p = Player.createFromDTO({ ...noConsumables(dto), hrid });
+        p.zoneBuffs = [];
+        p.extraBuffs = [...(extra || []), ...TRIAL_REGEN];
+        return p;
+    };
+    const you = unit(job.player, "player1", job.extraBuffs);
+    const players = [you, ...(job.mates || []).map((m, i) => unit(m.player, "player" + (i + 2), m.extraBuffs))];
+    const room = new TrialRoom(monsters, level, budgetNs);
+    const simulator = new CombatSimulator(players, null, room, {});
+    const healing = countHealing(simulator, you);
+    let enemies = null;
+    let end = null;
+    let hpAtEnd = null;
+    const next = room.getMonster.bind(room);
+    room.getMonster = () => {
+        if (enemies) {
+            // The fight is over (won, lost or out of time): what the monsters had left, then stop.
+            end = simulator.simulationTime;
+            hpAtEnd = enemies.map((m) => Math.max(0, m.combatDetails.currentHitpoints));
+            simulator.simulationTime = Infinity;
+            return monsters.map((h) => new Monster(h, 0, level));
+        }
+        enemies = next();
+        return enemies;
+    };
+    const processEvent = simulator.processEvent.bind(simulator);
+    simulator.processEvent = async (event) => {
+        if (end !== null) return;
+        await processEvent(event);
+        if (end !== null) simulator.simulationTime = Infinity;
+    };
+    const simulate = () => simulator.simulate(budgetNs + 10e9);
+    const [, telemetry] = wantTelemetry ? await measured(simulator, you, simulate) : [await simulate(), null];
+    const left = (hpAtEnd || enemies.map((m) => Math.max(0, m.combatDetails.currentHitpoints))).reduce((a, b) => a + b, 0);
+    const max = enemies.reduce((a, m) => a + m.combatDetails.maxHitpoints, 0);
+    const seconds = (end ?? budgetNs) / 1e9;
+    const deaths = players.reduce((sum, p) => sum + (simulator.simResult.deaths[p.hrid] || 0), 0);
+    return { won: left <= 0, progress: max > 0 ? 1 - left / max : 0, seconds, healing: healing.total, deaths, youDied: (simulator.simResult.deaths.player1 || 0) > 0, telemetry: telemetry ? { ...telemetry, hours: seconds / 3600 } : null };
+}
+
+export async function runTrialSim(job) {
+    const nativeRandom = Math.random;
+    Math.random = mulberry32(job.seed);
+    try {
+        const participants = job.trial.participants || 1 + (job.mates || []).length;
+        const monsters = trialMonsters(job.trial.monsters, participants);
+        let left = (job.trial.seconds || TRIAL_SECONDS) * 1e9;
+        let tier = 1;
+        let last = null;
+        let healing = 0;
+        let deaths = 0;
+        let fights = 0;
+        let youDied = 0;
+        const telemetry = [];
+        while (tier <= TRIAL_MAX_TIER && left > 0) {
+            last = await trialFight(job, monsters, 100 + 10 * (tier - 1), left, job.telemetry);
+            fights++;
+            left -= last.seconds * 1e9;
+            healing += last.healing;
+            deaths += last.deaths;
+            youDied += last.youDied ? 1 : 0;
+            if (last.telemetry) telemetry.push(last.telemetry);
+            if (!last.won) break;
+            tier++;
+        }
+        const cleared = tier - 1;
+        const progress = last && !last.won ? last.progress : 0;
+        const points = (cleared > 0 ? 400 + 200 * (cleared - 1) : 0) + 0.5 * progress * (cleared > 0 ? 200 : 400);
+        const seconds = (job.trial.seconds || TRIAL_SECONDS) - left / 1e9;
+        return {
+            trial: { cleared, progress, score: cleared + progress, points, seconds, fights, healing, deaths, youDied: youDied / Math.max(1, fights) },
+            // As a zone run for the advisor's other sums: per fight, no XP or loot.
+            hours: seconds / 3600,
+            xp: {},
+            xpTotal: 0,
+            deaths: youDied / Math.max(1, fights),
+            encounters: 0,
+            kills: {},
+            consumables: {},
+            manaUsed: {},
+            dropRateMultiplier: 1,
+            rareFindMultiplier: 1,
+            combatDropQuantity: 0,
+            healing,
+            ...(job.telemetry ? { telemetry: mergeTelemetry(telemetry) } : {}),
+        };
     } finally {
         Math.random = nativeRandom;
     }

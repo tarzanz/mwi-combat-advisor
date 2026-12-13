@@ -697,3 +697,33 @@ export function startGuildTrials(win) {
     );
     setInterval(render, 2000);
 }
+
+// The week's combat trials for the 🩹 Trial healer tab: each with its monsters, how many are signed
+// up, whether you are, and how its run went this week (tiers, the last one's progress, seconds) once done.
+export function guildCombatTrials() {
+    const data = getClientData();
+    const detail = data?.guildTrialDetailMap || {};
+    const week = G.guild?.currentWeekStartAt;
+    const weekly = G.weekly?.combatHrids?.length ? G.weekly.combatHrids : Object.keys(detail).filter((h) => detail[h].kind === "combat");
+    let runs = {};
+    try {
+        runs = JSON.parse(G.guild?.currentTrialsData || "{}")?.combat?.parties || {};
+    } catch {
+        runs = {};
+    }
+    const me = G.characters[myId()];
+    return weekly
+        .filter((hrid) => detail[hrid])
+        .map((hrid) => {
+            const roster = Object.values(G.characters).filter((c) => c.status === "joined" && c.signedUpCombatTrialHrid === hrid && sameWeek(c.signupWeekStartAt, week)).length;
+            const run = runs[hrid];
+            return {
+                hrid,
+                name: detail[hrid].name,
+                monsters: detail[hrid].monsterHrids || [],
+                roster,
+                mine: !!me && me.signedUpCombatTrialHrid === hrid && sameWeek(me.signupWeekStartAt, week),
+                result: run?.done ? { cleared: run.highestTier || 0, progress: run.nextTierProgress || 0, seconds: Math.max(0, (TRIAL_SECONDS * 1000 - (run.budgetRemainingMs ?? TRIAL_SECONDS * 1000)) / 1000) } : null,
+            };
+        });
+}

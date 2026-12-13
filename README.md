@@ -35,7 +35,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   recommends the zone with the most XP/h where you never die. Also shows estimated profit/day.
 - **Upgrades** – tries one change at a time (every magic weapon, armour piece, jewellery, pouch, charm – including
   enhanced +N copies for sale – new abilities (in the special slot too: auras, Revive, Invincible, Insanity – since
-  v0.123.0), levelling equipped abilities with extra books, drinks and food you can
+  v0.123.0, and its triggers since v0.129.0), levelling equipped abilities with extra books, drinks and food you can
   use and afford), ranks them by XP/h gained per coin, builds a shopping list within your budget (type e.g. `500k`
   or `2M`) and simulates the whole list together. *Spending* (Frugal / Balanced / All in) sets how much XP a purchase
   must give per coin; pricier +N versions are only bought when they are clearly better. Changes that make you die
@@ -607,6 +607,16 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     drops, plus your time at the Skilling list's top job; its 🔨 Make puts the item into that tab, as many as the
     next shrine buff needs; equipment converts at +0) and the best from your inventory (at what selling it brings), and the next level
     of each shrine buff your guild's shrines allow: its tokens and the credits you lack at the cheapest rate.
+- **🩹 Trial healer** (tab) – you as the healer of a guild combat trial. The week's trial (its monsters scaled to each
+  tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast speed, +2 haste a member; no food
+  or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick), your teammates as copies of you in another
+  loadout – fitted to how the guild's party really did in the week's finished combat trial: damage taken × so it falls
+  as fast, damage × so it gets as far (the fit is kept and shared through the Pi). Every change – gear, heal abilities
+  and their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive
+  held until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – is ranked by how far the
+  party gets: tiers cleared plus the last one's progress, which is the points. Checked against the trial of
+  2026-12-13 (Chameleon, 19 people, unfitted): 0.46–0.78 % of tier 1 in 62–80 s, healing 0.3–3k, against 0.66 % in
+  73 s and 2.3k healed.
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the
@@ -1085,7 +1095,7 @@ node test/party-finder-test.mjs                           # 🔍 group finder: c
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
 node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
 node test/guild-trials-test.mjs                           # 🏰 guild trials: the work model against 2026-12-13, where to sign up, live estimate, cheapest credits
-node test/healer-test.mjs                                 # 🩹 healer role: a party fights along, your heals counted, the healer goal, party zones, party-heal triggers
+node test/healer-test.mjs                                 # 🩹 healer role and guild trial runs: a party fights along, your heals counted, the goals, party zones, party-heal and Revive triggers
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)

@@ -69,11 +69,16 @@ export function xpValue(result, settings) {
 // settings.role "healer": what counts is the HP your heals put into your party (result.healing,
 // with job mates – sim-core.js), as a part of the reference's.
 export const isHealer = (settings) => settings?.role === "healer";
+// settings.role "trial": a guild combat trial (zone.trial, sim-core.js runTrialSim) – what counts is how
+// far the party gets: tiers cleared plus the last one's progress, as a part of the reference's.
+export const isTrial = (settings) => settings?.role === "trial";
+const MIN_TRIAL_REF = 0.001;
 const MIN_HEAL_REF = 100; // HP/h; a setup that heals nothing yet still has a scale
 
 export function makeGoal(settings, reference) {
     return {
         ...(isHealer(settings) ? { healer: true, healRef: Math.max(MIN_HEAL_REF, reference.healing || 0) } : {}),
+        ...(isTrial(settings) ? { trial: true, trialRef: Math.max(MIN_TRIAL_REF, reference.trial || 0) } : {}),
         countLevels: !!settings.countLevels,
         gold: Math.min(1, Math.max(0, Number(settings.goldWeight) || 0)),
         xpRef: Math.max(settings.countLevels ? 1e-6 : 1, reference.xp),
@@ -83,6 +88,7 @@ export function makeGoal(settings, reference) {
 
 export function score(result, goal) {
     if (goal.healer) return (result.healing || 0) / goal.healRef;
+    if (goal.trial) return (result.trial?.score || 0) / goal.trialRef;
     return ((1 - goal.gold) * xpValue(result, goal)) / goal.xpRef + (goal.gold * result.profit) / goal.goldRef;
 }
 
@@ -129,6 +135,7 @@ function average(results) {
         consumables: meanMap((r) => r.consumables),
         manaUsed: meanMap((r) => r.manaUsed),
         ...(results[0].healing !== undefined ? { healing: mean((r) => r.healing || 0), partyDeaths: mean((r) => r.partyDeaths || 0), partyXp: mean((r) => r.partyXp || 0) } : {}),
+        ...(results[0].trial ? { trial: Object.fromEntries(Object.keys(results[0].trial).map((k) => [k, mean((r) => r.trial?.[k] || 0)])) } : {}),
     };
 }
 
@@ -170,7 +177,7 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
         const player = toDTO(item.profile, data);
         for (const seed of item.seeds) {
             // zone.mates: a healer's party (the rest of it, as DTOs) – it fights along in every run.
-            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...(zone.mates?.length ? { mates: zone.mates } : {}) };
+            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...(zone.mates?.length ? { mates: zone.mates } : {}), ...(zone.trial ? { trial: zone.trial } : {}) };
             jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
         }
     }
@@ -719,7 +726,9 @@ function bestPerItem(evaluated) {
 function triggerCandidates(profile, telemetry, only = null) {
     const data = getClientData();
     const slots = slotCounts(profile, data);
-    const changes = triggerChanges(profile, battleAbilityOrder(profile, data), telemetry, data, { food: profile.food.slice(0, slots.food), only });
+    // The special slot's ability too (Revive's "when"), after the normal ones.
+    const battle = [...battleAbilityOrder(profile, data), ...(slots.special && profile.abilities[0] ? [profile.abilities[0]] : [])];
+    const changes = triggerChanges(profile, battle, telemetry, data, { food: profile.food.slice(0, slots.food), only });
     return changes.map((change) => ({ change, profile: withTriggers(profile, change) }));
 }
 
@@ -741,12 +750,12 @@ const SCREEN_BELOW = 0.02;
 const NOT_SCREENED = new Set(["skillLevel"]); // shown for what a level gives, whatever it is
 
 function screenGoals(base, settings) {
-    if (isHealer(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing })];
+    if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score })];
     const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
     if (base.levels !== null && base.levels !== undefined) ends.push({ goldWeight: 0, countLevels: true });
     return ends.map((end) => {
         const s = { ...settings, ...end };
-        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing });
+        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     });
 }
 
@@ -791,7 +800,8 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
     const seeds = (n) => Array.from({ length: n }, (_, i) => i);
     // The combat plan (combat-plan.js) leaves some out: settings.keep(candidate) -> false drops one
     // (charms, another melee style), noSkillLevels the "more levels" rows, noTriggers the trigger changes.
-    const keep = settings.keep || (() => true);
+    // In a guild trial food and drinks are replaced by regen: none to try.
+    const keep = isTrial(settings) ? (c) => !["food", "drinks"].includes(c.kind) && (settings.keep || (() => true))(c) : settings.keep || (() => true);
     const candidates = [
         ...(all ? gearCandidates(profile, settings) : []),
         ...abilityCandidates(profile, budget),
@@ -824,7 +834,7 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
         hours: settings.hours,
         seedsPerRound: settings.seeds,
         scope: all ? "all" : "abilities",
-        role: isHealer(settings) ? "healer" : "damage",
+        role: isHealer(settings) ? "healer" : isTrial(settings) ? "trial" : "damage",
         emptyAbilitySlots,
         starter: settings.starter || null,
         baseProfile: profile,
@@ -933,7 +943,7 @@ const forRole = (raw, settings) => ({ ...settings, role: raw.role || "damage" })
 export function rateUpgrades(raw, settings) {
     settings = forRole(raw, settings);
     const { base } = raw;
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     const baseScore = score(base, goal);
     const baseScores = raw.baseRuns.map((r) => score(r, goal));
 
@@ -1245,7 +1255,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings.hours, (done) => onProgress?.(done, planned));
     const base = summarize(baseRuns, zone.tier, profile);
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     const scored = [...without, ...removals].map((c, i) => ({ ...c, score: score(summarize(stepOne[i], zone.tier, c.profile), goal), runs: stepOne[i] }));
     const weakest = (pick) => scored.filter(pick).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c) => c.kind === "ability");

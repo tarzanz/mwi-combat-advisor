@@ -2,7 +2,7 @@
 // it are counted, healer goals rank by them, zones for a party, and trigger changes for party heals.
 import { readFileSync, readdirSync } from "node:fs";
 import { fill } from "../src/data-shim.js";
-import { runSim } from "../src/sim-core.js";
+import { runSim, runTrialSim } from "../src/sim-core.js";
 import { engineTables, loadClientData } from "../src/game-data.js";
 import { buildProfile, cloneProfile, toDTO } from "../src/profile.js";
 import { abilityCandidates, analyzeHealerZones, makeGoal, partyMates, pickHealerZone, score } from "../src/analysis.js";
@@ -73,6 +73,21 @@ special.abilities[0] = { hrid: "/abilities/revive", level: 2 };
 const swap = abilityCandidates(special, 0).filter((c) => c.slot === "ability0");
 check("special slot: not the one already there; the other replaces it", swap.length === 1 && swap[0].hrid === "/abilities/mystic_aura" && swap[0].replaces === "/abilities/revive");
 check("normal slots never get a special ability", abilityCandidates(special, 0).every((c) => c.slot === "ability0" || !clientData.abilityDetailMap[c.hrid]?.isSpecialAbility));
+
+// A guild combat trial: tiers from level 100, the party scaled, no food; how far it gets, your heals into the others.
+const trialJob = (profile, seed = 3) => ({ player: toDTO(profile, data), extraBuffs: [], mates: partyMates(dps, 3), seed, trial: { monsters: ["/monsters/trial_wasp"], participants: 4 } });
+const t1 = await runTrialSim(trialJob(healer));
+check("trial: a run – tiers, the last one's progress, points, fights", t1.trial && t1.trial.fights >= 1 && t1.trial.score === t1.trial.cleared + t1.trial.progress && t1.trial.progress >= 0 && t1.trial.progress <= 1 && t1.trial.seconds > 0 && t1.xpTotal === 0, JSON.stringify(t1.trial));
+check("trial: the healer's heals into the others counted", t1.trial.healing > 0 && t1.healing === t1.trial.healing, String(t1.trial.healing));
+const tGoal = makeGoal({ role: "trial" }, { trial: t1.trial.score });
+check("trial goal: how far the party gets, as a part of the reference's", Math.abs(score(t1, tGoal) - (t1.trial.score > 0.001 ? 1 : t1.trial.score / 0.001)) < 1e-9 && score({ ...t1, trial: { score: 2 * Math.max(0.001, t1.trial.score) } }, tGoal) > 1.9);
+const measuredTrial = await runTrialSim({ ...trialJob(healer), telemetry: true });
+check("trial: measured for the trigger advice", measuredTrial.telemetry && measuredTrial.telemetry.hours > 0 && Object.keys(measuredTrial.telemetry.abilities).length > 0);
+// Revive: when, not whom – held until more are down.
+const reviver = cloneProfile(healer);
+reviver.abilities[0] = { hrid: "/abilities/revive", level: 1 };
+const rv = triggerChanges(reviver, [{ hrid: "/abilities/revive" }], { abilities: {}, consumables: {}, maxEnemies: 1, deaths: 0, deathsFoodWaiting: 0, hours: 1 }, clientData).filter((c) => c.hrid === "/abilities/revive").map((c) => c.triggers.find((t) => t.conditionHrid.endsWith("number_of_dead_units"))?.value);
+check("revive: held until 2, 3 or 5 are down (now 1)", rv.join() === "2,3,5", rv.join());
 
 globalThis.__log(failures ? `${failures} FAILED` : "healer: all passed");
 process.exit(failures ? 1 : 0);

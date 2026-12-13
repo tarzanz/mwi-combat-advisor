@@ -16,6 +16,11 @@ const clientData = {};
 for (const f of readdirSync(dataDir)) clientData[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(dataDir, f), "utf8"));
 // The simulator repo has no level table; a synthetic one like the game's lets "Count levels" work.
 clientData.levelExperienceTable ??= Array.from({ length: 201 }, (_, level) => Math.round(30 * level ** 2.2));
+// The game's guild trials (the simulator's data has the trial monsters, not the trials).
+clientData.guildTrialDetailMap ??= {
+    "/guild_combat/swarm": { hrid: "/guild_combat/swarm", name: "Trial Swarm", kind: "combat", monsterHrids: ["/monsters/trial_beetle", "/monsters/trial_dragonfly", "/monsters/trial_wasp", "/monsters/trial_firefly"], sortIndex: 5 },
+    "/guild_combat/chameleon": { hrid: "/guild_combat/chameleon", name: "Trial Chameleon", kind: "combat", monsterHrids: ["/monsters/trial_chameleon"], sortIndex: 2 },
+};
 const userscript = readFileSync(path.join(root, "dist/mwi-combat-advisor.user.js"), "utf8");
 const MOBILE = !!process.env.MOBILE;
 const TOUCH_STUB = `<script>{ const real = window.matchMedia.bind(window);
@@ -506,6 +511,24 @@ try {
     }
     await page.screenshot({ path: path.join(shotDir, "10-guild.png") });
     await page.evaluate(() => document.getElementById("guildpanel").remove());
+    // 🩹 Trial healer: the week's combat trial, the team fitted to how it went, and the changes ranked by how far the party gets.
+    const trialWeek = "2026-12-11T00:00:00Z";
+    const combatMember = (id) => ({ characterID: id, status: "joined", signedUpCombatTrialHrid: "/guild_combat/swarm", signupWeekStartAt: trialWeek });
+    gameSocket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: JSON.stringify({ combat: { status: "completed", parties: { "/guild_combat/swarm": { highestTier: 0, nextTierProgress: 0.02, budgetRemainingMs: 3600000 - 30000, done: true } } } }) }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
+    gameSocket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 1: combatMember(1), 2: combatMember(2), 3: combatMember(3) }, guildSharableCharacterMap: { 1: { name: "TestMage" }, 2: { name: "A" }, 3: { name: "B" } }, guildTrialSignupLevelMap: {} }));
+    await page.click('[data-tab="trial"]');
+    await page.waitForFunction(() => /Trial Swarm/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 10000 });
+    await page.select('[data-setting="accuracy"]', "fast");
+    const tTrial = Date.now();
+    await page.click('[data-action="trial-abilities"]');
+    await page.waitForFunction(() => /now the party gets/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 900000 });
+    const trialText = await page.$eval(".mwia-body", (n) => n.innerText);
+    console.log(`   trial healer analysis took ${((Date.now() - tTrial) / 1000).toFixed(1)} s`);
+    check("trial healer: the team fitted to the week's finished trial, with what the fit simulates", /Team fitted to Trial Swarm: 2\.00 % of tier 1 in 30 s \(simulated .+ in \d+ s\)/.test(trialText), trialText.slice(0, 600));
+    check("trial healer: how far the party gets now, in points, and your heals into the others", /Trial Swarm with 3: now the party gets .+ in \d+ s ≈ \d+ points; you heal [\d,]+ HP into the others/.test(trialText), trialText.slice(trialText.indexOf("Trial Swarm with"), trialText.indexOf("Trial Swarm with") + 300));
+    const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
+    check("trial healer: the fit kept (and shared through the Pi), the party lasting about as long as the real one", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0 && Math.abs(fit.got.seconds - 30) < 12, JSON.stringify(fit));
+    await page.screenshot({ path: path.join(shotDir, "11-trial-healer.png") });
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

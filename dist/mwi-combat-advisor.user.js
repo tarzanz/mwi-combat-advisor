@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.128.2
+// @version      0.129.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -20,7 +20,7 @@
 
 (() => {
   // virtual:worker-source
-  var worker_source_default = '(()=>{var ua=Object.defineProperty;var pa=(n,t,e)=>t in n?ua(n,t,{enumerable:!0,configurable:!0,writable:!0,value:e}):n[t]=e;var p=(n,t,e)=>pa(n,typeof t!="symbol"?t+"":t,e);var fa=new Set(["enhancementLevelTotalBonusMultiplierTable","abilitySlotsLevelRequirementList"]),Qt=globalThis.__MWIA_DATA||(globalThis.__MWIA_DATA={});function A(n){return Qt[n]||(Qt[n]=fa.has(n)?[]:{}),Qt[n]}function qe(n){for(let[t,e]of Object.entries(n)){let a=A(t);if(Array.isArray(a))a.length=0,a.push(...e);else{for(let i of Object.keys(a))delete a[i];Object.assign(a,e)}}}var zt=class n{static getTarget(t){return t?t.find(a=>a.combatDetails.currentHitpoints>0)??null:null}static randomInt(t,e){if(e<t){let f=t;t=e,e=f}let a=Math.ceil(t),i=Math.floor(e);if(Math.floor(t)==i)return Math.floor((t+e)/2+Math.random());let s=-1*(t-a),r=e-i,o=2*s+(i-a),c=(i+a)/2,l=(e+t)/2,h=o*(l-c)/(i+1-l),m=Math.abs(h/(h+o));return Math.random()<m?r>s?Math.floor(i+1):Math.floor(a-1):r>s?Math.floor(t+Math.random()*(i+s-t+1)):Math.floor(a-r+Math.random()*(e-(a-r)+1))}static processAttack(t,e,a=null){let i=a?a.combatStyleHrid:t.combatDetails.combatStats.combatStyleHrid,s=a?a.damageType:t.combatDetails.combatStats.damageType,r=1,o=1,c=1;switch(i){case"/combat_styles/stab":r=t.combatDetails.stabAccuracyRating,o=t.combatDetails.stabMaxDamage,c=e.combatDetails.stabEvasionRating;break;case"/combat_styles/slash":r=t.combatDetails.slashAccuracyRating,o=t.combatDetails.slashMaxDamage,c=e.combatDetails.slashEvasionRating;break;case"/combat_styles/smash":r=t.combatDetails.smashAccuracyRating,o=t.combatDetails.smashMaxDamage,c=e.combatDetails.smashEvasionRating;break;case"/combat_styles/ranged":r=t.combatDetails.rangedAccuracyRating,o=t.combatDetails.rangedMaxDamage,c=e.combatDetails.rangedEvasionRating;break;case"/combat_styles/magic":r=t.combatDetails.magicAccuracyRating,o=t.combatDetails.magicMaxDamage,c=e.combatDetails.magicEvasionRating;break;default:throw new Error("Unknown combat style: "+i)}let l=1,h=0,m=0,f=0,u=0,y=0,d;switch(s){case"/damage_types/physical":l=1+t.combatDetails.combatStats.physicalAmplify,h=t.combatDetails.totalArmor,m=t.combatDetails.combatStats.armorPenetration,f=e.combatDetails.totalArmor,u=e.combatDetails.combatStats.physicalThorns,y=e.combatDetails.combatStats.armorPenetration,d="physicalThorns";break;case"/damage_types/water":l=1+t.combatDetails.combatStats.waterAmplify,h=t.combatDetails.totalWaterResistance,m=t.combatDetails.combatStats.waterPenetration,f=e.combatDetails.totalWaterResistance,u=e.combatDetails.combatStats.elementalThorns,y=e.combatDetails.combatStats.waterPenetration,d="elementalThorns";break;case"/damage_types/nature":l=1+t.combatDetails.combatStats.natureAmplify,h=t.combatDetails.totalNatureResistance,m=t.combatDetails.combatStats.naturePenetration,f=e.combatDetails.totalNatureResistance,u=e.combatDetails.combatStats.elementalThorns,y=e.combatDetails.combatStats.naturePenetration,d="elementalThorns";break;case"/damage_types/fire":l=1+t.combatDetails.combatStats.fireAmplify,h=t.combatDetails.totalFireResistance,m=t.combatDetails.combatStats.firePenetration,f=e.combatDetails.totalFireResistance,u=e.combatDetails.combatStats.elementalThorns,y=e.combatDetails.combatStats.firePenetration,d="elementalThorns";break;default:throw new Error("Unknown damage type: "+s)}let g=1,_=0,P=!1,bt=t.combatDetails.combatStats.criticalRate,gt=t.combatDetails.combatStats.criticalDamage;a&&(r*=1+a.bonusAccuracyRatio),t.isWeakened&&(r=r-t.weakenPercentage*r),g=Math.pow(r,1.4)/(Math.pow(r,1.4)+Math.pow(c,1.4)),i=="/combat_styles/ranged"&&(_=.3*g),_=_+bt;let it=a?a.damageFlat:0,yt=a?a.damageRatio:1,st=a?a.armorDamageRatio*t.combatDetails.totalArmor:0,K=l*(1+it+st),N=l*(yt*o+it+st);Math.random()<_&&(N=N*(1+gt),K=N,P=!0);let b=n.randomInt(K,N);b*=1+t.combatDetails.combatStats.taskDamage,b*=1+e.combatDetails.combatStats.damageTaken,a?b*=1+t.combatDetails.combatStats.abilityDamage:b+=b*t.combatDetails.combatStats.autoAttackDamage;let B=0,q=0,F=!1;if(Math.random()<g){F=!0;let H=f;m>0&&f>0&&(H=f/(1+m));let M=100/(100+H);H<0&&(M=(100-H)/100);let V=Math.ceil(M*b);B=Math.min(V,e.combatDetails.currentHitpoints),e.combatDetails.currentHitpoints-=B}if(u>0&&f>-99){let H=h;h>0&&(H=h/(1+y));let M=100/(100+H);H<0&&(M=(100-H)/100);let V=1+e.combatDetails.combatStats.taskDamage,Ft=1+t.combatDetails.combatStats.damageTaken,Ut=V*Ft,Dt=n.randomInt(1,Ut*e.combatDetails.defensiveMaxDamage*(1+f/100)*u),j=Math.ceil(M*Dt);q=Math.min(j,t.combatDetails.currentHitpoints),t.combatDetails.currentHitpoints-=q}let qt=0;if(e.combatDetails.combatStats.retaliation>0&&Math.pow(e.combatDetails.smashAccuracyRating,1.4)/(Math.pow(e.combatDetails.smashAccuracyRating,1.4)+Math.pow(t.combatDetails.smashEvasionRating,1.4))>Math.random()){let M=t.combatDetails.totalArmor;M>0&&(M=M/(1+e.combatDetails.combatStats.armorPenetration));let V=100/(100+M);M<0&&(V=(100-M)/100);let Ft=1+e.combatDetails.combatStats.taskDamage,Ut=1+t.combatDetails.combatStats.damageTaken,Dt=Ft*Ut,j=b;j=Math.min(j,e.combatDetails.defensiveMaxDamage*5);let la=Dt*e.combatDetails.combatStats.retaliation*j,ca=Dt*e.combatDetails.combatStats.retaliation*(e.combatDetails.defensiveMaxDamage+j),ha=n.randomInt(la,ca),ma=Math.ceil(V*ha);qt=Math.min(ma,t.combatDetails.currentHitpoints),t.combatDetails.currentHitpoints-=qt}let Ie=0;!a&&F&&t.combatDetails.combatStats.lifeSteal>0&&(Ie=t.addHitpoints(Math.floor(t.combatDetails.combatStats.lifeSteal*B)));let Pe=0;if(a&&F&&a.hpDrainRatio>0){let H=1+t.combatDetails.combatStats.healingAmplify;Pe=t.addHitpoints(Math.floor(a.hpDrainRatio*B*H))}let Ne=0;return!a&&F&&t.combatDetails.combatStats.manaLeech>0&&(Ne=t.addManapoints(Math.floor(t.combatDetails.combatStats.manaLeech*B))),{damageDone:B,didHit:F,thornDamageDone:q,thornType:d,retaliationDamageDone:qt,lifeStealHeal:Ie,hpDrain:Pe,manaLeechMana:Ne,isCrit:P}}static processHeal(t,e,a){if(e.combatStyleHrid!="/combat_styles/magic")throw new Error("Heal ability effect not supported for combat style: "+e.combatStyleHrid);let i=1+t.combatDetails.combatStats.healingAmplify,s=t.combatDetails.magicMaxDamage,r=e.damageFlat,o=e.damageRatio,c=i*(1+r),l=i*(o*s+r),h=this.randomInt(c,l);return a.addHitpoints(h)}static processRevive(t,e,a){if(e.combatStyleHrid!="/combat_styles/magic")throw new Error("Heal ability effect not supported for combat style: "+e.combatStyleHrid);let i=1+t.combatDetails.combatStats.healingAmplify,s=t.combatDetails.magicMaxDamage,r=e.damageFlat,o=e.damageRatio,c=i*(1+r),l=i*(o*s+r),h=this.randomInt(c,l),m=a.addHitpoints(h);return a.combatDetails.currentManapoints=a.combatDetails.maxManapoints,a.clearCCs(),m}static processSpendHp(t,e){let a=t.combatDetails.currentHitpoints,i=e.spendHpRatio,s=Math.floor(a*i);return t.combatDetails.currentHitpoints-=s,s}static calculateTickValue(t,e,a){let i=Math.floor(a*t/e),s=Math.floor((a-1)*t/e);return i-s}},w=zt;var Wt=class{constructor(t,e){this.type=t,this.time=e}},D=Wt;var vt=class vt extends D{constructor(t,e){super(vt.type,t),this.source=e}};p(vt,"type","autoAttack");var Gt=vt,C=Gt;var Tt=class Tt extends D{constructor(t,e,a,i,s,r,o){super(Tt.type,t),this.sourceRef=e,this.target=a,this.damage=i,this.totalTicks=s,this.currentTick=r,this.combatStyleHrid=o}};p(Tt,"type","damageOverTime");var Kt=Tt,rt=Kt;var St=class St extends D{constructor(t,e){super(St.type,t),this.source=e}};p(St,"type","checkBuffExpiration");var Vt=St,Z=Vt;var At=class At extends D{constructor(t){super(At.type,t)}};p(At,"type","combatStart");var jt=At,nt=jt;var _t=class _t extends D{constructor(t,e,a,i,s){super(_t.type,t),this.source=e,this.consumable=a,this.totalTicks=i,this.currentTick=s}};p(_t,"type","consumableTick");var Zt=_t,ot=Zt;var wt=class wt extends D{constructor(t){super(wt.type,t)}};p(wt,"type","cooldownReady");var $t=wt,Yt=$t;var Et=class Et extends D{constructor(t){super(Et.type,t)}};p(Et,"type","enemyRespawn");var Xt=Et,Jt=Xt;var T=function(n,t,e,a){function i(s){return s instanceof e?s:new e(function(r){r(s)})}return new(e||(e=Promise))(function(s,r){function o(h){try{l(a.next(h))}catch(m){r(m)}}function c(h){try{l(a.throw(h))}catch(m){r(m)}}function l(h){h.done?s(h.value):i(h.value).then(o,c)}l((a=a.apply(n,t||[])).next())})},v=function(n,t){var e={label:0,sent:function(){if(s[0]&1)throw s[1];return s[1]},trys:[],ops:[]},a,i,s,r=Object.create((typeof Iterator=="function"?Iterator:Object).prototype);return r.next=o(0),r.throw=o(1),r.return=o(2),typeof Symbol=="function"&&(r[Symbol.iterator]=function(){return this}),r;function o(l){return function(h){return c([l,h])}}function c(l){if(a)throw new TypeError("Generator is already executing.");for(;r&&(r=0,l[0]&&(e=0)),e;)try{if(a=1,i&&(s=l[0]&2?i.return:l[0]?i.throw||((s=i.return)&&s.call(i),0):i.next)&&!(s=s.call(i,l[1])).done)return s;switch(i=0,s&&(l=[l[0]&2,s.value]),l[0]){case 0:case 1:s=l;break;case 4:return e.label++,{value:l[1],done:!1};case 5:e.label++,i=l[1],l=[0];continue;case 7:l=e.ops.pop(),e.trys.pop();continue;default:if(s=e.trys,!(s=s.length>0&&s[s.length-1])&&(l[0]===6||l[0]===2)){e=0;continue}if(l[0]===3&&(!s||l[1]>s[0]&&l[1]<s[3])){e.label=l[1];break}if(l[0]===6&&e.label<s[1]){e.label=s[1],s=l;break}if(s&&e.label<s[2]){e.label=s[2],e.ops.push(l);break}s[2]&&e.ops.pop(),e.trys.pop();continue}l=t.call(n,e)}catch(h){l=[6,h],i=0}finally{a=s=0}if(l[0]&5)throw l[1];return{value:l[0]?l[1]:void 0,done:!0}}},R=function(n,t){var e=typeof Symbol=="function"&&n[Symbol.iterator];if(!e)return n;var a=e.call(n),i,s=[],r;try{for(;(t===void 0||t-- >0)&&!(i=a.next()).done;)s.push(i.value)}catch(o){r={error:o}}finally{try{i&&!i.done&&(e=a.return)&&e.call(a)}finally{if(r)throw r.error}}return s},k=function(n,t,e){if(e||arguments.length===2)for(var a=0,i=t.length,s;a<i;a++)(s||!(a in t))&&(s||(s=Array.prototype.slice.call(t,0,a)),s[a]=t[a]);return n.concat(s||Array.prototype.slice.call(t))},Fe=function(n){var t=typeof Symbol=="function"&&Symbol.iterator,e=t&&n[t],a=0;if(e)return e.call(n);if(n&&typeof n.length=="number")return{next:function(){return n&&a>=n.length&&(n=void 0),{value:n&&n[a++],done:!n}}};throw new TypeError(t?"Object is not iterable.":"Symbol.iterator is not defined.")},$a=(function(){function n(t){t===void 0&&(t=n.minComparator);var e=this;this.compare=t,this.heapArray=[],this._limit=0,this.offer=this.add,this.element=this.peek,this.poll=this.pop,this._invertedCompare=function(a,i){return e.compare(a,i).then(function(s){return-1*s})}}return n.getChildrenIndexOf=function(t){return[t*2+1,t*2+2]},n.getParentIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:2;return Math.floor((t-e)/2)},n.getSiblingIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:-1;return t+e},n.minComparator=function(t,e){return T(this,void 0,void 0,function(){return v(this,function(a){return t>e?[2,1]:t<e?[2,-1]:[2,0]})})},n.maxComparator=function(t,e){return T(this,void 0,void 0,function(){return v(this,function(a){return e>t?[2,1]:e<t?[2,-1]:[2,0]})})},n.minComparatorNumber=function(t,e){return T(this,void 0,void 0,function(){return v(this,function(a){return[2,t-e]})})},n.maxComparatorNumber=function(t,e){return T(this,void 0,void 0,function(){return v(this,function(a){return[2,e-t]})})},n.defaultIsEqual=function(t,e){return T(this,void 0,void 0,function(){return v(this,function(a){return[2,t===e]})})},n.print=function(t){function e(h){var m=n.getParentIndexOf(h);return Math.floor(Math.log2(m+1))}function a(h,m){for(var f="";m>0;--m)f+=h;return f}for(var i=0,s=[],r=e(t.length-1)+2,o=0;i<t.length;){var c=e(i)+1;i===0&&(c=0);var l=String(t.get(i));l.length>o&&(o=l.length),s[c]=s[c]||[],s[c].push(l),i+=1}return s.map(function(h,m){var f=Math.pow(2,r-m)-1;return a(" ",Math.floor(f/2)*o)+h.map(function(u){var y=(o-u.length)/2;return a(" ",Math.ceil(y))+u+a(" ",Math.floor(y))}).join(a(" ",f*o))}).join(`\n`)},n.heapify=function(t,e){return T(this,void 0,void 0,function(){var a;return v(this,function(i){switch(i.label){case 0:return a=new n(e),a.heapArray=t,[4,a.init()];case 1:return i.sent(),[2,a]}})})},n.heappop=function(t,e){var a=new n(e);return a.heapArray=t,a.pop()},n.heappush=function(t,e,a){return T(this,void 0,void 0,function(){var i;return v(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=t,[4,i.push(e)];case 1:return s.sent(),[2]}})})},n.heappushpop=function(t,e,a){var i=new n(a);return i.heapArray=t,i.pushpop(e)},n.heapreplace=function(t,e,a){var i=new n(a);return i.heapArray=t,i.replace(e)},n.heaptop=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.top(e)},n.heapbottom=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.bottom(e)},n.nlargest=function(t,e,a){return T(this,void 0,void 0,function(){var i;return v(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=k([],R(e),!1),[4,i.init()];case 1:return s.sent(),[2,i.top(t)]}})})},n.nsmallest=function(t,e,a){return T(this,void 0,void 0,function(){var i;return v(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=k([],R(e),!1),[4,i.init()];case 1:return s.sent(),[2,i.bottom(t)]}})})},n.prototype.add=function(t){return T(this,void 0,void 0,function(){return v(this,function(e){switch(e.label){case 0:return[4,this._sortNodeUp(this.heapArray.push(t)-1)];case 1:return e.sent(),this._applyLimit(),[2,!0]}})})},n.prototype.addAll=function(t){return T(this,void 0,void 0,function(){var e,a,i;return v(this,function(s){switch(s.label){case 0:e=this.length,(i=this.heapArray).push.apply(i,k([],R(t),!1)),a=this.length,s.label=1;case 1:return e<a?[4,this._sortNodeUp(e)]:[3,4];case 2:s.sent(),s.label=3;case 3:return++e,[3,1];case 4:return this._applyLimit(),[2,!0]}})})},n.prototype.bottom=function(){return T(this,arguments,void 0,function(t){return t===void 0&&(t=1),v(this,function(e){return this.heapArray.length===0||t<=0?[2,[]]:this.heapArray.length===1?[2,[this.heapArray[0]]]:t>=this.heapArray.length?[2,k([],R(this.heapArray),!1)]:[2,this._bottomN_push(~~t)]})})},n.prototype.check=function(){return T(this,void 0,void 0,function(){var t,e,a,i,s,r,o,c,l;return v(this,function(h){switch(h.label){case 0:t=0,h.label=1;case 1:if(!(t<this.heapArray.length))return[3,10];e=this.heapArray[t],a=this.getChildrenOf(t),h.label=2;case 2:h.trys.push([2,7,8,9]),i=(c=void 0,Fe(a)),s=i.next(),h.label=3;case 3:return s.done?[3,6]:(r=s.value,[4,this.compare(e,r)]);case 4:if(h.sent()>0)return[2,e];h.label=5;case 5:return s=i.next(),[3,3];case 6:return[3,9];case 7:return o=h.sent(),c={error:o},[3,9];case 8:try{s&&!s.done&&(l=i.return)&&l.call(i)}finally{if(c)throw c.error}return[7];case 9:return++t,[3,1];case 10:return[2]}})})},n.prototype.clear=function(){this.heapArray=[]},n.prototype.clone=function(){var t=new n(this.comparator());return t.heapArray=this.toArray(),t._limit=this._limit,t},n.prototype.comparator=function(){return this.compare},n.prototype.contains=function(t){return T(this,arguments,void 0,function(e,a){var i,s,r,o,c,l;return a===void 0&&(a=n.defaultIsEqual),v(this,function(h){switch(h.label){case 0:h.trys.push([0,5,6,7]),i=Fe(this.heapArray),s=i.next(),h.label=1;case 1:return s.done?[3,4]:(r=s.value,[4,a(r,e)]);case 2:if(h.sent())return[2,!0];h.label=3;case 3:return s=i.next(),[3,1];case 4:return[3,7];case 5:return o=h.sent(),c={error:o},[3,7];case 6:try{s&&!s.done&&(l=i.return)&&l.call(i)}finally{if(c)throw c.error}return[7];case 7:return[2,!1]}})})},n.prototype.init=function(t){return T(this,void 0,void 0,function(){var e;return v(this,function(a){switch(a.label){case 0:t&&(this.heapArray=k([],R(t),!1)),e=Math.floor(this.heapArray.length),a.label=1;case 1:return e>=0?[4,this._sortNodeDown(e)]:[3,4];case 2:a.sent(),a.label=3;case 3:return--e,[3,1];case 4:return this._applyLimit(),[2]}})})},n.prototype.isEmpty=function(){return this.length===0},n.prototype.leafs=function(){if(this.heapArray.length===0)return[];var t=n.getParentIndexOf(this.heapArray.length-1);return this.heapArray.slice(t+1)},Object.defineProperty(n.prototype,"length",{get:function(){return this.heapArray.length},enumerable:!1,configurable:!0}),Object.defineProperty(n.prototype,"limit",{get:function(){return this._limit},set:function(t){this._limit=~~t,this._applyLimit()},enumerable:!1,configurable:!0}),n.prototype.peek=function(){return this.heapArray[0]},n.prototype.pop=function(){return T(this,void 0,void 0,function(){var t;return v(this,function(e){return t=this.heapArray.pop(),this.length>0&&t!==void 0?[2,this.replace(t)]:[2,t]})})},n.prototype.push=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return T(this,void 0,void 0,function(){return v(this,function(a){return t.length<1?[2,!1]:t.length===1?[2,this.add(t[0])]:[2,this.addAll(t)]})})},n.prototype.pushpop=function(t){return T(this,void 0,void 0,function(){var e;return v(this,function(a){switch(a.label){case 0:return[4,this.compare(this.heapArray[0],t)];case 1:return a.sent()<0?(e=R([this.heapArray[0],t],2),t=e[0],this.heapArray[0]=e[1],[4,this._sortNodeDown(0)]):[3,3];case 2:a.sent(),a.label=3;case 3:return[2,t]}})})},n.prototype.remove=function(t){return T(this,arguments,void 0,function(e,a){var i,s,r,o=this;return a===void 0&&(a=n.defaultIsEqual),v(this,function(c){switch(c.label){case 0:return this.heapArray.length?e!==void 0?[3,2]:[4,this.pop()]:[2,!1];case 1:return c.sent(),[2,!0];case 2:i=[0],c.label=3;case 3:return i.length?(s=i.shift(),[4,a(this.heapArray[s],e)]):[3,13];case 4:return c.sent()?s!==0?[3,6]:[4,this.pop()]:[3,11];case 5:return c.sent(),[3,10];case 6:return s!==this.heapArray.length-1?[3,7]:(this.heapArray.pop(),[3,10]);case 7:return this.heapArray.splice(s,1,this.heapArray.pop()),[4,this._sortNodeUp(s)];case 8:return c.sent(),[4,this._sortNodeDown(s)];case 9:c.sent(),c.label=10;case 10:return[2,!0];case 11:r=n.getChildrenIndexOf(s).filter(function(l){return l<o.heapArray.length}),i.push.apply(i,k([],R(r),!1)),c.label=12;case 12:return[3,3];case 13:return[2,!1]}})})},n.prototype.replace=function(t){return T(this,void 0,void 0,function(){var e;return v(this,function(a){switch(a.label){case 0:return e=this.heapArray[0],this.heapArray[0]=t,[4,this._sortNodeDown(0)];case 1:return a.sent(),[2,e]}})})},n.prototype.size=function(){return this.length},n.prototype.top=function(){return T(this,arguments,void 0,function(t){return t===void 0&&(t=1),v(this,function(e){return this.heapArray.length===0||t<=0?[2,[]]:this.heapArray.length===1||t===1?[2,[this.heapArray[0]]]:t>=this.heapArray.length?[2,k([],R(this.heapArray),!1)]:[2,this._topN_push(~~t)]})})},n.prototype.toArray=function(){return k([],R(this.heapArray),!1)},n.prototype.toString=function(){return this.heapArray.toString()},n.prototype.get=function(t){return this.heapArray[t]},n.prototype.getChildrenOf=function(t){var e=this;return n.getChildrenIndexOf(t).map(function(a){return e.heapArray[a]}).filter(function(a){return a!==void 0})},n.prototype.getParentOf=function(t){var e=n.getParentIndexOf(t);return this.heapArray[e]},n.prototype[Symbol.iterator]=function(){return v(this,function(t){switch(t.label){case 0:return this.length?[4,this.pop()]:[3,2];case 1:return t.sent(),[3,0];case 2:return[2]}})},n.prototype.iterator=function(){return this},n.prototype._applyLimit=function(){if(this._limit&&this._limit<this.heapArray.length)for(var t=this.heapArray.length-this._limit;t;)this.heapArray.pop(),--t},n.prototype._bottomN_push=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,o,r,o;return v(this,function(c){switch(c.label){case 0:return e=new n(this.compare),e.limit=t,e.heapArray=this.heapArray.slice(-t),[4,e.init()];case 1:for(c.sent(),a=this.heapArray.length-1-t,i=n.getParentIndexOf(a),s=[],o=a;o>i;--o)s.push(o);r=this.heapArray,c.label=2;case 2:return s.length?(o=s.shift(),[4,this.compare(r[o],e.peek())]):[3,6];case 3:return c.sent()>0?[4,e.replace(r[o])]:[3,5];case 4:c.sent(),o%2&&s.push(n.getParentIndexOf(o)),c.label=5;case 5:return[3,2];case 6:return[2,e.toArray()]}})})},n.prototype._moveNode=function(t,e){var a;a=R([this.heapArray[e],this.heapArray[t]],2),this.heapArray[t]=a[0],this.heapArray[e]=a[1]},n.prototype._sortNodeDown=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r,o;return v(this,function(c){switch(c.label){case 0:e=this.heapArray.length,c.label=1;case 1:return a=2*t+1,i=a+1,s=t,r=a<e,r?[4,this.compare(this.heapArray[a],this.heapArray[s])]:[3,3];case 2:r=c.sent()<0,c.label=3;case 3:return r&&(s=a),o=i<e,o?[4,this.compare(this.heapArray[i],this.heapArray[s])]:[3,5];case 4:o=c.sent()<0,c.label=5;case 5:if(o&&(s=i),s===t)return[3,7];this._moveNode(t,s),t=s,c.label=6;case 6:return[3,1];case 7:return[2]}})})},n.prototype._sortNodeUp=function(t){return T(this,void 0,void 0,function(){var e;return v(this,function(a){switch(a.label){case 0:return t>0?(e=n.getParentIndexOf(t),[4,this.compare(this.heapArray[t],this.heapArray[e])]):[3,2];case 1:if(a.sent()<0)this._moveNode(t,e),t=e;else return[3,2];return[3,0];case 2:return[2]}})})},n.prototype._topN_push=function(t){return T(this,void 0,void 0,function(){var e,a,i,s;return v(this,function(r){switch(r.label){case 0:e=new n(this._invertedCompare),e.limit=t,a=[0],i=this.heapArray,r.label=1;case 1:return a.length?(s=a.shift(),s<i.length?e.length<t?[4,e.push(i[s])]:[3,3]:[3,6]):[3,7];case 2:return r.sent(),a.push.apply(a,k([],R(n.getChildrenIndexOf(s)),!1)),[3,6];case 3:return[4,this.compare(i[s],e.peek())];case 4:return r.sent()<0?[4,e.replace(i[s])]:[3,6];case 5:r.sent(),a.push.apply(a,k([],R(n.getChildrenIndexOf(s)),!1)),r.label=6;case 6:return[3,1];case 7:return[2,e.toArray()]}})})},n.prototype._topN_fill=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r,r;return v(this,function(o){switch(o.label){case 0:return e=this.heapArray,a=new n(this._invertedCompare),a.limit=t,a.heapArray=e.slice(0,t),[4,a.init()];case 1:for(o.sent(),i=n.getParentIndexOf(t-1)+1,s=[],r=i;r<t;++r)s.push.apply(s,k([],R(n.getChildrenIndexOf(r).filter(function(c){return c<e.length})),!1));(t-1)%2&&s.push(t),o.label=2;case 2:return s.length?(r=s.shift(),r<e.length?[4,this.compare(e[r],a.peek())]:[3,5]):[3,6];case 3:return o.sent()<0?[4,a.replace(e[r])]:[3,5];case 4:o.sent(),s.push.apply(s,k([],R(n.getChildrenIndexOf(r)),!1)),o.label=5;case 5:return[3,2];case 6:return[2,a.toArray()]}})})},n.prototype._topN_heap=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r;return v(this,function(o){switch(o.label){case 0:e=this.clone(),a=[],i=0,o.label=1;case 1:return i<t?(r=(s=a).push,[4,e.pop()]):[3,4];case 2:r.apply(s,[o.sent()]),o.label=3;case 3:return++i,[3,1];case 4:return[2,a]}})})},n.prototype._topIdxOf=function(t){return T(this,void 0,void 0,function(){var e,a,i,s;return v(this,function(r){switch(r.label){case 0:if(!t.length)return[2,-1];e=0,a=t[e],i=1,r.label=1;case 1:return i<t.length?[4,this.compare(t[i],a)]:[3,4];case 2:s=r.sent(),s<0&&(e=i,a=t[i]),r.label=3;case 3:return++i,[3,1];case 4:return[2,e]}})})},n.prototype._topOf=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return T(this,void 0,void 0,function(){var a;return v(this,function(i){switch(i.label){case 0:return a=new n(this.compare),[4,a.init(t)];case 1:return i.sent(),[2,a.peek()]}})})},n})(),da=function(n,t){var e={label:0,sent:function(){if(s[0]&1)throw s[1];return s[1]},trys:[],ops:[]},a,i,s,r=Object.create((typeof Iterator=="function"?Iterator:Object).prototype);return r.next=o(0),r.throw=o(1),r.return=o(2),typeof Symbol=="function"&&(r[Symbol.iterator]=function(){return this}),r;function o(l){return function(h){return c([l,h])}}function c(l){if(a)throw new TypeError("Generator is already executing.");for(;r&&(r=0,l[0]&&(e=0)),e;)try{if(a=1,i&&(s=l[0]&2?i.return:l[0]?i.throw||((s=i.return)&&s.call(i),0):i.next)&&!(s=s.call(i,l[1])).done)return s;switch(i=0,s&&(l=[l[0]&2,s.value]),l[0]){case 0:case 1:s=l;break;case 4:return e.label++,{value:l[1],done:!1};case 5:e.label++,i=l[1],l=[0];continue;case 7:l=e.ops.pop(),e.trys.pop();continue;default:if(s=e.trys,!(s=s.length>0&&s[s.length-1])&&(l[0]===6||l[0]===2)){e=0;continue}if(l[0]===3&&(!s||l[1]>s[0]&&l[1]<s[3])){e.label=l[1];break}if(l[0]===6&&e.label<s[1]){e.label=s[1],s=l;break}if(s&&e.label<s[2]){e.label=s[2],e.ops.push(l);break}s[2]&&e.ops.pop(),e.trys.pop();continue}l=t.call(n,e)}catch(h){l=[6,h],i=0}finally{a=s=0}if(l[0]&5)throw l[1];return{value:l[0]?l[1]:void 0,done:!0}}},E=function(n,t){var e=typeof Symbol=="function"&&n[Symbol.iterator];if(!e)return n;var a=e.call(n),i,s=[],r;try{for(;(t===void 0||t-- >0)&&!(i=a.next()).done;)s.push(i.value)}catch(o){r={error:o}}finally{try{i&&!i.done&&(e=a.return)&&e.call(a)}finally{if(r)throw r.error}}return s},x=function(n,t,e){if(e||arguments.length===2)for(var a=0,i=t.length,s;a<i;a++)(s||!(a in t))&&(s||(s=Array.prototype.slice.call(t,0,a)),s[a]=t[a]);return n.concat(s||Array.prototype.slice.call(t))};var te=(function(){function n(t){t===void 0&&(t=n.minComparator);var e=this;this.compare=t,this.heapArray=[],this._limit=0,this.offer=this.add,this.element=this.peek,this.poll=this.pop,this.removeAll=this.clear,this._invertedCompare=function(a,i){return-1*e.compare(a,i)}}return n.getChildrenIndexOf=function(t){return[t*2+1,t*2+2]},n.getParentIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:2;return Math.floor((t-e)/2)},n.getSiblingIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:-1;return t+e},n.minComparator=function(t,e){return t>e?1:t<e?-1:0},n.maxComparator=function(t,e){return e>t?1:e<t?-1:0},n.minComparatorNumber=function(t,e){return t-e},n.maxComparatorNumber=function(t,e){return e-t},n.defaultIsEqual=function(t,e){return t===e},n.print=function(t){function e(h){var m=n.getParentIndexOf(h);return Math.floor(Math.log2(m+1))}function a(h,m){for(var f="";m>0;--m)f+=h;return f}for(var i=0,s=[],r=e(t.length-1)+2,o=0;i<t.length;){var c=e(i)+1;i===0&&(c=0);var l=String(t.get(i));l.length>o&&(o=l.length),s[c]=s[c]||[],s[c].push(l),i+=1}return s.map(function(h,m){var f=Math.pow(2,r-m)-1;return a(" ",Math.floor(f/2)*o)+h.map(function(u){var y=(o-u.length)/2;return a(" ",Math.ceil(y))+u+a(" ",Math.floor(y))}).join(a(" ",f*o))}).join(`\n`)},n.heapify=function(t,e){var a=new n(e);return a.heapArray=t,a.init(),a},n.heappop=function(t,e){var a=new n(e);return a.heapArray=t,a.pop()},n.heappush=function(t,e,a){var i=new n(a);i.heapArray=t,i.push(e)},n.heappushpop=function(t,e,a){var i=new n(a);return i.heapArray=t,i.pushpop(e)},n.heapreplace=function(t,e,a){var i=new n(a);return i.heapArray=t,i.replace(e)},n.heaptop=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.top(e)},n.heapbottom=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.bottom(e)},n.nlargest=function(t,e,a){var i=new n(a);return i.heapArray=x([],E(e),!1),i.init(),i.top(t)},n.nsmallest=function(t,e,a){var i=new n(a);return i.heapArray=x([],E(e),!1),i.init(),i.bottom(t)},n.prototype.add=function(t){return this._sortNodeUp(this.heapArray.push(t)-1),this._applyLimit(),!0},n.prototype.addAll=function(t){var e,a=this.length;(e=this.heapArray).push.apply(e,x([],E(t),!1));for(var i=this.length;a<i;++a)this._sortNodeUp(a);return this._applyLimit(),!0},n.prototype.bottom=function(t){return t===void 0&&(t=1),this.heapArray.length===0||t<=0?[]:this.heapArray.length===1?[this.heapArray[0]]:t>=this.heapArray.length?x([],E(this.heapArray),!1):this._bottomN_push(~~t)},n.prototype.check=function(){var t=this;return this.heapArray.find(function(e,a){return!!t.getChildrenOf(a).find(function(i){return t.compare(e,i)>0})})},n.prototype.clear=function(){this.heapArray=[]},n.prototype.clone=function(){var t=new n(this.comparator());return t.heapArray=this.toArray(),t._limit=this._limit,t},n.prototype.comparator=function(){return this.compare},n.prototype.contains=function(t,e){return e===void 0&&(e=n.defaultIsEqual),this.indexOf(t,e)!==-1},n.prototype.init=function(t){t&&(this.heapArray=x([],E(t),!1));for(var e=Math.floor(this.heapArray.length);e>=0;--e)this._sortNodeDown(e);this._applyLimit()},n.prototype.isEmpty=function(){return this.length===0},n.prototype.indexOf=function(t,e){if(e===void 0&&(e=n.defaultIsEqual),this.heapArray.length===0)return-1;for(var a=[],i=0;i<this.heapArray.length;){var s=this.heapArray[i];if(e(s,t))return i;this.compare(s,t)<=0&&a.push.apply(a,x([],E(n.getChildrenIndexOf(i)),!1)),i=a.shift()||this.heapArray.length}return-1},n.prototype.indexOfEvery=function(t,e){if(e===void 0&&(e=n.defaultIsEqual),this.heapArray.length===0)return[];for(var a=[],i=[],s=0;s<this.heapArray.length;){var r=this.heapArray[s];e(r,t)?(i.push(s),a.push.apply(a,x([],E(n.getChildrenIndexOf(s)),!1))):this.compare(r,t)<=0&&a.push.apply(a,x([],E(n.getChildrenIndexOf(s)),!1)),s=a.shift()||this.heapArray.length}return i},n.prototype.leafs=function(){if(this.heapArray.length===0)return[];var t=n.getParentIndexOf(this.heapArray.length-1);return this.heapArray.slice(t+1)},Object.defineProperty(n.prototype,"length",{get:function(){return this.heapArray.length},enumerable:!1,configurable:!0}),Object.defineProperty(n.prototype,"limit",{get:function(){return this._limit},set:function(t){t<0||isNaN(t)?this._limit=0:this._limit=~~t,this._applyLimit()},enumerable:!1,configurable:!0}),n.prototype.setLimit=function(t){return this.limit=t,t<0||isNaN(t)?NaN:this._limit},n.prototype.peek=function(){return this.heapArray[0]},n.prototype.pop=function(){var t=this.heapArray.pop();return this.length>0&&t!==void 0?this.replace(t):t},n.prototype.push=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return t.length<1?!1:t.length===1?this.add(t[0]):this.addAll(t)},n.prototype.pushpop=function(t){var e;return this.compare(this.heapArray[0],t)<0&&(e=E([this.heapArray[0],t],2),t=e[0],this.heapArray[0]=e[1],this._sortNodeDown(0)),t},n.prototype.remove=function(t,e){var a=this;if(e===void 0&&(e=n.defaultIsEqual),!this.heapArray.length)return!1;if(t===void 0)return this.pop(),!0;for(var i=[0];i.length;){var s=i.shift();if(e(this.heapArray[s],t))return s===0?this.pop():s===this.heapArray.length-1?this.heapArray.pop():(this.heapArray.splice(s,1,this.heapArray.pop()),this._sortNodeUp(s),this._sortNodeDown(s)),!0;if(this.compare(this.heapArray[s],t)<=0){var r=n.getChildrenIndexOf(s).filter(function(o){return o<a.heapArray.length});i.push.apply(i,x([],E(r),!1))}}return!1},n.prototype.replace=function(t){var e=this.heapArray[0];return this.heapArray[0]=t,this._sortNodeDown(0),e},n.prototype.size=function(){return this.length},n.prototype.top=function(t){return t===void 0&&(t=1),this.heapArray.length===0||t<=0?[]:this.heapArray.length===1||t===1?[this.heapArray[0]]:t>=this.heapArray.length?x([],E(this.heapArray),!1):this._topN_push(~~t)},n.prototype.toArray=function(){return x([],E(this.heapArray),!1)},n.prototype.toString=function(){return this.heapArray.toString()},n.prototype.get=function(t){return this.heapArray[t]},n.prototype.getChildrenOf=function(t){var e=this;return n.getChildrenIndexOf(t).map(function(a){return e.heapArray[a]}).filter(function(a){return a!==void 0})},n.prototype.getParentOf=function(t){var e=n.getParentIndexOf(t);return this.heapArray[e]},n.prototype[Symbol.iterator]=function(){return da(this,function(t){switch(t.label){case 0:return this.length?[4,this.pop()]:[3,2];case 1:return t.sent(),[3,0];case 2:return[2]}})},n.prototype.iterator=function(){return this.toArray()},n.prototype._applyLimit=function(){if(this._limit>0&&this._limit<this.heapArray.length)for(var t=this.heapArray.length-this._limit;t;)this.heapArray.pop(),--t},n.prototype._bottomN_push=function(t){var e=new n(this.compare);e.limit=t,e.heapArray=this.heapArray.slice(-t),e.init();for(var a=this.heapArray.length-1-t,i=n.getParentIndexOf(a),s=[],r=a;r>i;--r)s.push(r);for(var o=this.heapArray;s.length;){var r=s.shift();this.compare(o[r],e.peek())>0&&(e.replace(o[r]),r%2&&s.push(n.getParentIndexOf(r)))}return e.toArray()},n.prototype._moveNode=function(t,e){var a;a=E([this.heapArray[e],this.heapArray[t]],2),this.heapArray[t]=a[0],this.heapArray[e]=a[1]},n.prototype._sortNodeDown=function(t){for(var e=this.heapArray.length;;){var a=2*t+1,i=a+1,s=t;if(a<e&&this.compare(this.heapArray[a],this.heapArray[s])<0&&(s=a),i<e&&this.compare(this.heapArray[i],this.heapArray[s])<0&&(s=i),s===t)break;this._moveNode(t,s),t=s}},n.prototype._sortNodeUp=function(t){for(;t>0;){var e=n.getParentIndexOf(t);if(this.compare(this.heapArray[t],this.heapArray[e])<0)this._moveNode(t,e),t=e;else break}},n.prototype._topN_push=function(t){var e=new n(this._invertedCompare);e.limit=t;for(var a=[0],i=this.heapArray;a.length;){var s=a.shift();s<i.length&&(e.length<t?(e.push(i[s]),a.push.apply(a,x([],E(n.getChildrenIndexOf(s)),!1))):this.compare(i[s],e.peek())<0&&(e.replace(i[s]),a.push.apply(a,x([],E(n.getChildrenIndexOf(s)),!1))))}return e.toArray()},n.prototype._topN_fill=function(t){var e=this.heapArray,a=new n(this._invertedCompare);a.limit=t,a.heapArray=e.slice(0,t),a.init();for(var i=n.getParentIndexOf(t-1)+1,s=[],r=i;r<t;++r)s.push.apply(s,x([],E(n.getChildrenIndexOf(r).filter(function(o){return o<e.length})),!1));for((t-1)%2&&s.push(t);s.length;){var r=s.shift();r<e.length&&this.compare(e[r],a.peek())<0&&(a.replace(e[r]),s.push.apply(s,x([],E(n.getChildrenIndexOf(r)),!1)))}return a.toArray()},n.prototype._topN_heap=function(t){for(var e=this.clone(),a=[],i=0;i<t;++i)a.push(e.pop());return a},n.prototype._topIdxOf=function(t){if(!t.length)return-1;for(var e=0,a=t[e],i=1;i<t.length;++i){var s=this.compare(t[i],a);s<0&&(e=i,a=t[i])}return e},n.prototype._topOf=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];var a=new n(this.compare);return a.init(t),a.peek()},n})();var ee=class{constructor(){this.minHeap=new te((t,e)=>t.time-e.time)}addEvent(t){this.minHeap.push(t)}getNextEvent(){return this.minHeap.pop()}containsEventOfType(t){return this.minHeap.toArray().some(a=>a.type==t)}containsEventOfTypeAndHrid(t,e){return this.minHeap.toArray().some(i=>i.type==t&&i.hrid==e)}clear(){this.minHeap=new te((t,e)=>t.time-e.time)}clearEventsForUnit(t){this.clearMatching(e=>e.source==t||e.target==t)}clearEventsOfType(t){this.clearMatching(e=>e.type==t)}clearMatching(t){let e=!1,a=this.minHeap.toArray();for(let i of a)t(i)&&(this.minHeap.remove(i),e=!0);return e}getMatching(t){let e=this.minHeap.toArray();for(let a of e)if(t(a))return a;return null}},Ue=ee;var xt=class xt extends D{constructor(t,e){super(xt.type,t),this.hrid=e}};p(xt,"type","playerRespawn");var ae=xt,lt=ae;var Rt=class Rt extends D{constructor(t){super(Rt.type,t)}};p(Rt,"type","regenTick");var ie=Rt,ct=ie;var Bt=class Bt extends D{constructor(t,e){super(Bt.type,t),this.source=e}};p(Bt,"type","stunExpiration");var se=Bt,ht=se;var Ht=class Ht extends D{constructor(t,e){super(Ht.type,t),this.source=e}};p(Ht,"type","blindExpiration");var re=Ht,mt=re;var Mt=class Mt extends D{constructor(t,e){super(Mt.type,t),this.source=e}};p(Mt,"type","silenceExpiration");var ne=Mt,ut=ne;var $=class $ extends D{constructor(t,e,a){super($.type,t),this.curseAmount=Math.min(e+1,$.maxCurseStacks),this.source=a}};p($,"type","curseExpiration"),p($,"maxCurseStacks",5);var oe=$,U=oe;var Y=class Y extends D{constructor(t,e,a){super(Y.type,t),this.weakenAmount=Math.min(e+1,Y.maxWeakenStacks),this.source=a}};p(Y,"type","weakenExpiration"),p(Y,"maxWeakenStacks",5);var le=Y,Q=le;var kt=class kt extends D{constructor(t,e,a){super(kt.type,t),this.furyAmount=e,this.source=a}};p(kt,"type","furyExpiration");var ce=kt,z=ce;var Ct=class Ct extends D{constructor(t,e){super(Ct.type,t),this.encounterTime=e}};p(Ct,"type","enrageTick");var he=Ct,X=he;var Qe=A("combatStyleDetailMap");var me=class{constructor(t,e,a){this.deaths={},this.experienceGained={},this.encounters=0,this.attacks={},this.consumablesUsed={},this.hitpointsGained={},this.manapointsGained={},this.debuffOnLevelGap={},this.dropRateMultiplier={},this.rareFindMultiplier={},this.combatDropQuantity={},this.playerRanOutOfMana={player1:!1,player2:!1,player3:!1,player4:!1,player5:!1},this.playerRanOutOfManaTime={},this.manaUsed={},this.timeSpentAlive=[],this.bossSpawns=[],this.hitpointsSpent={},this.zoneName=t?.hrid,this.difficultyTier=t?.difficultyTier,this.labyrinthName=e?.monsterHrid,this.roomLevel=e?.roomLevel,this.isDungeon=!1,this.isLabyrinth=!!e,this.dungeonsCompleted=0,this.dungeonsFailed=0,this.maxWaveReached=0,this.numberOfPlayers=a,this.maxEnrageStack=0,this.minDungenonTime=0,this.maxDungenonTime=0,this.lastDungeonFinishTime=0,this.lastEncounterFinishTime=0,this.labyAttemptCount=0,this.wipeEvents=[],this.timeSeriesData={timestamps:[],players:{}}}addWipeEvent(t,e,a){this.wipeEvents.push({simulationTime:e,logs:t,wave:a,timestamp:new Date().toISOString()})}addDeath(t){this.deaths[t.hrid]||(this.deaths[t.hrid]=0),this.deaths[t.hrid]+=1}updateTimeSpentAlive(t,e,a){let i=this.timeSpentAlive.findIndex(s=>s.name===t);if(e)i!==-1?(this.timeSpentAlive[i].alive=!0,this.timeSpentAlive[i].spawnedAt=a):this.timeSpentAlive.push({name:t,timeSpentAlive:0,spawnedAt:a,alive:!0,count:0});else{let s=a-this.timeSpentAlive[i].spawnedAt;this.timeSpentAlive[i].alive=!1,this.timeSpentAlive[i].timeSpentAlive+=s,this.timeSpentAlive[i].count+=1}}updateDungenonFinish(t,e){let a=this.timeSpentAlive.findIndex(s=>s.name===t);if(a==-1)return;let i=e-this.timeSpentAlive[a].spawnedAt;(this.minDungenonTime==0||this.minDungenonTime>i)&&(this.minDungenonTime=i),this.maxDungenonTime<i&&(this.maxDungenonTime=i)}addExperienceGain(t,e){if(!t.isPlayer)return;this.experienceGained[t.hrid]||(this.experienceGained[t.hrid]={stamina:0,intelligence:0,attack:0,melee:0,defense:0,ranged:0,magic:0});let a={stamina:0,intelligence:0,attack:0,melee:0,defense:0,ranged:0,magic:0},i=t.combatDetails.combatStats.primaryTraining;a[i.split("/")[2]]=.3;let s=Qe[t.combatDetails.combatStats.combatStyleHrid].skillExpMap,r=Object.keys(s).length,o=t.combatDetails.combatStats.focusTraining;o&&s[o]?a[o.split("/")[2]]+=.7:Object.keys(s).forEach(c=>{a[c.split("/")[2]]+=.7/r});for(let[c,l]of Object.entries(a)){if(l<=0)continue;let h=l*(1+t.combatDetails.combatStats[c+"Experience"]);this.experienceGained[t.hrid][c]+=e*(1+t.combatDetails.combatStats.combatExperience)*h*(1+t.debuffOnLevelGap)}}addEncounterEnd(){this.encounters++}addAttack(t,e,a,i){this.attacks[t.hrid]||(this.attacks[t.hrid]={}),this.attacks[t.hrid][e.hrid]||(this.attacks[t.hrid][e.hrid]={}),this.attacks[t.hrid][e.hrid][a]||(this.attacks[t.hrid][e.hrid][a]={}),this.attacks[t.hrid][e.hrid][a][i]||(this.attacks[t.hrid][e.hrid][a][i]=0),this.attacks[t.hrid][e.hrid][a][i]+=1}addConsumableUse(t,e){this.consumablesUsed[t.hrid]||(this.consumablesUsed[t.hrid]={}),this.consumablesUsed[t.hrid][e.hrid]||(this.consumablesUsed[t.hrid][e.hrid]=0),this.consumablesUsed[t.hrid][e.hrid]+=1}addHitpointsGained(t,e,a){this.hitpointsGained[t.hrid]||(this.hitpointsGained[t.hrid]={}),this.hitpointsGained[t.hrid][e]||(this.hitpointsGained[t.hrid][e]=0),this.hitpointsGained[t.hrid][e]+=a}addManapointsGained(t,e,a){this.manapointsGained[t.hrid]||(this.manapointsGained[t.hrid]={}),this.manapointsGained[t.hrid][e]||(this.manapointsGained[t.hrid][e]=0),this.manapointsGained[t.hrid][e]+=a}setDropRateMultipliers(t){this.dropRateMultiplier[t.hrid]||(this.dropRateMultiplier[t.hrid]={}),this.dropRateMultiplier[t.hrid]=1+t.combatDetails.combatStats.combatDropRate,this.rareFindMultiplier[t.hrid]||(this.rareFindMultiplier[t.hrid]={}),this.rareFindMultiplier[t.hrid]=1+t.combatDetails.combatStats.combatRareFind,this.combatDropQuantity[t.hrid]||(this.combatDropQuantity[t.hrid]={}),this.combatDropQuantity[t.hrid]=t.combatDetails.combatStats.combatDropQuantity,this.debuffOnLevelGap[t.hrid]||(this.debuffOnLevelGap[t.hrid]={}),this.debuffOnLevelGap[t.hrid]=t.debuffOnLevelGap}setManaUsed(t){this.manaUsed[t.hrid]={};for(let[e,a]of t.abilityManaCosts.entries())this.manaUsed[t.hrid][e]=a}addHitpointsSpent(t,e,a){this.hitpointsSpent[t.hrid]||(this.hitpointsSpent[t.hrid]={}),this.hitpointsSpent[t.hrid][e]||(this.hitpointsSpent[t.hrid][e]=0),this.hitpointsSpent[t.hrid][e]+=a}addRanOutOfManaCount(t,e,a){e&&(this.playerRanOutOfMana[t.hrid]=!0),this.playerRanOutOfManaTime[t.hrid]||(this.playerRanOutOfManaTime[t.hrid]={isOutOfMana:!1,startTimeForOutOfMana:0,totalTimeForOutOfMana:0}),e?this.playerRanOutOfManaTime[t.hrid].isOutOfMana||(this.playerRanOutOfManaTime[t.hrid].isOutOfMana=!0,this.playerRanOutOfManaTime[t.hrid].startTimeForOutOfMana=a):this.playerRanOutOfManaTime[t.hrid].isOutOfMana&&(this.playerRanOutOfManaTime[t.hrid].isOutOfMana=!1,this.playerRanOutOfManaTime[t.hrid].totalTimeForOutOfMana+=a-this.playerRanOutOfManaTime[t.hrid].startTimeForOutOfMana)}addTimeSeriesSnapshot(t,e){this.timeSeriesData.timestamps.push(t),e.forEach(a=>{this.timeSeriesData.players[a.hrid]||(this.timeSeriesData.players[a.hrid]={hp:[],mp:[],maxHp:[],maxMp:[]});let i=this.timeSeriesData.players[a.hrid];i.hp.push(a.combatDetails.currentHitpoints),i.mp.push(a.combatDetails.currentManapoints),i.maxHp.push(a.combatDetails.maxHitpoints),i.maxMp.push(a.combatDetails.maxManapoints)})}},J=me;var Ot=class Ot extends D{constructor(t,e,a){super(Ot.type,t),this.source=e,this.ability=a}};p(Ot,"type","abilityCastEndEvent");var ue=Ot,O=ue;var Lt=class Lt extends D{constructor(t,e){super(Lt.type,t),this.source=e}};p(Lt,"type","awaitCooldownEvent");var pe=Lt,tt=pe;var fe=class{constructor(t,e=1){p(this,"startTime");this.uniqueHrid=t.uniqueHrid,this.typeHrid=t.typeHrid,this.ratioBoost=t.ratioBoost+(e-1)*t.ratioBoostLevelBonus,this.flatBoost=t.flatBoost+(e-1)*t.flatBoostLevelBonus,this.duration=t.duration,this.multiplierForSkillHrid=t.multiplierForSkillHrid??"",this.multiplierPerSkillLevel=t.multiplierPerSkillLevel??0}},L=fe;var ze=A("abilityDetailMap");var We=A("combatTriggerDependencyDetailMap");var de=class n{constructor(t,e,a,i=0){this.dependencyHrid=t,this.conditionHrid=e,this.comparatorHrid=a,this.value=i}static createFromDTO(t){return new n(t.dependencyHrid,t.conditionHrid,t.comparatorHrid,t.value)}isActive(t,e,a,i,s){return We[this.dependencyHrid].isSingleTarget?this.isActiveSingleTarget(t,e,s):this.isActiveMultiTarget(a,i,s)}isActiveSingleTarget(t,e,a){let i;switch(this.dependencyHrid){case"/combat_trigger_dependencies/self":i=this.getDependencyValue(t,a);break;case"/combat_trigger_dependencies/targeted_enemy":if(!e)return!1;i=this.getDependencyValue(e,a);break;default:throw new Error("Unknown dependencyHrid in trigger: "+this.dependencyHrid)}return this.compareValue(i)}isActiveMultiTarget(t,e,a){let i;switch(this.dependencyHrid){case"/combat_trigger_dependencies/all_allies":i=t;break;case"/combat_trigger_dependencies/all_enemies":if(!e)return!1;i=e;break;default:throw new Error("Unknown dependencyHrid in trigger: "+this.dependencyHrid)}let s;switch(this.conditionHrid){case"/combat_trigger_conditions/number_of_active_units":s=i.filter(r=>r.combatDetails.currentHitpoints>0).length;break;case"/combat_trigger_conditions/number_of_dead_units":s=i.filter(r=>r.combatDetails.currentHitpoints<=0).length;break;case"/combat_trigger_conditions/lowest_hp_percentage":s=i.filter(r=>r.combatDetails.currentHitpoints>0).reduce((r,o)=>{let c=o.combatDetails.currentHitpoints/o.combatDetails.maxHitpoints;return c<r?c:r},2)*100;break;default:s=i.filter(r=>r.combatDetails.currentHitpoints>0).map(r=>this.getDependencyValue(r,a)).reduce((r,o)=>r+o,0);break}return this.compareValue(s)}getDependencyValue(t,e){switch(this.conditionHrid){case"/combat_trigger_conditions/berserk":case"/combat_trigger_conditions/frenzy":case"/combat_trigger_conditions/precision":case"/combat_trigger_conditions/vampirism":case"/combat_trigger_conditions/attack_coffee":case"/combat_trigger_conditions/defense_coffee":case"/combat_trigger_conditions/lucky_coffee":case"/combat_trigger_conditions/magic_coffee":case"/combat_trigger_conditions/melee_coffee":case"/combat_trigger_conditions/ranged_coffee":case"/combat_trigger_conditions/swiftness_coffee":case"/combat_trigger_conditions/wisdom_coffee":case"/combat_trigger_conditions/ice_spear":case"/combat_trigger_conditions/puncture":case"/combat_trigger_conditions/frost_surge":case"/combat_trigger_conditions/elusiveness":case"/combat_trigger_conditions/channeling_coffee":case"/combat_trigger_conditions/fierce_aura":case"/combat_trigger_conditions/invincible_armor":case"/combat_trigger_conditions/invincible_fire_resistance":case"/combat_trigger_conditions/invincible_nature_resistance":case"/combat_trigger_conditions/invincible_water_resistance":case"/combat_trigger_conditions/provoke":case"/combat_trigger_conditions/taunt":case"/combat_trigger_conditions/crippling_slash":case"/combat_trigger_conditions/mana_spring":case"/combat_trigger_conditions/retribution":case"/combat_trigger_conditions/fracturing_impact":case"/combat_trigger_conditions/maim":case"/combat_trigger_conditions/curse":case"/combat_trigger_conditions/weaken":let a="/buff_uniques";return a+=this.conditionHrid.slice(this.conditionHrid.lastIndexOf("/")),t.combatBuffs[a];case"/combat_trigger_conditions/critical_aura":case"/combat_trigger_conditions/critical_coffee":case"/combat_trigger_conditions/intelligence_coffee":case"/combat_trigger_conditions/stamina_coffee":case"/combat_trigger_conditions/elemental_affinity":case"/combat_trigger_conditions/fury":case"/combat_trigger_conditions/guardian_aura":case"/combat_trigger_conditions/insanity":case"/combat_trigger_conditions/spike_shell":case"/combat_trigger_conditions/toxic_pollen":case"/combat_trigger_conditions/invincible":case"/combat_trigger_conditions/mystic_aura":case"/combat_trigger_conditions/pestilent_shot":case"/combat_trigger_conditions/smoke_burst":case"/combat_trigger_conditions/speed_aura":case"/combat_trigger_conditions/toughness":case"/combat_trigger_conditions/enrage":let i="/buff_uniques";i+=this.conditionHrid.slice(this.conditionHrid.lastIndexOf("/"));let s=Object.keys(t.combatBuffs).filter(r=>r.startsWith(i));return t.combatBuffs[s?.[0]];case"/combat_trigger_conditions/current_hp":return t.combatDetails.currentHitpoints;case"/combat_trigger_conditions/current_mp":return t.combatDetails.currentManapoints;case"/combat_trigger_conditions/missing_hp":return t.combatDetails.maxHitpoints-t.combatDetails.currentHitpoints;case"/combat_trigger_conditions/missing_mp":return t.combatDetails.maxManapoints-t.combatDetails.currentManapoints;case"/combat_trigger_conditions/stun_status":return t.isStunned||t.stunExpireTime==e;case"/combat_trigger_conditions/blind_status":return t.isBlinded||t.blindExpireTime==e;case"/combat_trigger_conditions/silence_status":return t.isSilenced||t.silenceExpireTime==e;default:throw new Error("Unknown conditionHrid in trigger: "+this.conditionHrid)}}compareValue(t){switch(this.comparatorHrid){case"/combat_trigger_comparators/greater_than_equal":return t>=this.value;case"/combat_trigger_comparators/less_than_equal":return t<=this.value;case"/combat_trigger_comparators/is_active":return!!t;case"/combat_trigger_comparators/is_inactive":return!t;default:throw new Error("Unknown comparatorHrid in trigger: "+this.comparatorHrid)}}},et=de;var ba={blaze:{hrid:"/abilities/blaze",name:"Blaze",description:"",isSpecialAbility:!1,manaCost:0,cooldownDuration:0,castDuration:0,abilityEffects:[{targetType:"allEnemies",effectType:"/ability_effect_types/damage",combatStyleHrid:"/combat_styles/magic",damageType:"/damage_types/fire",baseDamageFlat:0,baseDamageFlatLevelBonus:0,baseDamageRatio:.3,baseDamageRatioLevelBonus:0,bonusAccuracyRatio:0,bonusAccuracyRatioLevelBonus:0,damageOverTimeRatio:0,damageOverTimeDuration:0,armorDamageRatio:0,armorDamageRatioLevelBonus:0,hpDrainRatio:0,pierceChance:0,blindChance:0,blindDuration:0,silenceChance:0,silenceDuration:0,stunChance:0,stunDuration:0,spendHpRatio:0,buffs:null}],defaultCombatTriggers:[{dependencyHrid:"/combat_trigger_dependencies/all_enemies",conditionHrid:"/combat_trigger_conditions/number_of_active_units",comparatorHrid:"/combat_trigger_comparators/greater_than_equal",value:1},{dependencyHrid:"/combat_trigger_dependencies/all_enemies",conditionHrid:"/combat_trigger_conditions/current_hp",comparatorHrid:"/combat_trigger_comparators/greater_than_equal",value:1}]},bloom:{hrid:"/abilities/bloom",name:"Bloom",description:"",isSpecialAbility:!1,manaCost:0,cooldownDuration:0,castDuration:0,abilityEffects:[{targetType:"lowestHpAlly",effectType:"/ability_effect_types/heal",combatStyleHrid:"/combat_styles/magic",damageType:"",baseDamageFlat:10,baseDamageFlatLevelBonus:0,baseDamageRatio:.15,baseDamageRatioLevelBonus:0,bonusAccuracyRatio:0,bonusAccuracyRatioLevelBonus:0,damageOverTimeRatio:0,damageOverTimeDuration:0,armorDamageRatio:0,armorDamageRatioLevelBonus:0,hpDrainRatio:0,pierceChance:0,blindChance:0,blindDuration:0,silenceChance:0,silenceDuration:0,stunChance:0,stunDuration:0,spendHpRatio:0,buffs:null}],defaultCombatTriggers:[{dependencyHrid:"/combat_trigger_dependencies/all_allies",conditionHrid:"/combat_trigger_conditions/lowest_hp_percentage",comparatorHrid:"/combat_trigger_comparators/less_than_equal",value:100}]}},be=class n{constructor(t,e=1,a=null){this.hrid=t,this.level=e;let i=ze[t];if(i||(i=ba[t]),!i)throw new Error("No ability found for hrid: "+this.hrid);this.manaCost=i.manaCost,this.cooldownDuration=i.cooldownDuration,this.castDuration=i.castDuration,this.isSpecialAbility=i.isSpecialAbility,this.abilityEffects=[];for(let s of i.abilityEffects){let r={targetType:s.targetType,effectType:s.effectType,combatStyleHrid:s.combatStyleHrid,damageType:s.damageType,damageFlat:s.baseDamageFlat+(this.level-1)*s.baseDamageFlatLevelBonus,damageRatio:s.baseDamageRatio+(this.level-1)*s.baseDamageRatioLevelBonus,bonusAccuracyRatio:s.bonusAccuracyRatio+(this.level-1)*s.bonusAccuracyRatioLevelBonus,damageOverTimeRatio:s.damageOverTimeRatio,damageOverTimeDuration:s.damageOverTimeDuration,armorDamageRatio:s.armorDamageRatio+(this.level-1)*s.armorDamageRatioLevelBonus,hpDrainRatio:s.hpDrainRatio,pierceChance:s.pierceChance,blindChance:s.blindChance,blindDuration:s.blindDuration,silenceChance:s.silenceChance,silenceDuration:s.silenceDuration,stunChance:s.stunChance,stunDuration:s.stunDuration,spendHpRatio:s.spendHpRatio,buffs:null};if(s.buffs){r.buffs=[];for(let o of s.buffs)r.buffs.push(new L(o,this.level))}this.abilityEffects.push(r)}if(a)this.triggers=a;else{this.triggers=[];for(let s of i.defaultCombatTriggers){let r=new et(s.dependencyHrid,s.conditionHrid,s.comparatorHrid,s.value);this.triggers.push(r)}}this.lastUsed=Number.MIN_SAFE_INTEGER}static createFromDTO(t){let e=t.triggers.map(i=>et.createFromDTO(i));return new n(t.hrid,t.level,e)}shouldTrigger(t,e,a,i,s){if(e.isStunned||e.isSilenced)return!1;let r=e.combatDetails.combatStats.abilityHaste,o=this.cooldownDuration;if(r>0&&(o=o*100/(100+r)),this.lastUsed+o>t)return!1;if(this.triggers.length==0)return!0;let c=!0;for(let l of this.triggers)l.isActive(e,a,i,s,t)||(c=!1);return c}},G=be;var ge=class{constructor(){p(this,"isPlayer");p(this,"isStunned",!1);p(this,"stunExpireTime",null);p(this,"isBlinded",!1);p(this,"blindExpireTime",null);p(this,"isSilenced",!1);p(this,"silenceExpireTime",null);p(this,"isOutOfMana",!1);p(this,"staminaLevel",1);p(this,"intelligenceLevel",1);p(this,"attackLevel",1);p(this,"meleeLevel",1);p(this,"defenseLevel",1);p(this,"rangedLevel",1);p(this,"magicLevel",1);p(this,"experience",0);p(this,"experienceRate",0);p(this,"enrageTime",0);p(this,"abilities",[null,null,null,null]);p(this,"food",[null,null,null]);p(this,"drinks",[null,null,null]);p(this,"houseRooms",[]);p(this,"achievements",null);p(this,"dropTable",[]);p(this,"rareDropTable",[]);p(this,"abilityManaCosts",new Map);p(this,"combatDetails",{staminaLevel:1,intelligenceLevel:1,attackLevel:1,meleeLevel:1,defenseLevel:1,rangedLevel:1,magicLevel:1,maxHitpoints:110,currentHitpoints:110,maxManapoints:110,currentManapoints:110,stabAccuracyRating:11,slashAccuracyRating:11,smashAccuracyRating:11,rangedAccuracyRating:11,magicAccuracyRating:11,stabMaxDamage:11,slashMaxDamage:11,smashMaxDamage:11,rangedMaxDamage:11,magicMaxDamage:11,stabEvasionRating:11,slashEvasionRating:11,smashEvasionRating:11,rangedEvasionRating:11,magicEvasionRating:11,defensiveMaxDamage:0,totalArmor:.2,totalWaterResistance:.4,totalNatureResistance:.4,totalFireResistance:.4,abilityHaste:0,tenacity:0,totalThreat:100,combatStats:{combatStyleHrid:"/combat_styles/smash",damageType:"/damage_types/physical",attackInterval:3e9,autoAttackDamage:0,abilityDamage:0,criticalRate:0,criticalDamage:0,stabAccuracy:0,slashAccuracy:0,smashAccuracy:0,rangedAccuracy:0,magicAccuracy:0,stabDamage:0,slashDamage:0,smashDamage:0,rangedDamage:0,magicDamage:0,defensiveDamage:0,taskDamage:0,physicalAmplify:0,waterAmplify:0,natureAmplify:0,fireAmplify:0,healingAmplify:0,physicalThorns:0,elementalThorns:0,maxHitpoints:0,maxManapoints:0,stabEvasion:0,slashEvasion:0,smashEvasion:0,rangedEvasion:0,magicEvasion:0,armor:0,waterResistance:0,natureResistance:0,fireResistance:0,lifeSteal:0,hpRegenPer10:.01,mpRegenPer10:.01,combatDropRate:0,combatDropQuantity:0,combatRareFind:0,combatExperience:0,foodSlots:1,drinkSlots:1,armorPenetration:0,waterPenetration:0,naturePenetration:0,firePenetration:0,manaLeech:0,castSpeed:0,threat:100,parry:0,mayhem:0,pierce:0,curse:0,ripple:0,bloom:0,blaze:0,weaken:0,fury:0,foodHaste:0,drinkConcentration:0,damageTaken:0,attackSpeed:0,armorDamageRatio:0,hpDrainRatio:0,primaryTraining:"",focusTraining:"",staminaExperience:0,intelligenceExperience:0,attackExperience:0,defenseExperience:0,meleeExperience:0,rangedExperience:0,magicExperience:0,retaliation:0,maxHitpointsRatio:0,maxManapointsRatio:0}});p(this,"combatBuffs",{});p(this,"permanentBuffs",{});p(this,"zoneBuffs",{});p(this,"extraBuffs",{})}updateCombatDetails(){this.isPlayer&&(this.combatDetails.combatStats.hpRegenPer10===0?this.combatDetails.combatStats.hpRegenPer10=.01:this.combatDetails.combatStats.hpRegenPer10=.01+this.combatDetails.combatStats.hpRegenPer10,this.combatDetails.combatStats.mpRegenPer10===0?this.combatDetails.combatStats.mpRegenPer10=.01:this.combatDetails.combatStats.mpRegenPer10=.01+this.combatDetails.combatStats.mpRegenPer10),["stamina","intelligence","attack","melee","defense","ranged","magic"].forEach(b=>{this.combatDetails[b+"Level"]=this[b+"Level"],this.getBuffBoosts("/buff_types/"+b+"_level").forEach(q=>{this.combatDetails[b+"Level"]+=this[b+"Level"]*q.ratioBoost,this.combatDetails[b+"Level"]+=q.flatBoost})}),this.combatDetails.maxHitpoints=Math.floor((10*(10+this.combatDetails.staminaLevel)+this.combatDetails.combatStats.maxHitpoints)*(1+this.combatDetails.combatStats.maxHitpointsRatio)),this.combatDetails.maxManapoints=Math.floor((10*(10+this.combatDetails.intelligenceLevel)+this.combatDetails.combatStats.maxManapoints)*(1+this.combatDetails.combatStats.maxManapointsRatio));let t=this.getBuffBoost("/buff_types/fury_accuracy").ratioBoost,e=this.getBuffBoost("/buff_types/fury_damage").ratioBoost,a=this.getBuffBoost("/buff_types/accuracy").ratioBoost,i=this.getBuffBoost("/buff_types/damage").ratioBoost;["stab","slash","smash"].forEach(b=>{this.combatDetails[b+"AccuracyRating"]=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats[b+"Accuracy"])*(1+a)*(1+t),this.combatDetails[b+"MaxDamage"]=(10+this.combatDetails.meleeLevel)*(1+this.combatDetails.combatStats[b+"Damage"])*(1+i)*(1+e);let B=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats[b+"Evasion"]);this.combatDetails[b+"EvasionRating"]=B;let q=this.getBuffBoosts("/buff_types/evasion");for(let F of q)this.combatDetails[b+"EvasionRating"]+=F.flatBoost,this.combatDetails[b+"EvasionRating"]+=B*F.ratioBoost}),this.combatDetails.defensiveMaxDamage=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.defensiveDamage)*(1+i)*(1+e),this.equipment?.["/equipment_types/two_hand"]?.hrid.includes("bulwark")&&(this.combatDetails.smashMaxDamage+=this.combatDetails.defensiveMaxDamage),this.combatDetails.rangedAccuracyRating=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats.rangedAccuracy)*(1+a)*(1+t),this.combatDetails.rangedMaxDamage=(10+this.combatDetails.rangedLevel)*(1+this.combatDetails.combatStats.rangedDamage)*(1+i)*(1+e);let s=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.rangedEvasion);this.combatDetails.rangedEvasionRating=s;let r=this.getBuffBoosts("/buff_types/evasion");for(let b of r)this.combatDetails.rangedEvasionRating+=b.flatBoost,this.combatDetails.rangedEvasionRating+=s*b.ratioBoost;this.combatDetails.combatStats.damageTaken=this.getBuffBoost("/buff_types/damage_taken").flatBoost,this.combatDetails.magicAccuracyRating=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats.magicAccuracy)*(1+a)*(1+t),this.combatDetails.magicMaxDamage=(10+this.combatDetails.magicLevel)*(1+this.combatDetails.combatStats.magicDamage)*(1+i)*(1+e);let o=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.magicEvasion);this.combatDetails.magicEvasionRating=o;for(let b of r)this.combatDetails.magicEvasionRating+=b.flatBoost,this.combatDetails.magicEvasionRating+=o*b.ratioBoost;this.combatDetails.combatStats.physicalAmplify+=this.getBuffBoost("/buff_types/physical_amplify").flatBoost,this.combatDetails.combatStats.waterAmplify+=this.getBuffBoost("/buff_types/water_amplify").flatBoost,this.combatDetails.combatStats.natureAmplify+=this.getBuffBoost("/buff_types/nature_amplify").flatBoost,this.combatDetails.combatStats.fireAmplify+=this.getBuffBoost("/buff_types/fire_amplify").flatBoost,this.combatDetails.combatStats.healingAmplify+=this.getBuffBoost("/buff_types/healing_amplify").flatBoost,this.combatDetails.combatStats.attackInterval/=1+this.combatDetails.attackLevel/2e3;let c=this.combatDetails.combatStats.attackSpeed;this.combatDetails.combatStats.attackInterval/=1+c;let h=this.getBuffBoosts("/buff_types/attack_speed").map(b=>b.ratioBoost).reduce((b,B)=>b+B,0);this.combatDetails.combatStats.attackInterval/=1+h;let m=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.armor;this.combatDetails.totalArmor=m;let f=this.getBuffBoosts("/buff_types/armor");for(let b of f)this.combatDetails.totalArmor+=b.flatBoost,this.combatDetails.totalArmor+=m*b.ratioBoost;let u=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.waterResistance;this.combatDetails.totalWaterResistance=u;let y=this.getBuffBoosts("/buff_types/water_resistance");for(let b of y)this.combatDetails.totalWaterResistance+=b.flatBoost,this.combatDetails.totalWaterResistance+=u*b.ratioBoost;let d=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.natureResistance;this.combatDetails.totalNatureResistance=d;let g=this.getBuffBoosts("/buff_types/nature_resistance");for(let b of g)this.combatDetails.totalNatureResistance+=b.flatBoost,this.combatDetails.totalNatureResistance+=d*b.ratioBoost;let _=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.fireResistance;this.combatDetails.totalFireResistance=_;let P=this.getBuffBoosts("/buff_types/fire_resistance");for(let b of P)this.combatDetails.totalFireResistance+=b.flatBoost,this.combatDetails.totalFireResistance+=_*b.ratioBoost;let bt=this.getBuffBoost("/buff_types/hp_regen");this.combatDetails.combatStats.hpRegenPer10+=this.combatDetails.combatStats.hpRegenPer10*bt.ratioBoost,this.combatDetails.combatStats.hpRegenPer10+=bt.flatBoost;let gt=this.getBuffBoost("/buff_types/mp_regen");this.combatDetails.combatStats.mpRegenPer10+=this.combatDetails.combatStats.mpRegenPer10*gt.ratioBoost,this.combatDetails.combatStats.mpRegenPer10+=gt.flatBoost,this.combatDetails.combatStats.lifeSteal+=this.getBuffBoost("/buff_types/life_steal").flatBoost,this.combatDetails.combatStats.physicalThorns+=this.getBuffBoost("/buff_types/physical_thorns").flatBoost,this.combatDetails.combatStats.elementalThorns+=this.getBuffBoost("/buff_types/elemental_thorns").flatBoost,this.combatDetails.combatStats.combatExperience+=this.getBuffBoost("/buff_types/wisdom").flatBoost,this.combatDetails.combatStats.criticalRate+=this.getBuffBoost("/buff_types/critical_rate").flatBoost,this.combatDetails.combatStats.criticalDamage+=this.getBuffBoost("/buff_types/critical_damage").flatBoost,this.combatDetails.combatStats.castSpeed+=this.getBuffBoost("/buff_types/cast_speed").flatBoost,this.combatDetails.combatStats.castSpeed+=this.combatDetails.attackLevel/2e3;let it=this.getBuffBoost("/buff_types/combat_drop_rate");this.combatDetails.combatStats.combatDropRate+=(1+this.combatDetails.combatStats.combatDropRate)*it.ratioBoost,this.combatDetails.combatStats.combatDropRate+=it.flatBoost;let yt=this.getBuffBoost("/buff_types/rare_find");this.combatDetails.combatStats.combatRareFind+=(1+this.combatDetails.combatStats.combatRareFind)*yt.ratioBoost,this.combatDetails.combatStats.combatRareFind+=yt.flatBoost;let st=this.getBuffBoost("/buff_types/combat_drop_quantity");this.combatDetails.combatStats.combatDropQuantity+=(1+this.combatDetails.combatStats.combatDropQuantity)*st.ratioBoost,this.combatDetails.combatStats.combatDropQuantity+=st.flatBoost;let K=100+this.combatDetails.combatStats.threat;this.combatDetails.totalThreat=K;let N=this.getBuffBoost("/buff_types/threat");N.ratioBoost!==0?this.combatDetails.combatStats.threat+=K*N.ratioBoost:this.combatDetails.combatStats.threat=K,this.combatDetails.combatStats.threat+=N.flatBoost,this.combatDetails.combatStats.retaliation+=this.getBuffBoost("/buff_types/retaliation").flatBoost,this.combatDetails.combatStats.tenacity+=this.getBuffBoost("/buff_types/tenacity").flatBoost}addBuffs(t,e){t.forEach(i=>i.startTime=e);let a=!1;for(let i of t)(!this.combatBuffs[i.uniqueHrid]||this.combatBuffs[i.uniqueHrid].ratioBoost!=i.ratioBoost||this.combatBuffs[i.uniqueHrid].flatBoost!=i.flatBoost)&&(a=!0),this.combatBuffs[i.uniqueHrid]=i;a&&this.updateCombatDetails()}addBuff(t,e){t.startTime=e;let a=!0;this.combatBuffs[t.uniqueHrid]&&this.combatBuffs[t.uniqueHrid].ratioBoost===t.ratioBoost&&this.combatBuffs[t.uniqueHrid].flatBoost===t.flatBoost&&(a=!1),this.combatBuffs[t.uniqueHrid]=t,a&&this.updateCombatDetails()}removeBuffs(t){let e=!1;t.forEach(a=>{this.combatBuffs[a.uniqueHrid]&&(delete this.combatBuffs[a.uniqueHrid],e=!0)}),e&&this.updateCombatDetails()}removeBuff(t){this.combatBuffs[t.uniqueHrid]&&(delete this.combatBuffs[t.uniqueHrid],this.updateCombatDetails())}addPermanentBuff(t){this.permanentBuffs[t.typeHrid]?(this.permanentBuffs[t.typeHrid].flatBoost+=t.flatBoost,this.permanentBuffs[t.typeHrid].ratioBoost+=t.ratioBoost):this.permanentBuffs[t.typeHrid]={uniqueHrid:t.uniqueHrid,typeHrid:t.typeHrid,flatBoost:t.flatBoost,ratioBoost:t.ratioBoost,duration:t.duration}}generatePermanentBuffs(){for(let t=0;t<this.houseRooms.length;t++)this.houseRooms[t].buffs.forEach(a=>{this.addPermanentBuff(a)});this.achievements&&this.achievements.buffs.forEach(t=>{this.addPermanentBuff(t)}),this.zoneBuffs&&this.zoneBuffs.forEach(t=>{this.addPermanentBuff(t)}),this.extraBuffs&&this.extraBuffs.forEach(t=>{this.addPermanentBuff(t)})}removeExpiredBuffs(t){Object.values(this.combatBuffs).filter(a=>a.startTime+a.duration<=t).forEach(a=>{delete this.combatBuffs[a.uniqueHrid]}),this.updateCombatDetails()}clearBuffs(){this.combatBuffs=structuredClone(this.permanentBuffs),this.updateCombatDetails()}clearCCs(){this.isStunned=!1,this.stunExpireTime=null,this.isSilenced=!1,this.silenceExpireTime=null,this.isBlinded=!1,this.blindExpireTime=null,this.combatDetails.combatStats.damageTaken=0}getBuffBoosts(t){let e=[];return Object.values(this.combatBuffs).filter(a=>a.typeHrid==t).forEach(a=>{e.push({ratioBoost:a.ratioBoost,flatBoost:a.flatBoost})}),e}getBuffBoost(t){let e=this.getBuffBoosts(t),a={ratioBoost:0,flatBoost:0};for(let i=0;i<e.length;i++)a.ratioBoost+=e[i]?.ratioBoost??0,a.flatBoost+=e[i]?.flatBoost??0;return a}reset(t=0){this.clearCCs(),t==0||!this.isPlayer?(this.clearBuffs(),this.resetCooldowns(t)):this.removeExpiredBuffs(t),this.combatDetails.currentHitpoints=this.combatDetails.maxHitpoints,this.combatDetails.currentManapoints=this.combatDetails.maxManapoints}resetCooldowns(t=0){this.food.filter(a=>a!=null).forEach(a=>a.lastUsed=Number.MIN_SAFE_INTEGER),this.drinks.filter(a=>a!=null).forEach(a=>a.lastUsed=Number.MIN_SAFE_INTEGER);let e=this.combatDetails.combatStats.abilityHaste;this.abilities.filter(a=>a!=null).forEach(a=>{if(this.isPlayer)a.lastUsed=Number.MIN_SAFE_INTEGER;else{let i=a.cooldownDuration;e>0&&(i=i*100/(100+e)),a.lastUsed=t-Math.floor(i*.5)+Math.floor(Math.random()*i*.5)}})}addHitpoints(t){let e=0;if(this.combatDetails.currentHitpoints>=this.combatDetails.maxHitpoints)return e;let a=Math.min(this.combatDetails.currentHitpoints+t,this.combatDetails.maxHitpoints);return e=a-this.combatDetails.currentHitpoints,this.combatDetails.currentHitpoints=a,e}addManapoints(t){let e=0;if(this.combatDetails.currentManapoints>=this.combatDetails.maxManapoints)return e;let a=Math.min(this.combatDetails.currentManapoints+t,this.combatDetails.maxManapoints);return e=a-this.combatDetails.currentManapoints,this.combatDetails.currentManapoints=a,e}},It=ge;var ye=A("combatMonsterDetailMap");var De=class{constructor(t,e,a,i,s){this.itemHrid=t,this.dropRate=e,this.minCount=a,this.maxCount=i,this.difficultyTier=s}},ve=De;var Te=class extends It{constructor(e,a=0,i=0){super();p(this,"difficultyTier",0);p(this,"LabyrinthMonsterBaseRoomLevel",100);p(this,"roomLevel",0);this.isPlayer=!1,this.hrid=e,this.difficultyTier=a,this.roomLevel=i,this.roomLevel<=0&&(this.roomLevel=this.LabyrinthMonsterBaseRoomLevel);let s=ye[this.hrid];if(!s)throw new Error("No monster found for hrid: "+this.hrid);this.enrageTime=s.enrageTime;let r=this.roomLevel/this.LabyrinthMonsterBaseRoomLevel;for(let o=0;o<s.abilities.length;o++)s.abilities[o].minDifficultyTier>this.difficultyTier||(this.abilities[o]=new G(s.abilities[o].abilityHrid,Math.floor(s.abilities[o].level*r)));if(s.dropTable)for(let o=0;o<s.dropTable.length;o++)this.dropTable[o]=new ve(s.dropTable[o].itemHrid,s.dropTable[o].dropRate,s.dropTable[o].minCount,s.dropTable[o].maxCount,s.dropTable[o].difficultyTier);for(let o=0;o<s.rareDropTable.length;o++){let l=(s.dropTable&&o<s.dropTable.length?s.dropTable[o]:null)?.difficultyTier??s.rareDropTable[o].minDifficultyTier;this.rareDropTable[o]=new ve(s.rareDropTable[o].itemHrid,s.rareDropTable[o].dropRate,s.rareDropTable[o].minCount,l)}}updateCombatDetails(){let e=ye[this.hrid],a=1+.25*this.difficultyTier,i=1+.15*this.difficultyTier,s=20*this.difficultyTier,r=this.roomLevel/this.LabyrinthMonsterBaseRoomLevel;this.staminaLevel=a*(e.combatDetails.staminaLevel+s)*r,this.intelligenceLevel=a*(e.combatDetails.intelligenceLevel+s)*r,this.attackLevel=a*(e.combatDetails.attackLevel+s)*r,this.meleeLevel=a*(e.combatDetails.meleeLevel+s)*r,this.defenseLevel=i*(e.combatDetails.defenseLevel+s)*r,this.rangedLevel=a*(e.combatDetails.rangedLevel+s)*r,this.magicLevel=a*(e.combatDetails.magicLevel+s)*r;let o=1+.5*this.difficultyTier,c=5*this.difficultyTier;this.experience=o*(e.experience+c),this.combatDetails.combatStats.combatStyleHrid=e.combatDetails.combatStats.combatStyleHrids[0];for(let[l,h]of Object.entries(e.combatDetails.combatStats))this.combatDetails.combatStats[l]=h;this.combatDetails.combatStats.armor*=r,this.combatDetails.combatStats.waterResistance*=r,this.combatDetails.combatStats.natureResistance*=r,this.combatDetails.combatStats.fireResistance*=r,["stabAccuracy","slashAccuracy","smashAccuracy","rangedAccuracy","magicAccuracy","stabDamage","slashDamage","smashDamage","rangedDamage","magicDamage","defensiveDamage","taskDamage","physicalAmplify","waterAmplify","natureAmplify","fireAmplify","healingAmplify","stabEvasion","slashEvasion","smashEvasion","rangedEvasion","magicEvasion","armor","waterResistance","natureResistance","fireResistance","maxHitpoints","maxManapoints","lifeSteal","hpRegenPer10","mpRegenPer10","physicalThorns","elementalThorns","combatDropRate","combatRareFind","combatDropQuantity","combatExperience","criticalRate","criticalDamage","armorPenetration","waterPenetration","naturePenetration","firePenetration","abilityHaste","tenacity","manaLeech","castSpeed","threat","parry","mayhem","pierce","curse","fury","weaken","ripple","bloom","blaze","attackSpeed","foodHaste","drinkConcentration","autoAttackDamage","abilityDamage","retaliation"].forEach(l=>{e.combatDetails.combatStats[l]==null&&(this.combatDetails.combatStats[l]=0)}),this.combatDetails.combatStats.attackInterval==0&&(this.combatDetails.combatStats.attackInterval=e.combatDetails.attackInterval),super.updateCombatDetails()}},I=Te;var W=1e9,Se=5*W,Ae=3*W,Ge=10*W,ga=3*W,ya=150*W,Da=3*W,at=60*W,_e=class extends EventTarget{constructor(t,e,a,i={}){super(),this.players=t,this.zone=e,this.labyrinth=a,this.eventQueue=new Ue,this.simResult=new J(e,a,t.length),this.allPlayersDead=!1,this.enableHpMpVisualization=i.enableHpMpVisualization||!1,this.wipeLogs={buffer:new Array(200),index:0,count:0,maxSize:200}}addToWipeLogs(t){let{buffer:e,maxSize:a}=this.wipeLogs;e[this.wipeLogs.index]=t,this.wipeLogs.index=(this.wipeLogs.index+1)%a,this.wipeLogs.count=Math.min(this.wipeLogs.count+1,a)}logAndResetWipeLogs(){this.getOrderedWipeLogs().forEach(e=>{if(e.error)return;let a=(e.time/1e9).toFixed(2)}),this.wipeLogs.index=0,this.wipeLogs.count=0}buildCombatLog(t,e,a,i){try{let s=t?.hrid||"UNKNOWN_SOURCE",r=a?.hrid||"UNKNOWN_TARGET",o=a?.combatDetails?.currentHitpoints||0,c=Math.max(0,o+i),l=this.players.map(h=>({hrid:h.hrid||"UNKNOWN_PLAYER",current:h.combatDetails?.currentHitpoints??0,max:h.combatDetails?.maxHitpoints??0}));return{time:this.simulationTime,wave:this.zone.encountersKilled-1,source:s,ability:e,target:r,damage:i,beforeHp:c,afterHp:o,playersHp:l,isCrit:!1}}catch(s){return{error:`[\\u65E5\\u5FD7\\u751F\\u6210\\u9519\\u8BEF] ${s.message}`}}}generateCombatLog(t,e,a,i){try{let s=t?.hrid||"UNKNOWN_SOURCE",r=a?.hrid||"UNKNOWN_TARGET",o=i?.damageDone||0,c=a?.combatDetails?.currentHitpoints||0,l=Math.max(0,c+o),h=this.players.map(m=>({hrid:m.hrid||"UNKNOWN_PLAYER",current:m.combatDetails?.currentHitpoints??0,max:m.combatDetails?.maxHitpoints??0}));return{time:this.simulationTime,wave:this.zone.encountersKilled-1,source:s,ability:e,target:r,damage:o,beforeHp:l,afterHp:c,playersHp:h,isCrit:i?.isCrit||!1}}catch(s){return{error:`[\\u65E5\\u5FD7\\u751F\\u6210\\u9519\\u8BEF] ${s.message}`}}}getOrderedWipeLogs(){let{buffer:t,maxSize:e,count:a}=this.wipeLogs,i=[];for(let s=0;s<a;s++){let r=(this.wipeLogs.index-a+e+s)%e;i.push(t[r])}return i}saveWipeLogsToSimResult(t){let e=this.getOrderedWipeLogs();this.simResult.addWipeEvent(e,this.simulationTime,t)}async simulate(t){this.reset();let e=0,a=new nt(0);for(this.eventQueue.addEvent(a);this.simulationTime<t;){let i=this.eventQueue.getNextEvent();if(await this.processEvent(i),e++,e==1e3){e=0,this.enableHpMpVisualization&&this.simResult.addTimeSeriesSnapshot(this.simulationTime,this.players);let s=new CustomEvent("progress",{detail:{zone:this.zone?.hrid,difficultyTier:this.zone?.difficultyTier,labyrinth:this.labyrinth?.hrid,roomLevel:this.labyrinth?.roomLevel,progress:Math.min(this.simulationTime/t,1),timeSeriesData:this.enableHpMpVisualization?this.simResult.timeSeriesData:null}});this.dispatchEvent(s)}}if(this.simResult.isDungeon=this.zone?.isDungeon??!1,this.zone&&this.simResult.isDungeon)if(this.simResult.dungeonsCompleted=this.zone.dungeonsCompleted,this.simResult.dungeonsFailed=this.zone.dungeonsFailed,this.simResult.dungeonsCompleted<1){this.simResult.maxWaveReached=0;for(let i=1;i<=this.zone.dungeonSpawnInfo.maxWaves;i++){let s="#"+i.toString(),r=this.simResult.timeSpentAlive.findIndex(o=>o.name===s);if(r==-1||this.simResult.timeSpentAlive[r].count==0)break;this.simResult.maxWaveReached=i}}else this.simResult.maxWaveReached=this.zone.dungeonSpawnInfo.maxWaves;this.simResult.simulatedTime=this.simulationTime;for(let i=0;i<this.players.length;i++)this.simResult.setDropRateMultipliers(this.players[i]),this.simResult.setManaUsed(this.players[i]);if(this.zone?.isDungeon&&Object.entries(this.zone.dungeonSpawnInfo.fixedSpawnsMap).forEach(([i,s])=>{let r="#"+i.toString();s.forEach(o=>{r+=","+o.combatMonsterHrid}),this.simResult.bossSpawns.push(r)}),this.zone?.isDungeon&&this.zone.monsterSpawnInfo.bossSpawns)for(let i of this.zone.monsterSpawnInfo.bossSpawns)this.simResult.bossSpawns.push(i.combatMonsterHrid);return this.labyrinth&&(this.simResult.labyAttemptCount=this.labyrinth.attemptCount),this.simResult}reset(){this.tempDungeonCount=0,this.simulationTime=0,this.eventQueue.clear(),this.simResult=new J(this.zone,this.labyrinth,this.players.length)}async processEvent(t){switch(this.simulationTime=t.time,t.type){case nt.type:this.processCombatStartEvent(t);break;case lt.type:this.processPlayerRespawnEvent(t);break;case Jt.type:this.processEnemyRespawnEvent(t);break;case C.type:this.processAutoAttackEvent(t);break;case ot.type:this.processConsumableTickEvent(t);break;case rt.type:this.processDamageOverTimeTickEvent(t);break;case Z.type:this.processCheckBuffExpirationEvent(t);break;case ct.type:this.processRegenTickEvent(t);break;case ht.type:this.processStunExpirationEvent(t);break;case mt.type:this.processBlindExpirationEvent(t);break;case ut.type:this.processSilenceExpirationEvent(t);break;case U.type:this.processCurseExpirationEvent(t);break;case Q.type:this.processWeakenExpirationEvent(t);break;case z.type:this.processFuryExpirationEvent(t);break;case X.type:this.processEnrageTickEvent(t);break;case O.type:this.tryUseAbility(t.source,t.ability);break;case tt.type:this.addNextAttackEvent(t.source);break;case Yt.type:break}this.checkTriggers()}processCombatStartEvent(t){for(let a=0;a<this.players.length;a++)t.time==0&&this.players[a].generatePermanentBuffs(),this.labyrinth?this.players[a].reset():this.players[a].reset(this.simulationTime);let e=new ct(this.simulationTime+Ge);this.eventQueue.addEvent(e),this.startNewEncounter()}processPlayerRespawnEvent(t){let e=this.players.find(a=>a.hrid===t.hrid);e.combatDetails.currentHitpoints=e.combatDetails.maxHitpoints,e.combatDetails.currentManapoints=e.combatDetails.maxManapoints,e.clearBuffs(),e.clearCCs(),this.allPlayersDead?(this.allPlayersDead=!1,this.startAttacks()):this.addNextAttackEvent(e)}processEnemyRespawnEvent(t){this.startNewEncounter()}startNewEncounter(){if(this.allPlayersDead&&(this.allPlayersDead=!1,this.zone&&this.zone.failWave()),this.zone)if(!this.zone.isDungeon)this.enemies=this.zone.getRandomEncounter();else{this.enemies=this.zone.getNextWave(),this.simResult.updateTimeSpentAlive("#"+(this.zone.encountersKilled-1).toString(),!0,this.simulationTime);let e=this.zone.dungeonsCompleted;if(e>this.tempDungeonCount){this.tempDungeonCount=e;for(let a=0;a<this.players.length;a++)this.players[a].combatDetails.currentHitpoints=this.players[a].combatDetails.maxHitpoints,this.players[a].combatDetails.currentManapoints=this.players[a].combatDetails.maxManapoints}}this.labyrinth&&(this.enemies=this.labyrinth.getMonster(),this.labyrinth.updateEnconterStartTime(this.simulationTime)),this.enemies.forEach(e=>{e.reset(this.simulationTime),this.simResult.updateTimeSpentAlive(e.hrid,!0,this.simulationTime)}),this.eventQueue.clearEventsOfType(X.type);let t=new X(this.simulationTime+at,at);this.eventQueue.addEvent(t),this.enrageBeginTime=this.simulationTime,this.eventQueue.clearEventsOfType(O.type),this.checkTriggers(),this.startAttacks()}startAttacks(){let t=[...this.players];this.enemies&&t.push(...this.enemies);for(let e of t)e.combatDetails.currentHitpoints<=0||this.addNextAttackEvent(e)}checkParry(t){let e=t.filter(i=>i&&i.combatDetails.currentHitpoints>0&&i.combatDetails.combatStats.parry>0);if(e.length<=0)return;let a=Math.floor(Math.random()*e.length);if(e[a].combatDetails.combatStats.parry>Math.random())return e[a]}processAutoAttackEvent(t){let e=t.source.isPlayer?this.enemies:this.players;if(!e)return;let a=e.filter(i=>i&&i.combatDetails.currentHitpoints>0);for(let i=0;i<a.length;i++){let s=a[i];if(!t.source.isPlayer&&a.length>1){let h=0,m=[];a.forEach(u=>{let y=u.combatDetails.combatStats.threat;h+=y,m.push({player:u,rangeStart:h-y,rangeEnd:h})});let f=Math.random()*h;s=m.find(u=>f>=u.rangeStart&&f<u.rangeEnd).player}let r=t.source,o=this.checkParry(e);o&&(s=r,r=o);let c=w.processAttack(r,s);if(this.zone?.isDungeon&&s.isPlayer&&c.didHit&&c.damageDone>0){let h=this.generateCombatLog(r,"autoAttack",s,c);this.addToWipeLogs(h)}let l=r.combatDetails.combatStats.mayhem>Math.random();if(c.didHit&&r.combatDetails.combatStats.curse>0){let m=this.eventQueue.getMatching(d=>d.type==U.type&&d.source==s),f=0;m&&(f=m.curseAmount),this.eventQueue.clearMatching(d=>d.type==U.type&&d.source==s);let u=new U(this.simulationTime+15e9,f,s),y={uniqueHrid:"/buff_uniques/curse",typeHrid:"/buff_types/damage_taken",ratioBoost:0,ratioBoostLevelBonus:0,flatBoost:r.combatDetails.combatStats.curse*u.curseAmount,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};s.addBuff(y,this.simulationTime),this.eventQueue.addEvent(u)}if(r.combatDetails.combatStats.fury>0){let h=this.eventQueue.getMatching(g=>g.type==z.type&&g.source==r);this.eventQueue.clearMatching(g=>g.type==z.type&&g.source==r);let m=15e9,f=5,u=0;h&&(u=h.furyAmount),c.didHit?u=Math.min(u+1,f):u=u/2;let y={uniqueHrid:"/buff_uniques/fury_accuracy",typeHrid:"/buff_types/fury_accuracy",ratioBoost:u*r.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:m},d={uniqueHrid:"/buff_uniques/fury_damage",typeHrid:"/buff_types/fury_damage",ratioBoost:u*r.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:m};if(u>0){let g=new z(this.simulationTime+m,u,r);this.eventQueue.addEvent(g),r.addBuffs([y,d],this.simulationTime)}else r.removeBuffs([y,d])}if(s.combatDetails.combatStats.weaken>0){let m=this.eventQueue.getMatching(d=>d.type==Q.type&&d.source==r),f=0;m&&(f=m.weakenAmount),this.eventQueue.clearMatching(d=>d.type==Q.type&&d.source==r);let u=new Q(this.simulationTime+15e9,f,r),y={uniqueHrid:"/buff_uniques/weaken",typeHrid:"/buff_types/damage",ratioBoost:-1*s.combatDetails.combatStats.weaken*u.weakenAmount,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};r.addBuff(y,this.simulationTime),this.eventQueue.addEvent(u)}if(!l||l&&c.didHit||l&&i==a.length-1){let h="autoAttack";o&&(h="parry"),this.simResult.addAttack(r,s,h,c.didHit?c.damageDone:"miss")}if(c.lifeStealHeal>0&&this.simResult.addHitpointsGained(r,"lifesteal",c.lifeStealHeal),c.manaLeechMana>0&&this.simResult.addManapointsGained(r,"manaLeech",c.manaLeechMana),c.thornDamageDone>0&&this.simResult.addAttack(s,r,c.thornType,c.thornDamageDone),this.zone?.isDungeon&&c.thornDamageDone>0&&r.isPlayer){let h=this.buildCombatLog(s,c.thornType,r,c.thornDamageDone);this.addToWipeLogs(h)}if(s.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(s,r,"retaliation",c.retaliationDamageDone>0?c.retaliationDamageDone:"miss"),this.zone?.isDungeon&&c.retaliationDamageDone>0&&r.isPlayer){let h=this.buildCombatLog(s,"retaliation",r,c.retaliationDamageDone);this.addToWipeLogs(h)}if(s.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(s),this.simResult.addDeath(s),s.isPlayer||this.simResult.updateTimeSpentAlive(s.hrid,!1,this.simulationTime)),r.combatDetails.currentHitpoints==0&&(c.thornDamageDone!=0||c.retaliationDamageDone!=0)){this.eventQueue.clearEventsForUnit(r),this.simResult.addDeath(r),r.isPlayer||this.simResult.updateTimeSpentAlive(r.hrid,!1,this.simulationTime);break}if(!(l&&!c.didHit)&&(!c.didHit||o||r.combatDetails.combatStats.pierce<=Math.random()))break}this.checkEncounterEnd()||this.addNextAttackEvent(t.source)}checkEncounterEnd(){if(this.enemies){let e=this.enemies.filter(a=>a.combatDetails.currentHitpoints<=0&&a.experienceRate==0);e.length>0&&e.forEach(a=>{let i=this.simulationTime-this.enrageBeginTime;i>a.enrageTime&&(i=a.enrageTime),a.experienceRate=1+i/a.enrageTime})}let t=!1;if(this.enemies&&!this.enemies.some(e=>e.combatDetails.currentHitpoints>0)){this.eventQueue.clearEventsOfType(C.type);let e=new Jt(this.simulationTime+ga);this.eventQueue.addEvent(e),this.enemies.some(i=>i.experienceRate<=0);let a=this.enemies.map(i=>i.experience*i.experienceRate).reduce((i,s)=>i+s,0);this.players.forEach(i=>{this.simResult.addExperienceGain(i,a/this.players.length)}),this.enemies=null,this.zone?.isDungeon&&(this.simResult.updateTimeSpentAlive("#"+(this.zone.encountersKilled-1).toString(),!1,this.simulationTime),this.zone.encountersKilled>this.zone.dungeonSpawnInfo.maxWaves&&(this.simResult.updateDungenonFinish("#1",this.simulationTime),this.simResult.lastDungeonFinishTime=this.simulationTime)),this.simResult.addEncounterEnd(),this.simResult.lastEncounterFinishTime=this.simulationTime,t=!0}if(this.players.forEach(e=>{if(e.combatDetails.currentHitpoints<=0&&!this.eventQueue.containsEventOfTypeAndHrid(lt.type,e.hrid)){if(this.zone&&!this.zone.isDungeon){let a=new lt(this.simulationTime+ya,e.hrid);this.eventQueue.addEvent(a)}this.simResult.addRanOutOfManaCount(e,!1,this.simulationTime)}}),!this.players.some(e=>e.combatDetails.currentHitpoints>0)){if(this.zone)if(this.zone.isDungeon){this.saveWipeLogsToSimResult(this.zone.encountersKilled-1),this.wipeLogs.index=0,this.wipeLogs.count=0,this.eventQueue.clearEventsOfType(C.type),this.eventQueue.clearEventsOfType(O.type),this.eventQueue.clearEventsOfType(rt.type),this.eventQueue.clearEventsOfType(ot.type),this.eventQueue.clearEventsOfType(ct.type),this.eventQueue.clearEventsOfType(X.type),this.eventQueue.clearEventsOfType(ht.type),this.eventQueue.clearEventsOfType(mt.type),this.eventQueue.clearEventsOfType(ut.type),this.eventQueue.clearEventsOfType(tt.type),this.enemies=null;let e=new nt(this.simulationTime+Da);this.eventQueue.addEvent(e)}else this.eventQueue.clearEventsOfType(C.type),this.eventQueue.clearEventsOfType(O.type);t=!0,this.allPlayersDead=!0}if(this.labyrinth&&(this.labyrinth.checkTimeout(this.simulationTime)||t)){this.enemies=null,t=!0,this.eventQueue.clear();let e=new nt(this.simulationTime);this.eventQueue.addEvent(e)}return t}addNextAttackEvent(t){if(this.eventQueue.getMatching(o=>(o.type==O.type||o.type==C.type)&&o.source==t))return;let e,a,i;t.isPlayer?(e=w.getTarget(this.enemies),a=this.players,i=this.enemies):(e=w.getTarget(this.players),a=this.enemies,i=this.players);let s=!1,r=!1;if(t.abilities.filter(o=>o!=null).forEach(o=>{if(!s&&!r&&o.shouldTrigger(this.simulationTime,t,e,a,i)&&(this.canUseAbility(t,o,!0)||(r=!0),!r)){let c=o.castDuration;c/=1+t.combatDetails.combatStats.castSpeed;let l=new O(this.simulationTime+c,t,o);this.eventQueue.addEvent(l),s=!0}}),s){t.isOutOfMana=!1;return}if(i)if(t.isBlinded)t.isOutOfMana=!0;else{let o=new C(this.simulationTime+t.combatDetails.combatStats.attackInterval,t);this.eventQueue.addEvent(o)}}processConsumableTickEvent(t){if(t.consumable.hitpointRestore>0){let e=w.calculateTickValue(t.consumable.hitpointRestore,t.totalTicks,t.currentTick),a=t.source.addHitpoints(e);this.simResult.addHitpointsGained(t.source,t.consumable.hrid,a)}if(t.consumable.manapointRestore>0){let e=w.calculateTickValue(t.consumable.manapointRestore,t.totalTicks,t.currentTick),a=t.source.addManapoints(e);if(this.simResult.addManapointsGained(t.source,t.consumable.hrid,a),t.source.isOutOfMana){let i=new tt(this.simulationTime,t.source);this.eventQueue.addEvent(i)}}if(t.currentTick<t.totalTicks){let e=new ot(this.simulationTime+Se,t.source,t.consumable,t.totalTicks,t.currentTick+1);this.eventQueue.addEvent(e)}}processDamageOverTimeTickEvent(t){let e=w.calculateTickValue(t.damage,t.totalTicks,t.currentTick),a=Math.min(e,t.target.combatDetails.currentHitpoints);if(t.target.combatDetails.currentHitpoints-=a,this.simResult.addAttack(t.sourceRef,t.target,"damageOverTime",a),this.zone?.isDungeon&&t.target.isPlayer){let i=this.buildCombatLog("","damageOverTime",t.target,a);this.addToWipeLogs(i)}if(t.currentTick<t.totalTicks){let i=new rt(this.simulationTime+Ae,t.sourceRef,t.target,t.damage,t.totalTicks,t.currentTick+1,t.combatStyleHrid);this.eventQueue.addEvent(i)}t.target.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(t.target),this.simResult.addDeath(t.target),t.target.isPlayer||this.simResult.updateTimeSpentAlive(t.target.hrid,!1,this.simulationTime)),this.checkEncounterEnd()}processRegenTickEvent(t){let e=[...this.players];for(let i of e){if(i.combatDetails.currentHitpoints<=0)continue;let s=Math.floor(i.combatDetails.maxHitpoints*i.combatDetails.combatStats.hpRegenPer10),r=i.addHitpoints(s);this.simResult.addHitpointsGained(i,"regen",r);let o=Math.floor(i.combatDetails.maxManapoints*i.combatDetails.combatStats.mpRegenPer10),c=i.addManapoints(o);if(this.simResult.addManapointsGained(i,"regen",c),i.isOutOfMana){let l=new tt(this.simulationTime,i);this.eventQueue.addEvent(l)}}let a=new ct(this.simulationTime+Ge);this.eventQueue.addEvent(a)}processCheckBuffExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processStunExpirationEvent(t){t.source.isStunned=!1,this.addNextAttackEvent(t.source)}processBlindExpirationEvent(t){t.source.isBlinded=!1,this.addNextAttackEvent(t.source)}processSilenceExpirationEvent(t){t.source.isSilenced=!1}processCurseExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processWeakenExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processFuryExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processEnrageTickEvent(t){if(!this.enemies)return;let e=10;this.enemies.filter(i=>i.combatDetails.currentHitpoints>0).forEach(i=>{let s=Math.min(e,Math.floor(t.encounterTime/i.enrageTime));if(s<=0)return;let r={uniqueHrid:"/buff_uniques/enrage_damage",typeHrid:"/buff_types/damage",ratioBoost:s*.1,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:at},o={uniqueHrid:"/buff_uniques/enrage_accuracy",typeHrid:"/buff_types/accuracy",ratioBoost:s*.1,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:at};i.addBuffs([r,o]),this.simResult.maxEnrageStack=Math.max(this.simResult.maxEnrageStack,s)});let a=new X(this.simulationTime+at,t.encounterTime+at);this.eventQueue.addEvent(a)}checkTriggers(){let t;do t=!1,this.players.filter(e=>e.combatDetails.currentHitpoints>0).forEach(e=>{this.checkTriggersForUnit(e,this.players,this.enemies)&&(t=!0)}),this.enemies&&this.enemies.filter(e=>e.combatDetails.currentHitpoints>0).forEach(e=>{this.checkTriggersForUnit(e,this.enemies,this.players)&&(t=!0)});while(t)}checkTriggersForUnit(t,e,a){if(t.combatDetails.currentHitpoints<=0)throw new Error("Checking triggers for a dead unit");let i=!1,s=w.getTarget(a);for(let r of t.food)r&&r.shouldTrigger(this.simulationTime,t,s,e,a)&&this.tryUseConsumable(t,r)&&(i=!0);for(let r of t.drinks)r&&r.shouldTrigger(this.simulationTime,t,s,e,a)&&this.tryUseConsumable(t,r)&&(i=!0);return i}tryUseConsumable(t,e){if(t.combatDetails.currentHitpoints<=0)return!1;e.lastUsed=this.simulationTime;let a=e.cooldownDuration;t.combatDetails.combatStats.drinkConcentration>0&&e.catagoryHrid.includes("drink")?a=a/(1+t.combatDetails.combatStats.drinkConcentration):t.combatDetails.combatStats.foodHaste>0&&e.catagoryHrid.includes("food")&&(a=a/(1+t.combatDetails.combatStats.foodHaste));let i=new Yt(this.simulationTime+a);if(this.eventQueue.addEvent(i),this.simResult.addConsumableUse(t,e),e.recoveryDuration==0){if(e.hitpointRestore>0){let s=t.addHitpoints(e.hitpointRestore);this.simResult.addHitpointsGained(t,e.hrid,s)}if(e.manapointRestore>0){let s=t.addManapoints(e.manapointRestore);if(this.simResult.addManapointsGained(t,e.hrid,s),t.isOutOfMana){let r=new tt(this.simulationTime,t);this.eventQueue.addEvent(r)}}}else{let s=new ot(this.simulationTime+Se,t,e,e.recoveryDuration/Se,1);this.eventQueue.addEvent(s)}for(let s of e.buffs){let r=structuredClone(s);t.combatDetails.combatStats.drinkConcentration>0&&e.catagoryHrid.includes("drink")&&(r.ratioBoost*=1+t.combatDetails.combatStats.drinkConcentration,r.flatBoost*=1+t.combatDetails.combatStats.drinkConcentration,r.duration=r.duration/(1+t.combatDetails.combatStats.drinkConcentration)),t.addBuff(r,this.simulationTime);let o=new Z(this.simulationTime+r.duration,t);this.eventQueue.addEvent(o)}return!0}canUseAbility(t,e,a){return t.combatDetails.currentHitpoints<=0?!1:t.combatDetails.currentManapoints<e.manaCost?(t.isPlayer&&a&&this.simResult.addRanOutOfManaCount(t,!0,this.simulationTime),!1):(t.isPlayer&&a&&this.simResult.addRanOutOfManaCount(t,!1,this.simulationTime),!0)}tryUseAbility(t,e){if(!this.canUseAbility(t,e,!0))return!1;t.isPlayer&&(t.abilityManaCosts.has(e.hrid)?t.abilityManaCosts.set(e.hrid,t.abilityManaCosts.get(e.hrid)+e.manaCost):t.abilityManaCosts.set(e.hrid,e.manaCost)),t.combatDetails.currentManapoints-=e.manaCost,e.lastUsed=this.simulationTime;let a=t.combatDetails.combatStats.abilityHaste,i=e.cooldownDuration;a>0&&(i=i*100/(100+a));let s=[e];t.combatDetails.combatStats.blaze>0&&Math.random()<t.combatDetails.combatStats.blaze&&s.push(new G("blaze")),t.combatDetails.combatStats.bloom>0&&Math.random()<t.combatDetails.combatStats.bloom&&s.push(new G("bloom"));for(let r of s)for(let o of r.abilityEffects)switch(o.effectType){case"/ability_effect_types/buff":this.processAbilityBuffEffect(t,r,o);break;case"/ability_effect_types/damage":this.processAbilityDamageEffect(t,r,o);break;case"/ability_effect_types/heal":this.processAbilityHealEffect(t,r,o);break;case"/ability_effect_types/spend_hp":this.processAbilitySpendHpEffect(t,r,o);break;case"/ability_effect_types/revive":this.processAbilityReviveEffect(t,r,o);break;case"/ability_effect_types/promote":this.eventQueue.clearEventsForUnit(t),t=this.processAbilityPromoteEffect(t,r,o),this.addNextAttackEvent(t);break;default:throw new Error("Unsupported effect type for ability: "+r.hrid+" effectType: "+o.effectType)}if(t.combatDetails.combatStats.ripple>0&&Math.random()<t.combatDetails.combatStats.ripple){let r=t.addManapoints(10);this.simResult.addManapointsGained(t,"ripple",r);for(let o of t.abilities)o&&o.lastUsed&&o.lastUsed+o.cooldownDuration-this.simulationTime>0&&(o.lastUsed=Math.max(o.lastUsed-W*2,this.simulationTime-o.cooldownDuration))}return this.addNextAttackEvent(t),t.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(t),this.simResult.addDeath(t),t.isPlayer||this.simResult.updateTimeSpentAlive(t.hrid,!1,this.simulationTime)),this.checkEncounterEnd(),!0}processAbilityBuffEffect(t,e,a){if(a.targetType=="allAllies"){let i=t.isPlayer?this.players:this.enemies;for(let s of i.filter(r=>r&&r.combatDetails.currentHitpoints>0))for(let r of a.buffs){if(e.isSpecialAbility&&r.multiplierForSkillHrid&&r.multiplierPerSkillLevel>0){let c=1+t.combatDetails[r.multiplierForSkillHrid.split("/")[2]+"Level"]*r.multiplierPerSkillLevel,l=structuredClone(r);l.flatBoost*=c,l.ratioBoost*=c,s.addBuff(l,this.simulationTime)}else s.addBuff(r,this.simulationTime);let o=new Z(this.simulationTime+r.duration,s);this.eventQueue.addEvent(o)}return}if(a.targetType!="self")throw new Error("Unsupported target type for buff ability effect: "+e.hrid);for(let i of a.buffs){t.addBuff(i,this.simulationTime);let s=new Z(this.simulationTime+i.duration,t);this.eventQueue.addEvent(s)}}processAbilityDamageEffect(t,e,a){let i;switch(a.targetType){case"enemy":case"allEnemies":i=t.isPlayer?this.enemies:this.players;break;default:throw new Error("Unsupported target type for damage ability effect: "+e.hrid)}if(!i)return;let s=[],r=!1;for(let o of i.filter(c=>c&&c.combatDetails.currentHitpoints>0)){let c;if(r||(c=this.checkParry(i),r=!0),c){let l=t,h=c,m=w.processAttack(h,l);this.simResult.addAttack(h,l,"parry",m.didHit?m.damageDone:"miss"),m.lifeStealHeal>0&&this.simResult.addHitpointsGained(h,"lifesteal",m.lifeStealHeal),m.manaLeechMana>0&&this.simResult.addManapointsGained(h,"manaLeech",m.manaLeechMana),m.thornDamageDone>0&&this.simResult.addAttack(l,h,m.thornType,m.thornDamageDone),l.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(l,h,"retaliation",m.retaliationDamageDone>0?m.retaliationDamageDone:"miss"),l.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(l),this.simResult.addDeath(l),l.isPlayer||this.simResult.updateTimeSpentAlive(l.hrid,!1,this.simulationTime)),h.combatDetails.currentHitpoints==0&&(m.thornDamageDone!=0||m.retaliationDamageDone!=0)&&(this.eventQueue.clearEventsForUnit(h),this.simResult.addDeath(h),h.isPlayer||this.simResult.updateTimeSpentAlive(h.hrid,!1,this.simulationTime))}else{if(i=i.filter(h=>h&&!s.includes(h.hrid)&&h.combatDetails.currentHitpoints>0),!t.isPlayer&&i.length>0&&a.targetType=="enemy"){let h=0,m=[];i.forEach(u=>{let y=u.combatDetails.combatStats.threat;h+=y,m.push({player:u,rangeStart:h-y,rangeEnd:h})});let f=Math.random()*h;o=m.find(u=>f>=u.rangeStart&&f<u.rangeEnd).player,s.push(o.hrid)}if(i.length<=0)break;let l=w.processAttack(t,o,a);if(this.zone?.isDungeon&&o.isPlayer&&l.didHit&&l.damageDone>0){let h=this.generateCombatLog(t,e.hrid,o,l);this.addToWipeLogs(h)}if(l.hpDrain>0&&this.simResult.addHitpointsGained(t,e.hrid,l.hpDrain),l.didHit&&a.buffs)for(let h of a.buffs){o.addBuff(h,this.simulationTime);let m=new Z(this.simulationTime+h.duration,o);this.eventQueue.addEvent(m)}if(a.damageOverTimeRatio>0&&l.damageDone>0){let h=new rt(this.simulationTime+Ae,t,o,l.damageDone*a.damageOverTimeRatio,a.damageOverTimeDuration/Ae,1,a.combatStyleHrid);this.eventQueue.addEvent(h)}if(l.didHit&&a.stunChance>0&&Math.random()<a.stunChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isStunned=!0,o.stunExpireTime=this.simulationTime+a.stunDuration,this.eventQueue.clearMatching(m=>(m.type==C.type||m.type==O.type||m.type==ht.type)&&m.source==o);let h=new ht(o.stunExpireTime,o);this.eventQueue.addEvent(h)}if(l.didHit&&a.blindChance>0&&Math.random()<a.blindChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isBlinded=!0,o.blindExpireTime=this.simulationTime+a.blindDuration,this.eventQueue.clearMatching(m=>m.type==mt.type&&m.source==o),this.eventQueue.clearMatching(m=>m.type==C.type&&m.source==o)&&this.addNextAttackEvent(o);let h=new mt(o.blindExpireTime,o);this.eventQueue.addEvent(h)}if(l.didHit&&a.silenceChance>0&&Math.random()<a.silenceChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isSilenced=!0,o.silenceExpireTime=this.simulationTime+a.silenceDuration,this.eventQueue.clearMatching(m=>m.type==ut.type&&m.source==o),this.eventQueue.clearMatching(m=>m.type==O.type&&m.source==o)&&this.addNextAttackEvent(o);let h=new ut(o.silenceExpireTime,o);this.eventQueue.addEvent(h)}if(l.didHit&&t.combatDetails.combatStats.curse>0){let m=this.eventQueue.getMatching(d=>d.type==U.type&&d.source==o),f=0;m&&(f=m.curseAmount),this.eventQueue.clearMatching(d=>d.type==U.type&&d.source==o);let u=new U(this.simulationTime+15e9,f,o),y={uniqueHrid:"/buff_uniques/curse",typeHrid:"/buff_types/damage_taken",ratioBoost:0,ratioBoostLevelBonus:0,flatBoost:t.combatDetails.combatStats.curse*u.curseAmount,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};o.addBuff(y,this.simulationTime),this.eventQueue.addEvent(u)}if(t.combatDetails.combatStats.fury>0){let h=this.eventQueue.getMatching(g=>g.type==z.type&&g.source==t);this.eventQueue.clearMatching(g=>g.type==z.type&&g.source==t);let m=15e9,f=5,u=0;h&&(u=h.furyAmount),l.didHit?u=Math.min(u+1,f):u=u/2;let y={uniqueHrid:"/buff_uniques/fury_accuracy",typeHrid:"/buff_types/fury_accuracy",ratioBoost:u*t.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:m},d={uniqueHrid:"/buff_uniques/fury_damage",typeHrid:"/buff_types/fury_damage",ratioBoost:u*t.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:m};if(u>0){let g=new z(this.simulationTime+m,u,t);this.eventQueue.addEvent(g),t.addBuffs([y,d],this.simulationTime)}else t.removeBuffs([y,d])}if(o.combatDetails.combatStats.weaken>0){t.weakenExpireTime=this.simulationTime+15e9;let m=this.eventQueue.getMatching(d=>d.type==Q.type&&d.source==t),f=0;m&&(f=m.weakenAmount),this.eventQueue.clearMatching(d=>d.type==Q.type&&d.source==t);let u=new Q(this.simulationTime+15e9,f,t),y={uniqueHrid:"/buff_uniques/weaken",typeHrid:"/buff_types/damage",ratioBoost:-1*o.combatDetails.combatStats.weaken*u.weakenAmount,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};t.addBuff(y,this.simulationTime),this.eventQueue.addEvent(u)}if(this.simResult.addAttack(t,o,e.hrid,l.didHit?l.damageDone:"miss"),l.thornDamageDone>0&&this.simResult.addAttack(o,t,l.thornType,l.thornDamageDone),this.zone?.isDungeon&&l.thornDamageDone>0&&t.isPlayer){let h=this.buildCombatLog(o,l.thornType,t,l.thornDamageDone);this.addToWipeLogs(h)}if(o.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(o,t,"retaliation",l.retaliationDamageDone>0?l.retaliationDamageDone:"miss"),this.zone?.isDungeon&&l.retaliationDamageDone>0&&t.isPlayer){let h=this.buildCombatLog(o,"retaliation",t,l.retaliationDamageDone);this.addToWipeLogs(h)}if(o.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(o),this.simResult.addDeath(o),o.isPlayer||this.simResult.updateTimeSpentAlive(o.hrid,!1,this.simulationTime)),l.didHit&&a.pierceChance>Math.random())continue}if(c||a.targetType=="enemy")break}}processAbilityHealEffect(t,e,a){if(a.targetType=="allAllies"){let s=t.isPlayer?this.players:this.enemies;for(let r of s.filter(o=>o&&o.combatDetails.currentHitpoints>0)){let o=w.processHeal(t,a,r);this.simResult.addHitpointsGained(r,e.hrid,o)}return}if(a.targetType=="lowestHpAlly"){let s=t.isPlayer?this.players:this.enemies,r;for(let o of s.filter(c=>c&&c.combatDetails.currentHitpoints>0)){if(!r){r=o;continue}let c=o.combatDetails.currentHitpoints/o.combatDetails.maxHitpoints,l=r.combatDetails.currentHitpoints/r.combatDetails.maxHitpoints;c<l&&(r=o)}if(r){let o=w.processHeal(t,a,r);this.simResult.addHitpointsGained(r,e.hrid,o)}return}if(a.targetType!="self")throw new Error("Unsupported target type for heal ability effect: "+e.hrid);let i=w.processHeal(t,a,t);this.simResult.addHitpointsGained(t,e.hrid,i)}processAbilityReviveEffect(t,e,a){if(a.targetType!="deadAlly")throw new Error("Unsupported target type for revive ability effect: "+e.hrid);let s=(t.isPlayer?this.players:this.enemies).find(r=>r&&r.combatDetails.currentHitpoints<=0);if(s){this.eventQueue.clearMatching(o=>o.type==lt.type&&o.hrid==s.hrid),s.removeExpiredBuffs(this.simulationTime);let r=w.processRevive(t,a,s);this.simResult.addHitpointsGained(s,e.hrid,r),this.addNextAttackEvent(s),t.isPlayer||this.simResult.updateTimeSpentAlive(s.hrid,!0,this.simulationTime)}}processAbilityPromoteEffect(t,e,a){let i=["/monsters/enchanted_rook","/monsters/enchanted_knight","/monsters/enchanted_bishop"],s=Math.floor(Math.random()*i.length);return new I(i[s],t.difficultyTier)}processAbilitySpendHpEffect(t,e,a){if(a.targetType!="self")throw new Error("Unsupported target type for spend hp ability effect: "+e.hrid);let i=w.processSpendHp(t,a);this.simResult.addHitpointsSpent(t,e.hrid,i)}},pt=_e;var Pt=A("itemDetailMap");var we=class n{constructor(t,e=null){this.hrid=t;let a=Pt[this.hrid];if(!a)throw new Error("No consumable found for hrid: "+this.hrid);if(this.cooldownDuration=a.consumableDetail.cooldownDuration,this.hitpointRestore=a.consumableDetail.hitpointRestore,this.manapointRestore=a.consumableDetail.manapointRestore,this.recoveryDuration=a.consumableDetail.recoveryDuration,this.catagoryHrid=a.categoryHrid,this.buffs=[],a.consumableDetail.buffs)for(let i of a.consumableDetail.buffs){let s=new L(i);this.buffs.push(s)}if(e)this.triggers=e;else{this.triggers=[];for(let i of a.consumableDetail.defaultCombatTriggers){let s=new et(i.dependencyHrid,i.conditionHrid,i.comparatorHrid,i.value);this.triggers.push(s)}}this.lastUsed=Number.MIN_SAFE_INTEGER}static createFromDTO(t){let e=t.triggers.map(i=>et.createFromDTO(i));return new n(t.hrid,e)}shouldTrigger(t,e,a,i,s){if(e.isStunned)return!1;let r;this.catagoryHrid.includes("food")?r=e.combatDetails.combatStats.foodHaste:r=e.combatDetails.combatStats.drinkConcentration;let o=this.cooldownDuration;if(r>0&&(o=o/(1+r)),this.lastUsed+o>t)return!1;if(this.triggers.length==0)return!0;let c=!0;for(let l of this.triggers)l.isActive(e,a,i,s,t)||(c=!1);return c}},Ee=we;var Ke=A("enhancementLevelTotalBonusMultiplierTable");var xe=class n{constructor(t,e){this.hrid=t;let a=Pt[this.hrid];if(!a)throw new Error("No equipment found for hrid: "+this.hrid);this.gameItem=a,this.enhancementLevel=e}static createFromDTO(t){return new n(t.hrid,t.enhancementLevel)}getCombatStat(t){let e=Ke[this.enhancementLevel];if(this.gameItem.equipmentDetail.combatStats[t]){let a=this.gameItem.equipmentDetail.combatEnhancementBonuses[t]||0;return this.gameItem.equipmentDetail.combatStats[t]+e*a}return 0}getCombatStyle(){return this.gameItem.equipmentDetail.combatStats.combatStyleHrids[0]}getDamageType(){return this.gameItem.equipmentDetail.combatStats.damageType}getPrimaryTraining(){return this.gameItem.equipmentDetail.combatStats.primaryTraining}getFocusTraining(){return this.gameItem.equipmentDetail.combatStats.focusTraining}},Ve=xe;var je=A("houseRoomDetailMap");var Re=class{constructor(t,e){this.hrid=t,this.level=e;let a=je[this.hrid];if(!a)throw new Error("No house room found for hrid: "+this.hrid);if(this.buffs=[],a.actionBuffs)for(let i of a.actionBuffs){let s=new L(i,e);this.buffs.push(s)}if(a.globalBuffs)for(let i of a.globalBuffs){let s=new L(i,e);this.buffs.push(s)}}},Ze=Re;var $e=A("achievementTierDetailMap");var Ye=A("achievementDetailMap");var Be=class{constructor(t){this.achievements=t,this.buffs=[];for(let e of Object.values($e)){let a=!0,i=Object.values(Ye).filter(s=>s.tierHrid==e.hrid);for(let s of Object.values(i))if(!this.achievements[s.hrid]||this.achievements[s.hrid]==!1){a=!1;break}if(a){let s=new L(e.buff);this.buffs.push(s)}}}},Xe=Be;var He=class n extends It{constructor(){super();p(this,"equipment",{"/equipment_types/head":null,"/equipment_types/body":null,"/equipment_types/legs":null,"/equipment_types/feet":null,"/equipment_types/hands":null,"/equipment_types/main_hand":null,"/equipment_types/two_hand":null,"/equipment_types/off_hand":null,"/equipment_types/pouch":null,"/equipment_types/back":null});this.isPlayer=!0,this.hrid="player"}static createFromDTO(e){let a=new n;a.staminaLevel=e.staminaLevel,a.intelligenceLevel=e.intelligenceLevel,a.attackLevel=e.attackLevel,a.meleeLevel=e.meleeLevel,a.defenseLevel=e.defenseLevel,a.rangedLevel=e.rangedLevel,a.magicLevel=e.magicLevel,a.hrid=e.hrid;for(let[i,s]of Object.entries(e.equipment))a.equipment[i]=s?Ve.createFromDTO(s):null;return a.food=e.food.map(i=>i?Ee.createFromDTO(i):null),a.drinks=e.drinks.map(i=>i?Ee.createFromDTO(i):null),a.abilities=e.abilities.map(i=>i?G.createFromDTO(i):null),Object.entries(e.houseRooms).forEach(i=>{i[1]>0&&a.houseRooms.push(new Ze(i[0],i[1]))}),a.achievements=new Xe(e.achievements),a.debuffOnLevelGap=e.debuffOnLevelGap,a}updateCombatDetails(){this.equipment["/equipment_types/main_hand"]?(this.combatDetails.combatStats.combatStyleHrid=this.equipment["/equipment_types/main_hand"].getCombatStyle(),this.combatDetails.combatStats.damageType=this.equipment["/equipment_types/main_hand"].getDamageType(),this.combatDetails.combatStats.attackInterval=this.equipment["/equipment_types/main_hand"].getCombatStat("attackInterval"),this.combatDetails.combatStats.primaryTraining=this.equipment["/equipment_types/main_hand"].getPrimaryTraining()):this.equipment["/equipment_types/two_hand"]?(this.combatDetails.combatStats.combatStyleHrid=this.equipment["/equipment_types/two_hand"].getCombatStyle(),this.combatDetails.combatStats.damageType=this.equipment["/equipment_types/two_hand"].getDamageType(),this.combatDetails.combatStats.attackInterval=this.equipment["/equipment_types/two_hand"].getCombatStat("attackInterval"),this.combatDetails.combatStats.primaryTraining=this.equipment["/equipment_types/two_hand"].getPrimaryTraining()):(this.combatDetails.combatStats.combatStyleHrid="/combat_styles/smash",this.combatDetails.combatStats.damageType="/damage_types/physical",this.combatDetails.combatStats.attackInterval=3e9,this.combatDetails.combatStats.primaryTraining="/skills/melee"),this.equipment["/equipment_types/charm"]?this.combatDetails.combatStats.focusTraining=this.equipment["/equipment_types/charm"].getFocusTraining():this.combatDetails.combatStats.focusTraining="",["stabAccuracy","slashAccuracy","smashAccuracy","rangedAccuracy","magicAccuracy","stabDamage","slashDamage","smashDamage","rangedDamage","magicDamage","defensiveDamage","taskDamage","physicalAmplify","waterAmplify","natureAmplify","fireAmplify","healingAmplify","stabEvasion","slashEvasion","smashEvasion","rangedEvasion","magicEvasion","armor","waterResistance","natureResistance","fireResistance","maxHitpoints","maxManapoints","lifeSteal","hpRegenPer10","mpRegenPer10","physicalThorns","elementalThorns","combatDropRate","combatRareFind","combatDropQuantity","combatExperience","criticalRate","criticalDamage","armorPenetration","waterPenetration","naturePenetration","firePenetration","abilityHaste","tenacity","manaLeech","castSpeed","threat","parry","mayhem","pierce","curse","fury","weaken","ripple","bloom","blaze","attackSpeed","foodHaste","drinkConcentration","autoAttackDamage","abilityDamage","staminaExperience","intelligenceExperience","attackExperience","defenseExperience","meleeExperience","rangedExperience","magicExperience","retaliation"].forEach(e=>{this.combatDetails.combatStats[e]=Object.values(this.equipment).filter(a=>a!=null).map(a=>a.getCombatStat(e)).reduce((a,i)=>a+i,0)}),this.equipment["/equipment_types/pouch"]?(this.combatDetails.combatStats.foodSlots=1+this.equipment["/equipment_types/pouch"].getCombatStat("foodSlots"),this.combatDetails.combatStats.drinkSlots=1+this.equipment["/equipment_types/pouch"].getCombatStat("drinkSlots")):(this.combatDetails.combatStats.foodSlots=1,this.combatDetails.combatStats.drinkSlots=1),super.updateCombatDetails()}},ft=He;var Je=A("actionDetailMap");var Me=class{constructor(t,e){this.hrid=t,this.difficultyTier=e;let a=Je[this.hrid];this.monsterSpawnInfo=a.combatZoneInfo.fightInfo,this.dungeonSpawnInfo=a.combatZoneInfo.dungeonInfo,this.encountersKilled=1,this.monsterSpawnInfo.battlesPerBoss=10,this.buffs=a.buffs,this.isDungeon=a.combatZoneInfo.isDungeon,this.dungeonsCompleted=0,this.dungeonsFailed=0,this.finalWave=!1}getRandomEncounter(){if(this.monsterSpawnInfo.bossSpawns&&this.encountersKilled==this.monsterSpawnInfo.battlesPerBoss)return this.encountersKilled=1,this.monsterSpawnInfo.bossSpawns.map(i=>new I(i.combatMonsterHrid,i.difficultyTier+this.difficultyTier));let t=this.monsterSpawnInfo.randomSpawnInfo.spawns.reduce((i,s)=>i+s.rate,0),e=[],a=0;t:for(let i=0;i<this.monsterSpawnInfo.randomSpawnInfo.maxSpawnCount;i++){let s=t*Math.random(),r=0;for(let o of this.monsterSpawnInfo.randomSpawnInfo.spawns)if(r+=o.rate,s<=r){if(a+=o.strength,a<=this.monsterSpawnInfo.randomSpawnInfo.maxTotalStrength)e.push({hrid:o.combatMonsterHrid,difficultyTier:o.difficultyTier});else break t;break}}return this.encountersKilled++,e.map(i=>new I(i.hrid,i.difficultyTier+this.difficultyTier))}failWave(){this.dungeonsFailed++,this.encountersKilled=1}getNextWave(){if(this.encountersKilled>this.dungeonSpawnInfo.maxWaves&&(this.dungeonsCompleted++,this.encountersKilled=1),this.dungeonSpawnInfo.fixedSpawnsMap.hasOwnProperty(this.encountersKilled.toString())){let t=this.dungeonSpawnInfo.fixedSpawnsMap[this.encountersKilled.toString()];return this.encountersKilled++,t.map(e=>new I(e.combatMonsterHrid,e.difficultyTier+this.difficultyTier))}else{let t={},e=Object.keys(this.dungeonSpawnInfo.randomSpawnInfoMap).map(Number).sort((r,o)=>r-o);if(this.encountersKilled>e[e.length-1])t=this.dungeonSpawnInfo.randomSpawnInfoMap[e[e.length-1]];else for(let r=0;r<e.length-1;r++)if(this.encountersKilled>=e[r]&&this.encountersKilled<=e[r+1]){t=this.dungeonSpawnInfo.randomSpawnInfoMap[e[r]];break}let a=t.spawns.reduce((r,o)=>r+o.rate,0),i=[],s=0;t:for(let r=0;r<t.maxSpawnCount;r++){let o=a*Math.random(),c=0;for(let l of t.spawns)if(c+=l.rate,o<=c){if(s+=l.strength,s<=t.maxTotalStrength)i.push({hrid:l.combatMonsterHrid,difficultyTier:l.difficultyTier});else break t;break}}return this.encountersKilled++,i.map(r=>new I(r.hrid,r.difficultyTier+this.difficultyTier))}}},ta=Me;var ea=A("labyrinthCrateDetailMap");var ke=class{constructor(t,e,a=[]){if(this.monsterHrid=t,this.roomLevel=e,this.buffs=[],a)for(let i of a)this.buffs=this.buffs.concat(ea[i]);this.attemptCount=0}getMonster(){return this.attemptCount++,[new I(this.monsterHrid,0,this.roomLevel)]}updateEnconterStartTime(t){this.enconterStartTime=t}checkTimeout(t){return t-this.enconterStartTime>120*1e9}},aa=ke;var ia=2e3,S=null,dt=n=>!S?.player||n===S.player||n.hrid===S.player.hrid;function Nt(n){let t=S.data.abilities;return t[n]||(t[n]={casts:0,blocked:0,enemiesAtCast:{},hits:0,hitDamage:0,kills:[],healed:0,overheal:0,heals:0,healSamples:[]})}function va(n){var t;return(t=S.data.consumables)[n]||(t[n]={uses:0,restore:0,wasted:0})}var Ta=n=>(n||[]).filter(t=>t&&t.combatDetails.currentHitpoints>0).length,sa=!1;function Sa(){if(sa)return;sa=!0;let n=pt.prototype,t=n.canUseAbility;n.canUseAbility=function(c,l,h){let m=t.call(this,c,l,h);return S&&!m&&h&&c.isPlayer&&dt(c)&&c.combatDetails.currentHitpoints>0&&c.combatDetails.currentManapoints<l.manaCost&&Nt(l.hrid).blocked++,m};let e=n.tryUseAbility;n.tryUseAbility=function(c,l){if(!S||!c.isPlayer||!dt(c))return e.call(this,c,l);let h=c.combatDetails.currentManapoints,m=Ta(this.enemies);S.casting=l.hrid;try{let f=e.call(this,c,l);if(f||c.combatDetails.currentManapoints<h){let u=Nt(l.hrid);u.casts++,u.enemiesAtCast[m]=(u.enemiesAtCast[m]||0)+1}return f}finally{S.casting=null}};let a=n.startNewEncounter;n.startNewEncounter=function(...c){let l=a.apply(this,c);return S&&(S.data.maxEnemies=Math.max(S.data.maxEnemies,(this.enemies||[]).length)),l};let i=n.tryUseConsumable;n.tryUseConsumable=function(c,l){if(!S||!c.isPlayer||!dt(c)||c.combatDetails.currentHitpoints<=0)return i.call(this,c,l);let h=c.combatDetails,m=h.maxHitpoints-h.currentHitpoints,f=h.maxManapoints-h.currentManapoints,u=i.call(this,c,l);if(u){let y=va(l.hrid);y.uses++;let d=l.hitpointRestore||0,g=l.manapointRestore||0;y.restore+=d+g,y.wasted+=Math.max(0,d-m)+Math.max(0,g-f)}return u};let s=w.processAttack;w.processAttack=function(c,l,h=null){if(!S||!S.casting||!h||!c.isPlayer||!dt(c)||l.isPlayer)return s.call(this,c,l,h);let m=l.combatDetails.currentHitpoints,f=s.call(this,c,l,h);if(f.didHit){let u=Nt(S.casting);l.combatDetails.currentHitpoints<=0?u.kills.length<ia&&u.kills.push(m):(u.hits++,u.hitDamage+=f.damageDone)}return f};let r=J.prototype.addDeath;J.prototype.addDeath=function(c){if(S&&c===S.player){let l=S.simulator.simulationTime;S.data.deaths++,(c.food||[]).some(h=>h&&h.hitpointRestore>0&&h.lastUsed+h.cooldownDuration>l)&&S.data.deathsFoodWaiting++}return r.call(this,c)};let o=w.processHeal;w.processHeal=function(c,l,h){if(!S||!S.casting||!c.isPlayer||!dt(c))return o.call(this,c,l,h);let m=h.combatDetails.maxHitpoints-h.combatDetails.currentHitpoints,f=o.call(this,c,l,h),u=Nt(S.casting);return u.heals++,u.healed+=f,f<m?u.healSamples.length<ia&&u.healSamples.push(f):u.overheal++,f}}async function Ce(n,t,e){Sa();let a={abilities:{},consumables:{},maxEnemies:0,deaths:0,deathsFoodWaiting:0};S={simulator:n,player:t,data:a,casting:null};try{return[await e(),a]}finally{S=null}}var Le=36e11,Aa=12e10;function ra(n){let t=n|0;return function(){t=t+1831565813|0;let e=Math.imul(t^t>>>15,1|t);return e=e+Math.imul(e^e>>>7,61|e)^e,((e^e>>>14)>>>0)/4294967296}}function Oe(n,t){let e={};for(let[a,i]of Object.entries(n||{}))e[a]=i/t;return e}async function na(n){let t=Math.random;Math.random=ra(n.seed);try{let e=new ta(n.zoneHrid,n.tier),a=ft.createFromDTO(structuredClone(n.player));a.zoneBuffs=e.buffs||[],a.extraBuffs=n.extraBuffs||[];let i=Math.max(1,Math.floor(n.partySize||1)),s=[a];for(let d=2;d<=i;d++){let g=ft.createFromDTO({...structuredClone(n.player),hrid:"player"+d});g.zoneBuffs=a.zoneBuffs,g.extraBuffs=a.extraBuffs,s.push(g)}for(let d of n.mates||[]){let g=ft.createFromDTO({...structuredClone(d.player),hrid:"player"+(s.length+1)});g.zoneBuffs=a.zoneBuffs,g.extraBuffs=d.extraBuffs||[],s.push(g)}let r=new pt(s,e,null,{}),o=n.mates?.length?_a(r,a):null,c=()=>r.simulate(n.hours*Le),[l,h]=n.telemetry?await Ce(r,a,c):[await c(),null],m=l.simulatedTime/Le,f=s.length,u={};for(let[d,g]of Object.entries(l.deaths))/^player\\d+$/.test(d)||(u[d]=g/m/f);let y=Oe(l.experienceGained.player1,m);return{hours:m,xp:y,xpTotal:Object.values(y).reduce((d,g)=>d+g,0),deaths:(l.deaths.player1||0)/m,...f>1?{partySize:f}:{},...o?{healing:o.total/m,partyDeaths:s.reduce((d,g)=>d+(l.deaths[g.hrid]||0),0)/m,partyXp:s.reduce((d,g)=>d+Object.values(l.experienceGained[g.hrid]||{}).reduce((_,P)=>_+P,0),0)/m}:{},encounters:l.encounters/m,kills:u,consumables:Oe(l.consumablesUsed.player1,m),manaUsed:Oe(l.manaUsed?.player1,m),dropRateMultiplier:l.dropRateMultiplier.player1??1,rareFindMultiplier:l.rareFindMultiplier.player1??1,combatDropQuantity:l.combatDropQuantity.player1??0,...h?{telemetry:{...h,hours:m}}:{}}}finally{Math.random=t}}function _a(n,t){let e={total:0},a=()=>{let i=0;for(let[s,r]of Object.entries(n.simResult.hitpointsGained||{}))if(!(!/^player\\d+$/.test(s)||s===t.hrid))for(let o of Object.values(r))i+=o;return i};for(let i of["processAbilityHealEffect","processAbilityReviveEffect"]){let s=n[i].bind(n);n[i]=(r,...o)=>{if(r!==t)return s(r,...o);let c=a(),l=s(r,...o);return e.total+=a()-c,l}}return e}async function oa(n){let t=Math.random;Math.random=ra(n.seed);try{let e=new aa(n.monsterHrid,n.roomLevel,[]),a=ft.createFromDTO(structuredClone(n.player));a.zoneBuffs=[],a.extraBuffs=n.extraBuffs||[];let i=new pt([a],null,e,{}),s={attempts:0,wins:0,deaths:0,timeouts:0,winSeconds:[]},r=null,o=()=>{if(!r)return;let _=i.simResult.deaths;(_[n.monsterHrid]||0)>r.kills?(s.wins++,s.winSeconds.push((i.simulationTime-r.start)/1e9)):(_.player1||0)>r.died?s.deaths++:s.timeouts++,s.attempts++,r=null},c=e.getMonster.bind(e);e.getMonster=()=>{o();let _=i.simResult.deaths;return r={start:i.simulationTime,kills:_[n.monsterHrid]||0,died:_.player1||0},c()};let l=i.processEvent.bind(i);i.processEvent=async _=>{await l(_),s.attempts>=n.attempts&&(i.simulationTime=1/0)};let h=0,m=async()=>{await i.simulate((n.attempts+1)*Aa),h=r?.start??i.simulationTime},[,f]=n.telemetry?await Ce(i,a,m):[await m(),null];s.winSeconds.sort((_,P)=>_-P);let u=_=>s.winSeconds.length?s.winSeconds[Math.min(s.winSeconds.length-1,Math.floor(_*s.winSeconds.length))]:null,{winSeconds:y,...d}=s,g=Number.isFinite(h)?h/Le:0;return{...d,medianWinSeconds:u(.5),slowWinSeconds:u(.9),...f?{telemetry:{...f,maxEnemies:Math.max(1,f.maxEnemies),hours:g}}:{}}}finally{Math.random=t}}self.onmessage=async n=>{let t=n.data;if(t.type==="init"){qe(t.data),self.postMessage({type:"ready"});return}if(t.type==="sim")try{let e=t.job.monsterHrid?await oa(t.job):await na(t.job);self.postMessage({type:"result",id:t.id,result:e})}catch(e){self.postMessage({type:"error",id:t.id,error:String(e?.stack||e)})}};})();\n';
+  var worker_source_default = '(()=>{var ga=Object.defineProperty;var ya=(n,t,e)=>t in n?ga(n,t,{enumerable:!0,configurable:!0,writable:!0,value:e}):n[t]=e;var f=(n,t,e)=>ya(n,typeof t!="symbol"?t+"":t,e);var va=new Set(["enhancementLevelTotalBonusMultiplierTable","abilitySlotsLevelRequirementList"]),Wt=globalThis.__MWIA_DATA||(globalThis.__MWIA_DATA={});function A(n){return Wt[n]||(Wt[n]=va.has(n)?[]:{}),Wt[n]}function Ue(n){for(let[t,e]of Object.entries(n)){let a=A(t);if(Array.isArray(a))a.length=0,a.push(...e);else{for(let i of Object.keys(a))delete a[i];Object.assign(a,e)}}}var Gt=class n{static getTarget(t){return t?t.find(a=>a.combatDetails.currentHitpoints>0)??null:null}static randomInt(t,e){if(e<t){let p=t;t=e,e=p}let a=Math.ceil(t),i=Math.floor(e);if(Math.floor(t)==i)return Math.floor((t+e)/2+Math.random());let s=-1*(t-a),r=e-i,o=2*s+(i-a),c=(i+a)/2,l=(e+t)/2,m=o*(l-c)/(i+1-l),h=Math.abs(m/(m+o));return Math.random()<h?r>s?Math.floor(i+1):Math.floor(a-1):r>s?Math.floor(t+Math.random()*(i+s-t+1)):Math.floor(a-r+Math.random()*(e-(a-r)+1))}static processAttack(t,e,a=null){let i=a?a.combatStyleHrid:t.combatDetails.combatStats.combatStyleHrid,s=a?a.damageType:t.combatDetails.combatStats.damageType,r=1,o=1,c=1;switch(i){case"/combat_styles/stab":r=t.combatDetails.stabAccuracyRating,o=t.combatDetails.stabMaxDamage,c=e.combatDetails.stabEvasionRating;break;case"/combat_styles/slash":r=t.combatDetails.slashAccuracyRating,o=t.combatDetails.slashMaxDamage,c=e.combatDetails.slashEvasionRating;break;case"/combat_styles/smash":r=t.combatDetails.smashAccuracyRating,o=t.combatDetails.smashMaxDamage,c=e.combatDetails.smashEvasionRating;break;case"/combat_styles/ranged":r=t.combatDetails.rangedAccuracyRating,o=t.combatDetails.rangedMaxDamage,c=e.combatDetails.rangedEvasionRating;break;case"/combat_styles/magic":r=t.combatDetails.magicAccuracyRating,o=t.combatDetails.magicMaxDamage,c=e.combatDetails.magicEvasionRating;break;default:throw new Error("Unknown combat style: "+i)}let l=1,m=0,h=0,p=0,u=0,b=0,d;switch(s){case"/damage_types/physical":l=1+t.combatDetails.combatStats.physicalAmplify,m=t.combatDetails.totalArmor,h=t.combatDetails.combatStats.armorPenetration,p=e.combatDetails.totalArmor,u=e.combatDetails.combatStats.physicalThorns,b=e.combatDetails.combatStats.armorPenetration,d="physicalThorns";break;case"/damage_types/water":l=1+t.combatDetails.combatStats.waterAmplify,m=t.combatDetails.totalWaterResistance,h=t.combatDetails.combatStats.waterPenetration,p=e.combatDetails.totalWaterResistance,u=e.combatDetails.combatStats.elementalThorns,b=e.combatDetails.combatStats.waterPenetration,d="elementalThorns";break;case"/damage_types/nature":l=1+t.combatDetails.combatStats.natureAmplify,m=t.combatDetails.totalNatureResistance,h=t.combatDetails.combatStats.naturePenetration,p=e.combatDetails.totalNatureResistance,u=e.combatDetails.combatStats.elementalThorns,b=e.combatDetails.combatStats.naturePenetration,d="elementalThorns";break;case"/damage_types/fire":l=1+t.combatDetails.combatStats.fireAmplify,m=t.combatDetails.totalFireResistance,h=t.combatDetails.combatStats.firePenetration,p=e.combatDetails.totalFireResistance,u=e.combatDetails.combatStats.elementalThorns,b=e.combatDetails.combatStats.firePenetration,d="elementalThorns";break;default:throw new Error("Unknown damage type: "+s)}let g=1,S=0,P=!1,$=t.combatDetails.combatStats.criticalRate,j=t.combatDetails.combatStats.criticalDamage;a&&(r*=1+a.bonusAccuracyRatio),t.isWeakened&&(r=r-t.weakenPercentage*r),g=Math.pow(r,1.4)/(Math.pow(r,1.4)+Math.pow(c,1.4)),i=="/combat_styles/ranged"&&(S=.3*g),S=S+$;let Z=a?a.damageFlat:0,w=a?a.damageRatio:1,H=a?a.armorDamageRatio*t.combatDetails.totalArmor:0,U=l*(1+Z+H),B=l*(w*o+Z+H);Math.random()<S&&(B=B*(1+j),U=B,P=!0);let y=n.randomInt(U,B);y*=1+t.combatDetails.combatStats.taskDamage,y*=1+e.combatDetails.combatStats.damageTaken,a?y*=1+t.combatDetails.combatStats.abilityDamage:y+=y*t.combatDetails.combatStats.autoAttackDamage;let k=0,Q=0,z=!1;if(Math.random()<g){z=!0;let C=p;h>0&&p>0&&(C=p/(1+h));let O=100/(100+C);C<0&&(O=(100-C)/100);let J=Math.ceil(O*y);k=Math.min(J,e.combatDetails.currentHitpoints),e.combatDetails.currentHitpoints-=k}if(u>0&&p>-99){let C=m;m>0&&(C=m/(1+b));let O=100/(100+C);C<0&&(O=(100-C)/100);let J=1+e.combatDetails.combatStats.taskDamage,Qt=1+t.combatDetails.combatStats.damageTaken,zt=J*Qt,Dt=n.randomInt(1,zt*e.combatDetails.defensiveMaxDamage*(1+p/100)*u),tt=Math.ceil(O*Dt);Q=Math.min(tt,t.combatDetails.currentHitpoints),t.combatDetails.currentHitpoints-=Q}let Ut=0;if(e.combatDetails.combatStats.retaliation>0&&Math.pow(e.combatDetails.smashAccuracyRating,1.4)/(Math.pow(e.combatDetails.smashAccuracyRating,1.4)+Math.pow(t.combatDetails.smashEvasionRating,1.4))>Math.random()){let O=t.combatDetails.totalArmor;O>0&&(O=O/(1+e.combatDetails.combatStats.armorPenetration));let J=100/(100+O);O<0&&(J=(100-O)/100);let Qt=1+e.combatDetails.combatStats.taskDamage,zt=1+t.combatDetails.combatStats.damageTaken,Dt=Qt*zt,tt=y;tt=Math.min(tt,e.combatDetails.defensiveMaxDamage*5);let pa=Dt*e.combatDetails.combatStats.retaliation*tt,fa=Dt*e.combatDetails.combatStats.retaliation*(e.combatDetails.defensiveMaxDamage+tt),da=n.randomInt(pa,fa),ba=Math.ceil(J*da);Ut=Math.min(ba,t.combatDetails.currentHitpoints),t.combatDetails.currentHitpoints-=Ut}let Ne=0;!a&&z&&t.combatDetails.combatStats.lifeSteal>0&&(Ne=t.addHitpoints(Math.floor(t.combatDetails.combatStats.lifeSteal*k)));let qe=0;if(a&&z&&a.hpDrainRatio>0){let C=1+t.combatDetails.combatStats.healingAmplify;qe=t.addHitpoints(Math.floor(a.hpDrainRatio*k*C))}let Fe=0;return!a&&z&&t.combatDetails.combatStats.manaLeech>0&&(Fe=t.addManapoints(Math.floor(t.combatDetails.combatStats.manaLeech*k))),{damageDone:k,didHit:z,thornDamageDone:Q,thornType:d,retaliationDamageDone:Ut,lifeStealHeal:Ne,hpDrain:qe,manaLeechMana:Fe,isCrit:P}}static processHeal(t,e,a){if(e.combatStyleHrid!="/combat_styles/magic")throw new Error("Heal ability effect not supported for combat style: "+e.combatStyleHrid);let i=1+t.combatDetails.combatStats.healingAmplify,s=t.combatDetails.magicMaxDamage,r=e.damageFlat,o=e.damageRatio,c=i*(1+r),l=i*(o*s+r),m=this.randomInt(c,l);return a.addHitpoints(m)}static processRevive(t,e,a){if(e.combatStyleHrid!="/combat_styles/magic")throw new Error("Heal ability effect not supported for combat style: "+e.combatStyleHrid);let i=1+t.combatDetails.combatStats.healingAmplify,s=t.combatDetails.magicMaxDamage,r=e.damageFlat,o=e.damageRatio,c=i*(1+r),l=i*(o*s+r),m=this.randomInt(c,l),h=a.addHitpoints(m);return a.combatDetails.currentManapoints=a.combatDetails.maxManapoints,a.clearCCs(),h}static processSpendHp(t,e){let a=t.combatDetails.currentHitpoints,i=e.spendHpRatio,s=Math.floor(a*i);return t.combatDetails.currentHitpoints-=s,s}static calculateTickValue(t,e,a){let i=Math.floor(a*t/e),s=Math.floor((a-1)*t/e);return i-s}},E=Gt;var Kt=class{constructor(t,e){this.type=t,this.time=e}},v=Kt;var Tt=class Tt extends v{constructor(t,e){super(Tt.type,t),this.source=e}};f(Tt,"type","autoAttack");var Vt=Tt,N=Vt;var _t=class _t extends v{constructor(t,e,a,i,s,r,o){super(_t.type,t),this.sourceRef=e,this.target=a,this.damage=i,this.totalTicks=s,this.currentTick=r,this.combatStyleHrid=o}};f(_t,"type","damageOverTime");var $t=_t,ht=$t;var St=class St extends v{constructor(t,e){super(St.type,t),this.source=e}};f(St,"type","checkBuffExpiration");var jt=St,et=jt;var wt=class wt extends v{constructor(t){super(wt.type,t)}};f(wt,"type","combatStart");var Zt=wt,ut=Zt;var At=class At extends v{constructor(t,e,a,i,s){super(At.type,t),this.source=e,this.consumable=a,this.totalTicks=i,this.currentTick=s}};f(At,"type","consumableTick");var Yt=At,pt=Yt;var Et=class Et extends v{constructor(t){super(Et.type,t)}};f(Et,"type","cooldownReady");var Xt=Et,Jt=Xt;var xt=class xt extends v{constructor(t){super(xt.type,t)}};f(xt,"type","enemyRespawn");var te=xt,ee=te;var T=function(n,t,e,a){function i(s){return s instanceof e?s:new e(function(r){r(s)})}return new(e||(e=Promise))(function(s,r){function o(m){try{l(a.next(m))}catch(h){r(h)}}function c(m){try{l(a.throw(m))}catch(h){r(h)}}function l(m){m.done?s(m.value):i(m.value).then(o,c)}l((a=a.apply(n,t||[])).next())})},D=function(n,t){var e={label:0,sent:function(){if(s[0]&1)throw s[1];return s[1]},trys:[],ops:[]},a,i,s,r=Object.create((typeof Iterator=="function"?Iterator:Object).prototype);return r.next=o(0),r.throw=o(1),r.return=o(2),typeof Symbol=="function"&&(r[Symbol.iterator]=function(){return this}),r;function o(l){return function(m){return c([l,m])}}function c(l){if(a)throw new TypeError("Generator is already executing.");for(;r&&(r=0,l[0]&&(e=0)),e;)try{if(a=1,i&&(s=l[0]&2?i.return:l[0]?i.throw||((s=i.return)&&s.call(i),0):i.next)&&!(s=s.call(i,l[1])).done)return s;switch(i=0,s&&(l=[l[0]&2,s.value]),l[0]){case 0:case 1:s=l;break;case 4:return e.label++,{value:l[1],done:!1};case 5:e.label++,i=l[1],l=[0];continue;case 7:l=e.ops.pop(),e.trys.pop();continue;default:if(s=e.trys,!(s=s.length>0&&s[s.length-1])&&(l[0]===6||l[0]===2)){e=0;continue}if(l[0]===3&&(!s||l[1]>s[0]&&l[1]<s[3])){e.label=l[1];break}if(l[0]===6&&e.label<s[1]){e.label=s[1],s=l;break}if(s&&e.label<s[2]){e.label=s[2],e.ops.push(l);break}s[2]&&e.ops.pop(),e.trys.pop();continue}l=t.call(n,e)}catch(m){l=[6,m],i=0}finally{a=s=0}if(l[0]&5)throw l[1];return{value:l[0]?l[1]:void 0,done:!0}}},M=function(n,t){var e=typeof Symbol=="function"&&n[Symbol.iterator];if(!e)return n;var a=e.call(n),i,s=[],r;try{for(;(t===void 0||t-- >0)&&!(i=a.next()).done;)s.push(i.value)}catch(o){r={error:o}}finally{try{i&&!i.done&&(e=a.return)&&e.call(a)}finally{if(r)throw r.error}}return s},L=function(n,t,e){if(e||arguments.length===2)for(var a=0,i=t.length,s;a<i;a++)(s||!(a in t))&&(s||(s=Array.prototype.slice.call(t,0,a)),s[a]=t[a]);return n.concat(s||Array.prototype.slice.call(t))},Qe=function(n){var t=typeof Symbol=="function"&&Symbol.iterator,e=t&&n[t],a=0;if(e)return e.call(n);if(n&&typeof n.length=="number")return{next:function(){return n&&a>=n.length&&(n=void 0),{value:n&&n[a++],done:!n}}};throw new TypeError(t?"Object is not iterable.":"Symbol.iterator is not defined.")},ri=(function(){function n(t){t===void 0&&(t=n.minComparator);var e=this;this.compare=t,this.heapArray=[],this._limit=0,this.offer=this.add,this.element=this.peek,this.poll=this.pop,this._invertedCompare=function(a,i){return e.compare(a,i).then(function(s){return-1*s})}}return n.getChildrenIndexOf=function(t){return[t*2+1,t*2+2]},n.getParentIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:2;return Math.floor((t-e)/2)},n.getSiblingIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:-1;return t+e},n.minComparator=function(t,e){return T(this,void 0,void 0,function(){return D(this,function(a){return t>e?[2,1]:t<e?[2,-1]:[2,0]})})},n.maxComparator=function(t,e){return T(this,void 0,void 0,function(){return D(this,function(a){return e>t?[2,1]:e<t?[2,-1]:[2,0]})})},n.minComparatorNumber=function(t,e){return T(this,void 0,void 0,function(){return D(this,function(a){return[2,t-e]})})},n.maxComparatorNumber=function(t,e){return T(this,void 0,void 0,function(){return D(this,function(a){return[2,e-t]})})},n.defaultIsEqual=function(t,e){return T(this,void 0,void 0,function(){return D(this,function(a){return[2,t===e]})})},n.print=function(t){function e(m){var h=n.getParentIndexOf(m);return Math.floor(Math.log2(h+1))}function a(m,h){for(var p="";h>0;--h)p+=m;return p}for(var i=0,s=[],r=e(t.length-1)+2,o=0;i<t.length;){var c=e(i)+1;i===0&&(c=0);var l=String(t.get(i));l.length>o&&(o=l.length),s[c]=s[c]||[],s[c].push(l),i+=1}return s.map(function(m,h){var p=Math.pow(2,r-h)-1;return a(" ",Math.floor(p/2)*o)+m.map(function(u){var b=(o-u.length)/2;return a(" ",Math.ceil(b))+u+a(" ",Math.floor(b))}).join(a(" ",p*o))}).join(`\n`)},n.heapify=function(t,e){return T(this,void 0,void 0,function(){var a;return D(this,function(i){switch(i.label){case 0:return a=new n(e),a.heapArray=t,[4,a.init()];case 1:return i.sent(),[2,a]}})})},n.heappop=function(t,e){var a=new n(e);return a.heapArray=t,a.pop()},n.heappush=function(t,e,a){return T(this,void 0,void 0,function(){var i;return D(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=t,[4,i.push(e)];case 1:return s.sent(),[2]}})})},n.heappushpop=function(t,e,a){var i=new n(a);return i.heapArray=t,i.pushpop(e)},n.heapreplace=function(t,e,a){var i=new n(a);return i.heapArray=t,i.replace(e)},n.heaptop=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.top(e)},n.heapbottom=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.bottom(e)},n.nlargest=function(t,e,a){return T(this,void 0,void 0,function(){var i;return D(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=L([],M(e),!1),[4,i.init()];case 1:return s.sent(),[2,i.top(t)]}})})},n.nsmallest=function(t,e,a){return T(this,void 0,void 0,function(){var i;return D(this,function(s){switch(s.label){case 0:return i=new n(a),i.heapArray=L([],M(e),!1),[4,i.init()];case 1:return s.sent(),[2,i.bottom(t)]}})})},n.prototype.add=function(t){return T(this,void 0,void 0,function(){return D(this,function(e){switch(e.label){case 0:return[4,this._sortNodeUp(this.heapArray.push(t)-1)];case 1:return e.sent(),this._applyLimit(),[2,!0]}})})},n.prototype.addAll=function(t){return T(this,void 0,void 0,function(){var e,a,i;return D(this,function(s){switch(s.label){case 0:e=this.length,(i=this.heapArray).push.apply(i,L([],M(t),!1)),a=this.length,s.label=1;case 1:return e<a?[4,this._sortNodeUp(e)]:[3,4];case 2:s.sent(),s.label=3;case 3:return++e,[3,1];case 4:return this._applyLimit(),[2,!0]}})})},n.prototype.bottom=function(){return T(this,arguments,void 0,function(t){return t===void 0&&(t=1),D(this,function(e){return this.heapArray.length===0||t<=0?[2,[]]:this.heapArray.length===1?[2,[this.heapArray[0]]]:t>=this.heapArray.length?[2,L([],M(this.heapArray),!1)]:[2,this._bottomN_push(~~t)]})})},n.prototype.check=function(){return T(this,void 0,void 0,function(){var t,e,a,i,s,r,o,c,l;return D(this,function(m){switch(m.label){case 0:t=0,m.label=1;case 1:if(!(t<this.heapArray.length))return[3,10];e=this.heapArray[t],a=this.getChildrenOf(t),m.label=2;case 2:m.trys.push([2,7,8,9]),i=(c=void 0,Qe(a)),s=i.next(),m.label=3;case 3:return s.done?[3,6]:(r=s.value,[4,this.compare(e,r)]);case 4:if(m.sent()>0)return[2,e];m.label=5;case 5:return s=i.next(),[3,3];case 6:return[3,9];case 7:return o=m.sent(),c={error:o},[3,9];case 8:try{s&&!s.done&&(l=i.return)&&l.call(i)}finally{if(c)throw c.error}return[7];case 9:return++t,[3,1];case 10:return[2]}})})},n.prototype.clear=function(){this.heapArray=[]},n.prototype.clone=function(){var t=new n(this.comparator());return t.heapArray=this.toArray(),t._limit=this._limit,t},n.prototype.comparator=function(){return this.compare},n.prototype.contains=function(t){return T(this,arguments,void 0,function(e,a){var i,s,r,o,c,l;return a===void 0&&(a=n.defaultIsEqual),D(this,function(m){switch(m.label){case 0:m.trys.push([0,5,6,7]),i=Qe(this.heapArray),s=i.next(),m.label=1;case 1:return s.done?[3,4]:(r=s.value,[4,a(r,e)]);case 2:if(m.sent())return[2,!0];m.label=3;case 3:return s=i.next(),[3,1];case 4:return[3,7];case 5:return o=m.sent(),c={error:o},[3,7];case 6:try{s&&!s.done&&(l=i.return)&&l.call(i)}finally{if(c)throw c.error}return[7];case 7:return[2,!1]}})})},n.prototype.init=function(t){return T(this,void 0,void 0,function(){var e;return D(this,function(a){switch(a.label){case 0:t&&(this.heapArray=L([],M(t),!1)),e=Math.floor(this.heapArray.length),a.label=1;case 1:return e>=0?[4,this._sortNodeDown(e)]:[3,4];case 2:a.sent(),a.label=3;case 3:return--e,[3,1];case 4:return this._applyLimit(),[2]}})})},n.prototype.isEmpty=function(){return this.length===0},n.prototype.leafs=function(){if(this.heapArray.length===0)return[];var t=n.getParentIndexOf(this.heapArray.length-1);return this.heapArray.slice(t+1)},Object.defineProperty(n.prototype,"length",{get:function(){return this.heapArray.length},enumerable:!1,configurable:!0}),Object.defineProperty(n.prototype,"limit",{get:function(){return this._limit},set:function(t){this._limit=~~t,this._applyLimit()},enumerable:!1,configurable:!0}),n.prototype.peek=function(){return this.heapArray[0]},n.prototype.pop=function(){return T(this,void 0,void 0,function(){var t;return D(this,function(e){return t=this.heapArray.pop(),this.length>0&&t!==void 0?[2,this.replace(t)]:[2,t]})})},n.prototype.push=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return T(this,void 0,void 0,function(){return D(this,function(a){return t.length<1?[2,!1]:t.length===1?[2,this.add(t[0])]:[2,this.addAll(t)]})})},n.prototype.pushpop=function(t){return T(this,void 0,void 0,function(){var e;return D(this,function(a){switch(a.label){case 0:return[4,this.compare(this.heapArray[0],t)];case 1:return a.sent()<0?(e=M([this.heapArray[0],t],2),t=e[0],this.heapArray[0]=e[1],[4,this._sortNodeDown(0)]):[3,3];case 2:a.sent(),a.label=3;case 3:return[2,t]}})})},n.prototype.remove=function(t){return T(this,arguments,void 0,function(e,a){var i,s,r,o=this;return a===void 0&&(a=n.defaultIsEqual),D(this,function(c){switch(c.label){case 0:return this.heapArray.length?e!==void 0?[3,2]:[4,this.pop()]:[2,!1];case 1:return c.sent(),[2,!0];case 2:i=[0],c.label=3;case 3:return i.length?(s=i.shift(),[4,a(this.heapArray[s],e)]):[3,13];case 4:return c.sent()?s!==0?[3,6]:[4,this.pop()]:[3,11];case 5:return c.sent(),[3,10];case 6:return s!==this.heapArray.length-1?[3,7]:(this.heapArray.pop(),[3,10]);case 7:return this.heapArray.splice(s,1,this.heapArray.pop()),[4,this._sortNodeUp(s)];case 8:return c.sent(),[4,this._sortNodeDown(s)];case 9:c.sent(),c.label=10;case 10:return[2,!0];case 11:r=n.getChildrenIndexOf(s).filter(function(l){return l<o.heapArray.length}),i.push.apply(i,L([],M(r),!1)),c.label=12;case 12:return[3,3];case 13:return[2,!1]}})})},n.prototype.replace=function(t){return T(this,void 0,void 0,function(){var e;return D(this,function(a){switch(a.label){case 0:return e=this.heapArray[0],this.heapArray[0]=t,[4,this._sortNodeDown(0)];case 1:return a.sent(),[2,e]}})})},n.prototype.size=function(){return this.length},n.prototype.top=function(){return T(this,arguments,void 0,function(t){return t===void 0&&(t=1),D(this,function(e){return this.heapArray.length===0||t<=0?[2,[]]:this.heapArray.length===1||t===1?[2,[this.heapArray[0]]]:t>=this.heapArray.length?[2,L([],M(this.heapArray),!1)]:[2,this._topN_push(~~t)]})})},n.prototype.toArray=function(){return L([],M(this.heapArray),!1)},n.prototype.toString=function(){return this.heapArray.toString()},n.prototype.get=function(t){return this.heapArray[t]},n.prototype.getChildrenOf=function(t){var e=this;return n.getChildrenIndexOf(t).map(function(a){return e.heapArray[a]}).filter(function(a){return a!==void 0})},n.prototype.getParentOf=function(t){var e=n.getParentIndexOf(t);return this.heapArray[e]},n.prototype[Symbol.iterator]=function(){return D(this,function(t){switch(t.label){case 0:return this.length?[4,this.pop()]:[3,2];case 1:return t.sent(),[3,0];case 2:return[2]}})},n.prototype.iterator=function(){return this},n.prototype._applyLimit=function(){if(this._limit&&this._limit<this.heapArray.length)for(var t=this.heapArray.length-this._limit;t;)this.heapArray.pop(),--t},n.prototype._bottomN_push=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,o,r,o;return D(this,function(c){switch(c.label){case 0:return e=new n(this.compare),e.limit=t,e.heapArray=this.heapArray.slice(-t),[4,e.init()];case 1:for(c.sent(),a=this.heapArray.length-1-t,i=n.getParentIndexOf(a),s=[],o=a;o>i;--o)s.push(o);r=this.heapArray,c.label=2;case 2:return s.length?(o=s.shift(),[4,this.compare(r[o],e.peek())]):[3,6];case 3:return c.sent()>0?[4,e.replace(r[o])]:[3,5];case 4:c.sent(),o%2&&s.push(n.getParentIndexOf(o)),c.label=5;case 5:return[3,2];case 6:return[2,e.toArray()]}})})},n.prototype._moveNode=function(t,e){var a;a=M([this.heapArray[e],this.heapArray[t]],2),this.heapArray[t]=a[0],this.heapArray[e]=a[1]},n.prototype._sortNodeDown=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r,o;return D(this,function(c){switch(c.label){case 0:e=this.heapArray.length,c.label=1;case 1:return a=2*t+1,i=a+1,s=t,r=a<e,r?[4,this.compare(this.heapArray[a],this.heapArray[s])]:[3,3];case 2:r=c.sent()<0,c.label=3;case 3:return r&&(s=a),o=i<e,o?[4,this.compare(this.heapArray[i],this.heapArray[s])]:[3,5];case 4:o=c.sent()<0,c.label=5;case 5:if(o&&(s=i),s===t)return[3,7];this._moveNode(t,s),t=s,c.label=6;case 6:return[3,1];case 7:return[2]}})})},n.prototype._sortNodeUp=function(t){return T(this,void 0,void 0,function(){var e;return D(this,function(a){switch(a.label){case 0:return t>0?(e=n.getParentIndexOf(t),[4,this.compare(this.heapArray[t],this.heapArray[e])]):[3,2];case 1:if(a.sent()<0)this._moveNode(t,e),t=e;else return[3,2];return[3,0];case 2:return[2]}})})},n.prototype._topN_push=function(t){return T(this,void 0,void 0,function(){var e,a,i,s;return D(this,function(r){switch(r.label){case 0:e=new n(this._invertedCompare),e.limit=t,a=[0],i=this.heapArray,r.label=1;case 1:return a.length?(s=a.shift(),s<i.length?e.length<t?[4,e.push(i[s])]:[3,3]:[3,6]):[3,7];case 2:return r.sent(),a.push.apply(a,L([],M(n.getChildrenIndexOf(s)),!1)),[3,6];case 3:return[4,this.compare(i[s],e.peek())];case 4:return r.sent()<0?[4,e.replace(i[s])]:[3,6];case 5:r.sent(),a.push.apply(a,L([],M(n.getChildrenIndexOf(s)),!1)),r.label=6;case 6:return[3,1];case 7:return[2,e.toArray()]}})})},n.prototype._topN_fill=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r,r;return D(this,function(o){switch(o.label){case 0:return e=this.heapArray,a=new n(this._invertedCompare),a.limit=t,a.heapArray=e.slice(0,t),[4,a.init()];case 1:for(o.sent(),i=n.getParentIndexOf(t-1)+1,s=[],r=i;r<t;++r)s.push.apply(s,L([],M(n.getChildrenIndexOf(r).filter(function(c){return c<e.length})),!1));(t-1)%2&&s.push(t),o.label=2;case 2:return s.length?(r=s.shift(),r<e.length?[4,this.compare(e[r],a.peek())]:[3,5]):[3,6];case 3:return o.sent()<0?[4,a.replace(e[r])]:[3,5];case 4:o.sent(),s.push.apply(s,L([],M(n.getChildrenIndexOf(r)),!1)),o.label=5;case 5:return[3,2];case 6:return[2,a.toArray()]}})})},n.prototype._topN_heap=function(t){return T(this,void 0,void 0,function(){var e,a,i,s,r;return D(this,function(o){switch(o.label){case 0:e=this.clone(),a=[],i=0,o.label=1;case 1:return i<t?(r=(s=a).push,[4,e.pop()]):[3,4];case 2:r.apply(s,[o.sent()]),o.label=3;case 3:return++i,[3,1];case 4:return[2,a]}})})},n.prototype._topIdxOf=function(t){return T(this,void 0,void 0,function(){var e,a,i,s;return D(this,function(r){switch(r.label){case 0:if(!t.length)return[2,-1];e=0,a=t[e],i=1,r.label=1;case 1:return i<t.length?[4,this.compare(t[i],a)]:[3,4];case 2:s=r.sent(),s<0&&(e=i,a=t[i]),r.label=3;case 3:return++i,[3,1];case 4:return[2,e]}})})},n.prototype._topOf=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return T(this,void 0,void 0,function(){var a;return D(this,function(i){switch(i.label){case 0:return a=new n(this.compare),[4,a.init(t)];case 1:return i.sent(),[2,a.peek()]}})})},n})(),Da=function(n,t){var e={label:0,sent:function(){if(s[0]&1)throw s[1];return s[1]},trys:[],ops:[]},a,i,s,r=Object.create((typeof Iterator=="function"?Iterator:Object).prototype);return r.next=o(0),r.throw=o(1),r.return=o(2),typeof Symbol=="function"&&(r[Symbol.iterator]=function(){return this}),r;function o(l){return function(m){return c([l,m])}}function c(l){if(a)throw new TypeError("Generator is already executing.");for(;r&&(r=0,l[0]&&(e=0)),e;)try{if(a=1,i&&(s=l[0]&2?i.return:l[0]?i.throw||((s=i.return)&&s.call(i),0):i.next)&&!(s=s.call(i,l[1])).done)return s;switch(i=0,s&&(l=[l[0]&2,s.value]),l[0]){case 0:case 1:s=l;break;case 4:return e.label++,{value:l[1],done:!1};case 5:e.label++,i=l[1],l=[0];continue;case 7:l=e.ops.pop(),e.trys.pop();continue;default:if(s=e.trys,!(s=s.length>0&&s[s.length-1])&&(l[0]===6||l[0]===2)){e=0;continue}if(l[0]===3&&(!s||l[1]>s[0]&&l[1]<s[3])){e.label=l[1];break}if(l[0]===6&&e.label<s[1]){e.label=s[1],s=l;break}if(s&&e.label<s[2]){e.label=s[2],e.ops.push(l);break}s[2]&&e.ops.pop(),e.trys.pop();continue}l=t.call(n,e)}catch(m){l=[6,m],i=0}finally{a=s=0}if(l[0]&5)throw l[1];return{value:l[0]?l[1]:void 0,done:!0}}},x=function(n,t){var e=typeof Symbol=="function"&&n[Symbol.iterator];if(!e)return n;var a=e.call(n),i,s=[],r;try{for(;(t===void 0||t-- >0)&&!(i=a.next()).done;)s.push(i.value)}catch(o){r={error:o}}finally{try{i&&!i.done&&(e=a.return)&&e.call(a)}finally{if(r)throw r.error}}return s},R=function(n,t,e){if(e||arguments.length===2)for(var a=0,i=t.length,s;a<i;a++)(s||!(a in t))&&(s||(s=Array.prototype.slice.call(t,0,a)),s[a]=t[a]);return n.concat(s||Array.prototype.slice.call(t))};var ae=(function(){function n(t){t===void 0&&(t=n.minComparator);var e=this;this.compare=t,this.heapArray=[],this._limit=0,this.offer=this.add,this.element=this.peek,this.poll=this.pop,this.removeAll=this.clear,this._invertedCompare=function(a,i){return-1*e.compare(a,i)}}return n.getChildrenIndexOf=function(t){return[t*2+1,t*2+2]},n.getParentIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:2;return Math.floor((t-e)/2)},n.getSiblingIndexOf=function(t){if(t<=0)return-1;var e=t%2?1:-1;return t+e},n.minComparator=function(t,e){return t>e?1:t<e?-1:0},n.maxComparator=function(t,e){return e>t?1:e<t?-1:0},n.minComparatorNumber=function(t,e){return t-e},n.maxComparatorNumber=function(t,e){return e-t},n.defaultIsEqual=function(t,e){return t===e},n.print=function(t){function e(m){var h=n.getParentIndexOf(m);return Math.floor(Math.log2(h+1))}function a(m,h){for(var p="";h>0;--h)p+=m;return p}for(var i=0,s=[],r=e(t.length-1)+2,o=0;i<t.length;){var c=e(i)+1;i===0&&(c=0);var l=String(t.get(i));l.length>o&&(o=l.length),s[c]=s[c]||[],s[c].push(l),i+=1}return s.map(function(m,h){var p=Math.pow(2,r-h)-1;return a(" ",Math.floor(p/2)*o)+m.map(function(u){var b=(o-u.length)/2;return a(" ",Math.ceil(b))+u+a(" ",Math.floor(b))}).join(a(" ",p*o))}).join(`\n`)},n.heapify=function(t,e){var a=new n(e);return a.heapArray=t,a.init(),a},n.heappop=function(t,e){var a=new n(e);return a.heapArray=t,a.pop()},n.heappush=function(t,e,a){var i=new n(a);i.heapArray=t,i.push(e)},n.heappushpop=function(t,e,a){var i=new n(a);return i.heapArray=t,i.pushpop(e)},n.heapreplace=function(t,e,a){var i=new n(a);return i.heapArray=t,i.replace(e)},n.heaptop=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.top(e)},n.heapbottom=function(t,e,a){e===void 0&&(e=1);var i=new n(a);return i.heapArray=t,i.bottom(e)},n.nlargest=function(t,e,a){var i=new n(a);return i.heapArray=R([],x(e),!1),i.init(),i.top(t)},n.nsmallest=function(t,e,a){var i=new n(a);return i.heapArray=R([],x(e),!1),i.init(),i.bottom(t)},n.prototype.add=function(t){return this._sortNodeUp(this.heapArray.push(t)-1),this._applyLimit(),!0},n.prototype.addAll=function(t){var e,a=this.length;(e=this.heapArray).push.apply(e,R([],x(t),!1));for(var i=this.length;a<i;++a)this._sortNodeUp(a);return this._applyLimit(),!0},n.prototype.bottom=function(t){return t===void 0&&(t=1),this.heapArray.length===0||t<=0?[]:this.heapArray.length===1?[this.heapArray[0]]:t>=this.heapArray.length?R([],x(this.heapArray),!1):this._bottomN_push(~~t)},n.prototype.check=function(){var t=this;return this.heapArray.find(function(e,a){return!!t.getChildrenOf(a).find(function(i){return t.compare(e,i)>0})})},n.prototype.clear=function(){this.heapArray=[]},n.prototype.clone=function(){var t=new n(this.comparator());return t.heapArray=this.toArray(),t._limit=this._limit,t},n.prototype.comparator=function(){return this.compare},n.prototype.contains=function(t,e){return e===void 0&&(e=n.defaultIsEqual),this.indexOf(t,e)!==-1},n.prototype.init=function(t){t&&(this.heapArray=R([],x(t),!1));for(var e=Math.floor(this.heapArray.length);e>=0;--e)this._sortNodeDown(e);this._applyLimit()},n.prototype.isEmpty=function(){return this.length===0},n.prototype.indexOf=function(t,e){if(e===void 0&&(e=n.defaultIsEqual),this.heapArray.length===0)return-1;for(var a=[],i=0;i<this.heapArray.length;){var s=this.heapArray[i];if(e(s,t))return i;this.compare(s,t)<=0&&a.push.apply(a,R([],x(n.getChildrenIndexOf(i)),!1)),i=a.shift()||this.heapArray.length}return-1},n.prototype.indexOfEvery=function(t,e){if(e===void 0&&(e=n.defaultIsEqual),this.heapArray.length===0)return[];for(var a=[],i=[],s=0;s<this.heapArray.length;){var r=this.heapArray[s];e(r,t)?(i.push(s),a.push.apply(a,R([],x(n.getChildrenIndexOf(s)),!1))):this.compare(r,t)<=0&&a.push.apply(a,R([],x(n.getChildrenIndexOf(s)),!1)),s=a.shift()||this.heapArray.length}return i},n.prototype.leafs=function(){if(this.heapArray.length===0)return[];var t=n.getParentIndexOf(this.heapArray.length-1);return this.heapArray.slice(t+1)},Object.defineProperty(n.prototype,"length",{get:function(){return this.heapArray.length},enumerable:!1,configurable:!0}),Object.defineProperty(n.prototype,"limit",{get:function(){return this._limit},set:function(t){t<0||isNaN(t)?this._limit=0:this._limit=~~t,this._applyLimit()},enumerable:!1,configurable:!0}),n.prototype.setLimit=function(t){return this.limit=t,t<0||isNaN(t)?NaN:this._limit},n.prototype.peek=function(){return this.heapArray[0]},n.prototype.pop=function(){var t=this.heapArray.pop();return this.length>0&&t!==void 0?this.replace(t):t},n.prototype.push=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];return t.length<1?!1:t.length===1?this.add(t[0]):this.addAll(t)},n.prototype.pushpop=function(t){var e;return this.compare(this.heapArray[0],t)<0&&(e=x([this.heapArray[0],t],2),t=e[0],this.heapArray[0]=e[1],this._sortNodeDown(0)),t},n.prototype.remove=function(t,e){var a=this;if(e===void 0&&(e=n.defaultIsEqual),!this.heapArray.length)return!1;if(t===void 0)return this.pop(),!0;for(var i=[0];i.length;){var s=i.shift();if(e(this.heapArray[s],t))return s===0?this.pop():s===this.heapArray.length-1?this.heapArray.pop():(this.heapArray.splice(s,1,this.heapArray.pop()),this._sortNodeUp(s),this._sortNodeDown(s)),!0;if(this.compare(this.heapArray[s],t)<=0){var r=n.getChildrenIndexOf(s).filter(function(o){return o<a.heapArray.length});i.push.apply(i,R([],x(r),!1))}}return!1},n.prototype.replace=function(t){var e=this.heapArray[0];return this.heapArray[0]=t,this._sortNodeDown(0),e},n.prototype.size=function(){return this.length},n.prototype.top=function(t){return t===void 0&&(t=1),this.heapArray.length===0||t<=0?[]:this.heapArray.length===1||t===1?[this.heapArray[0]]:t>=this.heapArray.length?R([],x(this.heapArray),!1):this._topN_push(~~t)},n.prototype.toArray=function(){return R([],x(this.heapArray),!1)},n.prototype.toString=function(){return this.heapArray.toString()},n.prototype.get=function(t){return this.heapArray[t]},n.prototype.getChildrenOf=function(t){var e=this;return n.getChildrenIndexOf(t).map(function(a){return e.heapArray[a]}).filter(function(a){return a!==void 0})},n.prototype.getParentOf=function(t){var e=n.getParentIndexOf(t);return this.heapArray[e]},n.prototype[Symbol.iterator]=function(){return Da(this,function(t){switch(t.label){case 0:return this.length?[4,this.pop()]:[3,2];case 1:return t.sent(),[3,0];case 2:return[2]}})},n.prototype.iterator=function(){return this.toArray()},n.prototype._applyLimit=function(){if(this._limit>0&&this._limit<this.heapArray.length)for(var t=this.heapArray.length-this._limit;t;)this.heapArray.pop(),--t},n.prototype._bottomN_push=function(t){var e=new n(this.compare);e.limit=t,e.heapArray=this.heapArray.slice(-t),e.init();for(var a=this.heapArray.length-1-t,i=n.getParentIndexOf(a),s=[],r=a;r>i;--r)s.push(r);for(var o=this.heapArray;s.length;){var r=s.shift();this.compare(o[r],e.peek())>0&&(e.replace(o[r]),r%2&&s.push(n.getParentIndexOf(r)))}return e.toArray()},n.prototype._moveNode=function(t,e){var a;a=x([this.heapArray[e],this.heapArray[t]],2),this.heapArray[t]=a[0],this.heapArray[e]=a[1]},n.prototype._sortNodeDown=function(t){for(var e=this.heapArray.length;;){var a=2*t+1,i=a+1,s=t;if(a<e&&this.compare(this.heapArray[a],this.heapArray[s])<0&&(s=a),i<e&&this.compare(this.heapArray[i],this.heapArray[s])<0&&(s=i),s===t)break;this._moveNode(t,s),t=s}},n.prototype._sortNodeUp=function(t){for(;t>0;){var e=n.getParentIndexOf(t);if(this.compare(this.heapArray[t],this.heapArray[e])<0)this._moveNode(t,e),t=e;else break}},n.prototype._topN_push=function(t){var e=new n(this._invertedCompare);e.limit=t;for(var a=[0],i=this.heapArray;a.length;){var s=a.shift();s<i.length&&(e.length<t?(e.push(i[s]),a.push.apply(a,R([],x(n.getChildrenIndexOf(s)),!1))):this.compare(i[s],e.peek())<0&&(e.replace(i[s]),a.push.apply(a,R([],x(n.getChildrenIndexOf(s)),!1))))}return e.toArray()},n.prototype._topN_fill=function(t){var e=this.heapArray,a=new n(this._invertedCompare);a.limit=t,a.heapArray=e.slice(0,t),a.init();for(var i=n.getParentIndexOf(t-1)+1,s=[],r=i;r<t;++r)s.push.apply(s,R([],x(n.getChildrenIndexOf(r).filter(function(o){return o<e.length})),!1));for((t-1)%2&&s.push(t);s.length;){var r=s.shift();r<e.length&&this.compare(e[r],a.peek())<0&&(a.replace(e[r]),s.push.apply(s,R([],x(n.getChildrenIndexOf(r)),!1)))}return a.toArray()},n.prototype._topN_heap=function(t){for(var e=this.clone(),a=[],i=0;i<t;++i)a.push(e.pop());return a},n.prototype._topIdxOf=function(t){if(!t.length)return-1;for(var e=0,a=t[e],i=1;i<t.length;++i){var s=this.compare(t[i],a);s<0&&(e=i,a=t[i])}return e},n.prototype._topOf=function(){for(var t=[],e=0;e<arguments.length;e++)t[e]=arguments[e];var a=new n(this.compare);return a.init(t),a.peek()},n})();var ie=class{constructor(){this.minHeap=new ae((t,e)=>t.time-e.time)}addEvent(t){this.minHeap.push(t)}getNextEvent(){return this.minHeap.pop()}containsEventOfType(t){return this.minHeap.toArray().some(a=>a.type==t)}containsEventOfTypeAndHrid(t,e){return this.minHeap.toArray().some(i=>i.type==t&&i.hrid==e)}clear(){this.minHeap=new ae((t,e)=>t.time-e.time)}clearEventsForUnit(t){this.clearMatching(e=>e.source==t||e.target==t)}clearEventsOfType(t){this.clearMatching(e=>e.type==t)}clearMatching(t){let e=!1,a=this.minHeap.toArray();for(let i of a)t(i)&&(this.minHeap.remove(i),e=!0);return e}getMatching(t){let e=this.minHeap.toArray();for(let a of e)if(t(a))return a;return null}},ze=ie;var Ht=class Ht extends v{constructor(t,e){super(Ht.type,t),this.hrid=e}};f(Ht,"type","playerRespawn");var se=Ht,ft=se;var Rt=class Rt extends v{constructor(t){super(Rt.type,t)}};f(Rt,"type","regenTick");var re=Rt,dt=re;var Mt=class Mt extends v{constructor(t,e){super(Mt.type,t),this.source=e}};f(Mt,"type","stunExpiration");var ne=Mt,bt=ne;var Bt=class Bt extends v{constructor(t,e){super(Bt.type,t),this.source=e}};f(Bt,"type","blindExpiration");var oe=Bt,gt=oe;var kt=class kt extends v{constructor(t,e){super(kt.type,t),this.source=e}};f(kt,"type","silenceExpiration");var le=kt,yt=le;var at=class at extends v{constructor(t,e,a){super(at.type,t),this.curseAmount=Math.min(e+1,at.maxCurseStacks),this.source=a}};f(at,"type","curseExpiration"),f(at,"maxCurseStacks",5);var ce=at,W=ce;var it=class it extends v{constructor(t,e,a){super(it.type,t),this.weakenAmount=Math.min(e+1,it.maxWeakenStacks),this.source=a}};f(it,"type","weakenExpiration"),f(it,"maxWeakenStacks",5);var me=it,G=me;var Ct=class Ct extends v{constructor(t,e,a){super(Ct.type,t),this.furyAmount=e,this.source=a}};f(Ct,"type","furyExpiration");var he=Ct,K=he;var Ot=class Ot extends v{constructor(t,e){super(Ot.type,t),this.encounterTime=e}};f(Ot,"type","enrageTick");var ue=Ot,st=ue;var We=A("combatStyleDetailMap");var pe=class{constructor(t,e,a){this.deaths={},this.experienceGained={},this.encounters=0,this.attacks={},this.consumablesUsed={},this.hitpointsGained={},this.manapointsGained={},this.debuffOnLevelGap={},this.dropRateMultiplier={},this.rareFindMultiplier={},this.combatDropQuantity={},this.playerRanOutOfMana={player1:!1,player2:!1,player3:!1,player4:!1,player5:!1},this.playerRanOutOfManaTime={},this.manaUsed={},this.timeSpentAlive=[],this.bossSpawns=[],this.hitpointsSpent={},this.zoneName=t?.hrid,this.difficultyTier=t?.difficultyTier,this.labyrinthName=e?.monsterHrid,this.roomLevel=e?.roomLevel,this.isDungeon=!1,this.isLabyrinth=!!e,this.dungeonsCompleted=0,this.dungeonsFailed=0,this.maxWaveReached=0,this.numberOfPlayers=a,this.maxEnrageStack=0,this.minDungenonTime=0,this.maxDungenonTime=0,this.lastDungeonFinishTime=0,this.lastEncounterFinishTime=0,this.labyAttemptCount=0,this.wipeEvents=[],this.timeSeriesData={timestamps:[],players:{}}}addWipeEvent(t,e,a){this.wipeEvents.push({simulationTime:e,logs:t,wave:a,timestamp:new Date().toISOString()})}addDeath(t){this.deaths[t.hrid]||(this.deaths[t.hrid]=0),this.deaths[t.hrid]+=1}updateTimeSpentAlive(t,e,a){let i=this.timeSpentAlive.findIndex(s=>s.name===t);if(e)i!==-1?(this.timeSpentAlive[i].alive=!0,this.timeSpentAlive[i].spawnedAt=a):this.timeSpentAlive.push({name:t,timeSpentAlive:0,spawnedAt:a,alive:!0,count:0});else{let s=a-this.timeSpentAlive[i].spawnedAt;this.timeSpentAlive[i].alive=!1,this.timeSpentAlive[i].timeSpentAlive+=s,this.timeSpentAlive[i].count+=1}}updateDungenonFinish(t,e){let a=this.timeSpentAlive.findIndex(s=>s.name===t);if(a==-1)return;let i=e-this.timeSpentAlive[a].spawnedAt;(this.minDungenonTime==0||this.minDungenonTime>i)&&(this.minDungenonTime=i),this.maxDungenonTime<i&&(this.maxDungenonTime=i)}addExperienceGain(t,e){if(!t.isPlayer)return;this.experienceGained[t.hrid]||(this.experienceGained[t.hrid]={stamina:0,intelligence:0,attack:0,melee:0,defense:0,ranged:0,magic:0});let a={stamina:0,intelligence:0,attack:0,melee:0,defense:0,ranged:0,magic:0},i=t.combatDetails.combatStats.primaryTraining;a[i.split("/")[2]]=.3;let s=We[t.combatDetails.combatStats.combatStyleHrid].skillExpMap,r=Object.keys(s).length,o=t.combatDetails.combatStats.focusTraining;o&&s[o]?a[o.split("/")[2]]+=.7:Object.keys(s).forEach(c=>{a[c.split("/")[2]]+=.7/r});for(let[c,l]of Object.entries(a)){if(l<=0)continue;let m=l*(1+t.combatDetails.combatStats[c+"Experience"]);this.experienceGained[t.hrid][c]+=e*(1+t.combatDetails.combatStats.combatExperience)*m*(1+t.debuffOnLevelGap)}}addEncounterEnd(){this.encounters++}addAttack(t,e,a,i){this.attacks[t.hrid]||(this.attacks[t.hrid]={}),this.attacks[t.hrid][e.hrid]||(this.attacks[t.hrid][e.hrid]={}),this.attacks[t.hrid][e.hrid][a]||(this.attacks[t.hrid][e.hrid][a]={}),this.attacks[t.hrid][e.hrid][a][i]||(this.attacks[t.hrid][e.hrid][a][i]=0),this.attacks[t.hrid][e.hrid][a][i]+=1}addConsumableUse(t,e){this.consumablesUsed[t.hrid]||(this.consumablesUsed[t.hrid]={}),this.consumablesUsed[t.hrid][e.hrid]||(this.consumablesUsed[t.hrid][e.hrid]=0),this.consumablesUsed[t.hrid][e.hrid]+=1}addHitpointsGained(t,e,a){this.hitpointsGained[t.hrid]||(this.hitpointsGained[t.hrid]={}),this.hitpointsGained[t.hrid][e]||(this.hitpointsGained[t.hrid][e]=0),this.hitpointsGained[t.hrid][e]+=a}addManapointsGained(t,e,a){this.manapointsGained[t.hrid]||(this.manapointsGained[t.hrid]={}),this.manapointsGained[t.hrid][e]||(this.manapointsGained[t.hrid][e]=0),this.manapointsGained[t.hrid][e]+=a}setDropRateMultipliers(t){this.dropRateMultiplier[t.hrid]||(this.dropRateMultiplier[t.hrid]={}),this.dropRateMultiplier[t.hrid]=1+t.combatDetails.combatStats.combatDropRate,this.rareFindMultiplier[t.hrid]||(this.rareFindMultiplier[t.hrid]={}),this.rareFindMultiplier[t.hrid]=1+t.combatDetails.combatStats.combatRareFind,this.combatDropQuantity[t.hrid]||(this.combatDropQuantity[t.hrid]={}),this.combatDropQuantity[t.hrid]=t.combatDetails.combatStats.combatDropQuantity,this.debuffOnLevelGap[t.hrid]||(this.debuffOnLevelGap[t.hrid]={}),this.debuffOnLevelGap[t.hrid]=t.debuffOnLevelGap}setManaUsed(t){this.manaUsed[t.hrid]={};for(let[e,a]of t.abilityManaCosts.entries())this.manaUsed[t.hrid][e]=a}addHitpointsSpent(t,e,a){this.hitpointsSpent[t.hrid]||(this.hitpointsSpent[t.hrid]={}),this.hitpointsSpent[t.hrid][e]||(this.hitpointsSpent[t.hrid][e]=0),this.hitpointsSpent[t.hrid][e]+=a}addRanOutOfManaCount(t,e,a){e&&(this.playerRanOutOfMana[t.hrid]=!0),this.playerRanOutOfManaTime[t.hrid]||(this.playerRanOutOfManaTime[t.hrid]={isOutOfMana:!1,startTimeForOutOfMana:0,totalTimeForOutOfMana:0}),e?this.playerRanOutOfManaTime[t.hrid].isOutOfMana||(this.playerRanOutOfManaTime[t.hrid].isOutOfMana=!0,this.playerRanOutOfManaTime[t.hrid].startTimeForOutOfMana=a):this.playerRanOutOfManaTime[t.hrid].isOutOfMana&&(this.playerRanOutOfManaTime[t.hrid].isOutOfMana=!1,this.playerRanOutOfManaTime[t.hrid].totalTimeForOutOfMana+=a-this.playerRanOutOfManaTime[t.hrid].startTimeForOutOfMana)}addTimeSeriesSnapshot(t,e){this.timeSeriesData.timestamps.push(t),e.forEach(a=>{this.timeSeriesData.players[a.hrid]||(this.timeSeriesData.players[a.hrid]={hp:[],mp:[],maxHp:[],maxMp:[]});let i=this.timeSeriesData.players[a.hrid];i.hp.push(a.combatDetails.currentHitpoints),i.mp.push(a.combatDetails.currentManapoints),i.maxHp.push(a.combatDetails.maxHitpoints),i.maxMp.push(a.combatDetails.maxManapoints)})}},rt=pe;var Lt=class Lt extends v{constructor(t,e,a){super(Lt.type,t),this.source=e,this.ability=a}};f(Lt,"type","abilityCastEndEvent");var fe=Lt,q=fe;var It=class It extends v{constructor(t,e){super(It.type,t),this.source=e}};f(It,"type","awaitCooldownEvent");var de=It,nt=de;var be=class{constructor(t,e=1){f(this,"startTime");this.uniqueHrid=t.uniqueHrid,this.typeHrid=t.typeHrid,this.ratioBoost=t.ratioBoost+(e-1)*t.ratioBoostLevelBonus,this.flatBoost=t.flatBoost+(e-1)*t.flatBoostLevelBonus,this.duration=t.duration,this.multiplierForSkillHrid=t.multiplierForSkillHrid??"",this.multiplierPerSkillLevel=t.multiplierPerSkillLevel??0}},F=be;var Ge=A("abilityDetailMap");var Ke=A("combatTriggerDependencyDetailMap");var ge=class n{constructor(t,e,a,i=0){this.dependencyHrid=t,this.conditionHrid=e,this.comparatorHrid=a,this.value=i}static createFromDTO(t){return new n(t.dependencyHrid,t.conditionHrid,t.comparatorHrid,t.value)}isActive(t,e,a,i,s){return Ke[this.dependencyHrid].isSingleTarget?this.isActiveSingleTarget(t,e,s):this.isActiveMultiTarget(a,i,s)}isActiveSingleTarget(t,e,a){let i;switch(this.dependencyHrid){case"/combat_trigger_dependencies/self":i=this.getDependencyValue(t,a);break;case"/combat_trigger_dependencies/targeted_enemy":if(!e)return!1;i=this.getDependencyValue(e,a);break;default:throw new Error("Unknown dependencyHrid in trigger: "+this.dependencyHrid)}return this.compareValue(i)}isActiveMultiTarget(t,e,a){let i;switch(this.dependencyHrid){case"/combat_trigger_dependencies/all_allies":i=t;break;case"/combat_trigger_dependencies/all_enemies":if(!e)return!1;i=e;break;default:throw new Error("Unknown dependencyHrid in trigger: "+this.dependencyHrid)}let s;switch(this.conditionHrid){case"/combat_trigger_conditions/number_of_active_units":s=i.filter(r=>r.combatDetails.currentHitpoints>0).length;break;case"/combat_trigger_conditions/number_of_dead_units":s=i.filter(r=>r.combatDetails.currentHitpoints<=0).length;break;case"/combat_trigger_conditions/lowest_hp_percentage":s=i.filter(r=>r.combatDetails.currentHitpoints>0).reduce((r,o)=>{let c=o.combatDetails.currentHitpoints/o.combatDetails.maxHitpoints;return c<r?c:r},2)*100;break;default:s=i.filter(r=>r.combatDetails.currentHitpoints>0).map(r=>this.getDependencyValue(r,a)).reduce((r,o)=>r+o,0);break}return this.compareValue(s)}getDependencyValue(t,e){switch(this.conditionHrid){case"/combat_trigger_conditions/berserk":case"/combat_trigger_conditions/frenzy":case"/combat_trigger_conditions/precision":case"/combat_trigger_conditions/vampirism":case"/combat_trigger_conditions/attack_coffee":case"/combat_trigger_conditions/defense_coffee":case"/combat_trigger_conditions/lucky_coffee":case"/combat_trigger_conditions/magic_coffee":case"/combat_trigger_conditions/melee_coffee":case"/combat_trigger_conditions/ranged_coffee":case"/combat_trigger_conditions/swiftness_coffee":case"/combat_trigger_conditions/wisdom_coffee":case"/combat_trigger_conditions/ice_spear":case"/combat_trigger_conditions/puncture":case"/combat_trigger_conditions/frost_surge":case"/combat_trigger_conditions/elusiveness":case"/combat_trigger_conditions/channeling_coffee":case"/combat_trigger_conditions/fierce_aura":case"/combat_trigger_conditions/invincible_armor":case"/combat_trigger_conditions/invincible_fire_resistance":case"/combat_trigger_conditions/invincible_nature_resistance":case"/combat_trigger_conditions/invincible_water_resistance":case"/combat_trigger_conditions/provoke":case"/combat_trigger_conditions/taunt":case"/combat_trigger_conditions/crippling_slash":case"/combat_trigger_conditions/mana_spring":case"/combat_trigger_conditions/retribution":case"/combat_trigger_conditions/fracturing_impact":case"/combat_trigger_conditions/maim":case"/combat_trigger_conditions/curse":case"/combat_trigger_conditions/weaken":let a="/buff_uniques";return a+=this.conditionHrid.slice(this.conditionHrid.lastIndexOf("/")),t.combatBuffs[a];case"/combat_trigger_conditions/critical_aura":case"/combat_trigger_conditions/critical_coffee":case"/combat_trigger_conditions/intelligence_coffee":case"/combat_trigger_conditions/stamina_coffee":case"/combat_trigger_conditions/elemental_affinity":case"/combat_trigger_conditions/fury":case"/combat_trigger_conditions/guardian_aura":case"/combat_trigger_conditions/insanity":case"/combat_trigger_conditions/spike_shell":case"/combat_trigger_conditions/toxic_pollen":case"/combat_trigger_conditions/invincible":case"/combat_trigger_conditions/mystic_aura":case"/combat_trigger_conditions/pestilent_shot":case"/combat_trigger_conditions/smoke_burst":case"/combat_trigger_conditions/speed_aura":case"/combat_trigger_conditions/toughness":case"/combat_trigger_conditions/enrage":let i="/buff_uniques";i+=this.conditionHrid.slice(this.conditionHrid.lastIndexOf("/"));let s=Object.keys(t.combatBuffs).filter(r=>r.startsWith(i));return t.combatBuffs[s?.[0]];case"/combat_trigger_conditions/current_hp":return t.combatDetails.currentHitpoints;case"/combat_trigger_conditions/current_mp":return t.combatDetails.currentManapoints;case"/combat_trigger_conditions/missing_hp":return t.combatDetails.maxHitpoints-t.combatDetails.currentHitpoints;case"/combat_trigger_conditions/missing_mp":return t.combatDetails.maxManapoints-t.combatDetails.currentManapoints;case"/combat_trigger_conditions/stun_status":return t.isStunned||t.stunExpireTime==e;case"/combat_trigger_conditions/blind_status":return t.isBlinded||t.blindExpireTime==e;case"/combat_trigger_conditions/silence_status":return t.isSilenced||t.silenceExpireTime==e;default:throw new Error("Unknown conditionHrid in trigger: "+this.conditionHrid)}}compareValue(t){switch(this.comparatorHrid){case"/combat_trigger_comparators/greater_than_equal":return t>=this.value;case"/combat_trigger_comparators/less_than_equal":return t<=this.value;case"/combat_trigger_comparators/is_active":return!!t;case"/combat_trigger_comparators/is_inactive":return!t;default:throw new Error("Unknown comparatorHrid in trigger: "+this.comparatorHrid)}}},ot=ge;var Ta={blaze:{hrid:"/abilities/blaze",name:"Blaze",description:"",isSpecialAbility:!1,manaCost:0,cooldownDuration:0,castDuration:0,abilityEffects:[{targetType:"allEnemies",effectType:"/ability_effect_types/damage",combatStyleHrid:"/combat_styles/magic",damageType:"/damage_types/fire",baseDamageFlat:0,baseDamageFlatLevelBonus:0,baseDamageRatio:.3,baseDamageRatioLevelBonus:0,bonusAccuracyRatio:0,bonusAccuracyRatioLevelBonus:0,damageOverTimeRatio:0,damageOverTimeDuration:0,armorDamageRatio:0,armorDamageRatioLevelBonus:0,hpDrainRatio:0,pierceChance:0,blindChance:0,blindDuration:0,silenceChance:0,silenceDuration:0,stunChance:0,stunDuration:0,spendHpRatio:0,buffs:null}],defaultCombatTriggers:[{dependencyHrid:"/combat_trigger_dependencies/all_enemies",conditionHrid:"/combat_trigger_conditions/number_of_active_units",comparatorHrid:"/combat_trigger_comparators/greater_than_equal",value:1},{dependencyHrid:"/combat_trigger_dependencies/all_enemies",conditionHrid:"/combat_trigger_conditions/current_hp",comparatorHrid:"/combat_trigger_comparators/greater_than_equal",value:1}]},bloom:{hrid:"/abilities/bloom",name:"Bloom",description:"",isSpecialAbility:!1,manaCost:0,cooldownDuration:0,castDuration:0,abilityEffects:[{targetType:"lowestHpAlly",effectType:"/ability_effect_types/heal",combatStyleHrid:"/combat_styles/magic",damageType:"",baseDamageFlat:10,baseDamageFlatLevelBonus:0,baseDamageRatio:.15,baseDamageRatioLevelBonus:0,bonusAccuracyRatio:0,bonusAccuracyRatioLevelBonus:0,damageOverTimeRatio:0,damageOverTimeDuration:0,armorDamageRatio:0,armorDamageRatioLevelBonus:0,hpDrainRatio:0,pierceChance:0,blindChance:0,blindDuration:0,silenceChance:0,silenceDuration:0,stunChance:0,stunDuration:0,spendHpRatio:0,buffs:null}],defaultCombatTriggers:[{dependencyHrid:"/combat_trigger_dependencies/all_allies",conditionHrid:"/combat_trigger_conditions/lowest_hp_percentage",comparatorHrid:"/combat_trigger_comparators/less_than_equal",value:100}]}},ye=class n{constructor(t,e=1,a=null){this.hrid=t,this.level=e;let i=Ge[t];if(i||(i=Ta[t]),!i)throw new Error("No ability found for hrid: "+this.hrid);this.manaCost=i.manaCost,this.cooldownDuration=i.cooldownDuration,this.castDuration=i.castDuration,this.isSpecialAbility=i.isSpecialAbility,this.abilityEffects=[];for(let s of i.abilityEffects){let r={targetType:s.targetType,effectType:s.effectType,combatStyleHrid:s.combatStyleHrid,damageType:s.damageType,damageFlat:s.baseDamageFlat+(this.level-1)*s.baseDamageFlatLevelBonus,damageRatio:s.baseDamageRatio+(this.level-1)*s.baseDamageRatioLevelBonus,bonusAccuracyRatio:s.bonusAccuracyRatio+(this.level-1)*s.bonusAccuracyRatioLevelBonus,damageOverTimeRatio:s.damageOverTimeRatio,damageOverTimeDuration:s.damageOverTimeDuration,armorDamageRatio:s.armorDamageRatio+(this.level-1)*s.armorDamageRatioLevelBonus,hpDrainRatio:s.hpDrainRatio,pierceChance:s.pierceChance,blindChance:s.blindChance,blindDuration:s.blindDuration,silenceChance:s.silenceChance,silenceDuration:s.silenceDuration,stunChance:s.stunChance,stunDuration:s.stunDuration,spendHpRatio:s.spendHpRatio,buffs:null};if(s.buffs){r.buffs=[];for(let o of s.buffs)r.buffs.push(new F(o,this.level))}this.abilityEffects.push(r)}if(a)this.triggers=a;else{this.triggers=[];for(let s of i.defaultCombatTriggers){let r=new ot(s.dependencyHrid,s.conditionHrid,s.comparatorHrid,s.value);this.triggers.push(r)}}this.lastUsed=Number.MIN_SAFE_INTEGER}static createFromDTO(t){let e=t.triggers.map(i=>ot.createFromDTO(i));return new n(t.hrid,t.level,e)}shouldTrigger(t,e,a,i,s){if(e.isStunned||e.isSilenced)return!1;let r=e.combatDetails.combatStats.abilityHaste,o=this.cooldownDuration;if(r>0&&(o=o*100/(100+r)),this.lastUsed+o>t)return!1;if(this.triggers.length==0)return!0;let c=!0;for(let l of this.triggers)l.isActive(e,a,i,s,t)||(c=!1);return c}},Y=ye;var ve=class{constructor(){f(this,"isPlayer");f(this,"isStunned",!1);f(this,"stunExpireTime",null);f(this,"isBlinded",!1);f(this,"blindExpireTime",null);f(this,"isSilenced",!1);f(this,"silenceExpireTime",null);f(this,"isOutOfMana",!1);f(this,"staminaLevel",1);f(this,"intelligenceLevel",1);f(this,"attackLevel",1);f(this,"meleeLevel",1);f(this,"defenseLevel",1);f(this,"rangedLevel",1);f(this,"magicLevel",1);f(this,"experience",0);f(this,"experienceRate",0);f(this,"enrageTime",0);f(this,"abilities",[null,null,null,null]);f(this,"food",[null,null,null]);f(this,"drinks",[null,null,null]);f(this,"houseRooms",[]);f(this,"achievements",null);f(this,"dropTable",[]);f(this,"rareDropTable",[]);f(this,"abilityManaCosts",new Map);f(this,"combatDetails",{staminaLevel:1,intelligenceLevel:1,attackLevel:1,meleeLevel:1,defenseLevel:1,rangedLevel:1,magicLevel:1,maxHitpoints:110,currentHitpoints:110,maxManapoints:110,currentManapoints:110,stabAccuracyRating:11,slashAccuracyRating:11,smashAccuracyRating:11,rangedAccuracyRating:11,magicAccuracyRating:11,stabMaxDamage:11,slashMaxDamage:11,smashMaxDamage:11,rangedMaxDamage:11,magicMaxDamage:11,stabEvasionRating:11,slashEvasionRating:11,smashEvasionRating:11,rangedEvasionRating:11,magicEvasionRating:11,defensiveMaxDamage:0,totalArmor:.2,totalWaterResistance:.4,totalNatureResistance:.4,totalFireResistance:.4,abilityHaste:0,tenacity:0,totalThreat:100,combatStats:{combatStyleHrid:"/combat_styles/smash",damageType:"/damage_types/physical",attackInterval:3e9,autoAttackDamage:0,abilityDamage:0,criticalRate:0,criticalDamage:0,stabAccuracy:0,slashAccuracy:0,smashAccuracy:0,rangedAccuracy:0,magicAccuracy:0,stabDamage:0,slashDamage:0,smashDamage:0,rangedDamage:0,magicDamage:0,defensiveDamage:0,taskDamage:0,physicalAmplify:0,waterAmplify:0,natureAmplify:0,fireAmplify:0,healingAmplify:0,physicalThorns:0,elementalThorns:0,maxHitpoints:0,maxManapoints:0,stabEvasion:0,slashEvasion:0,smashEvasion:0,rangedEvasion:0,magicEvasion:0,armor:0,waterResistance:0,natureResistance:0,fireResistance:0,lifeSteal:0,hpRegenPer10:.01,mpRegenPer10:.01,combatDropRate:0,combatDropQuantity:0,combatRareFind:0,combatExperience:0,foodSlots:1,drinkSlots:1,armorPenetration:0,waterPenetration:0,naturePenetration:0,firePenetration:0,manaLeech:0,castSpeed:0,threat:100,parry:0,mayhem:0,pierce:0,curse:0,ripple:0,bloom:0,blaze:0,weaken:0,fury:0,foodHaste:0,drinkConcentration:0,damageTaken:0,attackSpeed:0,armorDamageRatio:0,hpDrainRatio:0,primaryTraining:"",focusTraining:"",staminaExperience:0,intelligenceExperience:0,attackExperience:0,defenseExperience:0,meleeExperience:0,rangedExperience:0,magicExperience:0,retaliation:0,maxHitpointsRatio:0,maxManapointsRatio:0}});f(this,"combatBuffs",{});f(this,"permanentBuffs",{});f(this,"zoneBuffs",{});f(this,"extraBuffs",{})}updateCombatDetails(){this.isPlayer&&(this.combatDetails.combatStats.hpRegenPer10===0?this.combatDetails.combatStats.hpRegenPer10=.01:this.combatDetails.combatStats.hpRegenPer10=.01+this.combatDetails.combatStats.hpRegenPer10,this.combatDetails.combatStats.mpRegenPer10===0?this.combatDetails.combatStats.mpRegenPer10=.01:this.combatDetails.combatStats.mpRegenPer10=.01+this.combatDetails.combatStats.mpRegenPer10),["stamina","intelligence","attack","melee","defense","ranged","magic"].forEach(y=>{this.combatDetails[y+"Level"]=this[y+"Level"],this.getBuffBoosts("/buff_types/"+y+"_level").forEach(Q=>{this.combatDetails[y+"Level"]+=this[y+"Level"]*Q.ratioBoost,this.combatDetails[y+"Level"]+=Q.flatBoost})}),this.combatDetails.maxHitpoints=Math.floor((10*(10+this.combatDetails.staminaLevel)+this.combatDetails.combatStats.maxHitpoints)*(1+this.combatDetails.combatStats.maxHitpointsRatio)),this.combatDetails.maxManapoints=Math.floor((10*(10+this.combatDetails.intelligenceLevel)+this.combatDetails.combatStats.maxManapoints)*(1+this.combatDetails.combatStats.maxManapointsRatio));let t=this.getBuffBoost("/buff_types/fury_accuracy").ratioBoost,e=this.getBuffBoost("/buff_types/fury_damage").ratioBoost,a=this.getBuffBoost("/buff_types/accuracy").ratioBoost,i=this.getBuffBoost("/buff_types/damage").ratioBoost;["stab","slash","smash"].forEach(y=>{this.combatDetails[y+"AccuracyRating"]=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats[y+"Accuracy"])*(1+a)*(1+t),this.combatDetails[y+"MaxDamage"]=(10+this.combatDetails.meleeLevel)*(1+this.combatDetails.combatStats[y+"Damage"])*(1+i)*(1+e);let k=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats[y+"Evasion"]);this.combatDetails[y+"EvasionRating"]=k;let Q=this.getBuffBoosts("/buff_types/evasion");for(let z of Q)this.combatDetails[y+"EvasionRating"]+=z.flatBoost,this.combatDetails[y+"EvasionRating"]+=k*z.ratioBoost}),this.combatDetails.defensiveMaxDamage=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.defensiveDamage)*(1+i)*(1+e),this.equipment?.["/equipment_types/two_hand"]?.hrid.includes("bulwark")&&(this.combatDetails.smashMaxDamage+=this.combatDetails.defensiveMaxDamage),this.combatDetails.rangedAccuracyRating=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats.rangedAccuracy)*(1+a)*(1+t),this.combatDetails.rangedMaxDamage=(10+this.combatDetails.rangedLevel)*(1+this.combatDetails.combatStats.rangedDamage)*(1+i)*(1+e);let s=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.rangedEvasion);this.combatDetails.rangedEvasionRating=s;let r=this.getBuffBoosts("/buff_types/evasion");for(let y of r)this.combatDetails.rangedEvasionRating+=y.flatBoost,this.combatDetails.rangedEvasionRating+=s*y.ratioBoost;this.combatDetails.combatStats.damageTaken=this.getBuffBoost("/buff_types/damage_taken").flatBoost,this.combatDetails.magicAccuracyRating=(10+this.combatDetails.attackLevel)*(1+this.combatDetails.combatStats.magicAccuracy)*(1+a)*(1+t),this.combatDetails.magicMaxDamage=(10+this.combatDetails.magicLevel)*(1+this.combatDetails.combatStats.magicDamage)*(1+i)*(1+e);let o=(10+this.combatDetails.defenseLevel)*(1+this.combatDetails.combatStats.magicEvasion);this.combatDetails.magicEvasionRating=o;for(let y of r)this.combatDetails.magicEvasionRating+=y.flatBoost,this.combatDetails.magicEvasionRating+=o*y.ratioBoost;this.combatDetails.combatStats.physicalAmplify+=this.getBuffBoost("/buff_types/physical_amplify").flatBoost,this.combatDetails.combatStats.waterAmplify+=this.getBuffBoost("/buff_types/water_amplify").flatBoost,this.combatDetails.combatStats.natureAmplify+=this.getBuffBoost("/buff_types/nature_amplify").flatBoost,this.combatDetails.combatStats.fireAmplify+=this.getBuffBoost("/buff_types/fire_amplify").flatBoost,this.combatDetails.combatStats.healingAmplify+=this.getBuffBoost("/buff_types/healing_amplify").flatBoost,this.combatDetails.combatStats.attackInterval/=1+this.combatDetails.attackLevel/2e3;let c=this.combatDetails.combatStats.attackSpeed;this.combatDetails.combatStats.attackInterval/=1+c;let m=this.getBuffBoosts("/buff_types/attack_speed").map(y=>y.ratioBoost).reduce((y,k)=>y+k,0);this.combatDetails.combatStats.attackInterval/=1+m;let h=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.armor;this.combatDetails.totalArmor=h;let p=this.getBuffBoosts("/buff_types/armor");for(let y of p)this.combatDetails.totalArmor+=y.flatBoost,this.combatDetails.totalArmor+=h*y.ratioBoost;let u=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.waterResistance;this.combatDetails.totalWaterResistance=u;let b=this.getBuffBoosts("/buff_types/water_resistance");for(let y of b)this.combatDetails.totalWaterResistance+=y.flatBoost,this.combatDetails.totalWaterResistance+=u*y.ratioBoost;let d=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.natureResistance;this.combatDetails.totalNatureResistance=d;let g=this.getBuffBoosts("/buff_types/nature_resistance");for(let y of g)this.combatDetails.totalNatureResistance+=y.flatBoost,this.combatDetails.totalNatureResistance+=d*y.ratioBoost;let S=.2*this.combatDetails.defenseLevel+this.combatDetails.combatStats.fireResistance;this.combatDetails.totalFireResistance=S;let P=this.getBuffBoosts("/buff_types/fire_resistance");for(let y of P)this.combatDetails.totalFireResistance+=y.flatBoost,this.combatDetails.totalFireResistance+=S*y.ratioBoost;let $=this.getBuffBoost("/buff_types/hp_regen");this.combatDetails.combatStats.hpRegenPer10+=this.combatDetails.combatStats.hpRegenPer10*$.ratioBoost,this.combatDetails.combatStats.hpRegenPer10+=$.flatBoost;let j=this.getBuffBoost("/buff_types/mp_regen");this.combatDetails.combatStats.mpRegenPer10+=this.combatDetails.combatStats.mpRegenPer10*j.ratioBoost,this.combatDetails.combatStats.mpRegenPer10+=j.flatBoost,this.combatDetails.combatStats.lifeSteal+=this.getBuffBoost("/buff_types/life_steal").flatBoost,this.combatDetails.combatStats.physicalThorns+=this.getBuffBoost("/buff_types/physical_thorns").flatBoost,this.combatDetails.combatStats.elementalThorns+=this.getBuffBoost("/buff_types/elemental_thorns").flatBoost,this.combatDetails.combatStats.combatExperience+=this.getBuffBoost("/buff_types/wisdom").flatBoost,this.combatDetails.combatStats.criticalRate+=this.getBuffBoost("/buff_types/critical_rate").flatBoost,this.combatDetails.combatStats.criticalDamage+=this.getBuffBoost("/buff_types/critical_damage").flatBoost,this.combatDetails.combatStats.castSpeed+=this.getBuffBoost("/buff_types/cast_speed").flatBoost,this.combatDetails.combatStats.castSpeed+=this.combatDetails.attackLevel/2e3;let Z=this.getBuffBoost("/buff_types/combat_drop_rate");this.combatDetails.combatStats.combatDropRate+=(1+this.combatDetails.combatStats.combatDropRate)*Z.ratioBoost,this.combatDetails.combatStats.combatDropRate+=Z.flatBoost;let w=this.getBuffBoost("/buff_types/rare_find");this.combatDetails.combatStats.combatRareFind+=(1+this.combatDetails.combatStats.combatRareFind)*w.ratioBoost,this.combatDetails.combatStats.combatRareFind+=w.flatBoost;let H=this.getBuffBoost("/buff_types/combat_drop_quantity");this.combatDetails.combatStats.combatDropQuantity+=(1+this.combatDetails.combatStats.combatDropQuantity)*H.ratioBoost,this.combatDetails.combatStats.combatDropQuantity+=H.flatBoost;let U=100+this.combatDetails.combatStats.threat;this.combatDetails.totalThreat=U;let B=this.getBuffBoost("/buff_types/threat");B.ratioBoost!==0?this.combatDetails.combatStats.threat+=U*B.ratioBoost:this.combatDetails.combatStats.threat=U,this.combatDetails.combatStats.threat+=B.flatBoost,this.combatDetails.combatStats.retaliation+=this.getBuffBoost("/buff_types/retaliation").flatBoost,this.combatDetails.combatStats.tenacity+=this.getBuffBoost("/buff_types/tenacity").flatBoost}addBuffs(t,e){t.forEach(i=>i.startTime=e);let a=!1;for(let i of t)(!this.combatBuffs[i.uniqueHrid]||this.combatBuffs[i.uniqueHrid].ratioBoost!=i.ratioBoost||this.combatBuffs[i.uniqueHrid].flatBoost!=i.flatBoost)&&(a=!0),this.combatBuffs[i.uniqueHrid]=i;a&&this.updateCombatDetails()}addBuff(t,e){t.startTime=e;let a=!0;this.combatBuffs[t.uniqueHrid]&&this.combatBuffs[t.uniqueHrid].ratioBoost===t.ratioBoost&&this.combatBuffs[t.uniqueHrid].flatBoost===t.flatBoost&&(a=!1),this.combatBuffs[t.uniqueHrid]=t,a&&this.updateCombatDetails()}removeBuffs(t){let e=!1;t.forEach(a=>{this.combatBuffs[a.uniqueHrid]&&(delete this.combatBuffs[a.uniqueHrid],e=!0)}),e&&this.updateCombatDetails()}removeBuff(t){this.combatBuffs[t.uniqueHrid]&&(delete this.combatBuffs[t.uniqueHrid],this.updateCombatDetails())}addPermanentBuff(t){this.permanentBuffs[t.typeHrid]?(this.permanentBuffs[t.typeHrid].flatBoost+=t.flatBoost,this.permanentBuffs[t.typeHrid].ratioBoost+=t.ratioBoost):this.permanentBuffs[t.typeHrid]={uniqueHrid:t.uniqueHrid,typeHrid:t.typeHrid,flatBoost:t.flatBoost,ratioBoost:t.ratioBoost,duration:t.duration}}generatePermanentBuffs(){for(let t=0;t<this.houseRooms.length;t++)this.houseRooms[t].buffs.forEach(a=>{this.addPermanentBuff(a)});this.achievements&&this.achievements.buffs.forEach(t=>{this.addPermanentBuff(t)}),this.zoneBuffs&&this.zoneBuffs.forEach(t=>{this.addPermanentBuff(t)}),this.extraBuffs&&this.extraBuffs.forEach(t=>{this.addPermanentBuff(t)})}removeExpiredBuffs(t){Object.values(this.combatBuffs).filter(a=>a.startTime+a.duration<=t).forEach(a=>{delete this.combatBuffs[a.uniqueHrid]}),this.updateCombatDetails()}clearBuffs(){this.combatBuffs=structuredClone(this.permanentBuffs),this.updateCombatDetails()}clearCCs(){this.isStunned=!1,this.stunExpireTime=null,this.isSilenced=!1,this.silenceExpireTime=null,this.isBlinded=!1,this.blindExpireTime=null,this.combatDetails.combatStats.damageTaken=0}getBuffBoosts(t){let e=[];return Object.values(this.combatBuffs).filter(a=>a.typeHrid==t).forEach(a=>{e.push({ratioBoost:a.ratioBoost,flatBoost:a.flatBoost})}),e}getBuffBoost(t){let e=this.getBuffBoosts(t),a={ratioBoost:0,flatBoost:0};for(let i=0;i<e.length;i++)a.ratioBoost+=e[i]?.ratioBoost??0,a.flatBoost+=e[i]?.flatBoost??0;return a}reset(t=0){this.clearCCs(),t==0||!this.isPlayer?(this.clearBuffs(),this.resetCooldowns(t)):this.removeExpiredBuffs(t),this.combatDetails.currentHitpoints=this.combatDetails.maxHitpoints,this.combatDetails.currentManapoints=this.combatDetails.maxManapoints}resetCooldowns(t=0){this.food.filter(a=>a!=null).forEach(a=>a.lastUsed=Number.MIN_SAFE_INTEGER),this.drinks.filter(a=>a!=null).forEach(a=>a.lastUsed=Number.MIN_SAFE_INTEGER);let e=this.combatDetails.combatStats.abilityHaste;this.abilities.filter(a=>a!=null).forEach(a=>{if(this.isPlayer)a.lastUsed=Number.MIN_SAFE_INTEGER;else{let i=a.cooldownDuration;e>0&&(i=i*100/(100+e)),a.lastUsed=t-Math.floor(i*.5)+Math.floor(Math.random()*i*.5)}})}addHitpoints(t){let e=0;if(this.combatDetails.currentHitpoints>=this.combatDetails.maxHitpoints)return e;let a=Math.min(this.combatDetails.currentHitpoints+t,this.combatDetails.maxHitpoints);return e=a-this.combatDetails.currentHitpoints,this.combatDetails.currentHitpoints=a,e}addManapoints(t){let e=0;if(this.combatDetails.currentManapoints>=this.combatDetails.maxManapoints)return e;let a=Math.min(this.combatDetails.currentManapoints+t,this.combatDetails.maxManapoints);return e=a-this.combatDetails.currentManapoints,this.combatDetails.currentManapoints=a,e}},Pt=ve;var X=A("combatMonsterDetailMap");var De=class{constructor(t,e,a,i,s){this.itemHrid=t,this.dropRate=e,this.minCount=a,this.maxCount=i,this.difficultyTier=s}},Te=De;var _e=class extends Pt{constructor(e,a=0,i=0){super();f(this,"difficultyTier",0);f(this,"LabyrinthMonsterBaseRoomLevel",100);f(this,"roomLevel",0);this.isPlayer=!1,this.hrid=e,this.difficultyTier=a,this.roomLevel=i,this.roomLevel<=0&&(this.roomLevel=this.LabyrinthMonsterBaseRoomLevel);let s=X[this.hrid];if(!s)throw new Error("No monster found for hrid: "+this.hrid);this.enrageTime=s.enrageTime;let r=this.roomLevel/this.LabyrinthMonsterBaseRoomLevel;for(let o=0;o<s.abilities.length;o++)s.abilities[o].minDifficultyTier>this.difficultyTier||(this.abilities[o]=new Y(s.abilities[o].abilityHrid,Math.floor(s.abilities[o].level*r)));if(s.dropTable)for(let o=0;o<s.dropTable.length;o++)this.dropTable[o]=new Te(s.dropTable[o].itemHrid,s.dropTable[o].dropRate,s.dropTable[o].minCount,s.dropTable[o].maxCount,s.dropTable[o].difficultyTier);for(let o=0;o<s.rareDropTable.length;o++){let l=(s.dropTable&&o<s.dropTable.length?s.dropTable[o]:null)?.difficultyTier??s.rareDropTable[o].minDifficultyTier;this.rareDropTable[o]=new Te(s.rareDropTable[o].itemHrid,s.rareDropTable[o].dropRate,s.rareDropTable[o].minCount,l)}}updateCombatDetails(){let e=X[this.hrid],a=1+.25*this.difficultyTier,i=1+.15*this.difficultyTier,s=20*this.difficultyTier,r=this.roomLevel/this.LabyrinthMonsterBaseRoomLevel;this.staminaLevel=a*(e.combatDetails.staminaLevel+s)*r,this.intelligenceLevel=a*(e.combatDetails.intelligenceLevel+s)*r,this.attackLevel=a*(e.combatDetails.attackLevel+s)*r,this.meleeLevel=a*(e.combatDetails.meleeLevel+s)*r,this.defenseLevel=i*(e.combatDetails.defenseLevel+s)*r,this.rangedLevel=a*(e.combatDetails.rangedLevel+s)*r,this.magicLevel=a*(e.combatDetails.magicLevel+s)*r;let o=1+.5*this.difficultyTier,c=5*this.difficultyTier;this.experience=o*(e.experience+c),this.combatDetails.combatStats.combatStyleHrid=e.combatDetails.combatStats.combatStyleHrids[0];for(let[l,m]of Object.entries(e.combatDetails.combatStats))this.combatDetails.combatStats[l]=m;this.combatDetails.combatStats.armor*=r,this.combatDetails.combatStats.waterResistance*=r,this.combatDetails.combatStats.natureResistance*=r,this.combatDetails.combatStats.fireResistance*=r,["stabAccuracy","slashAccuracy","smashAccuracy","rangedAccuracy","magicAccuracy","stabDamage","slashDamage","smashDamage","rangedDamage","magicDamage","defensiveDamage","taskDamage","physicalAmplify","waterAmplify","natureAmplify","fireAmplify","healingAmplify","stabEvasion","slashEvasion","smashEvasion","rangedEvasion","magicEvasion","armor","waterResistance","natureResistance","fireResistance","maxHitpoints","maxManapoints","lifeSteal","hpRegenPer10","mpRegenPer10","physicalThorns","elementalThorns","combatDropRate","combatRareFind","combatDropQuantity","combatExperience","criticalRate","criticalDamage","armorPenetration","waterPenetration","naturePenetration","firePenetration","abilityHaste","tenacity","manaLeech","castSpeed","threat","parry","mayhem","pierce","curse","fury","weaken","ripple","bloom","blaze","attackSpeed","foodHaste","drinkConcentration","autoAttackDamage","abilityDamage","retaliation"].forEach(l=>{e.combatDetails.combatStats[l]==null&&(this.combatDetails.combatStats[l]=0)}),this.combatDetails.combatStats.attackInterval==0&&(this.combatDetails.combatStats.attackInterval=e.combatDetails.attackInterval),super.updateCombatDetails()}},I=_e;var V=1e9,Se=5*V,we=3*V,Ve=10*V,_a=3*V,Sa=150*V,wa=3*V,lt=60*V,Ae=class extends EventTarget{constructor(t,e,a,i={}){super(),this.players=t,this.zone=e,this.labyrinth=a,this.eventQueue=new ze,this.simResult=new rt(e,a,t.length),this.allPlayersDead=!1,this.enableHpMpVisualization=i.enableHpMpVisualization||!1,this.wipeLogs={buffer:new Array(200),index:0,count:0,maxSize:200}}addToWipeLogs(t){let{buffer:e,maxSize:a}=this.wipeLogs;e[this.wipeLogs.index]=t,this.wipeLogs.index=(this.wipeLogs.index+1)%a,this.wipeLogs.count=Math.min(this.wipeLogs.count+1,a)}logAndResetWipeLogs(){this.getOrderedWipeLogs().forEach(e=>{if(e.error)return;let a=(e.time/1e9).toFixed(2)}),this.wipeLogs.index=0,this.wipeLogs.count=0}buildCombatLog(t,e,a,i){try{let s=t?.hrid||"UNKNOWN_SOURCE",r=a?.hrid||"UNKNOWN_TARGET",o=a?.combatDetails?.currentHitpoints||0,c=Math.max(0,o+i),l=this.players.map(m=>({hrid:m.hrid||"UNKNOWN_PLAYER",current:m.combatDetails?.currentHitpoints??0,max:m.combatDetails?.maxHitpoints??0}));return{time:this.simulationTime,wave:this.zone.encountersKilled-1,source:s,ability:e,target:r,damage:i,beforeHp:c,afterHp:o,playersHp:l,isCrit:!1}}catch(s){return{error:`[\\u65E5\\u5FD7\\u751F\\u6210\\u9519\\u8BEF] ${s.message}`}}}generateCombatLog(t,e,a,i){try{let s=t?.hrid||"UNKNOWN_SOURCE",r=a?.hrid||"UNKNOWN_TARGET",o=i?.damageDone||0,c=a?.combatDetails?.currentHitpoints||0,l=Math.max(0,c+o),m=this.players.map(h=>({hrid:h.hrid||"UNKNOWN_PLAYER",current:h.combatDetails?.currentHitpoints??0,max:h.combatDetails?.maxHitpoints??0}));return{time:this.simulationTime,wave:this.zone.encountersKilled-1,source:s,ability:e,target:r,damage:o,beforeHp:l,afterHp:c,playersHp:m,isCrit:i?.isCrit||!1}}catch(s){return{error:`[\\u65E5\\u5FD7\\u751F\\u6210\\u9519\\u8BEF] ${s.message}`}}}getOrderedWipeLogs(){let{buffer:t,maxSize:e,count:a}=this.wipeLogs,i=[];for(let s=0;s<a;s++){let r=(this.wipeLogs.index-a+e+s)%e;i.push(t[r])}return i}saveWipeLogsToSimResult(t){let e=this.getOrderedWipeLogs();this.simResult.addWipeEvent(e,this.simulationTime,t)}async simulate(t){this.reset();let e=0,a=new ut(0);for(this.eventQueue.addEvent(a);this.simulationTime<t;){let i=this.eventQueue.getNextEvent();if(await this.processEvent(i),e++,e==1e3){e=0,this.enableHpMpVisualization&&this.simResult.addTimeSeriesSnapshot(this.simulationTime,this.players);let s=new CustomEvent("progress",{detail:{zone:this.zone?.hrid,difficultyTier:this.zone?.difficultyTier,labyrinth:this.labyrinth?.hrid,roomLevel:this.labyrinth?.roomLevel,progress:Math.min(this.simulationTime/t,1),timeSeriesData:this.enableHpMpVisualization?this.simResult.timeSeriesData:null}});this.dispatchEvent(s)}}if(this.simResult.isDungeon=this.zone?.isDungeon??!1,this.zone&&this.simResult.isDungeon)if(this.simResult.dungeonsCompleted=this.zone.dungeonsCompleted,this.simResult.dungeonsFailed=this.zone.dungeonsFailed,this.simResult.dungeonsCompleted<1){this.simResult.maxWaveReached=0;for(let i=1;i<=this.zone.dungeonSpawnInfo.maxWaves;i++){let s="#"+i.toString(),r=this.simResult.timeSpentAlive.findIndex(o=>o.name===s);if(r==-1||this.simResult.timeSpentAlive[r].count==0)break;this.simResult.maxWaveReached=i}}else this.simResult.maxWaveReached=this.zone.dungeonSpawnInfo.maxWaves;this.simResult.simulatedTime=this.simulationTime;for(let i=0;i<this.players.length;i++)this.simResult.setDropRateMultipliers(this.players[i]),this.simResult.setManaUsed(this.players[i]);if(this.zone?.isDungeon&&Object.entries(this.zone.dungeonSpawnInfo.fixedSpawnsMap).forEach(([i,s])=>{let r="#"+i.toString();s.forEach(o=>{r+=","+o.combatMonsterHrid}),this.simResult.bossSpawns.push(r)}),this.zone?.isDungeon&&this.zone.monsterSpawnInfo.bossSpawns)for(let i of this.zone.monsterSpawnInfo.bossSpawns)this.simResult.bossSpawns.push(i.combatMonsterHrid);return this.labyrinth&&(this.simResult.labyAttemptCount=this.labyrinth.attemptCount),this.simResult}reset(){this.tempDungeonCount=0,this.simulationTime=0,this.eventQueue.clear(),this.simResult=new rt(this.zone,this.labyrinth,this.players.length)}async processEvent(t){switch(this.simulationTime=t.time,t.type){case ut.type:this.processCombatStartEvent(t);break;case ft.type:this.processPlayerRespawnEvent(t);break;case ee.type:this.processEnemyRespawnEvent(t);break;case N.type:this.processAutoAttackEvent(t);break;case pt.type:this.processConsumableTickEvent(t);break;case ht.type:this.processDamageOverTimeTickEvent(t);break;case et.type:this.processCheckBuffExpirationEvent(t);break;case dt.type:this.processRegenTickEvent(t);break;case bt.type:this.processStunExpirationEvent(t);break;case gt.type:this.processBlindExpirationEvent(t);break;case yt.type:this.processSilenceExpirationEvent(t);break;case W.type:this.processCurseExpirationEvent(t);break;case G.type:this.processWeakenExpirationEvent(t);break;case K.type:this.processFuryExpirationEvent(t);break;case st.type:this.processEnrageTickEvent(t);break;case q.type:this.tryUseAbility(t.source,t.ability);break;case nt.type:this.addNextAttackEvent(t.source);break;case Jt.type:break}this.checkTriggers()}processCombatStartEvent(t){for(let a=0;a<this.players.length;a++)t.time==0&&this.players[a].generatePermanentBuffs(),this.labyrinth?this.players[a].reset():this.players[a].reset(this.simulationTime);let e=new dt(this.simulationTime+Ve);this.eventQueue.addEvent(e),this.startNewEncounter()}processPlayerRespawnEvent(t){let e=this.players.find(a=>a.hrid===t.hrid);e.combatDetails.currentHitpoints=e.combatDetails.maxHitpoints,e.combatDetails.currentManapoints=e.combatDetails.maxManapoints,e.clearBuffs(),e.clearCCs(),this.allPlayersDead?(this.allPlayersDead=!1,this.startAttacks()):this.addNextAttackEvent(e)}processEnemyRespawnEvent(t){this.startNewEncounter()}startNewEncounter(){if(this.allPlayersDead&&(this.allPlayersDead=!1,this.zone&&this.zone.failWave()),this.zone)if(!this.zone.isDungeon)this.enemies=this.zone.getRandomEncounter();else{this.enemies=this.zone.getNextWave(),this.simResult.updateTimeSpentAlive("#"+(this.zone.encountersKilled-1).toString(),!0,this.simulationTime);let e=this.zone.dungeonsCompleted;if(e>this.tempDungeonCount){this.tempDungeonCount=e;for(let a=0;a<this.players.length;a++)this.players[a].combatDetails.currentHitpoints=this.players[a].combatDetails.maxHitpoints,this.players[a].combatDetails.currentManapoints=this.players[a].combatDetails.maxManapoints}}this.labyrinth&&(this.enemies=this.labyrinth.getMonster(),this.labyrinth.updateEnconterStartTime(this.simulationTime)),this.enemies.forEach(e=>{e.reset(this.simulationTime),this.simResult.updateTimeSpentAlive(e.hrid,!0,this.simulationTime)}),this.eventQueue.clearEventsOfType(st.type);let t=new st(this.simulationTime+lt,lt);this.eventQueue.addEvent(t),this.enrageBeginTime=this.simulationTime,this.eventQueue.clearEventsOfType(q.type),this.checkTriggers(),this.startAttacks()}startAttacks(){let t=[...this.players];this.enemies&&t.push(...this.enemies);for(let e of t)e.combatDetails.currentHitpoints<=0||this.addNextAttackEvent(e)}checkParry(t){let e=t.filter(i=>i&&i.combatDetails.currentHitpoints>0&&i.combatDetails.combatStats.parry>0);if(e.length<=0)return;let a=Math.floor(Math.random()*e.length);if(e[a].combatDetails.combatStats.parry>Math.random())return e[a]}processAutoAttackEvent(t){let e=t.source.isPlayer?this.enemies:this.players;if(!e)return;let a=e.filter(i=>i&&i.combatDetails.currentHitpoints>0);for(let i=0;i<a.length;i++){let s=a[i];if(!t.source.isPlayer&&a.length>1){let m=0,h=[];a.forEach(u=>{let b=u.combatDetails.combatStats.threat;m+=b,h.push({player:u,rangeStart:m-b,rangeEnd:m})});let p=Math.random()*m;s=h.find(u=>p>=u.rangeStart&&p<u.rangeEnd).player}let r=t.source,o=this.checkParry(e);o&&(s=r,r=o);let c=E.processAttack(r,s);if(this.zone?.isDungeon&&s.isPlayer&&c.didHit&&c.damageDone>0){let m=this.generateCombatLog(r,"autoAttack",s,c);this.addToWipeLogs(m)}let l=r.combatDetails.combatStats.mayhem>Math.random();if(c.didHit&&r.combatDetails.combatStats.curse>0){let h=this.eventQueue.getMatching(d=>d.type==W.type&&d.source==s),p=0;h&&(p=h.curseAmount),this.eventQueue.clearMatching(d=>d.type==W.type&&d.source==s);let u=new W(this.simulationTime+15e9,p,s),b={uniqueHrid:"/buff_uniques/curse",typeHrid:"/buff_types/damage_taken",ratioBoost:0,ratioBoostLevelBonus:0,flatBoost:r.combatDetails.combatStats.curse*u.curseAmount,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};s.addBuff(b,this.simulationTime),this.eventQueue.addEvent(u)}if(r.combatDetails.combatStats.fury>0){let m=this.eventQueue.getMatching(g=>g.type==K.type&&g.source==r);this.eventQueue.clearMatching(g=>g.type==K.type&&g.source==r);let h=15e9,p=5,u=0;m&&(u=m.furyAmount),c.didHit?u=Math.min(u+1,p):u=u/2;let b={uniqueHrid:"/buff_uniques/fury_accuracy",typeHrid:"/buff_types/fury_accuracy",ratioBoost:u*r.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:h},d={uniqueHrid:"/buff_uniques/fury_damage",typeHrid:"/buff_types/fury_damage",ratioBoost:u*r.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:h};if(u>0){let g=new K(this.simulationTime+h,u,r);this.eventQueue.addEvent(g),r.addBuffs([b,d],this.simulationTime)}else r.removeBuffs([b,d])}if(s.combatDetails.combatStats.weaken>0){let h=this.eventQueue.getMatching(d=>d.type==G.type&&d.source==r),p=0;h&&(p=h.weakenAmount),this.eventQueue.clearMatching(d=>d.type==G.type&&d.source==r);let u=new G(this.simulationTime+15e9,p,r),b={uniqueHrid:"/buff_uniques/weaken",typeHrid:"/buff_types/damage",ratioBoost:-1*s.combatDetails.combatStats.weaken*u.weakenAmount,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};r.addBuff(b,this.simulationTime),this.eventQueue.addEvent(u)}if(!l||l&&c.didHit||l&&i==a.length-1){let m="autoAttack";o&&(m="parry"),this.simResult.addAttack(r,s,m,c.didHit?c.damageDone:"miss")}if(c.lifeStealHeal>0&&this.simResult.addHitpointsGained(r,"lifesteal",c.lifeStealHeal),c.manaLeechMana>0&&this.simResult.addManapointsGained(r,"manaLeech",c.manaLeechMana),c.thornDamageDone>0&&this.simResult.addAttack(s,r,c.thornType,c.thornDamageDone),this.zone?.isDungeon&&c.thornDamageDone>0&&r.isPlayer){let m=this.buildCombatLog(s,c.thornType,r,c.thornDamageDone);this.addToWipeLogs(m)}if(s.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(s,r,"retaliation",c.retaliationDamageDone>0?c.retaliationDamageDone:"miss"),this.zone?.isDungeon&&c.retaliationDamageDone>0&&r.isPlayer){let m=this.buildCombatLog(s,"retaliation",r,c.retaliationDamageDone);this.addToWipeLogs(m)}if(s.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(s),this.simResult.addDeath(s),s.isPlayer||this.simResult.updateTimeSpentAlive(s.hrid,!1,this.simulationTime)),r.combatDetails.currentHitpoints==0&&(c.thornDamageDone!=0||c.retaliationDamageDone!=0)){this.eventQueue.clearEventsForUnit(r),this.simResult.addDeath(r),r.isPlayer||this.simResult.updateTimeSpentAlive(r.hrid,!1,this.simulationTime);break}if(!(l&&!c.didHit)&&(!c.didHit||o||r.combatDetails.combatStats.pierce<=Math.random()))break}this.checkEncounterEnd()||this.addNextAttackEvent(t.source)}checkEncounterEnd(){if(this.enemies){let e=this.enemies.filter(a=>a.combatDetails.currentHitpoints<=0&&a.experienceRate==0);e.length>0&&e.forEach(a=>{let i=this.simulationTime-this.enrageBeginTime;i>a.enrageTime&&(i=a.enrageTime),a.experienceRate=1+i/a.enrageTime})}let t=!1;if(this.enemies&&!this.enemies.some(e=>e.combatDetails.currentHitpoints>0)){this.eventQueue.clearEventsOfType(N.type);let e=new ee(this.simulationTime+_a);this.eventQueue.addEvent(e),this.enemies.some(i=>i.experienceRate<=0);let a=this.enemies.map(i=>i.experience*i.experienceRate).reduce((i,s)=>i+s,0);this.players.forEach(i=>{this.simResult.addExperienceGain(i,a/this.players.length)}),this.enemies=null,this.zone?.isDungeon&&(this.simResult.updateTimeSpentAlive("#"+(this.zone.encountersKilled-1).toString(),!1,this.simulationTime),this.zone.encountersKilled>this.zone.dungeonSpawnInfo.maxWaves&&(this.simResult.updateDungenonFinish("#1",this.simulationTime),this.simResult.lastDungeonFinishTime=this.simulationTime)),this.simResult.addEncounterEnd(),this.simResult.lastEncounterFinishTime=this.simulationTime,t=!0}if(this.players.forEach(e=>{if(e.combatDetails.currentHitpoints<=0&&!this.eventQueue.containsEventOfTypeAndHrid(ft.type,e.hrid)){if(this.zone&&!this.zone.isDungeon){let a=new ft(this.simulationTime+Sa,e.hrid);this.eventQueue.addEvent(a)}this.simResult.addRanOutOfManaCount(e,!1,this.simulationTime)}}),!this.players.some(e=>e.combatDetails.currentHitpoints>0)){if(this.zone)if(this.zone.isDungeon){this.saveWipeLogsToSimResult(this.zone.encountersKilled-1),this.wipeLogs.index=0,this.wipeLogs.count=0,this.eventQueue.clearEventsOfType(N.type),this.eventQueue.clearEventsOfType(q.type),this.eventQueue.clearEventsOfType(ht.type),this.eventQueue.clearEventsOfType(pt.type),this.eventQueue.clearEventsOfType(dt.type),this.eventQueue.clearEventsOfType(st.type),this.eventQueue.clearEventsOfType(bt.type),this.eventQueue.clearEventsOfType(gt.type),this.eventQueue.clearEventsOfType(yt.type),this.eventQueue.clearEventsOfType(nt.type),this.enemies=null;let e=new ut(this.simulationTime+wa);this.eventQueue.addEvent(e)}else this.eventQueue.clearEventsOfType(N.type),this.eventQueue.clearEventsOfType(q.type);t=!0,this.allPlayersDead=!0}if(this.labyrinth&&(this.labyrinth.checkTimeout(this.simulationTime)||t)){this.enemies=null,t=!0,this.eventQueue.clear();let e=new ut(this.simulationTime);this.eventQueue.addEvent(e)}return t}addNextAttackEvent(t){if(this.eventQueue.getMatching(o=>(o.type==q.type||o.type==N.type)&&o.source==t))return;let e,a,i;t.isPlayer?(e=E.getTarget(this.enemies),a=this.players,i=this.enemies):(e=E.getTarget(this.players),a=this.enemies,i=this.players);let s=!1,r=!1;if(t.abilities.filter(o=>o!=null).forEach(o=>{if(!s&&!r&&o.shouldTrigger(this.simulationTime,t,e,a,i)&&(this.canUseAbility(t,o,!0)||(r=!0),!r)){let c=o.castDuration;c/=1+t.combatDetails.combatStats.castSpeed;let l=new q(this.simulationTime+c,t,o);this.eventQueue.addEvent(l),s=!0}}),s){t.isOutOfMana=!1;return}if(i)if(t.isBlinded)t.isOutOfMana=!0;else{let o=new N(this.simulationTime+t.combatDetails.combatStats.attackInterval,t);this.eventQueue.addEvent(o)}}processConsumableTickEvent(t){if(t.consumable.hitpointRestore>0){let e=E.calculateTickValue(t.consumable.hitpointRestore,t.totalTicks,t.currentTick),a=t.source.addHitpoints(e);this.simResult.addHitpointsGained(t.source,t.consumable.hrid,a)}if(t.consumable.manapointRestore>0){let e=E.calculateTickValue(t.consumable.manapointRestore,t.totalTicks,t.currentTick),a=t.source.addManapoints(e);if(this.simResult.addManapointsGained(t.source,t.consumable.hrid,a),t.source.isOutOfMana){let i=new nt(this.simulationTime,t.source);this.eventQueue.addEvent(i)}}if(t.currentTick<t.totalTicks){let e=new pt(this.simulationTime+Se,t.source,t.consumable,t.totalTicks,t.currentTick+1);this.eventQueue.addEvent(e)}}processDamageOverTimeTickEvent(t){let e=E.calculateTickValue(t.damage,t.totalTicks,t.currentTick),a=Math.min(e,t.target.combatDetails.currentHitpoints);if(t.target.combatDetails.currentHitpoints-=a,this.simResult.addAttack(t.sourceRef,t.target,"damageOverTime",a),this.zone?.isDungeon&&t.target.isPlayer){let i=this.buildCombatLog("","damageOverTime",t.target,a);this.addToWipeLogs(i)}if(t.currentTick<t.totalTicks){let i=new ht(this.simulationTime+we,t.sourceRef,t.target,t.damage,t.totalTicks,t.currentTick+1,t.combatStyleHrid);this.eventQueue.addEvent(i)}t.target.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(t.target),this.simResult.addDeath(t.target),t.target.isPlayer||this.simResult.updateTimeSpentAlive(t.target.hrid,!1,this.simulationTime)),this.checkEncounterEnd()}processRegenTickEvent(t){let e=[...this.players];for(let i of e){if(i.combatDetails.currentHitpoints<=0)continue;let s=Math.floor(i.combatDetails.maxHitpoints*i.combatDetails.combatStats.hpRegenPer10),r=i.addHitpoints(s);this.simResult.addHitpointsGained(i,"regen",r);let o=Math.floor(i.combatDetails.maxManapoints*i.combatDetails.combatStats.mpRegenPer10),c=i.addManapoints(o);if(this.simResult.addManapointsGained(i,"regen",c),i.isOutOfMana){let l=new nt(this.simulationTime,i);this.eventQueue.addEvent(l)}}let a=new dt(this.simulationTime+Ve);this.eventQueue.addEvent(a)}processCheckBuffExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processStunExpirationEvent(t){t.source.isStunned=!1,this.addNextAttackEvent(t.source)}processBlindExpirationEvent(t){t.source.isBlinded=!1,this.addNextAttackEvent(t.source)}processSilenceExpirationEvent(t){t.source.isSilenced=!1}processCurseExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processWeakenExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processFuryExpirationEvent(t){t.source.removeExpiredBuffs(this.simulationTime)}processEnrageTickEvent(t){if(!this.enemies)return;let e=10;this.enemies.filter(i=>i.combatDetails.currentHitpoints>0).forEach(i=>{let s=Math.min(e,Math.floor(t.encounterTime/i.enrageTime));if(s<=0)return;let r={uniqueHrid:"/buff_uniques/enrage_damage",typeHrid:"/buff_types/damage",ratioBoost:s*.1,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:lt},o={uniqueHrid:"/buff_uniques/enrage_accuracy",typeHrid:"/buff_types/accuracy",ratioBoost:s*.1,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:lt};i.addBuffs([r,o]),this.simResult.maxEnrageStack=Math.max(this.simResult.maxEnrageStack,s)});let a=new st(this.simulationTime+lt,t.encounterTime+lt);this.eventQueue.addEvent(a)}checkTriggers(){let t;do t=!1,this.players.filter(e=>e.combatDetails.currentHitpoints>0).forEach(e=>{this.checkTriggersForUnit(e,this.players,this.enemies)&&(t=!0)}),this.enemies&&this.enemies.filter(e=>e.combatDetails.currentHitpoints>0).forEach(e=>{this.checkTriggersForUnit(e,this.enemies,this.players)&&(t=!0)});while(t)}checkTriggersForUnit(t,e,a){if(t.combatDetails.currentHitpoints<=0)throw new Error("Checking triggers for a dead unit");let i=!1,s=E.getTarget(a);for(let r of t.food)r&&r.shouldTrigger(this.simulationTime,t,s,e,a)&&this.tryUseConsumable(t,r)&&(i=!0);for(let r of t.drinks)r&&r.shouldTrigger(this.simulationTime,t,s,e,a)&&this.tryUseConsumable(t,r)&&(i=!0);return i}tryUseConsumable(t,e){if(t.combatDetails.currentHitpoints<=0)return!1;e.lastUsed=this.simulationTime;let a=e.cooldownDuration;t.combatDetails.combatStats.drinkConcentration>0&&e.catagoryHrid.includes("drink")?a=a/(1+t.combatDetails.combatStats.drinkConcentration):t.combatDetails.combatStats.foodHaste>0&&e.catagoryHrid.includes("food")&&(a=a/(1+t.combatDetails.combatStats.foodHaste));let i=new Jt(this.simulationTime+a);if(this.eventQueue.addEvent(i),this.simResult.addConsumableUse(t,e),e.recoveryDuration==0){if(e.hitpointRestore>0){let s=t.addHitpoints(e.hitpointRestore);this.simResult.addHitpointsGained(t,e.hrid,s)}if(e.manapointRestore>0){let s=t.addManapoints(e.manapointRestore);if(this.simResult.addManapointsGained(t,e.hrid,s),t.isOutOfMana){let r=new nt(this.simulationTime,t);this.eventQueue.addEvent(r)}}}else{let s=new pt(this.simulationTime+Se,t,e,e.recoveryDuration/Se,1);this.eventQueue.addEvent(s)}for(let s of e.buffs){let r=structuredClone(s);t.combatDetails.combatStats.drinkConcentration>0&&e.catagoryHrid.includes("drink")&&(r.ratioBoost*=1+t.combatDetails.combatStats.drinkConcentration,r.flatBoost*=1+t.combatDetails.combatStats.drinkConcentration,r.duration=r.duration/(1+t.combatDetails.combatStats.drinkConcentration)),t.addBuff(r,this.simulationTime);let o=new et(this.simulationTime+r.duration,t);this.eventQueue.addEvent(o)}return!0}canUseAbility(t,e,a){return t.combatDetails.currentHitpoints<=0?!1:t.combatDetails.currentManapoints<e.manaCost?(t.isPlayer&&a&&this.simResult.addRanOutOfManaCount(t,!0,this.simulationTime),!1):(t.isPlayer&&a&&this.simResult.addRanOutOfManaCount(t,!1,this.simulationTime),!0)}tryUseAbility(t,e){if(!this.canUseAbility(t,e,!0))return!1;t.isPlayer&&(t.abilityManaCosts.has(e.hrid)?t.abilityManaCosts.set(e.hrid,t.abilityManaCosts.get(e.hrid)+e.manaCost):t.abilityManaCosts.set(e.hrid,e.manaCost)),t.combatDetails.currentManapoints-=e.manaCost,e.lastUsed=this.simulationTime;let a=t.combatDetails.combatStats.abilityHaste,i=e.cooldownDuration;a>0&&(i=i*100/(100+a));let s=[e];t.combatDetails.combatStats.blaze>0&&Math.random()<t.combatDetails.combatStats.blaze&&s.push(new Y("blaze")),t.combatDetails.combatStats.bloom>0&&Math.random()<t.combatDetails.combatStats.bloom&&s.push(new Y("bloom"));for(let r of s)for(let o of r.abilityEffects)switch(o.effectType){case"/ability_effect_types/buff":this.processAbilityBuffEffect(t,r,o);break;case"/ability_effect_types/damage":this.processAbilityDamageEffect(t,r,o);break;case"/ability_effect_types/heal":this.processAbilityHealEffect(t,r,o);break;case"/ability_effect_types/spend_hp":this.processAbilitySpendHpEffect(t,r,o);break;case"/ability_effect_types/revive":this.processAbilityReviveEffect(t,r,o);break;case"/ability_effect_types/promote":this.eventQueue.clearEventsForUnit(t),t=this.processAbilityPromoteEffect(t,r,o),this.addNextAttackEvent(t);break;default:throw new Error("Unsupported effect type for ability: "+r.hrid+" effectType: "+o.effectType)}if(t.combatDetails.combatStats.ripple>0&&Math.random()<t.combatDetails.combatStats.ripple){let r=t.addManapoints(10);this.simResult.addManapointsGained(t,"ripple",r);for(let o of t.abilities)o&&o.lastUsed&&o.lastUsed+o.cooldownDuration-this.simulationTime>0&&(o.lastUsed=Math.max(o.lastUsed-V*2,this.simulationTime-o.cooldownDuration))}return this.addNextAttackEvent(t),t.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(t),this.simResult.addDeath(t),t.isPlayer||this.simResult.updateTimeSpentAlive(t.hrid,!1,this.simulationTime)),this.checkEncounterEnd(),!0}processAbilityBuffEffect(t,e,a){if(a.targetType=="allAllies"){let i=t.isPlayer?this.players:this.enemies;for(let s of i.filter(r=>r&&r.combatDetails.currentHitpoints>0))for(let r of a.buffs){if(e.isSpecialAbility&&r.multiplierForSkillHrid&&r.multiplierPerSkillLevel>0){let c=1+t.combatDetails[r.multiplierForSkillHrid.split("/")[2]+"Level"]*r.multiplierPerSkillLevel,l=structuredClone(r);l.flatBoost*=c,l.ratioBoost*=c,s.addBuff(l,this.simulationTime)}else s.addBuff(r,this.simulationTime);let o=new et(this.simulationTime+r.duration,s);this.eventQueue.addEvent(o)}return}if(a.targetType!="self")throw new Error("Unsupported target type for buff ability effect: "+e.hrid);for(let i of a.buffs){t.addBuff(i,this.simulationTime);let s=new et(this.simulationTime+i.duration,t);this.eventQueue.addEvent(s)}}processAbilityDamageEffect(t,e,a){let i;switch(a.targetType){case"enemy":case"allEnemies":i=t.isPlayer?this.enemies:this.players;break;default:throw new Error("Unsupported target type for damage ability effect: "+e.hrid)}if(!i)return;let s=[],r=!1;for(let o of i.filter(c=>c&&c.combatDetails.currentHitpoints>0)){let c;if(r||(c=this.checkParry(i),r=!0),c){let l=t,m=c,h=E.processAttack(m,l);this.simResult.addAttack(m,l,"parry",h.didHit?h.damageDone:"miss"),h.lifeStealHeal>0&&this.simResult.addHitpointsGained(m,"lifesteal",h.lifeStealHeal),h.manaLeechMana>0&&this.simResult.addManapointsGained(m,"manaLeech",h.manaLeechMana),h.thornDamageDone>0&&this.simResult.addAttack(l,m,h.thornType,h.thornDamageDone),l.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(l,m,"retaliation",h.retaliationDamageDone>0?h.retaliationDamageDone:"miss"),l.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(l),this.simResult.addDeath(l),l.isPlayer||this.simResult.updateTimeSpentAlive(l.hrid,!1,this.simulationTime)),m.combatDetails.currentHitpoints==0&&(h.thornDamageDone!=0||h.retaliationDamageDone!=0)&&(this.eventQueue.clearEventsForUnit(m),this.simResult.addDeath(m),m.isPlayer||this.simResult.updateTimeSpentAlive(m.hrid,!1,this.simulationTime))}else{if(i=i.filter(m=>m&&!s.includes(m.hrid)&&m.combatDetails.currentHitpoints>0),!t.isPlayer&&i.length>0&&a.targetType=="enemy"){let m=0,h=[];i.forEach(u=>{let b=u.combatDetails.combatStats.threat;m+=b,h.push({player:u,rangeStart:m-b,rangeEnd:m})});let p=Math.random()*m;o=h.find(u=>p>=u.rangeStart&&p<u.rangeEnd).player,s.push(o.hrid)}if(i.length<=0)break;let l=E.processAttack(t,o,a);if(this.zone?.isDungeon&&o.isPlayer&&l.didHit&&l.damageDone>0){let m=this.generateCombatLog(t,e.hrid,o,l);this.addToWipeLogs(m)}if(l.hpDrain>0&&this.simResult.addHitpointsGained(t,e.hrid,l.hpDrain),l.didHit&&a.buffs)for(let m of a.buffs){o.addBuff(m,this.simulationTime);let h=new et(this.simulationTime+m.duration,o);this.eventQueue.addEvent(h)}if(a.damageOverTimeRatio>0&&l.damageDone>0){let m=new ht(this.simulationTime+we,t,o,l.damageDone*a.damageOverTimeRatio,a.damageOverTimeDuration/we,1,a.combatStyleHrid);this.eventQueue.addEvent(m)}if(l.didHit&&a.stunChance>0&&Math.random()<a.stunChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isStunned=!0,o.stunExpireTime=this.simulationTime+a.stunDuration,this.eventQueue.clearMatching(h=>(h.type==N.type||h.type==q.type||h.type==bt.type)&&h.source==o);let m=new bt(o.stunExpireTime,o);this.eventQueue.addEvent(m)}if(l.didHit&&a.blindChance>0&&Math.random()<a.blindChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isBlinded=!0,o.blindExpireTime=this.simulationTime+a.blindDuration,this.eventQueue.clearMatching(h=>h.type==gt.type&&h.source==o),this.eventQueue.clearMatching(h=>h.type==N.type&&h.source==o)&&this.addNextAttackEvent(o);let m=new gt(o.blindExpireTime,o);this.eventQueue.addEvent(m)}if(l.didHit&&a.silenceChance>0&&Math.random()<a.silenceChance*100/(100+o.combatDetails.combatStats.tenacity)){o.isSilenced=!0,o.silenceExpireTime=this.simulationTime+a.silenceDuration,this.eventQueue.clearMatching(h=>h.type==yt.type&&h.source==o),this.eventQueue.clearMatching(h=>h.type==q.type&&h.source==o)&&this.addNextAttackEvent(o);let m=new yt(o.silenceExpireTime,o);this.eventQueue.addEvent(m)}if(l.didHit&&t.combatDetails.combatStats.curse>0){let h=this.eventQueue.getMatching(d=>d.type==W.type&&d.source==o),p=0;h&&(p=h.curseAmount),this.eventQueue.clearMatching(d=>d.type==W.type&&d.source==o);let u=new W(this.simulationTime+15e9,p,o),b={uniqueHrid:"/buff_uniques/curse",typeHrid:"/buff_types/damage_taken",ratioBoost:0,ratioBoostLevelBonus:0,flatBoost:t.combatDetails.combatStats.curse*u.curseAmount,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};o.addBuff(b,this.simulationTime),this.eventQueue.addEvent(u)}if(t.combatDetails.combatStats.fury>0){let m=this.eventQueue.getMatching(g=>g.type==K.type&&g.source==t);this.eventQueue.clearMatching(g=>g.type==K.type&&g.source==t);let h=15e9,p=5,u=0;m&&(u=m.furyAmount),l.didHit?u=Math.min(u+1,p):u=u/2;let b={uniqueHrid:"/buff_uniques/fury_accuracy",typeHrid:"/buff_types/fury_accuracy",ratioBoost:u*t.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:h},d={uniqueHrid:"/buff_uniques/fury_damage",typeHrid:"/buff_types/fury_damage",ratioBoost:u*t.combatDetails.combatStats.fury,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:h};if(u>0){let g=new K(this.simulationTime+h,u,t);this.eventQueue.addEvent(g),t.addBuffs([b,d],this.simulationTime)}else t.removeBuffs([b,d])}if(o.combatDetails.combatStats.weaken>0){t.weakenExpireTime=this.simulationTime+15e9;let h=this.eventQueue.getMatching(d=>d.type==G.type&&d.source==t),p=0;h&&(p=h.weakenAmount),this.eventQueue.clearMatching(d=>d.type==G.type&&d.source==t);let u=new G(this.simulationTime+15e9,p,t),b={uniqueHrid:"/buff_uniques/weaken",typeHrid:"/buff_types/damage",ratioBoost:-1*o.combatDetails.combatStats.weaken*u.weakenAmount,ratioBoostLevelBonus:0,flatBoost:0,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:15e9};t.addBuff(b,this.simulationTime),this.eventQueue.addEvent(u)}if(this.simResult.addAttack(t,o,e.hrid,l.didHit?l.damageDone:"miss"),l.thornDamageDone>0&&this.simResult.addAttack(o,t,l.thornType,l.thornDamageDone),this.zone?.isDungeon&&l.thornDamageDone>0&&t.isPlayer){let m=this.buildCombatLog(o,l.thornType,t,l.thornDamageDone);this.addToWipeLogs(m)}if(o.combatDetails.combatStats.retaliation>0&&this.simResult.addAttack(o,t,"retaliation",l.retaliationDamageDone>0?l.retaliationDamageDone:"miss"),this.zone?.isDungeon&&l.retaliationDamageDone>0&&t.isPlayer){let m=this.buildCombatLog(o,"retaliation",t,l.retaliationDamageDone);this.addToWipeLogs(m)}if(o.combatDetails.currentHitpoints==0&&(this.eventQueue.clearEventsForUnit(o),this.simResult.addDeath(o),o.isPlayer||this.simResult.updateTimeSpentAlive(o.hrid,!1,this.simulationTime)),l.didHit&&a.pierceChance>Math.random())continue}if(c||a.targetType=="enemy")break}}processAbilityHealEffect(t,e,a){if(a.targetType=="allAllies"){let s=t.isPlayer?this.players:this.enemies;for(let r of s.filter(o=>o&&o.combatDetails.currentHitpoints>0)){let o=E.processHeal(t,a,r);this.simResult.addHitpointsGained(r,e.hrid,o)}return}if(a.targetType=="lowestHpAlly"){let s=t.isPlayer?this.players:this.enemies,r;for(let o of s.filter(c=>c&&c.combatDetails.currentHitpoints>0)){if(!r){r=o;continue}let c=o.combatDetails.currentHitpoints/o.combatDetails.maxHitpoints,l=r.combatDetails.currentHitpoints/r.combatDetails.maxHitpoints;c<l&&(r=o)}if(r){let o=E.processHeal(t,a,r);this.simResult.addHitpointsGained(r,e.hrid,o)}return}if(a.targetType!="self")throw new Error("Unsupported target type for heal ability effect: "+e.hrid);let i=E.processHeal(t,a,t);this.simResult.addHitpointsGained(t,e.hrid,i)}processAbilityReviveEffect(t,e,a){if(a.targetType!="deadAlly")throw new Error("Unsupported target type for revive ability effect: "+e.hrid);let s=(t.isPlayer?this.players:this.enemies).find(r=>r&&r.combatDetails.currentHitpoints<=0);if(s){this.eventQueue.clearMatching(o=>o.type==ft.type&&o.hrid==s.hrid),s.removeExpiredBuffs(this.simulationTime);let r=E.processRevive(t,a,s);this.simResult.addHitpointsGained(s,e.hrid,r),this.addNextAttackEvent(s),t.isPlayer||this.simResult.updateTimeSpentAlive(s.hrid,!0,this.simulationTime)}}processAbilityPromoteEffect(t,e,a){let i=["/monsters/enchanted_rook","/monsters/enchanted_knight","/monsters/enchanted_bishop"],s=Math.floor(Math.random()*i.length);return new I(i[s],t.difficultyTier)}processAbilitySpendHpEffect(t,e,a){if(a.targetType!="self")throw new Error("Unsupported target type for spend hp ability effect: "+e.hrid);let i=E.processSpendHp(t,a);this.simResult.addHitpointsSpent(t,e.hrid,i)}},ct=Ae;var Nt=A("itemDetailMap");var Ee=class n{constructor(t,e=null){this.hrid=t;let a=Nt[this.hrid];if(!a)throw new Error("No consumable found for hrid: "+this.hrid);if(this.cooldownDuration=a.consumableDetail.cooldownDuration,this.hitpointRestore=a.consumableDetail.hitpointRestore,this.manapointRestore=a.consumableDetail.manapointRestore,this.recoveryDuration=a.consumableDetail.recoveryDuration,this.catagoryHrid=a.categoryHrid,this.buffs=[],a.consumableDetail.buffs)for(let i of a.consumableDetail.buffs){let s=new F(i);this.buffs.push(s)}if(e)this.triggers=e;else{this.triggers=[];for(let i of a.consumableDetail.defaultCombatTriggers){let s=new ot(i.dependencyHrid,i.conditionHrid,i.comparatorHrid,i.value);this.triggers.push(s)}}this.lastUsed=Number.MIN_SAFE_INTEGER}static createFromDTO(t){let e=t.triggers.map(i=>ot.createFromDTO(i));return new n(t.hrid,e)}shouldTrigger(t,e,a,i,s){if(e.isStunned)return!1;let r;this.catagoryHrid.includes("food")?r=e.combatDetails.combatStats.foodHaste:r=e.combatDetails.combatStats.drinkConcentration;let o=this.cooldownDuration;if(r>0&&(o=o/(1+r)),this.lastUsed+o>t)return!1;if(this.triggers.length==0)return!0;let c=!0;for(let l of this.triggers)l.isActive(e,a,i,s,t)||(c=!1);return c}},xe=Ee;var $e=A("enhancementLevelTotalBonusMultiplierTable");var He=class n{constructor(t,e){this.hrid=t;let a=Nt[this.hrid];if(!a)throw new Error("No equipment found for hrid: "+this.hrid);this.gameItem=a,this.enhancementLevel=e}static createFromDTO(t){return new n(t.hrid,t.enhancementLevel)}getCombatStat(t){let e=$e[this.enhancementLevel];if(this.gameItem.equipmentDetail.combatStats[t]){let a=this.gameItem.equipmentDetail.combatEnhancementBonuses[t]||0;return this.gameItem.equipmentDetail.combatStats[t]+e*a}return 0}getCombatStyle(){return this.gameItem.equipmentDetail.combatStats.combatStyleHrids[0]}getDamageType(){return this.gameItem.equipmentDetail.combatStats.damageType}getPrimaryTraining(){return this.gameItem.equipmentDetail.combatStats.primaryTraining}getFocusTraining(){return this.gameItem.equipmentDetail.combatStats.focusTraining}},je=He;var Ze=A("houseRoomDetailMap");var Re=class{constructor(t,e){this.hrid=t,this.level=e;let a=Ze[this.hrid];if(!a)throw new Error("No house room found for hrid: "+this.hrid);if(this.buffs=[],a.actionBuffs)for(let i of a.actionBuffs){let s=new F(i,e);this.buffs.push(s)}if(a.globalBuffs)for(let i of a.globalBuffs){let s=new F(i,e);this.buffs.push(s)}}},Ye=Re;var Xe=A("achievementTierDetailMap");var Je=A("achievementDetailMap");var Me=class{constructor(t){this.achievements=t,this.buffs=[];for(let e of Object.values(Xe)){let a=!0,i=Object.values(Je).filter(s=>s.tierHrid==e.hrid);for(let s of Object.values(i))if(!this.achievements[s.hrid]||this.achievements[s.hrid]==!1){a=!1;break}if(a){let s=new F(e.buff);this.buffs.push(s)}}}},ta=Me;var Be=class n extends Pt{constructor(){super();f(this,"equipment",{"/equipment_types/head":null,"/equipment_types/body":null,"/equipment_types/legs":null,"/equipment_types/feet":null,"/equipment_types/hands":null,"/equipment_types/main_hand":null,"/equipment_types/two_hand":null,"/equipment_types/off_hand":null,"/equipment_types/pouch":null,"/equipment_types/back":null});this.isPlayer=!0,this.hrid="player"}static createFromDTO(e){let a=new n;a.staminaLevel=e.staminaLevel,a.intelligenceLevel=e.intelligenceLevel,a.attackLevel=e.attackLevel,a.meleeLevel=e.meleeLevel,a.defenseLevel=e.defenseLevel,a.rangedLevel=e.rangedLevel,a.magicLevel=e.magicLevel,a.hrid=e.hrid;for(let[i,s]of Object.entries(e.equipment))a.equipment[i]=s?je.createFromDTO(s):null;return a.food=e.food.map(i=>i?xe.createFromDTO(i):null),a.drinks=e.drinks.map(i=>i?xe.createFromDTO(i):null),a.abilities=e.abilities.map(i=>i?Y.createFromDTO(i):null),Object.entries(e.houseRooms).forEach(i=>{i[1]>0&&a.houseRooms.push(new Ye(i[0],i[1]))}),a.achievements=new ta(e.achievements),a.debuffOnLevelGap=e.debuffOnLevelGap,a}updateCombatDetails(){this.equipment["/equipment_types/main_hand"]?(this.combatDetails.combatStats.combatStyleHrid=this.equipment["/equipment_types/main_hand"].getCombatStyle(),this.combatDetails.combatStats.damageType=this.equipment["/equipment_types/main_hand"].getDamageType(),this.combatDetails.combatStats.attackInterval=this.equipment["/equipment_types/main_hand"].getCombatStat("attackInterval"),this.combatDetails.combatStats.primaryTraining=this.equipment["/equipment_types/main_hand"].getPrimaryTraining()):this.equipment["/equipment_types/two_hand"]?(this.combatDetails.combatStats.combatStyleHrid=this.equipment["/equipment_types/two_hand"].getCombatStyle(),this.combatDetails.combatStats.damageType=this.equipment["/equipment_types/two_hand"].getDamageType(),this.combatDetails.combatStats.attackInterval=this.equipment["/equipment_types/two_hand"].getCombatStat("attackInterval"),this.combatDetails.combatStats.primaryTraining=this.equipment["/equipment_types/two_hand"].getPrimaryTraining()):(this.combatDetails.combatStats.combatStyleHrid="/combat_styles/smash",this.combatDetails.combatStats.damageType="/damage_types/physical",this.combatDetails.combatStats.attackInterval=3e9,this.combatDetails.combatStats.primaryTraining="/skills/melee"),this.equipment["/equipment_types/charm"]?this.combatDetails.combatStats.focusTraining=this.equipment["/equipment_types/charm"].getFocusTraining():this.combatDetails.combatStats.focusTraining="",["stabAccuracy","slashAccuracy","smashAccuracy","rangedAccuracy","magicAccuracy","stabDamage","slashDamage","smashDamage","rangedDamage","magicDamage","defensiveDamage","taskDamage","physicalAmplify","waterAmplify","natureAmplify","fireAmplify","healingAmplify","stabEvasion","slashEvasion","smashEvasion","rangedEvasion","magicEvasion","armor","waterResistance","natureResistance","fireResistance","maxHitpoints","maxManapoints","lifeSteal","hpRegenPer10","mpRegenPer10","physicalThorns","elementalThorns","combatDropRate","combatRareFind","combatDropQuantity","combatExperience","criticalRate","criticalDamage","armorPenetration","waterPenetration","naturePenetration","firePenetration","abilityHaste","tenacity","manaLeech","castSpeed","threat","parry","mayhem","pierce","curse","fury","weaken","ripple","bloom","blaze","attackSpeed","foodHaste","drinkConcentration","autoAttackDamage","abilityDamage","staminaExperience","intelligenceExperience","attackExperience","defenseExperience","meleeExperience","rangedExperience","magicExperience","retaliation"].forEach(e=>{this.combatDetails.combatStats[e]=Object.values(this.equipment).filter(a=>a!=null).map(a=>a.getCombatStat(e)).reduce((a,i)=>a+i,0)}),this.equipment["/equipment_types/pouch"]?(this.combatDetails.combatStats.foodSlots=1+this.equipment["/equipment_types/pouch"].getCombatStat("foodSlots"),this.combatDetails.combatStats.drinkSlots=1+this.equipment["/equipment_types/pouch"].getCombatStat("drinkSlots")):(this.combatDetails.combatStats.foodSlots=1,this.combatDetails.combatStats.drinkSlots=1),super.updateCombatDetails()}},mt=Be;var ea=A("actionDetailMap");var ke=class{constructor(t,e){this.hrid=t,this.difficultyTier=e;let a=ea[this.hrid];this.monsterSpawnInfo=a.combatZoneInfo.fightInfo,this.dungeonSpawnInfo=a.combatZoneInfo.dungeonInfo,this.encountersKilled=1,this.monsterSpawnInfo.battlesPerBoss=10,this.buffs=a.buffs,this.isDungeon=a.combatZoneInfo.isDungeon,this.dungeonsCompleted=0,this.dungeonsFailed=0,this.finalWave=!1}getRandomEncounter(){if(this.monsterSpawnInfo.bossSpawns&&this.encountersKilled==this.monsterSpawnInfo.battlesPerBoss)return this.encountersKilled=1,this.monsterSpawnInfo.bossSpawns.map(i=>new I(i.combatMonsterHrid,i.difficultyTier+this.difficultyTier));let t=this.monsterSpawnInfo.randomSpawnInfo.spawns.reduce((i,s)=>i+s.rate,0),e=[],a=0;t:for(let i=0;i<this.monsterSpawnInfo.randomSpawnInfo.maxSpawnCount;i++){let s=t*Math.random(),r=0;for(let o of this.monsterSpawnInfo.randomSpawnInfo.spawns)if(r+=o.rate,s<=r){if(a+=o.strength,a<=this.monsterSpawnInfo.randomSpawnInfo.maxTotalStrength)e.push({hrid:o.combatMonsterHrid,difficultyTier:o.difficultyTier});else break t;break}}return this.encountersKilled++,e.map(i=>new I(i.hrid,i.difficultyTier+this.difficultyTier))}failWave(){this.dungeonsFailed++,this.encountersKilled=1}getNextWave(){if(this.encountersKilled>this.dungeonSpawnInfo.maxWaves&&(this.dungeonsCompleted++,this.encountersKilled=1),this.dungeonSpawnInfo.fixedSpawnsMap.hasOwnProperty(this.encountersKilled.toString())){let t=this.dungeonSpawnInfo.fixedSpawnsMap[this.encountersKilled.toString()];return this.encountersKilled++,t.map(e=>new I(e.combatMonsterHrid,e.difficultyTier+this.difficultyTier))}else{let t={},e=Object.keys(this.dungeonSpawnInfo.randomSpawnInfoMap).map(Number).sort((r,o)=>r-o);if(this.encountersKilled>e[e.length-1])t=this.dungeonSpawnInfo.randomSpawnInfoMap[e[e.length-1]];else for(let r=0;r<e.length-1;r++)if(this.encountersKilled>=e[r]&&this.encountersKilled<=e[r+1]){t=this.dungeonSpawnInfo.randomSpawnInfoMap[e[r]];break}let a=t.spawns.reduce((r,o)=>r+o.rate,0),i=[],s=0;t:for(let r=0;r<t.maxSpawnCount;r++){let o=a*Math.random(),c=0;for(let l of t.spawns)if(c+=l.rate,o<=c){if(s+=l.strength,s<=t.maxTotalStrength)i.push({hrid:l.combatMonsterHrid,difficultyTier:l.difficultyTier});else break t;break}}return this.encountersKilled++,i.map(r=>new I(r.hrid,r.difficultyTier+this.difficultyTier))}}},aa=ke;var ia=A("labyrinthCrateDetailMap");var Ce=class{constructor(t,e,a=[]){if(this.monsterHrid=t,this.roomLevel=e,this.buffs=[],a)for(let i of a)this.buffs=this.buffs.concat(ia[i]);this.attemptCount=0}getMonster(){return this.attemptCount++,[new I(this.monsterHrid,0,this.roomLevel)]}updateEnconterStartTime(t){this.enconterStartTime=t}checkTimeout(t){return t-this.enconterStartTime>120*1e9}},sa=Ce;var ra=2e3,_=null,vt=n=>!_?.player||n===_.player||n.hrid===_.player.hrid;function qt(n){let t=_.data.abilities;return t[n]||(t[n]={casts:0,blocked:0,enemiesAtCast:{},hits:0,hitDamage:0,kills:[],healed:0,overheal:0,heals:0,healSamples:[]})}function Aa(n){var t;return(t=_.data.consumables)[n]||(t[n]={uses:0,restore:0,wasted:0})}var Ea=n=>(n||[]).filter(t=>t&&t.combatDetails.currentHitpoints>0).length,na=!1;function xa(){if(na)return;na=!0;let n=ct.prototype,t=n.canUseAbility;n.canUseAbility=function(c,l,m){let h=t.call(this,c,l,m);return _&&!h&&m&&c.isPlayer&&vt(c)&&c.combatDetails.currentHitpoints>0&&c.combatDetails.currentManapoints<l.manaCost&&qt(l.hrid).blocked++,h};let e=n.tryUseAbility;n.tryUseAbility=function(c,l){if(!_||!c.isPlayer||!vt(c))return e.call(this,c,l);let m=c.combatDetails.currentManapoints,h=Ea(this.enemies);_.casting=l.hrid;try{let p=e.call(this,c,l);if(p||c.combatDetails.currentManapoints<m){let u=qt(l.hrid);u.casts++,u.enemiesAtCast[h]=(u.enemiesAtCast[h]||0)+1}return p}finally{_.casting=null}};let a=n.startNewEncounter;n.startNewEncounter=function(...c){let l=a.apply(this,c);return _&&(_.data.maxEnemies=Math.max(_.data.maxEnemies,(this.enemies||[]).length)),l};let i=n.tryUseConsumable;n.tryUseConsumable=function(c,l){if(!_||!c.isPlayer||!vt(c)||c.combatDetails.currentHitpoints<=0)return i.call(this,c,l);let m=c.combatDetails,h=m.maxHitpoints-m.currentHitpoints,p=m.maxManapoints-m.currentManapoints,u=i.call(this,c,l);if(u){let b=Aa(l.hrid);b.uses++;let d=l.hitpointRestore||0,g=l.manapointRestore||0;b.restore+=d+g,b.wasted+=Math.max(0,d-h)+Math.max(0,g-p)}return u};let s=E.processAttack;E.processAttack=function(c,l,m=null){if(!_||!_.casting||!m||!c.isPlayer||!vt(c)||l.isPlayer)return s.call(this,c,l,m);let h=l.combatDetails.currentHitpoints,p=s.call(this,c,l,m);if(p.didHit){let u=qt(_.casting);l.combatDetails.currentHitpoints<=0?u.kills.length<ra&&u.kills.push(h):(u.hits++,u.hitDamage+=p.damageDone)}return p};let r=rt.prototype.addDeath;rt.prototype.addDeath=function(c){if(_&&c===_.player){let l=_.simulator.simulationTime;_.data.deaths++,(c.food||[]).some(m=>m&&m.hitpointRestore>0&&m.lastUsed+m.cooldownDuration>l)&&_.data.deathsFoodWaiting++}return r.call(this,c)};let o=E.processHeal;E.processHeal=function(c,l,m){if(!_||!_.casting||!c.isPlayer||!vt(c))return o.call(this,c,l,m);let h=m.combatDetails.maxHitpoints-m.combatDetails.currentHitpoints,p=o.call(this,c,l,m),u=qt(_.casting);return u.heals++,u.healed+=p,p<h?u.healSamples.length<ra&&u.healSamples.push(p):u.overheal++,p}}async function Ft(n,t,e){xa();let a={abilities:{},consumables:{},maxEnemies:0,deaths:0,deathsFoodWaiting:0};_={simulator:n,player:t,data:a,casting:null};try{return[await e(),a]}finally{_=null}}function oa(n){var e,a;let t={abilities:{},consumables:{},maxEnemies:0,deaths:0,deathsFoodWaiting:0,hours:0};for(let i of n.filter(Boolean)){t.maxEnemies=Math.max(t.maxEnemies,i.maxEnemies),t.deaths+=i.deaths,t.deathsFoodWaiting+=i.deathsFoodWaiting,t.hours+=i.hours;for(let[s,r]of Object.entries(i.abilities)){let o=(e=t.abilities)[s]||(e[s]={casts:0,blocked:0,enemiesAtCast:{},hits:0,hitDamage:0,kills:[],healed:0,overheal:0,heals:0,healSamples:[]});for(let c of["casts","blocked","hits","hitDamage","healed","overheal","heals"])o[c]+=r[c];for(let[c,l]of Object.entries(r.enemiesAtCast))o.enemiesAtCast[c]=(o.enemiesAtCast[c]||0)+l;o.kills.push(...r.kills),o.healSamples.push(...r.healSamples)}for(let[s,r]of Object.entries(i.consumables)){let o=(a=t.consumables)[s]||(a[s]={uses:0,restore:0,wasted:0});for(let c of["uses","restore","wasted"])o[c]+=r[c]}}return t}var Le=36e11,Ha=12e10;function Pe(n){let t=n|0;return function(){t=t+1831565813|0;let e=Math.imul(t^t>>>15,1|t);return e=e+Math.imul(e^e>>>7,61|e)^e,((e^e>>>14)>>>0)/4294967296}}function Oe(n,t){let e={};for(let[a,i]of Object.entries(n||{}))e[a]=i/t;return e}async function ca(n){let t=Math.random;Math.random=Pe(n.seed);try{let e=new aa(n.zoneHrid,n.tier),a=mt.createFromDTO(structuredClone(n.player));a.zoneBuffs=e.buffs||[],a.extraBuffs=n.extraBuffs||[];let i=Math.max(1,Math.floor(n.partySize||1)),s=[a];for(let d=2;d<=i;d++){let g=mt.createFromDTO({...structuredClone(n.player),hrid:"player"+d});g.zoneBuffs=a.zoneBuffs,g.extraBuffs=a.extraBuffs,s.push(g)}for(let d of n.mates||[]){let g=mt.createFromDTO({...structuredClone(d.player),hrid:"player"+(s.length+1)});g.zoneBuffs=a.zoneBuffs,g.extraBuffs=d.extraBuffs||[],s.push(g)}let r=new ct(s,e,null,{}),o=n.mates?.length?ma(r,a):null,c=()=>r.simulate(n.hours*Le),[l,m]=n.telemetry?await Ft(r,a,c):[await c(),null],h=l.simulatedTime/Le,p=s.length,u={};for(let[d,g]of Object.entries(l.deaths))/^player\\d+$/.test(d)||(u[d]=g/h/p);let b=Oe(l.experienceGained.player1,h);return{hours:h,xp:b,xpTotal:Object.values(b).reduce((d,g)=>d+g,0),deaths:(l.deaths.player1||0)/h,...p>1?{partySize:p}:{},...o?{healing:o.total/h,partyDeaths:s.reduce((d,g)=>d+(l.deaths[g.hrid]||0),0)/h,partyXp:s.reduce((d,g)=>d+Object.values(l.experienceGained[g.hrid]||{}).reduce((S,P)=>S+P,0),0)/h}:{},encounters:l.encounters/h,kills:u,consumables:Oe(l.consumablesUsed.player1,h),manaUsed:Oe(l.manaUsed?.player1,h),dropRateMultiplier:l.dropRateMultiplier.player1??1,rareFindMultiplier:l.rareFindMultiplier.player1??1,combatDropQuantity:l.combatDropQuantity.player1??0,...m?{telemetry:{...m,hours:h}}:{}}}finally{Math.random=t}}function ma(n,t){let e={total:0},a=()=>{let i=0;for(let[s,r]of Object.entries(n.simResult.hitpointsGained||{}))if(!(!/^player\\d+$/.test(s)||s===t.hrid))for(let o of Object.values(r))i+=o;return i};for(let i of["processAbilityHealEffect","processAbilityReviveEffect"]){let s=n[i].bind(n);n[i]=(r,...o)=>{if(r!==t)return s(r,...o);let c=a(),l=s(r,...o);return e.total+=a()-c,l}}return e}async function ha(n){let t=Math.random;Math.random=Pe(n.seed);try{let e=new sa(n.monsterHrid,n.roomLevel,[]),a=mt.createFromDTO(structuredClone(n.player));a.zoneBuffs=[],a.extraBuffs=n.extraBuffs||[];let i=new ct([a],null,e,{}),s={attempts:0,wins:0,deaths:0,timeouts:0,winSeconds:[]},r=null,o=()=>{if(!r)return;let S=i.simResult.deaths;(S[n.monsterHrid]||0)>r.kills?(s.wins++,s.winSeconds.push((i.simulationTime-r.start)/1e9)):(S.player1||0)>r.died?s.deaths++:s.timeouts++,s.attempts++,r=null},c=e.getMonster.bind(e);e.getMonster=()=>{o();let S=i.simResult.deaths;return r={start:i.simulationTime,kills:S[n.monsterHrid]||0,died:S.player1||0},c()};let l=i.processEvent.bind(i);i.processEvent=async S=>{await l(S),s.attempts>=n.attempts&&(i.simulationTime=1/0)};let m=0,h=async()=>{await i.simulate((n.attempts+1)*Ha),m=r?.start??i.simulationTime},[,p]=n.telemetry?await Ft(i,a,h):[await h(),null];s.winSeconds.sort((S,P)=>S-P);let u=S=>s.winSeconds.length?s.winSeconds[Math.min(s.winSeconds.length-1,Math.floor(S*s.winSeconds.length))]:null,{winSeconds:b,...d}=s,g=Number.isFinite(m)?m/Le:0;return{...d,medianWinSeconds:u(.5),slowWinSeconds:u(.9),...p?{telemetry:{...p,maxEnemies:Math.max(1,p.maxEnemies),hours:g}}:{}}}finally{Math.random=t}}var la=3600,Ra=21,Ma=["hp_regen","mp_regen"].map(n=>({uniqueHrid:"/buff_uniques/guild_trial_"+n,typeHrid:"/buff_types/"+n,ratioBoost:0,ratioBoostLevelBonus:0,flatBoost:.03,flatBoostLevelBonus:0,startTime:"0001-01-01T00:00:00Z",duration:0}));function Ba(n,t){return n.map((e,a)=>{let i=`${e}#trial${t}#${a}`;if(!X[i]){let s=structuredClone(X[e]);if(!s)throw new Error("No trial monster "+e);let r=s.combatDetails.combatStats;r.maxHitpointsRatio=(1+(r.maxHitpointsRatio||0))*(1+.01*t)-1,r.attackSpeed=(r.attackSpeed||0)+.02*t,r.castSpeed=(r.castSpeed||0)+.02*t,r.abilityHaste=(r.abilityHaste||0)+2*t,s.hrid=i,s.dropTable=[],s.rareDropTable=[],X[i]=s}return i})}var Ie=class{constructor(t,e,a){this.monsters=t,this.level=e,this.budgetNs=a,this.attemptCount=0}getMonster(){return this.attemptCount++,this.monsters.map(t=>new I(t,0,this.level))}updateEnconterStartTime(t){this.start=t}checkTimeout(t){return t-this.start>this.budgetNs}},ka=n=>({...structuredClone(n),food:(n.food||[]).map(()=>null),drinks:(n.drinks||[]).map(()=>null)});async function Ca(n,t,e,a,i){let s=(w,H,U)=>{let B=mt.createFromDTO({...ka(w),hrid:H});return B.zoneBuffs=[],B.extraBuffs=[...U||[],...Ma],B},r=s(n.player,"player1",n.extraBuffs),o=[r,...(n.mates||[]).map((w,H)=>s(w.player,"player"+(H+2),w.extraBuffs))],c=new Ie(t,e,a),l=new ct(o,null,c,{}),m=ma(l,r),h=null,p=null,u=null,b=c.getMonster.bind(c);c.getMonster=()=>h?(p=l.simulationTime,u=h.map(w=>Math.max(0,w.combatDetails.currentHitpoints)),l.simulationTime=1/0,t.map(w=>new I(w,0,e))):(h=b(),h);let d=l.processEvent.bind(l);l.processEvent=async w=>{p===null&&(await d(w),p!==null&&(l.simulationTime=1/0))};let g=()=>l.simulate(a+1e10),[,S]=i?await Ft(l,r,g):[await g(),null],P=(u||h.map(w=>Math.max(0,w.combatDetails.currentHitpoints))).reduce((w,H)=>w+H,0),$=h.reduce((w,H)=>w+H.combatDetails.maxHitpoints,0),j=(p??a)/1e9,Z=o.reduce((w,H)=>w+(l.simResult.deaths[H.hrid]||0),0);return{won:P<=0,progress:$>0?1-P/$:0,seconds:j,healing:m.total,deaths:Z,youDied:(l.simResult.deaths.player1||0)>0,telemetry:S?{...S,hours:j/3600}:null}}async function ua(n){let t=Math.random;Math.random=Pe(n.seed);try{let e=n.trial.participants||1+(n.mates||[]).length,a=Ba(n.trial.monsters,e),i=(n.trial.seconds||la)*1e9,s=1,r=null,o=0,c=0,l=0,m=0,h=[];for(;s<=Ra&&i>0&&(r=await Ca(n,a,100+10*(s-1),i,n.telemetry),l++,i-=r.seconds*1e9,o+=r.healing,c+=r.deaths,m+=r.youDied?1:0,r.telemetry&&h.push(r.telemetry),!!r.won);)s++;let p=s-1,u=r&&!r.won?r.progress:0,b=(p>0?400+200*(p-1):0)+.5*u*(p>0?200:400),d=(n.trial.seconds||la)-i/1e9;return{trial:{cleared:p,progress:u,score:p+u,points:b,seconds:d,fights:l,healing:o,deaths:c,youDied:m/Math.max(1,l)},hours:d/3600,xp:{},xpTotal:0,deaths:m/Math.max(1,l),encounters:0,kills:{},consumables:{},manaUsed:{},dropRateMultiplier:1,rareFindMultiplier:1,combatDropQuantity:0,healing:o,...n.telemetry?{telemetry:oa(h)}:{}}}finally{Math.random=t}}self.onmessage=async n=>{let t=n.data;if(t.type==="init"){Ue(t.data),self.postMessage({type:"ready"});return}if(t.type==="sim")try{let e=t.job.trial?await ua(t.job):t.job.monsterHrid?await ha(t.job):await ca(t.job);self.postMessage({type:"result",id:t.id,result:e})}catch(e){self.postMessage({type:"error",id:t.id,error:String(e?.stack||e)})}};})();\n';
 
   // src/game-state.js
   var INTERESTING = new RegExp(
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.128.2" : "dev";
+  var VERSION = true ? "0.129.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7064,6 +7064,14 @@ i.mwia-history-bid { background: #7ee2b0; }
           }
         }
       }
+      if (kinds.includes("revive:deadAlly")) {
+        const now2 = valueOf(was, ALLIES, C("number_of_dead_units"), GTE) ?? 1;
+        const base = was.filter((t5) => t5.conditionHrid !== C("number_of_dead_units"));
+        for (const value of [1, 2, 3, 5]) {
+          if (value === now2) continue;
+          add2("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("number_of_dead_units"), comparatorHrid: GTE, value }], "revive-wait", { to: value, from: now2 });
+        }
+      }
       if (kinds.includes("heal:self") && healable) {
         const typical = median2(s4.healSamples) ?? (s4.heals ? s4.healed / s4.heals : null);
         if (typical >= 2) {
@@ -7150,10 +7158,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     return settings2?.countLevels && result.levels !== null && result.levels !== void 0 ? result.levels : result.xpTotal;
   }
   var isHealer = (settings2) => settings2?.role === "healer";
+  var isTrial = (settings2) => settings2?.role === "trial";
+  var MIN_TRIAL_REF = 1e-3;
   var MIN_HEAL_REF = 100;
   function makeGoal(settings2, reference) {
     return {
       ...isHealer(settings2) ? { healer: true, healRef: Math.max(MIN_HEAL_REF, reference.healing || 0) } : {},
+      ...isTrial(settings2) ? { trial: true, trialRef: Math.max(MIN_TRIAL_REF, reference.trial || 0) } : {},
       countLevels: !!settings2.countLevels,
       gold: Math.min(1, Math.max(0, Number(settings2.goldWeight) || 0)),
       xpRef: Math.max(settings2.countLevels ? 1e-6 : 1, reference.xp),
@@ -7162,6 +7173,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function score(result, goal) {
     if (goal.healer) return (result.healing || 0) / goal.healRef;
+    if (goal.trial) return (result.trial?.score || 0) / goal.trialRef;
     return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
   }
   function zoneGoal(zoneResults, settings2) {
@@ -7198,7 +7210,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       kills: meanMap((r2) => r2.kills),
       consumables: meanMap((r2) => r2.consumables),
       manaUsed: meanMap((r2) => r2.manaUsed),
-      ...results[0].healing !== void 0 ? { healing: mean((r2) => r2.healing || 0), partyDeaths: mean((r2) => r2.partyDeaths || 0), partyXp: mean((r2) => r2.partyXp || 0) } : {}
+      ...results[0].healing !== void 0 ? { healing: mean((r2) => r2.healing || 0), partyDeaths: mean((r2) => r2.partyDeaths || 0), partyXp: mean((r2) => r2.partyXp || 0) } : {},
+      ...results[0].trial ? { trial: Object.fromEntries(Object.keys(results[0].trial).map((k) => [k, mean((r2) => r2.trial?.[k] || 0)])) } : {}
     };
   }
   var ENEMY_RESPAWN_SECONDS = 3;
@@ -7224,7 +7237,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const item of items) {
       const player = toDTO(item.profile, data);
       for (const seed of item.seeds) {
-        const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours: hours2, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {} };
+        const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours: hours2, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {}, ...zone.trial ? { trial: zone.trial } : {} };
         jobs2.push(item.telemetry ? { ...job, telemetry: true } : job);
       }
     }
@@ -7653,7 +7666,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   function triggerCandidates(profile, telemetry, only = null) {
     const data = getClientData();
     const slots = slotCounts(profile, data);
-    const changes = triggerChanges(profile, battleAbilityOrder(profile, data), telemetry, data, { food: profile.food.slice(0, slots.food), only });
+    const battle = [...battleAbilityOrder(profile, data), ...slots.special && profile.abilities[0] ? [profile.abilities[0]] : []];
+    const changes = triggerChanges(profile, battle, telemetry, data, { food: profile.food.slice(0, slots.food), only });
     return changes.map((change) => ({ change, profile: withTriggers(profile, change) }));
   }
   function withTriggers(profile, change) {
@@ -7666,12 +7680,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCREEN_BELOW = 0.02;
   var NOT_SCREENED = /* @__PURE__ */ new Set(["skillLevel"]);
   function screenGoals(base, settings2) {
-    if (isHealer(settings2)) return [makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing })];
+    if (isHealer(settings2) || isTrial(settings2)) return [makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.score })];
     const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
     if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
     return ends.map((end) => {
       const s4 = { ...settings2, ...end };
-      return makeGoal(s4, { xp: xpValue(base, s4), gold: base.loot, healing: base.healing });
+      return makeGoal(s4, { xp: xpValue(base, s4), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     });
   }
   function ruledOut(run, baseRuns, goals) {
@@ -7706,7 +7720,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const budget = settings2.budget;
     const all = settings2.scope !== "abilities";
     const seeds = (n8) => Array.from({ length: n8 }, (_, i) => i);
-    const keep4 = settings2.keep || (() => true);
+    const keep4 = isTrial(settings2) ? (c4) => !["food", "drinks"].includes(c4.kind) && (settings2.keep || (() => true))(c4) : settings2.keep || (() => true);
     const candidates = [
       ...all ? gearCandidates(profile, settings2) : [],
       ...abilityCandidates(profile, budget),
@@ -7737,7 +7751,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       hours: settings2.hours,
       seedsPerRound: settings2.seeds,
       scope: all ? "all" : "abilities",
-      role: isHealer(settings2) ? "healer" : "damage",
+      role: isHealer(settings2) ? "healer" : isTrial(settings2) ? "trial" : "damage",
       emptyAbilitySlots,
       starter: settings2.starter || null,
       baseProfile: profile,
@@ -7819,7 +7833,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function rateUpgrades(raw, settings2) {
     settings2 = forRole(raw, settings2);
     const { base } = raw;
-    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing });
+    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     const baseScore = score(base, goal);
     const baseScores = raw.baseRuns.map((r2) => score(r2, goal));
     const used = (c4) => c4.remove || !["food", "drinks"].includes(c4.kind) || (c4.result.consumables[c4.hrid] || 0) > 0.01;
@@ -8064,7 +8078,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings2.hours, (done2) => onProgress?.(done2, planned));
     const base = summarize3(baseRuns, zone.tier, profile);
-    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing });
+    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.score });
     const scored = [...without2, ...removals].map((c4, i) => ({ ...c4, score: score(summarize3(stepOne[i], zone.tier, c4.profile), goal), runs: stepOne[i] }));
     const weakest = (pick3) => scored.filter(pick3).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c4) => c4.kind === "ability");
@@ -9979,7 +9993,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/synced-prefs.js
   var SHADOW_KEY = "mwia-prefs-synced";
   var LOCAL_SETTINGS = /* @__PURE__ */ new Set(["skillingSkill", "accuracy", "labyFloor"]);
-  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan" };
+  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration" };
   var s3 = { settings: null, listeners: /* @__PURE__ */ new Set(), applied: /* @__PURE__ */ new Set(), status: { linked: false, at: null, error: "" } };
   var readJson3 = (key3) => {
     try {
@@ -10026,6 +10040,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     out.invSort = readString(STORED.invSort) || "bid";
     const shrines = readJson3(STORED.shrinePlan);
     out.shrinePlan = shrines && typeof shrines === "object" && !Array.isArray(shrines) ? shrines : {};
+    const fit = readJson3(STORED.trialCalibration);
+    out.trialCalibration = fit && typeof fit === "object" ? fit : null;
     return out;
   }
   var shadow = () => {
@@ -14405,460 +14421,6 @@ i.mwia-history-bid { background: #7ee2b0; }
     else e.open.delete(key3);
   }
 
-  // src/plan-costs-ui.js
-  var RECOMPUTE_MS = 3e3;
-  var RETRY_MS = 3e4;
-  var ROW_TIP = "Market cost of the materials you would buy (lowest ask), after what is in your inventory. One step: make it from bought ingredients. Full chain: make everything that has a recipe, buy only raw materials. This row is counted on its own, so inventory shared with other rows counts here too. Artisan Tea is not counted.";
-  var TOTAL_TIP = "Market cost of the materials to buy for the whole plan (lowest ask), after what is in your inventory. Your choices is what the plan train lists as missing materials. Coins for the upgrade itself and Artisan Tea are not counted.";
-  var c = { loading: false, triedAt: 0, priceError: null, signature: "", at: 0 };
-  function costText(cost) {
-    if (!cost) return null;
-    let text = shortCoins(cost.coins);
-    if (cost.unpriced.length) text += " + ?";
-    return text;
-  }
-  function costLine(options) {
-    const priced = options.filter((option) => option.cost && !option.cost.unpriced.length);
-    const best = priced.length > 1 ? Math.min(...priced.map((option) => option.cost.coins)) : null;
-    const unpriced = [...new Set(options.flatMap((option) => option.cost?.unpriced || []))];
-    const parts = options.filter((option) => option.cost).map((option) => {
-      const cheapest = best !== null && !option.cost.unpriced.length && option.cost.coins === best;
-      return `<span class="${cheapest ? "mwia-plan-cost-best" : ""}">${esc(option.label)} ${costText(option.cost)}</span>`;
-    });
-    let html = parts.join(" \xB7 ");
-    if (unpriced.length) html += ` <span class="mwia-dim">(no price: ${esc(unpriced.join(", "))})</span>`;
-    return html;
-  }
-  function place(html, existing, create) {
-    const element = existing || create();
-    if (element.dataset.html !== html) {
-      element.dataset.html = html;
-      element.innerHTML = html;
-    }
-  }
-  function costElement(className, tip2) {
-    const element = document.createElement("div");
-    element.className = className;
-    element.title = tip2;
-    element.addEventListener("click", (event) => event.preventDefault());
-    enableTapTips(element);
-    return element;
-  }
-  function shownRequired(summary2) {
-    const text = summary2.querySelector(".planning-step-count")?.textContent || summary2.textContent;
-    const match = text.match(/Required\s*([\d.,]+\s*[kmb]?)/i);
-    return match ? parseCoins(match[1].replace(/\s+/g, "")) : null;
-  }
-  function showPlanCosts(win2) {
-    const steps = document.querySelectorAll(".planning-step");
-    if (!steps.length) return;
-    if (!state.character) return;
-    const data = getClientData();
-    if (!data || pricesAge() === null && !c.priceError) {
-      if (!c.loading && Date.now() - c.triedAt > RETRY_MS) {
-        c.loading = true;
-        c.triedAt = Date.now();
-        Promise.all([data || loadClientData(win2), loadPrices()]).then(() => {
-          c.priceError = null;
-        }).catch((error) => {
-          c.priceError = error.message;
-        }).finally(() => {
-          c.loading = false;
-          c.at = 0;
-          if (getClientData()) showPlanCosts(win2);
-        });
-      }
-      return;
-    }
-    const plan2 = readPlanningTab(document, data);
-    const signature3 = JSON.stringify([plan2.goals, [...plan2.policies], pricesAge() !== null && Date.now() - pricesAge()]);
-    const fresh = signature3 === c.signature && Date.now() - c.at < RECOMPUTE_MS;
-    const missing = [...steps].some((step2) => !step2.querySelector(".mwia-plan-cost")) || document.querySelector(".planning-calculate-bar") && !document.querySelector(".mwia-plan-costs");
-    if (fresh && !missing) return;
-    c.signature = signature3;
-    c.at = Date.now();
-    const owned = inventoryCounts(state.items);
-    const houseLevels2 = {};
-    for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels2[room.houseRoomHrid] = room.level;
-    const price = (hrid) => askPrice(hrid);
-    let totalHtml;
-    let wanted = /* @__PURE__ */ new Map();
-    if (c.priceError) totalHtml = `Material cost: ${esc(c.priceError)}`;
-    else if (!plan2.goals.length) totalHtml = "Material cost: no active goals.";
-    else {
-      const totals2 = planCosts(plan2, data, { owned, houseLevels: houseLevels2, price });
-      wanted = totals2.wanted;
-      totalHtml = "<b>Materials to buy:</b> " + costLine([
-        { label: "your choices", cost: totals2.current },
-        { label: "all Buy", cost: totals2.buy },
-        { label: "all One step", cost: totals2.single },
-        { label: "all Full chain", cost: totals2.chain }
-      ]);
-    }
-    for (const stage of document.querySelectorAll(".planning-stage")) {
-      const bar = stage.querySelector(".planning-calculate-bar");
-      if (!bar) continue;
-      place(totalHtml, stage.querySelector(".mwia-plan-costs"), () => {
-        const element = costElement("mwia-plan-costs", TOTAL_TIP);
-        bar.before(element);
-        return element;
-      });
-    }
-    const byName = new Map(Object.values(data.itemDetailMap).map((item) => [item.name, item.hrid]));
-    for (const step2 of steps) {
-      const summary2 = step2.querySelector(":scope > summary") || step2;
-      const use = summary2.querySelector(".planning-row-icon use");
-      const bare = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
-      const hrid = bare ? "/items/" + bare : byName.get(summary2.querySelector(".planning-step-name")?.textContent.trim());
-      const count4 = wanted.get(hrid) || shownRequired(summary2);
-      let html = "";
-      if (c.priceError || !hrid || !data.itemDetailMap[hrid]) html = "";
-      else if (!count4) html = '<span class="mwia-dim">Not needed with the current choices</span>';
-      else {
-        const costs = itemCosts(hrid, count4, data, { owned, price });
-        html = costLine([
-          { label: "Buy", cost: costs.buy },
-          { label: "One step", cost: costs.single },
-          { label: "Full chain", cost: costs.chain }
-        ]);
-      }
-      place(html, summary2.querySelector(".mwia-plan-cost"), () => {
-        const element = costElement("mwia-plan-cost", ROW_TIP);
-        const policySwitch = summary2.querySelector(".planning-policy-switch");
-        if (policySwitch) policySwitch.after(element);
-        else summary2.appendChild(element);
-        return element;
-      });
-    }
-  }
-
-  // src/train-ui.js
-  var STORE_PREFIX3 = "mwia-train:";
-  var LOW_KEY = "mwia-train-low";
-  var NOT_QUEUED_AFTER_MS = 4e3;
-  var t4 = {
-    win: null,
-    train: null,
-    // { title, stops, made, gather, index, shortages, covered, warnings }
-    root: null,
-    notice: null,
-    // { kind, text }
-    collapsed: false,
-    low: false,
-    // phones: panel at the bottom of the screen instead of the top
-    seenActionIds: /* @__PURE__ */ new Set(),
-    filled: /* @__PURE__ */ new WeakMap(),
-    // count input -> stop index it was filled for
-    queueClickTimer: null
-  };
-  var n5 = (value) => Math.ceil(value).toLocaleString("en-US");
-  var characterId3 = () => state.character?.character?.id ?? null;
-  var storeKey3 = () => STORE_PREFIX3 + (characterId3() ?? "unknown");
-  function save6() {
-    try {
-      if (t4.train) localStorage.setItem(storeKey3(), JSON.stringify(t4.train));
-      else localStorage.removeItem(storeKey3());
-    } catch {
-    }
-  }
-  function restore() {
-    try {
-      t4.train = JSON.parse(localStorage.getItem(storeKey3()) || "null");
-    } catch {
-      t4.train = null;
-    }
-  }
-  function rememberQueuedActions() {
-    for (const action of state.character?.characterActions || []) {
-      if (action.id !== void 0 && action.id !== null) t4.seenActionIds.add(action.id);
-    }
-  }
-  function currentStop() {
-    return t4.train?.stops[t4.train.index] || null;
-  }
-  function setNotice2(kind, text, diag = "") {
-    t4.notice = text ? { kind, text, diag } : null;
-    render2();
-  }
-  async function startFromPlanning() {
-    try {
-      const data = getClientData() || await loadClientData(t4.win);
-      const plan2 = readPlanningTab(document, data);
-      if (plan2.error) throw new Error(plan2.error);
-      await startTrain(plan2);
-    } catch (error) {
-      showStandaloneError(error.message);
-    }
-  }
-  var teasFor = () => null;
-  function setTrainTeas(fn) {
-    teasFor = fn;
-  }
-  async function startTrain(plan2) {
-    try {
-      const data = getClientData() || await loadClientData(t4.win);
-      if (!state.character) throw new Error("Character data not received yet. Reload the game page with the advisor installed.");
-      const houseLevels2 = {};
-      for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels2[room.houseRoomHrid] = room.level;
-      const skills = {};
-      for (const skill of state.character.characterSkills || []) skills[skill.skillHrid] = skill.level;
-      let yields = null;
-      try {
-        const who = skillingCharacter(state.character, state.items, data);
-        yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
-      } catch {
-      }
-      const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills, yields });
-      if (plan2.title) train.title = plan2.title;
-      t4.train = { ...train, made: train.stops, index: 0 };
-      t4.train.stops = trainStops(t4.train);
-      t4.collapsed = isNarrow();
-      t4.notice = null;
-      rememberQueuedActions();
-      save6();
-      render2();
-      if (train.stops.length) goToCurrent();
-    } catch (error) {
-      showStandaloneError(error.message);
-    }
-  }
-  function showStandaloneError(text) {
-    if (!t4.train) t4.train = { title: "Plan train", stops: [], index: 0, shortages: [], covered: [], warnings: [], failed: true };
-    setNotice2("bad", text);
-  }
-  async function goToCurrent() {
-    const stop = currentStop();
-    if (!stop) return;
-    const data = getClientData() || await loadClientData(t4.win);
-    const action = data.actionDetailMap[stop.actionHrid];
-    const opened2 = action && await openAction(t4.win, action, data);
-    if (currentStop() !== stop) return;
-    if (opened2) fillPanel();
-    else setNotice2("warn", `Could not open ${stop.actionName} automatically. Open it yourself (${cap2(stop.skill)}) and the count is filled in.`, action ? navDiagnostics() : `${stop.actionHrid} not in game data`);
-  }
-  function advance(step2 = 1) {
-    if (!t4.train) return;
-    clearTimeout(t4.queueClickTimer);
-    t4.train.index = Math.max(0, Math.min(t4.train.stops.length, t4.train.index + step2));
-    t4.notice = null;
-    save6();
-    render2();
-    if (currentStop()) goToCurrent();
-  }
-  function toggleGather(itemHrid) {
-    const item = t4.train?.gather?.find((candidate) => candidate.itemHrid === itemHrid);
-    if (!item) return;
-    item.on = !item.on;
-    const done2 = new Set(t4.train.stops.slice(0, t4.train.index).map((stop) => stop.actionHrid));
-    const all = trainStops(t4.train);
-    const passed = all.filter((stop) => done2.has(stop.actionHrid));
-    t4.train.stops = [...passed, ...all.filter((stop) => !done2.has(stop.actionHrid))];
-    t4.train.index = passed.length;
-    t4.notice = null;
-    save6();
-    render2();
-  }
-  function endTrain() {
-    clearTimeout(t4.queueClickTimer);
-    document.querySelectorAll(".mwia-train-target").forEach((node) => node.classList.remove("mwia-train-target"));
-    t4.train = null;
-    t4.notice = null;
-    save6();
-    render2();
-  }
-  function fillPanel() {
-    const stop = currentStop();
-    document.querySelectorAll(".mwia-train-target").forEach((node) => node.classList.remove("mwia-train-target"));
-    if (!stop) return;
-    const found = findActionPanel(stop.actionName);
-    if (!found) return;
-    if (t4.filled.get(found.input) !== t4.train.index) {
-      t4.filled.set(found.input, t4.train.index);
-      setReactInput(found.input, stop.count);
-    }
-    if (found.buttons) {
-      found.buttons.classList.add("mwia-train-target");
-      if (!found.buttons.dataset.mwiaTrain) {
-        found.buttons.dataset.mwiaTrain = "1";
-        found.buttons.addEventListener("click", onQueueButtonClick, true);
-      }
-    }
-  }
-  function onQueueButtonClick(event) {
-    if (!currentStop() || !event.target.closest?.("button")) return;
-    const index = t4.train.index;
-    clearTimeout(t4.queueClickTimer);
-    t4.queueClickTimer = setTimeout(() => {
-      if (t4.train?.index === index) {
-        setNotice2("warn", "Nothing reached the queue yet. If your action queue is full, wait for a free slot and click \u201CAdd to queue\u201D again \u2014 or press \u201CNext \u25B8\u201D to move on anyway.");
-      }
-    }, NOT_QUEUED_AFTER_MS);
-  }
-  function onGameMessage2(type, data) {
-    scheduleScan13();
-    if (type === "init_character_data") {
-      t4.seenActionIds = /* @__PURE__ */ new Set();
-      restore();
-      rememberQueuedActions();
-      render2();
-      return;
-    }
-    if (type !== "actions_updated") return;
-    const stop = currentStop();
-    let queued = false;
-    for (const action of data?.endCharacterActions || []) {
-      if (!action || action.id === void 0 || action.id === null || t4.seenActionIds.has(action.id)) continue;
-      t4.seenActionIds.add(action.id);
-      if (!action.isDone && stop && action.actionHrid === stop.actionHrid) queued = true;
-    }
-    if (queued) advance();
-  }
-  var cap2 = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-  function levelNote(stop) {
-    if (stop.level === null || stop.level >= stop.levelRequired) return "";
-    return ` <span class="mwia-bad" title="Your ${esc(cap2(stop.skill))} level is ${stop.level}">\u26A0 needs ${esc(cap2(stop.skill))} ${stop.levelRequired}</span>`;
-  }
-  function render2() {
-    if (!t4.root) return;
-    const train = t4.train;
-    t4.root.classList.toggle("mwia-hidden", !train);
-    t4.root.classList.toggle("mwia-train-low", t4.low);
-    if (!train) return;
-    const stop = currentStop();
-    const done2 = train.index >= train.stops.length && !train.failed;
-    const headline2 = done2 ? "All stops queued" : stop ? `${train.index + 1}/${train.stops.length} \xB7 ${esc(stop.actionName)} \xD7${n5(stop.count)}` : "";
-    let html = `<div class="mwia-train-head">
-        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t4.collapsed ? "\u25B8" : "\u25BE"}</button>
-        <b>\u{1F682} ${esc(train.title)}</b>
-        <button class="mwia-link mwia-narrow-only" data-train="move" title="Move to the ${t4.low ? "top" : "bottom"} of the screen">\u21C5</button>
-        <button class="mwia-link" data-train="end" title="End the train">\u2715</button>
-      </div>`;
-    if (headline2) html += `<div class="mwia-train-now">${headline2}</div>`;
-    if (t4.notice) html += `<div class="mwia-notice mwia-notice-${t4.notice.kind}">${esc(t4.notice.text)}${t4.notice.diag ? `<div class="mwia-notice-diag">${esc(t4.notice.diag)}</div>` : ""}</div>`;
-    if (stop && !train.failed) {
-      if (!t4.collapsed) html += `<p class="mwia-dim">Click the game's <b>Add to queue</b>; the next stop opens when the game confirms it.</p>`;
-      html += `<div class="mwia-train-buttons">
-            <button class="mwia-cart-btn" data-train="back" ${train.index === 0 ? "disabled" : ""}>\u25C2 Back</button>
-            <button class="mwia-cart-btn" data-train="open">Open stop</button>
-            <button class="mwia-cart-btn" data-train="next">Next \u25B8</button>
-          </div>`;
-    }
-    if (!t4.collapsed && !train.failed) {
-      if (done2) {
-        html += `<p>Everything is in the queue. When it has finished, ${/→/.test(train.title) ? "upgrade the house room" : "the goal items are ready"}.</p>`;
-      }
-      html += `<ol class="mwia-train-stops">${train.stops.map((s4, i) => `<li class="${i < train.index ? "mwia-train-done" : i === train.index ? "mwia-train-current" : ""}">
-                <span>${esc(s4.actionName)}</span> <span class="mwia-num"${s4.gather ? ` title="${n5(s4.count)} actions give about ${n5(s4.output)}; ${n5(s4.need)} needed"` : ""}>\xD7${n5(s4.count)}</span>
-                <span class="mwia-dim">${esc(cap2(s4.skill))}</span>${levelNote(s4)}${s4.gather && i >= train.index ? ` <button class="mwia-link" data-train="gather" data-item="${esc(s4.itemHrid)}" title="Buy ${esc(s4.name)} instead of gathering it">buy instead</button>` : ""}</li>`).join("")}</ol>`;
-      if (!train.stops.length) html += `<p>Nothing needs to be made \u2014 your inventory already covers the plan.</p>`;
-      if (train.covered.length) html += `<p class="mwia-dim">Already in inventory: ${esc(train.covered.join(", "))}</p>`;
-      const buyable = toBuy(train).filter((s4) => s4.itemHrid !== "/items/coin");
-      const coins13 = train.shortages.find((s4) => s4.itemHrid === "/items/coin");
-      const gatherable = new Map((train.gather || []).map((item) => [item.itemHrid, item]));
-      const gatherButton = (s4) => {
-        const item = gatherable.get(s4.itemHrid);
-        if (!item) return "";
-        return ` <button class="mwia-link" data-train="gather" data-item="${esc(s4.itemHrid)}" title="Gather it yourself (${esc(cap2(item.skill))} ${item.levelRequired})">gather</button>${levelNote(item)}`;
-      };
-      if (buyable.length) {
-        html += `<p><b>Missing materials:</b> ${buyable.map((s4) => `${esc(s4.name)} \xD7${n5(s4.need)}${gatherButton(s4)}`).join(", ")}
-              <button class="mwia-cart-btn" data-train="cart" title="Add the missing materials to the \u{1F6D2} cart">\u{1F6D2} Add to cart</button></p>`;
-      }
-      if (coins13) html += `<p class="mwia-warn">Coins short: ${n5(coins13.need)}</p>`;
-      for (const warning of train.warnings) html += `<p class="mwia-warn">\u26A0 ${esc(warning)}</p>`;
-    }
-    t4.root.innerHTML = html;
-  }
-  async function onClick10(event) {
-    const button3 = event.target.closest("[data-train]");
-    if (!button3) return;
-    const action = button3.dataset.train;
-    if (action === "toggle") {
-      t4.collapsed = !t4.collapsed;
-      render2();
-    } else if (action === "move") {
-      t4.low = !t4.low;
-      try {
-        localStorage.setItem(LOW_KEY, t4.low ? "1" : "");
-      } catch {
-      }
-      render2();
-    } else if (action === "end") endTrain();
-    else if (action === "back") advance(-1);
-    else if (action === "next") advance(1);
-    else if (action === "open") {
-      t4.notice = null;
-      render2();
-      goToCurrent();
-    } else if (action === "gather") toggleGather(button3.dataset.item);
-    else if (action === "cart") {
-      const items = toBuy(t4.train).filter((s4) => s4.itemHrid !== "/items/coin").map((s4) => ({ hrid: s4.itemHrid, quantity: s4.need, enhancementLevel: 0 }));
-      try {
-        const outcome = await addToCart(t4.win, items);
-        const parts = [];
-        if (outcome.added.length) parts.push(`${outcome.added.length} added`);
-        if (outcome.updated.length) parts.push(`${outcome.updated.length} topped up`);
-        if (outcome.present.length) parts.push(`${outcome.present.length} already there`);
-        if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
-        setNotice2(outcome.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
-      } catch (error) {
-        setNotice2("bad", error.message);
-      }
-    }
-  }
-  function injectStartButtons() {
-    for (const stage of document.querySelectorAll(".planning-stage")) {
-      if (stage.querySelector(".mwia-train-start")) continue;
-      const bar = stage.querySelector(".planning-calculate-bar");
-      if (!bar) continue;
-      const button3 = document.createElement("button");
-      button3.type = "button";
-      button3.className = "mwia-train-start";
-      button3.textContent = "\u{1F682} Plan train";
-      button3.title = "MWI Advisor: walk through these production steps in order, with counts filled in";
-      button3.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        startFromPlanning();
-      });
-      bar.appendChild(button3);
-    }
-  }
-  var scanQueued = false;
-  function scheduleScan13() {
-    if (scanQueued) return;
-    scanQueued = true;
-    requestAnimationFrame(() => {
-      scanQueued = false;
-      injectStartButtons();
-      showPlanCosts(t4.win);
-      if (currentStop()) fillPanel();
-    });
-  }
-  function trainActionsLeft() {
-    if (!t4.train) return [];
-    return trainStops(t4.train).slice(t4.train.index || 0).map((stop) => stop.actionHrid).filter(Boolean);
-  }
-  function mountPlanTrain(win2) {
-    t4.win = win2;
-    t4.root = document.createElement("div");
-    t4.root.className = "mwia-train mwia-hidden";
-    t4.root.addEventListener("click", onClick10);
-    enableTapTips(t4.root);
-    document.body.appendChild(t4.root);
-    try {
-      t4.low = !!localStorage.getItem(LOW_KEY);
-    } catch {
-      t4.low = false;
-    }
-    restore();
-    rememberQueuedActions();
-    render2();
-    onStateChange(onGameMessage2);
-    new MutationObserver(scheduleScan13).observe(document.body, { childList: true, subtree: true });
-    scheduleScan13();
-  }
-
   // src/make-cost.js
   var COIN15 = "/items/coin";
   var sourcesCache = /* @__PURE__ */ new WeakMap();
@@ -15121,11 +14683,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     q.win = win2;
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-quicksell"))) return;
-      scheduleScan14();
+      scheduleScan13();
     }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", onClick11, true);
+    document.addEventListener("click", onClick10, true);
   }
-  function scheduleScan14() {
+  function scheduleScan13() {
     if (q.scanTimer) return;
     q.scanTimer = setTimeout(() => {
       q.scanTimer = null;
@@ -15162,7 +14724,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       view3.insertAdjacentElement("afterend", button3);
     }
   }
-  function onClick11(event) {
+  function onClick10(event) {
     const button3 = event.target.closest?.(".mwia-quicksell");
     if (!button3) return;
     event.preventDefault();
@@ -15288,7 +14850,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     (_b = M.plan).overrides || (_b.overrides = {});
     return M.plan;
   }
-  function save7() {
+  function save6() {
     try {
       localStorage.setItem(KEY5 + charId(), JSON.stringify(plan()));
     } catch {
@@ -15515,7 +15077,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count4 > 0 ? count4 : 1;
       p2.targets.push({ kind, hrid, target, ...kind === "item" && level > 0 ? { level } : {} });
     }
-    save7();
+    save6();
   }
   var houseLevel = (hrid) => state.character?.characterHouseRoomMap?.[hrid]?.level || 0;
   var maxHouse = (hrid) => Math.max(0, ...Object.keys(getClientData()?.houseRoomDetailMap?.[hrid]?.upgradeCostsMap || {}).map(Number).filter(Number.isFinite));
@@ -15717,7 +15279,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         return M.deps.rerender();
       case "make-remove":
         p2.targets.splice(Number(target.dataset.index), 1);
-        save7();
+        save6();
         return M.deps.rerender();
       case "make-choice": {
         const hrid = target.dataset.hrid;
@@ -15725,7 +15287,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         if (!own) p2.overrides[hrid] = target.dataset.choice === "make" ? "buy" : "make";
         else if (own === "make") p2.overrides[hrid] = "buy";
         else delete p2.overrides[hrid];
-        save7();
+        save6();
         return M.deps.rerender();
       }
       case "make-route": {
@@ -15735,7 +15297,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const rt = routesFor(t5.hrid, t5.level);
         if (rt?.best?.key === target.dataset.key) delete p2.routes[routeId(t5)];
         else p2.routes[routeId(t5)] = target.dataset.key;
-        save7();
+        save6();
         return M.deps.rerender();
       }
       case "make-enhance": {
@@ -15746,7 +15308,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       }
       case "make-clear":
         M.plan = { targets: [], overrides: {}, routes: {}, time: p2.time };
-        save7();
+        save6();
         return M.deps.rerender();
       case "make-cart": {
         return M.deps.addToCart(cartList(worked()));
@@ -15775,14 +15337,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (!t5) return;
       const n8 = Math.max(1, Math.floor(Number(el.value) || 1));
       t5.target = t5.kind === "house" ? Math.min(n8, maxHouse(t5.hrid)) : n8;
-      save7();
+      save6();
       M.deps.rerender();
     } else if (el.dataset.makeExtra !== void 0) {
       const t5 = p2.targets[Number(el.dataset.makeExtra)];
       if (!t5) return;
       if (el.checked) t5.extra = true;
       else delete t5.extra;
-      save7();
+      save6();
       M.deps.rerender();
     } else if (el.dataset.makeLevel !== void 0) {
       const t5 = p2.targets[Number(el.dataset.makeLevel)];
@@ -15790,14 +15352,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       const level = Math.max(0, Math.min(MAX_TARGET, Math.floor(Number(el.value) || 0)));
       if (level > 0) t5.level = level;
       else delete t5.level;
-      save7();
+      save6();
       M.deps.rerender();
     } else if (el.dataset.makeTime !== void 0) {
       const text = el.value.trim();
       const value = text === "" ? null : parseCoins(text.replace(/\/h$/i, ""));
       if (text !== "" && value === null) return el.classList.add("mwia-invalid");
       p2.time = value;
-      save7();
+      save6();
       M.deps.rerender();
     }
   }
@@ -15839,6 +15401,1253 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function makeOpened() {
     if (M.deps && ready2()) timeValue();
+  }
+
+  // src/guild-trials.js
+  var TRIAL_SECONDS = 3600;
+  var BASE_WORK = 4e4;
+  var MAX_TIER = 21;
+  var tierLevel = (tier) => 100 + 10 * (tier - 1);
+  var tierWork = (tier, participants) => BASE_WORK * (1 + 0.1 * (tier - 1)) * (1 + 0.01 * participants);
+  function successChance(memberLevel, level) {
+    const above2 = level - memberLevel;
+    const chance = above2 >= 0 ? 0.8 - 8e-3 * above2 : 0.8 + 4e-3 * -above2;
+    return Math.max(0, Math.min(0.95, chance));
+  }
+  var medianRate = (level) => 27 * Math.pow(Math.max(1, level) / 102, 1.6);
+  function skillingPoints(cleared, progress2 = 0) {
+    const whole4 = cleared > 0 ? 200 + 100 * (cleared - 1) : 0;
+    const next = cleared > 0 ? 100 : 200;
+    return whole4 + (cleared < MAX_TIER ? 0.5 * Math.max(0, Math.min(1, progress2)) * next : 0);
+  }
+  function runTrial(members, { seconds = TRIAL_SECONDS, tier = 1, work = 0, step: step2 = 5, participants = members.length } = {}) {
+    let t5 = 0;
+    const tierEnds = [];
+    while (t5 < seconds && tier <= MAX_TIER) {
+      const level = tierLevel(tier);
+      const pace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, level), 0);
+      const need = tierWork(tier, participants) - work;
+      if (pace <= 0) break;
+      const dt = Math.min(step2, seconds - t5);
+      if (pace * dt >= need) {
+        t5 += need / pace;
+        tierEnds.push(t5);
+        tier += 1;
+        work = 0;
+      } else {
+        work += pace * dt;
+        t5 += dt;
+      }
+    }
+    const cleared = tier - 1;
+    const progress2 = tier <= MAX_TIER ? work / tierWork(tier, participants) : 0;
+    return { cleared, progress: progress2, points: skillingPoints(cleared, progress2), tierEnds };
+  }
+  function memberRate(level, factor = 1) {
+    return medianRate(level) * (factor > 0 ? factor : 1);
+  }
+  function signupAdvice(trials, you) {
+    const others = (t5) => t5.members.filter((m2) => String(m2.id) !== String(you.id));
+    const base = new Map(trials.map((t5) => [t5.hrid, runTrial(others(t5)).points]));
+    const totalBase = [...base.values()].reduce((a, b) => a + b, 0);
+    return trials.map((t5) => {
+      const me = you.rates[t5.skill];
+      const mine2 = t5.members.some((m2) => String(m2.id) === String(you.id));
+      const full = !mine2 && t5.cap > 0 && t5.members.length >= t5.cap;
+      if (!me) return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: null, gain: null, full, mine: mine2, members: others(t5).length };
+      const run = runTrial([...others(t5), { id: you.id, level: me.level, rate: me.rate }]);
+      return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: run.points, gain: run.points - base.get(t5.hrid), cleared: run.cleared, progress: run.progress, full, mine: mine2, members: others(t5).length, total: totalBase + run.points - base.get(t5.hrid), level: me.level, measured: !!me.measured };
+    }).sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
+  }
+  function memberFactors(stats, levels2) {
+    const byTrial = /* @__PURE__ */ new Map();
+    for (const s4 of stats) {
+      if (!(s4.workDone > 0) || !levels2[s4.characterId]) continue;
+      if (!byTrial.has(s4.trialHrid)) byTrial.set(s4.trialHrid, []);
+      byTrial.get(s4.trialHrid).push({ id: s4.characterId, level: levels2[s4.characterId], work: s4.workDone });
+    }
+    const out = {};
+    for (const [trial, members] of byTrial) {
+      const median3 = members.map((m2) => ({ level: m2.level, rate: medianRate(m2.level) }));
+      const run = runTrial(median3);
+      const timeline = [0, ...run.tierEnds, TRIAL_SECONDS];
+      const expected = members.map((m2) => {
+        let sum = 0;
+        for (let i = 0; i + 1 < timeline.length; i++) sum += medianRate(m2.level) * successChance(m2.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
+        return sum;
+      });
+      members.forEach((m2, i) => {
+        var _a;
+        if (expected[i] > 0) (out[_a = m2.id] || (out[_a] = {}))[trial] = m2.work / expected[i];
+      });
+    }
+    return out;
+  }
+  function liveRate(update2) {
+    if (!(update2?.progressPerAction > 0) || !(update2.actionTimeMs > 0)) return null;
+    return update2.progressPerAction * (1 + (update2.doubleProgressChance || 0)) / (update2.actionTimeMs / 1e3);
+  }
+  function liveEstimate(samples, members, secondsLeft2, participants = members.length) {
+    const last = samples[samples.length - 1];
+    if (!last) return null;
+    const same3 = samples.filter((s4) => s4.tier === last.tier && last.at - s4.at <= 12e4);
+    const first = same3[0];
+    const pace = first && last.at > first.at ? (last.work - first.work) / ((last.at - first.at) / 1e3) : null;
+    const need = tierWork(last.tier, participants) - last.work;
+    const eta = pace > 0 ? need / pace : null;
+    const modelPace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, tierLevel(last.tier)), 0);
+    const scale = pace > 0 && modelPace > 0 ? pace / modelPace : 1;
+    const scaled = members.map((m2) => ({ ...m2, rate: m2.rate * scale }));
+    const run = secondsLeft2 > 0 ? runTrial(scaled, { seconds: secondsLeft2, tier: last.tier, work: last.work, participants }) : null;
+    return { tier: last.tier, progress: last.work / tierWork(last.tier, participants), pace, eta, end: run };
+  }
+  function cheapestCredits(itemDetailMap, prices3, held2 = /* @__PURE__ */ new Map(), keep4 = Infinity) {
+    var _a;
+    const out = {};
+    for (const item of Object.values(itemDetailMap)) {
+      for (const c4 of item.guildCreditConversions || []) {
+        if (!(c4.creditCount > 0) || !(c4.itemCount > 0)) continue;
+        const entry = out[_a = c4.creditItemHrid] || (out[_a] = { get: [], held: [] });
+        const per = (unit2) => unit2 * c4.itemCount / c4.creditCount;
+        const ask = prices3.ask(item.hrid);
+        const made = prices3.make?.(item.hrid) || null;
+        const buyPerCredit = ask > 0 ? per(ask) : null;
+        const makePerCredit = made?.unitCost >= 0 ? per(made.unitCost) : null;
+        const route = makePerCredit !== null && (buyPerCredit === null || makePerCredit < buyPerCredit) ? "make" : buyPerCredit !== null ? "buy" : null;
+        if (route) {
+          entry.get.push({
+            hrid: item.hrid,
+            have: held2.get(item.hrid) || 0,
+            sellUnit: prices3.sell(item.hrid) || 0,
+            itemCount: c4.itemCount,
+            creditCount: c4.creditCount,
+            route,
+            perCredit: route === "make" ? makePerCredit : buyPerCredit,
+            buyPerCredit,
+            ...made ? { make: { perCredit: makePerCredit, cashPerCredit: per(made.cash || 0), hoursPerCredit: per(made.hours || 0) } } : {}
+          });
+        }
+        const have6 = held2.get(item.hrid) || 0;
+        if (have6 >= c4.itemCount) {
+          const value = prices3.sell(item.hrid);
+          entry.held.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, have: have6, credits: Math.floor(have6 / c4.itemCount) * c4.creditCount, perCredit: per(value) });
+        }
+      }
+    }
+    for (const entry of Object.values(out)) {
+      entry.get = entry.get.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
+      entry.held = entry.held.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
+    }
+    return out;
+  }
+  function cheapestFor(ways, n8) {
+    if (!(n8 > 0)) return { coins: 0, credits: 0, parts: [] };
+    const unitCost = (w) => w.perCredit * w.creditCount / w.itemCount;
+    const cost = (w, units) => {
+      const own = Math.min(units, w.have || 0);
+      return own * (w.sellUnit ?? unitCost(w)) + (units - own) * unitCost(w);
+    };
+    const part2 = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: cost(w, batches * w.itemCount) });
+    let best = null;
+    const consider = (parts) => {
+      const coins13 = parts.reduce((a, p2) => a + p2.coins, 0);
+      if (!best || coins13 < best.coins) best = { coins: coins13, credits: parts.reduce((a, p2) => a + p2.credits, 0), parts: parts.filter((p2) => p2.units > 0) };
+    };
+    for (const a of ways) {
+      consider([part2(a, Math.ceil(n8 / a.creditCount))]);
+      const bulk = Math.floor(n8 / a.creditCount);
+      const rest = n8 - bulk * a.creditCount;
+      if (bulk > 0 && rest > 0) {
+        for (const b of ways) if (b !== a) consider([part2(a, bulk), part2(b, Math.ceil(rest / b.creditCount))]);
+      }
+    }
+    return best;
+  }
+  var GUILD_TOKEN = "/items/guild_token";
+  function planBuffs(targets, buffs, mine2, cheapest, held2 = /* @__PURE__ */ new Map()) {
+    const need = /* @__PURE__ */ new Map();
+    let tokens = 0;
+    const levels2 = [];
+    for (const [hrid, to] of Object.entries(targets)) {
+      const buff = buffs[hrid];
+      const from = mine2[hrid] || 0;
+      if (!buff || !(to > from)) continue;
+      levels2.push({ hrid, from, to });
+      for (let level = from + 1; level <= to; level++) {
+        const cost = buff.levelCosts?.[String(level)];
+        if (!cost) continue;
+        tokens += cost.guildTokenCost || 0;
+        for (const c4 of cost.creditCosts || []) need.set(c4.itemHrid, (need.get(c4.itemHrid) || 0) + c4.count);
+      }
+    }
+    let coins13 = 0;
+    const colours = [...need].map(([hrid, count4]) => {
+      const have6 = held2.get(hrid) || 0;
+      const missing = Math.max(0, count4 - have6);
+      const plan2 = missing > 0 ? cheapestFor(cheapest[hrid]?.get || [], missing) : { coins: 0, credits: 0, parts: [] };
+      if (plan2) coins13 += plan2.coins;
+      return { hrid, need: count4, have: have6, missing, plan: plan2 };
+    });
+    return { tokens, tokensHeld: held2.get(GUILD_TOKEN) || 0, colours, coins: coins13, levels: levels2 };
+  }
+  function nextBuffCosts(buffs, mine2, shrines, cheapest, held2 = /* @__PURE__ */ new Map()) {
+    const out = [];
+    for (const buff of Object.values(buffs)) {
+      const level = mine2[buff.hrid] || 0;
+      const cap7 = shrines[buff.shrineHrid] || 0;
+      if (!buff.levelCosts?.[String(level + 1)] || level >= cap7) continue;
+      const plan2 = planBuffs({ [buff.hrid]: level + 1 }, buffs, mine2, cheapest, held2);
+      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, cap: cap7, tokens: plan2.tokens, credits: plan2.colours.map((c4) => ({ itemHrid: c4.hrid, count: c4.need, missing: c4.missing, plan: c4.plan })), coins: plan2.coins });
+    }
+    return out.sort((a, b) => a.coins - b.coins);
+  }
+
+  // src/guild-ui.js
+  var FACTORS_KEY = "mwia-trial-factors";
+  var PLAN_KEY = "mwia-shrine-plan";
+  var RATES_KEY = "mwia-trial-rates";
+  var G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: /* @__PURE__ */ new WeakMap(), filled: /* @__PURE__ */ new WeakSet(), win: null };
+  var readJson4 = (key3, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  var writeJson3 = (key3, value) => {
+    try {
+      localStorage.setItem(key3, JSON.stringify(value));
+    } catch {
+    }
+  };
+  var TYPES2 = /^\{"type":"(init_character_data|guild_updated|guild_characters_updated|guild_trial_signup_updated|guild_trial_stats_updated|guild_buffs_updated|new_guild_skilling|guild_skilling_updated|end_guild_skilling)"/;
+  function onMessage3(raw) {
+    const type = TYPES2.exec(raw.slice(0, 60))?.[1];
+    if (!type) return;
+    const m2 = JSON.parse(raw);
+    if (type === "init_character_data" || type === "guild_updated") {
+      if (m2.guild !== void 0) G.guild = m2.guild;
+      if (m2.guildWeeklyTrialSet) G.weekly = m2.guildWeeklyTrialSet;
+      if (m2.guildBuildingLevelMap) G.buildings = m2.guildBuildingLevelMap;
+    }
+    if (m2.guildCharacterMap) G.characters = m2.guildCharacterMap;
+    if (m2.guildSharableCharacterMap) G.names = Object.fromEntries(Object.entries(m2.guildSharableCharacterMap).map(([id, c4]) => [id, c4.name]));
+    if (m2.guildTrialSignupLevelMap) G.levels = m2.guildTrialSignupLevelMap;
+    if (m2.characterGuildBuffMap) G.buffs = m2.characterGuildBuffMap;
+    if (type === "guild_trial_signup_updated" && G.characters[m2.characterId]) G.characters[m2.characterId] = { ...G.characters[m2.characterId], ...m2 };
+    if (type === "guild_trial_stats_updated") learnFactors(m2.guildTrialStatList || []);
+    if (type === "new_guild_skilling" || type === "guild_skilling_updated") {
+      if (G.live?.trialHrid !== m2.trialHrid) G.samples = [];
+      G.live = m2;
+      G.samples.push({ at: Date.now(), tier: m2.tier, work: m2.currentWorkValue || 0 });
+      if (G.samples.length > 200) G.samples.splice(0, G.samples.length - 200);
+      noteOwnRate(m2);
+    }
+    if (type === "end_guild_skilling") G.live = null;
+  }
+  function learnFactors(stats) {
+    const levels2 = {};
+    for (const [id, l2] of Object.entries(G.levels)) if (l2.skillingTrialLevel) levels2[id] = l2.skillingTrialLevel;
+    const found = memberFactors(stats.filter((s4) => s4.workDone > 0), levels2);
+    if (!Object.keys(found).length) return;
+    const all = readJson4(FACTORS_KEY, {});
+    for (const [id, byTrial] of Object.entries(found)) all[id] = { ...all[id] || {}, ...byTrial };
+    writeJson3(FACTORS_KEY, all);
+  }
+  var skillOf3 = (trialHrid) => getClientData()?.guildTrialDetailMap?.[trialHrid]?.skillHrid?.split("/").pop() || trialHrid.split("/").pop();
+  var myId = () => state.character?.character?.id ?? null;
+  function myLevel(skill) {
+    return (state.character?.characterSkills || []).find((s4) => s4.skillHrid === "/skills/" + skill)?.level || 0;
+  }
+  function noteOwnRate(update2) {
+    const rate3 = liveRate(update2);
+    if (!rate3) return;
+    const skill = skillOf3(update2.trialHrid);
+    const rates = readJson4(RATES_KEY, {});
+    rates[skill] = { rate: rate3, level: myLevel(skill), at: Date.now() };
+    writeJson3(RATES_KEY, rates);
+  }
+  function weekTrials() {
+    const data = getClientData();
+    const week = G.guild?.currentWeekStartAt;
+    const hrids = G.weekly?.skillHrids || [];
+    if (!data || !week || !hrids.length) return [];
+    const factors = readJson4(FACTORS_KEY, {});
+    const slots = data.guildBuildingDetailMap?.["/guild_buildings/skilling_encampment"]?.skillingTrialSlotsPerLevel || 0;
+    const cap7 = 20 + slots * (G.buildings["/guild_buildings/skilling_encampment"] || 0);
+    return hrids.map((hrid) => {
+      const members = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpSkillingTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week)).map((c4) => {
+        const level = G.levels[c4.characterID]?.skillingTrialLevel || 0;
+        return { id: c4.characterID, level, rate: memberRate(level, factors[c4.characterID]?.[hrid]), known: !!factors[c4.characterID]?.[hrid] };
+      });
+      return { hrid, skill: skillOf3(hrid), cap: cap7, members };
+    });
+  }
+  var sameWeek = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
+  function myRates(trials) {
+    const rates = readJson4(RATES_KEY, {});
+    const factors = readJson4(FACTORS_KEY, {})[myId()] || {};
+    const out = {};
+    for (const t5 of trials) {
+      const level = myLevel(t5.skill);
+      if (!level) continue;
+      const seen = rates[t5.skill];
+      if (seen?.rate > 0 && seen.level > 0) out[t5.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), measured: true };
+      else out[t5.skill] = { level, rate: memberRate(level, factors[t5.hrid]), measured: !!factors[t5.hrid] };
+    }
+    return out;
+  }
+  var cap1 = (s4) => s4.charAt(0).toUpperCase() + s4.slice(1);
+  var pts = (n8) => Math.floor(n8).toLocaleString("en-US");
+  function adviceHtml2() {
+    const trials = weekTrials();
+    if (!trials.length) return "";
+    const advice = signupAdvice(trials, { id: myId(), rates: myRates(trials) });
+    const best = advice.find((a) => a.gain !== null && !a.full);
+    const rows = advice.map((a) => {
+      const gain = a.gain === null ? "\u2013" : `<b>+${pts(a.gain)}</b>`;
+      const where2 = a.with === null ? "" : ` \u2192 ${pts(a.with)} (tier ${a.cleared}${a.progress > 0.05 ? ` +${Math.round(a.progress * 100)} %` : ""})`;
+      const note2 = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : ", pace guessed"}` : "no level"].filter(Boolean).join(" \xB7 ");
+      return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where2}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note2)}</td></tr>`;
+    }).join("");
+    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
+    return `<details class="mwia-guild-box" style="${BOX}">
+      <summary style="cursor:pointer" title="${esc(why)}">\u{1F3F0} ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " \u2713" : ""}` : "No skilling trial to advise"}</summary>
+      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table></details>`;
+  }
+  function secondsLeft(trialHrid) {
+    try {
+      const party = JSON.parse(G.guild?.currentTrialsData || "{}")?.skilling?.parties?.[trialHrid];
+      if (party?.budgetRemainingMs >= 0 && party.tierStartedAtMs > 0) return Math.max(0, (party.tierStartedAtMs + party.budgetRemainingMs - Date.now()) / 1e3);
+    } catch {
+    }
+    const first = G.samples.find((s4) => s4.tier === 1);
+    return first ? Math.max(0, TRIAL_SECONDS - (Date.now() - first.at) / 1e3) : null;
+  }
+  var clock2 = (s4) => s4 >= 3600 ? `${Math.floor(s4 / 3600)} h ${Math.round(s4 % 3600 / 60)} min` : s4 >= 60 ? `${Math.floor(s4 / 60)} min ${Math.round(s4 % 60)} s` : `${Math.round(s4)} s`;
+  function liveHtml() {
+    const m2 = G.live;
+    if (!m2 || !G.samples.length) return "";
+    const trial = weekTrials().find((t5) => t5.hrid === m2.trialHrid);
+    const members = trial?.members?.length ? trial.members : (m2.participantIds || []).map(() => ({ level: 100, rate: medianRate(100) }));
+    const left = secondsLeft(m2.trialHrid);
+    const n8 = (m2.participantIds || []).length || members.length;
+    const est = liveEstimate(G.samples, members, left ?? 0, n8);
+    if (!est) return "";
+    const mine2 = liveRate(m2) * (m2.successRate ?? 1);
+    const share2 = est.pace > 0 && mine2 > 0 ? ` \xB7 you \u2248 ${Math.round(100 * mine2 / est.pace)} % of the pace` : "";
+    const end = est.end ? ` \xB7 by the end (${clock2(left)} left): <b>tier ${est.end.cleared}${est.end.progress > 0.05 ? ` +${Math.round(est.end.progress * 100)} %` : ""}</b> \u2248 ${pts(est.end.points)} points` : "";
+    return `<div class="mwia-guild-live" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
+      \u23F1 <b>${esc(cap1(skillOf3(m2.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m2.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n8))})${est.eta ? ` \xB7 next tier in <b>${clock2(est.eta)}</b>` : " \xB7 measuring the pace\u2026"}${share2}${end}</div>`;
+  }
+  var COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
+  var BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font:inherit;font-size:.9em";
+  function credits() {
+    const data = getClientData();
+    if (!data) return null;
+    if (!G.pricesAsked) {
+      G.pricesAsked = true;
+      loadPrices().catch(() => {
+      });
+    }
+    const held2 = inventoryCounts(state.items || /* @__PURE__ */ new Map());
+    G.convertible || (G.convertible = /* @__PURE__ */ new Set([...Object.values(data.itemDetailMap).filter((i) => i.guildCreditConversions?.length).map((i) => i.hrid), ...COLOURS, GUILD_TOKEN]));
+    const holding = [...held2].filter(([h3]) => G.convertible.has(h3)).map(([h3, n8]) => h3 + ":" + n8).sort().join(",");
+    const key3 = [pricesStamp(), JSON.stringify(G.buffs || {}), JSON.stringify(G.buildings || {}), holding].join("|");
+    if (G.credits && G.credits.key === key3 && Date.now() - G.credits.at < 6e4) return G.credits;
+    const make = (h3) => {
+      const q2 = quoteFor(h3);
+      return q2?.make ? { unitCost: q2.make.unitCost, cash: q2.make.cash, hours: q2.make.hours } : null;
+    };
+    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h3) => askPrice(h3, 0), sell: (h3) => sellValue(h3), make }, held2);
+    const next = nextBuffCosts(data.guildBuffDetailMap || {}, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), G.buildings || {}, cheap, held2);
+    const need = /* @__PURE__ */ new Map();
+    for (const b of next) for (const c4 of b.credits) if (c4.missing > 0 && !need.has(c4.itemHrid)) need.set(c4.itemHrid, c4.missing);
+    G.credits = { key: key3, at: Date.now(), cheap, next, need, held: held2, data };
+    return G.credits;
+  }
+  var shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
+  var shrineName = (data, hrid) => data?.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+  var EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:30em;text-align:center;line-height:1.5";
+  var BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin:2px 4px;cursor:pointer;color:#fff;background:#3f8a5a";
+  var LINK = "font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px";
+  var INPUT = "font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px";
+  function partsActions(parts, held2) {
+    const buy = [];
+    const make = [];
+    for (const p2 of parts) {
+      if (p2.way.route === "make") make.push({ hrid: p2.way.hrid, count: p2.units });
+      else {
+        const quantity = Math.max(0, p2.units - (held2.get(p2.way.hrid) || 0));
+        if (quantity) buy.push({ hrid: p2.way.hrid, quantity });
+      }
+    }
+    return { buy, make };
+  }
+  var partsText = (parts) => parts.map((p2) => `${p2.units.toLocaleString("en-US")} ${itemName(p2.way.hrid)}`).join(" + ");
+  function actionButtons2(act2, plan2, held2) {
+    if (!plan2?.parts?.length) return "";
+    const { buy, make } = partsActions(plan2.parts, held2);
+    const cost = shortCoins(plan2.coins);
+    const out = [];
+    const list = (rows) => rows.map((r2) => `${r2.n.toLocaleString("en-US")} ${itemName(r2.hrid)}`).join(" + ");
+    const label3 = (rows, noun) => rows.length === 1 ? list(rows) : `${rows.length} ${noun}`;
+    const buys = buy.map((b) => ({ hrid: b.hrid, n: b.quantity }));
+    const makes = make.map((m2) => ({ hrid: m2.hrid, n: m2.count }));
+    if (buys.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="buy" title="${esc(list(buys))}" style="${BTN}">\u{1F6D2} ${esc(label3(buys, "items"))}${make.length ? "" : ` \xB7 ${cost}`}</button>`);
+    if (makes.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="make" title="${esc(list(makes))}" style="${BTN};background:#5a5a8a">\u{1F528} Plan ${esc(label3(makes, "items"))}</button>`);
+    if (!out.length) return `<span style="opacity:.8">\u2713 You have the items</span>`;
+    return out.join("");
+  }
+  async function runActions(button3, plan2, held2) {
+    const { buy, make } = partsActions(plan2.parts, held2);
+    if (button3.dataset.kind === "make") {
+      for (const m2 of make) planMake(m2.hrid, m2.count);
+      return;
+    }
+    const label3 = button3.textContent;
+    try {
+      const outcome = await addToCart(G.win, buy);
+      button3.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
+    } catch {
+      button3.textContent = "Couldn't add it";
+    }
+    setTimeout(() => button3.textContent = label3, 2500);
+  }
+  function exchangeColour(content) {
+    for (let node = content, up = 0; node && up < 6; node = node.parentElement, up++) {
+      const named = COLOURS.filter((h3) => node.textContent.includes(itemName(h3)));
+      if (named.length === 1) return named[0];
+      if (named.length > 1) return null;
+    }
+    return null;
+  }
+  function exchangeState(colour) {
+    const c4 = credits();
+    const ways = c4?.cheap[colour]?.get || [];
+    const ex2 = G.ex || (G.ex = {});
+    if (ex2.colour !== colour) Object.assign(ex2, { colour, pick: null, credits: c4?.need.get(colour) || 100 });
+    const n8 = Math.max(1, ex2.credits);
+    const picked = ex2.pick ? ways.find((w) => w.hrid === ex2.pick) : null;
+    const plan2 = picked ? cheapestFor([picked], n8) : cheapestFor(ways, n8);
+    const singles = ways.map((w) => ({ way: w, plan: cheapestFor([w], n8) })).sort((a, b) => a.plan.coins - b.plan.coins);
+    return { c: c4, ways, ex: ex2, n: n8, plan: plan2, singles };
+  }
+  function exchangeBox(colour) {
+    const { c: c4, ex: ex2, n: n8, plan: plan2, singles } = exchangeState(colour);
+    if (!plan2?.parts?.length) return null;
+    const spare = plan2.credits - n8;
+    const others = singles.filter((s4) => !(plan2.parts.length === 1 && s4.way.hrid === plan2.parts[0].way.hrid)).slice(0, 2).map((s4) => `<button class="mwia-gx-pick" data-pick="${esc(s4.way.hrid)}" style="${LINK}">${esc(itemName(s4.way.hrid))} ${shortCoins(s4.plan.coins)}</button>`).join("");
+    const back = ex2.pick ? `<button class="mwia-gx-pick" data-pick="" style="${LINK}">cheapest</button>` : "";
+    return `<div><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${n8}" style="${INPUT}"><span class="mwia-gx-what"> credits: <b>${esc(partsText(plan2.parts))}</b> \xB7 ${shortCoins(plan2.coins)}${spare > 0 ? ` <span style="opacity:.7">(+${spare.toLocaleString("en-US")} spare)</span>` : ""}</span></div>
+      <div class="mwia-gx-buttons">${exchangeNext(plan2, c4.held)}</div>
+      <div class="mwia-gx-others" style="opacity:.75">${others || back ? `or ${others}${back}` : ""}</div>`;
+  }
+  function exchangeNext(plan2, held2) {
+    if (!plan2.parts.every((p3) => (held2.get(p3.way.hrid) || 0) >= p3.units)) return actionButtons2("exchange", plan2, held2);
+    const p2 = plan2.parts[0];
+    const more = plan2.parts.length > 1 ? ` <span style="opacity:.7">(then ${esc(partsText(plan2.parts.slice(1)))})</span>` : "";
+    return `<span style="color:#6c6">\u2713 In hand:</span> ${p2.units.toLocaleString("en-US")} ${esc(itemName(p2.way.hrid))}${more}<button class="mwia-gx-fill" data-hrid="${esc(p2.way.hrid)}" data-units="${p2.units}" style="${BTN}">\u25B6 Fill in</button><span class="mwia-gx-filled" style="opacity:.8"></span>`;
+  }
+  var MENU4 = '[class*="ItemSelector_menu"]';
+  var MENU_ITEM2 = '[class*="ItemSelector_itemContainer"]';
+  var iconItem4 = (el) => {
+    const use = el?.querySelector("svg use");
+    const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
+    return id ? "/items/" + id : null;
+  };
+  var until = async (find, ms2 = 2500) => {
+    for (const end = Date.now() + ms2; Date.now() < end; ) {
+      const found = find();
+      if (found) return found;
+      await new Promise((r2) => setTimeout(r2, 80));
+    }
+    return null;
+  };
+  async function fillExchange(content, hrid, units) {
+    const selector = content.querySelector('[class*="GuildPanel_exchangeRow"] [class*="ItemSelector_itemSelector"]');
+    if (!selector) return "the window's item picker wasn't found";
+    if (iconItem4(selector) !== hrid) {
+      selector.click();
+      const entry = await until(() => [...document.querySelectorAll(`${MENU4} ${MENU_ITEM2}`)].find((el) => iconItem4(el) === hrid));
+      if (!entry) {
+        if (document.querySelector(MENU4)) selector.click();
+        return `${itemName(hrid)} isn't in the window's list`;
+      }
+      (entry.querySelector('[class*="Item_clickable"]') || entry.querySelector('[class*="Item_item__"]') || entry).click();
+      if (!await until(() => iconItem4(selector) === hrid)) return `couldn't pick ${itemName(hrid)}`;
+    }
+    const input = await until(() => content.querySelector('[class*="GuildPanel_inputContainer"] input'));
+    if (!input) return "the count field wasn't found";
+    input.focus();
+    setReactInput(input, units);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    input.blur();
+    const shown = await until(() => content.textContent.replace(/[\s,]/g, "").includes(`${units}${itemName(hrid)}`.replace(/[\s,]/g, "")) ? true : null, 1500);
+    return shown ? "" : "filled in \u2013 check the count before you tap Exchange";
+  }
+  async function runFill(button3) {
+    const content = button3.closest('[class*="GuildPanel_exchangeModalContent"]');
+    const note2 = button3.parentElement?.querySelector(".mwia-gx-filled");
+    if (!content) return;
+    button3.disabled = true;
+    const problem = await fillExchange(content, button3.dataset.hrid, Number(button3.dataset.units));
+    button3.disabled = false;
+    if (note2) note2.textContent = problem ? ` ${problem}` : " \u2713 tap Exchange";
+  }
+  function markExchange(content) {
+    const colour = exchangeColour(content);
+    const anchor = content.querySelector('[class*="GuildPanel_creditDescription"]') || content.firstElementChild;
+    let box = content.querySelector(".mwia-guild-exchange");
+    if (!colour || !anchor) return box?.remove();
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-guild-exchange";
+      box.style.cssText = EX_STYLE;
+      anchor.insertAdjacentElement("afterend", box);
+    }
+    const key3 = [colour, G.ex?.colour === colour ? G.ex.pick : "", G.ex?.colour === colour ? G.ex.credits : "", G.credits?.at].join("|");
+    const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
+    if (box.dataset.key === key3 || typing) return;
+    const html = exchangeBox(colour);
+    if (!html) return box.remove();
+    box.innerHTML = html;
+    box.dataset.key = [colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
+    const fill = box.querySelector(".mwia-gx-fill");
+    if (fill && !G.filled.has(content)) {
+      G.filled.add(content);
+      runFill(fill);
+    }
+  }
+  function buffOfWindow(costs) {
+    const c4 = credits();
+    for (let node = costs, up = 0; node && up < 6; node = node.parentElement, up++) {
+      const text = node.textContent;
+      const buffs = Object.values(c4?.data.guildBuffDetailMap || {});
+      const shrines = [...new Set(buffs.map((b) => b.shrineHrid))].filter((h3) => text.includes(shrineName(c4.data, h3)));
+      if (!shrines.length) continue;
+      if (shrines.length > 1) return null;
+      const combat = text.includes("Combat");
+      if (combat === text.includes("Skilling")) continue;
+      return buffs.find((b) => b.shrineHrid === shrines[0] && !!b.isCombat === combat) || null;
+    }
+    return null;
+  }
+  function buffWindowPlan(buff) {
+    const c4 = credits();
+    const level = (G.buffs?.[buff.hrid]?.level || 0) + 1;
+    return planBuffs({ [buff.hrid]: level }, c4.data.guildBuffDetailMap, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), c4.cheap, c4.held);
+  }
+  function markBuffWindow(costs) {
+    const buff = buffOfWindow(costs);
+    let box = costs.parentElement?.querySelector(":scope > .mwia-guild-buff");
+    if (!buff || !credits()) return box?.remove();
+    const plan2 = buffWindowPlan(buff);
+    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
+    const html = parts.length ? `<div>Credits you lack: <b>\u2248${shortCoins(plan2.coins)}</b> <span style="opacity:.7">(${esc(partsText(parts))})</span></div><div>${actionButtons2("buff", { parts, coins: plan2.coins }, credits().held)}</div>` : `<div style="opacity:.8">\u2713 You have the credits</div>`;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-guild-buff";
+      box.style.cssText = EX_STYLE;
+      costs.insertAdjacentElement("afterend", box);
+    }
+    if (G.html.get(box) !== html) {
+      box.innerHTML = html;
+      box.dataset.buff = buff.hrid;
+      G.html.set(box, html);
+    }
+  }
+  function plannerState() {
+    const c4 = credits();
+    const mine2 = Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0]));
+    const rows = Object.values(c4.data.guildBuffDetailMap || {}).map((b) => ({ buff: b, now: mine2[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) })).filter((r2) => r2.cap > r2.now);
+    const targets = G.targets || (G.targets = readJson4(PLAN_KEY, {}));
+    for (const r2 of rows) targets[r2.buff.hrid] = Math.max(r2.now, Math.min(r2.cap, targets[r2.buff.hrid] ?? r2.now));
+    const plan2 = planBuffs(targets, c4.data.guildBuffDetailMap, mine2, c4.cheap, c4.held);
+    return { c: c4, rows, targets, plan: plan2 };
+  }
+  var OPEN = "font:inherit;font-size:.9em;border:1px solid rgba(255,255,255,.35);border-radius:4px;background:none;color:inherit;padding:1px 8px;margin-left:6px;cursor:pointer";
+  function plannerHtml() {
+    const c4 = credits();
+    if (!c4) return "";
+    const { rows, targets, plan: plan2 } = plannerState();
+    if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
+    const name = (b) => `${shrineName(c4.data, b.shrineHrid).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
+    const step2 = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "\u2212"}</button>`;
+    const levels2 = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets[r2.buff.hrid] < r2.cap)}</div>`).join("");
+    if (!plan2.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary>${levels2}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
+    const short5 = plan2.tokens > plan2.tokensHeld;
+    const tokens = `<div style="margin-top:6px">${short5 ? "\u26A0" : "\u2713"} <b>${plan2.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span>${short5 ? ` <span style="color:#e66">${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} short \u2013 not all of this can be bought yet</span>` : ""}</div>`;
+    const colourRows = plan2.colours.map((x) => {
+      const head4 = `<b>${shortName(x.hrid)}</b> ${x.have.toLocaleString("en-US")} / ${x.need.toLocaleString("en-US")}`;
+      if (!x.missing) return `<div>\u2713 ${head4}</div>`;
+      const parts2 = (x.plan?.parts || []).map((p2) => {
+        const have6 = c4.held.get(p2.way.hrid) || 0;
+        const lack = Math.max(0, p2.units - have6);
+        const state2 = !lack ? `<span style="color:#6c6">\u2713 in hand</span>` : p2.way.route === "make" ? `<span style="color:#e9a">\u{1F528} make ${lack.toLocaleString("en-US")}</span>` : `<span style="color:#e9a">\u{1F6D2} buy ${lack.toLocaleString("en-US")}</span>`;
+        return `${p2.units.toLocaleString("en-US")} ${esc(itemName(p2.way.hrid))} \u2192 ${p2.credits.toLocaleString("en-US")} ${state2}`;
+      });
+      const ready3 = (x.plan?.parts || []).every((p2) => (c4.held.get(p2.way.hrid) || 0) >= p2.units);
+      return `<div>${ready3 ? "\u25B8" : "\xB7"} ${head4}: exchange ${parts2.join(" + ") || "\u2013"}${ready3 ? `<button class="mwia-gp-open" data-colour="${esc(x.hrid)}" data-credits="${x.missing}" style="${OPEN}">Exchange \u25B8</button>` : ""}</div>`;
+    }).join("");
+    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
+    const buttons2 = actionButtons2("planner", { parts, coins: plan2.coins }, c4.held);
+    const missing = parts.some((p2) => (c4.held.get(p2.way.hrid) || 0) < p2.units);
+    const creditsReady = plan2.colours.every((x) => !x.missing);
+    const upgrades = plan2.levels.map((l2) => {
+      const buff = c4.data.guildBuffDetailMap[l2.hrid];
+      return `<div>${creditsReady && !short5 ? "\u25B8" : "\xB7"} <b>${esc(name(buff))}</b> Lv.${l2.from} \u2192 ${l2.to}<button class="mwia-gp-open" data-buff="${esc(l2.hrid)}" style="${OPEN}">Open \u25B8</button></div>`;
+    }).join("");
+    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">\u{1F3DB} <b>Shrine buff planner</b> \u2013 ${missing ? `\u2248${shortCoins(plan2.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short5 ? " \u26A0" : ""}</summary>
+      ${levels2}${tokens}
+      <div style="margin-top:6px"><b>1. Credits</b></div>${colourRows}
+      ${missing ? `<div style="text-align:center">${buttons2}</div>` : ""}
+      <div style="margin-top:6px"><b>2. Buy the levels</b> <span style="opacity:.7">\u2013 Open \u25B8, then tap Upgrade</span></div>${upgrades}</details>`;
+  }
+  function openTile(button3) {
+    const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
+    if (!shop) return;
+    const c4 = credits();
+    const tiles = [...shop.querySelectorAll('[class*="GuildPanel_guildTile"]')];
+    const nameOf2 = (t5) => t5.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
+    let tile = null;
+    if (button3.dataset.colour) {
+      G.ex = { colour: button3.dataset.colour, pick: null, credits: Number(button3.dataset.credits) || 100 };
+      tile = tiles.find((t5) => nameOf2(t5) === itemName(button3.dataset.colour));
+    } else {
+      const buff = c4?.data.guildBuffDetailMap[button3.dataset.buff];
+      if (!buff) return;
+      tile = tiles.find((t5) => nameOf2(t5) === shrineName(c4.data, buff.shrineHrid) && t5.querySelector('[class*="GuildPanel_tileBottom"]')?.textContent.includes(buff.isCombat ? "Combat" : "Skilling"));
+    }
+    tile?.click();
+  }
+  function creditsHtml() {
+    const c4 = credits();
+    if (!c4) return "";
+    const rows = COLOURS.filter((h3) => c4.cheap[h3]?.get[0]).map((h3) => `<div>${shortName(h3)}: <b>${esc(itemName(c4.cheap[h3].get[0].hrid))}</b> ${shortCoins(c4.cheap[h3].get[0].perCredit)}${c4.cheap[h3].get[0].route === "make" ? " \u{1F528}" : ""}</div>`).join("");
+    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit in bulk: bought at the ask, or \u{1F528} made by you when that is cheaper. Items come whole \u2013 the exchange window works out the cheapest for the number you want.">\u{1F4B1} <b>Cheapest credits</b></summary>${rows}</details>`;
+  }
+  function onGuildInput(event) {
+    const input = event.target.closest?.(".mwia-gx-credits");
+    if (!input) return;
+    event.stopPropagation();
+    G.ex.credits = Math.max(1, Math.floor(Number(input.value) || 0));
+    const box = input.closest(".mwia-guild-exchange");
+    const html = box && exchangeBox(G.ex.colour);
+    if (!html) return;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = html;
+    for (const part2 of [".mwia-gx-what", ".mwia-gx-buttons", ".mwia-gx-others"]) {
+      const now2 = box.querySelector(part2);
+      const next = fresh.querySelector(part2);
+      if (now2 && next) now2.innerHTML = next.innerHTML;
+    }
+    box.dataset.key = [G.ex.colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
+  }
+  async function onGuildClick(event) {
+    const pick3 = event.target.closest?.(".mwia-gx-pick");
+    const act2 = event.target.closest?.(".mwia-gx-act");
+    const step2 = event.target.closest?.(".mwia-gp-step");
+    const open3 = event.target.closest?.(".mwia-gp-open");
+    const fill = event.target.closest?.(".mwia-gx-fill");
+    if (!pick3 && !act2 && !step2 && !open3 && !fill) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pick3) {
+      G.ex.pick = pick3.dataset.pick || null;
+      return render2();
+    }
+    if (open3) return openTile(open3);
+    if (fill) return runFill(fill);
+    if (step2) {
+      G.targets[step2.dataset.hrid] = (G.targets[step2.dataset.hrid] || 0) + Number(step2.dataset.d);
+      writeJson3(PLAN_KEY, G.targets);
+      prefsChanged();
+      const box = step2.closest(".mwia-guild-shop");
+      if (box) G.html.delete(box);
+      return render2();
+    }
+    const c4 = credits();
+    if (act2.dataset.act === "exchange") return runActions(act2, exchangeState(G.ex.colour).plan, c4.held);
+    if (act2.dataset.act === "buff") {
+      const buff = c4.data.guildBuffDetailMap[act2.closest(".mwia-guild-buff")?.dataset.buff];
+      if (!buff) return void 0;
+      const plan3 = buffWindowPlan(buff);
+      return runActions(act2, { parts: plan3.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
+    }
+    const plan2 = plannerState().plan;
+    return runActions(act2, { parts: plan2.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
+  }
+  function markBuffTiles(shop) {
+    const c4 = credits();
+    for (const tile of shop.querySelectorAll('[class*="GuildPanel_guildTile"]')) {
+      const name = tile.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
+      const bottom = tile.querySelector('[class*="GuildPanel_tileBottom"]');
+      if (!name || !bottom || !/^Shrine of /.test(name)) continue;
+      const combat = /Combat/.test(bottom.textContent);
+      const shrineName2 = (hrid) => c4.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+      const next = c4?.next.find((b) => shrineName2(b.shrineHrid) === name && b.isCombat === combat);
+      let note2 = bottom.querySelector(".mwia-buff-cost");
+      if (!next) {
+        note2?.remove();
+        continue;
+      }
+      if (!note2) {
+        note2 = document.createElement("div");
+        note2.className = "mwia-buff-cost";
+        note2.style.cssText = "font-size:11px;opacity:.8";
+        bottom.appendChild(note2);
+      }
+      const text = next.coins > 0 ? `\u2248${shortCoins(next.coins)}` : "credits \u2713";
+      if (note2.textContent !== text) note2.textContent = text;
+      const lack = next.credits.filter((x) => x.missing > 0).map((x) => `${x.missing.toLocaleString("en-US")} ${itemName(x.itemHrid).replace(" Guild Credit", "")}`);
+      note2.title = `Lv.${next.level}: ${next.tokens} tokens${lack.length ? ` + ${lack.join(", ")} credits at the cheapest rate` : ", credits held"}`;
+    }
+  }
+  function place(anchor, cls, html, where2 = "afterend") {
+    if (!anchor) return;
+    const parent = where2 === "afterbegin" ? anchor : anchor.parentElement;
+    let box = parent?.querySelector(`:scope > .${cls}`);
+    if (!html) {
+      box?.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.className = cls;
+      anchor.insertAdjacentElement(where2, box);
+    }
+    if (G.html.get(box) !== html) {
+      const open3 = [...box.querySelectorAll("details")].map((d) => d.open);
+      box.innerHTML = html;
+      box.querySelectorAll("details").forEach((d, i) => open3[i] !== void 0 && (d.open = open3[i]));
+      G.html.set(box, html);
+    }
+  }
+  function render2() {
+    if (!getClientData() && G.win) loadClientData(G.win).catch(() => {
+    });
+    try {
+      const info = document.querySelector('[class*="GuildPanel_trialsInfo"]');
+      if (info) place(info, "mwia-guild-trials", liveHtml() + adviceHtml2());
+      const progress2 = document.querySelector('[class*="GuildPanel_inProgressTab"]');
+      if (progress2) place(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
+      const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
+      if (shop) {
+        place(shop, "mwia-guild-shop", plannerHtml() + creditsHtml(), "afterbegin");
+        markBuffTiles(shop);
+      }
+      for (const costs of document.querySelectorAll('[class*="GuildPanel_costs"]')) markBuffWindow(costs);
+      const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
+      if (exchange) markExchange(exchange);
+    } catch (error) {
+      console.warn("[MWI Advisor] guild", error);
+    }
+  }
+  function startGuildTrials(win2) {
+    G.win = win2;
+    onRawMessage(onMessage3);
+    onPrefsApplied((what) => {
+      if (!what.has("shrinePlan")) return;
+      G.targets = readJson4(PLAN_KEY, {});
+      const box = document.querySelector(".mwia-guild-shop");
+      if (box) G.html.delete(box);
+    });
+    document.addEventListener("click", onGuildClick, true);
+    document.addEventListener("input", onGuildInput, true);
+    document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
+    document.addEventListener(
+      "click",
+      (event) => {
+        const button3 = event.target.closest?.(".mwia-guild-make");
+        if (!button3) return;
+        event.preventDefault();
+        event.stopPropagation();
+        planMake(button3.dataset.hrid, Number(button3.dataset.count) || null);
+      },
+      true
+    );
+    setInterval(render2, 2e3);
+  }
+  function guildCombatTrials() {
+    const data = getClientData();
+    const detail = data?.guildTrialDetailMap || {};
+    const week = G.guild?.currentWeekStartAt;
+    const weekly = G.weekly?.combatHrids?.length ? G.weekly.combatHrids : Object.keys(detail).filter((h3) => detail[h3].kind === "combat");
+    let runs = {};
+    try {
+      runs = JSON.parse(G.guild?.currentTrialsData || "{}")?.combat?.parties || {};
+    } catch {
+      runs = {};
+    }
+    const me = G.characters[myId()];
+    return weekly.filter((hrid) => detail[hrid]).map((hrid) => {
+      const roster = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpCombatTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week)).length;
+      const run = runs[hrid];
+      return {
+        hrid,
+        name: detail[hrid].name,
+        monsters: detail[hrid].monsterHrids || [],
+        roster,
+        mine: !!me && me.signedUpCombatTrialHrid === hrid && sameWeek(me.signupWeekStartAt, week),
+        result: run?.done ? { cleared: run.highestTier || 0, progress: run.nextTierProgress || 0, seconds: Math.max(0, (TRIAL_SECONDS * 1e3 - (run.budgetRemainingMs ?? TRIAL_SECONDS * 1e3)) / 1e3) } : null
+      };
+    });
+  }
+
+  // src/plan-costs-ui.js
+  var RECOMPUTE_MS = 3e3;
+  var RETRY_MS = 3e4;
+  var ROW_TIP = "Market cost of the materials you would buy (lowest ask), after what is in your inventory. One step: make it from bought ingredients. Full chain: make everything that has a recipe, buy only raw materials. This row is counted on its own, so inventory shared with other rows counts here too. Artisan Tea is not counted.";
+  var TOTAL_TIP = "Market cost of the materials to buy for the whole plan (lowest ask), after what is in your inventory. Your choices is what the plan train lists as missing materials. Coins for the upgrade itself and Artisan Tea are not counted.";
+  var c = { loading: false, triedAt: 0, priceError: null, signature: "", at: 0 };
+  function costText(cost) {
+    if (!cost) return null;
+    let text = shortCoins(cost.coins);
+    if (cost.unpriced.length) text += " + ?";
+    return text;
+  }
+  function costLine(options) {
+    const priced = options.filter((option) => option.cost && !option.cost.unpriced.length);
+    const best = priced.length > 1 ? Math.min(...priced.map((option) => option.cost.coins)) : null;
+    const unpriced = [...new Set(options.flatMap((option) => option.cost?.unpriced || []))];
+    const parts = options.filter((option) => option.cost).map((option) => {
+      const cheapest = best !== null && !option.cost.unpriced.length && option.cost.coins === best;
+      return `<span class="${cheapest ? "mwia-plan-cost-best" : ""}">${esc(option.label)} ${costText(option.cost)}</span>`;
+    });
+    let html = parts.join(" \xB7 ");
+    if (unpriced.length) html += ` <span class="mwia-dim">(no price: ${esc(unpriced.join(", "))})</span>`;
+    return html;
+  }
+  function place2(html, existing, create) {
+    const element = existing || create();
+    if (element.dataset.html !== html) {
+      element.dataset.html = html;
+      element.innerHTML = html;
+    }
+  }
+  function costElement(className, tip2) {
+    const element = document.createElement("div");
+    element.className = className;
+    element.title = tip2;
+    element.addEventListener("click", (event) => event.preventDefault());
+    enableTapTips(element);
+    return element;
+  }
+  function shownRequired(summary2) {
+    const text = summary2.querySelector(".planning-step-count")?.textContent || summary2.textContent;
+    const match = text.match(/Required\s*([\d.,]+\s*[kmb]?)/i);
+    return match ? parseCoins(match[1].replace(/\s+/g, "")) : null;
+  }
+  function showPlanCosts(win2) {
+    const steps = document.querySelectorAll(".planning-step");
+    if (!steps.length) return;
+    if (!state.character) return;
+    const data = getClientData();
+    if (!data || pricesAge() === null && !c.priceError) {
+      if (!c.loading && Date.now() - c.triedAt > RETRY_MS) {
+        c.loading = true;
+        c.triedAt = Date.now();
+        Promise.all([data || loadClientData(win2), loadPrices()]).then(() => {
+          c.priceError = null;
+        }).catch((error) => {
+          c.priceError = error.message;
+        }).finally(() => {
+          c.loading = false;
+          c.at = 0;
+          if (getClientData()) showPlanCosts(win2);
+        });
+      }
+      return;
+    }
+    const plan2 = readPlanningTab(document, data);
+    const signature3 = JSON.stringify([plan2.goals, [...plan2.policies], pricesAge() !== null && Date.now() - pricesAge()]);
+    const fresh = signature3 === c.signature && Date.now() - c.at < RECOMPUTE_MS;
+    const missing = [...steps].some((step2) => !step2.querySelector(".mwia-plan-cost")) || document.querySelector(".planning-calculate-bar") && !document.querySelector(".mwia-plan-costs");
+    if (fresh && !missing) return;
+    c.signature = signature3;
+    c.at = Date.now();
+    const owned = inventoryCounts(state.items);
+    const houseLevels2 = {};
+    for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels2[room.houseRoomHrid] = room.level;
+    const price = (hrid) => askPrice(hrid);
+    let totalHtml;
+    let wanted = /* @__PURE__ */ new Map();
+    if (c.priceError) totalHtml = `Material cost: ${esc(c.priceError)}`;
+    else if (!plan2.goals.length) totalHtml = "Material cost: no active goals.";
+    else {
+      const totals2 = planCosts(plan2, data, { owned, houseLevels: houseLevels2, price });
+      wanted = totals2.wanted;
+      totalHtml = "<b>Materials to buy:</b> " + costLine([
+        { label: "your choices", cost: totals2.current },
+        { label: "all Buy", cost: totals2.buy },
+        { label: "all One step", cost: totals2.single },
+        { label: "all Full chain", cost: totals2.chain }
+      ]);
+    }
+    for (const stage of document.querySelectorAll(".planning-stage")) {
+      const bar = stage.querySelector(".planning-calculate-bar");
+      if (!bar) continue;
+      place2(totalHtml, stage.querySelector(".mwia-plan-costs"), () => {
+        const element = costElement("mwia-plan-costs", TOTAL_TIP);
+        bar.before(element);
+        return element;
+      });
+    }
+    const byName = new Map(Object.values(data.itemDetailMap).map((item) => [item.name, item.hrid]));
+    for (const step2 of steps) {
+      const summary2 = step2.querySelector(":scope > summary") || step2;
+      const use = summary2.querySelector(".planning-row-icon use");
+      const bare = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
+      const hrid = bare ? "/items/" + bare : byName.get(summary2.querySelector(".planning-step-name")?.textContent.trim());
+      const count4 = wanted.get(hrid) || shownRequired(summary2);
+      let html = "";
+      if (c.priceError || !hrid || !data.itemDetailMap[hrid]) html = "";
+      else if (!count4) html = '<span class="mwia-dim">Not needed with the current choices</span>';
+      else {
+        const costs = itemCosts(hrid, count4, data, { owned, price });
+        html = costLine([
+          { label: "Buy", cost: costs.buy },
+          { label: "One step", cost: costs.single },
+          { label: "Full chain", cost: costs.chain }
+        ]);
+      }
+      place2(html, summary2.querySelector(".mwia-plan-cost"), () => {
+        const element = costElement("mwia-plan-cost", ROW_TIP);
+        const policySwitch = summary2.querySelector(".planning-policy-switch");
+        if (policySwitch) policySwitch.after(element);
+        else summary2.appendChild(element);
+        return element;
+      });
+    }
+  }
+
+  // src/train-ui.js
+  var STORE_PREFIX3 = "mwia-train:";
+  var LOW_KEY = "mwia-train-low";
+  var NOT_QUEUED_AFTER_MS = 4e3;
+  var t4 = {
+    win: null,
+    train: null,
+    // { title, stops, made, gather, index, shortages, covered, warnings }
+    root: null,
+    notice: null,
+    // { kind, text }
+    collapsed: false,
+    low: false,
+    // phones: panel at the bottom of the screen instead of the top
+    seenActionIds: /* @__PURE__ */ new Set(),
+    filled: /* @__PURE__ */ new WeakMap(),
+    // count input -> stop index it was filled for
+    queueClickTimer: null
+  };
+  var n5 = (value) => Math.ceil(value).toLocaleString("en-US");
+  var characterId3 = () => state.character?.character?.id ?? null;
+  var storeKey3 = () => STORE_PREFIX3 + (characterId3() ?? "unknown");
+  function save7() {
+    try {
+      if (t4.train) localStorage.setItem(storeKey3(), JSON.stringify(t4.train));
+      else localStorage.removeItem(storeKey3());
+    } catch {
+    }
+  }
+  function restore() {
+    try {
+      t4.train = JSON.parse(localStorage.getItem(storeKey3()) || "null");
+    } catch {
+      t4.train = null;
+    }
+  }
+  function rememberQueuedActions() {
+    for (const action of state.character?.characterActions || []) {
+      if (action.id !== void 0 && action.id !== null) t4.seenActionIds.add(action.id);
+    }
+  }
+  function currentStop() {
+    return t4.train?.stops[t4.train.index] || null;
+  }
+  function setNotice2(kind, text, diag = "") {
+    t4.notice = text ? { kind, text, diag } : null;
+    render3();
+  }
+  async function startFromPlanning() {
+    try {
+      const data = getClientData() || await loadClientData(t4.win);
+      const plan2 = readPlanningTab(document, data);
+      if (plan2.error) throw new Error(plan2.error);
+      await startTrain(plan2);
+    } catch (error) {
+      showStandaloneError(error.message);
+    }
+  }
+  var teasFor = () => null;
+  function setTrainTeas(fn) {
+    teasFor = fn;
+  }
+  async function startTrain(plan2) {
+    try {
+      const data = getClientData() || await loadClientData(t4.win);
+      if (!state.character) throw new Error("Character data not received yet. Reload the game page with the advisor installed.");
+      const houseLevels2 = {};
+      for (const room of Object.values(state.character.characterHouseRoomMap || {})) houseLevels2[room.houseRoomHrid] = room.level;
+      const skills = {};
+      for (const skill of state.character.characterSkills || []) skills[skill.skillHrid] = skill.level;
+      let yields = null;
+      try {
+        const who = skillingCharacter(state.character, state.items, data);
+        yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
+      } catch {
+      }
+      const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills, yields });
+      if (plan2.title) train.title = plan2.title;
+      t4.train = { ...train, made: train.stops, index: 0 };
+      t4.train.stops = trainStops(t4.train);
+      t4.collapsed = isNarrow();
+      t4.notice = null;
+      rememberQueuedActions();
+      save7();
+      render3();
+      if (train.stops.length) goToCurrent();
+    } catch (error) {
+      showStandaloneError(error.message);
+    }
+  }
+  function showStandaloneError(text) {
+    if (!t4.train) t4.train = { title: "Plan train", stops: [], index: 0, shortages: [], covered: [], warnings: [], failed: true };
+    setNotice2("bad", text);
+  }
+  async function goToCurrent() {
+    const stop = currentStop();
+    if (!stop) return;
+    const data = getClientData() || await loadClientData(t4.win);
+    const action = data.actionDetailMap[stop.actionHrid];
+    const opened2 = action && await openAction(t4.win, action, data);
+    if (currentStop() !== stop) return;
+    if (opened2) fillPanel();
+    else setNotice2("warn", `Could not open ${stop.actionName} automatically. Open it yourself (${cap2(stop.skill)}) and the count is filled in.`, action ? navDiagnostics() : `${stop.actionHrid} not in game data`);
+  }
+  function advance(step2 = 1) {
+    if (!t4.train) return;
+    clearTimeout(t4.queueClickTimer);
+    t4.train.index = Math.max(0, Math.min(t4.train.stops.length, t4.train.index + step2));
+    t4.notice = null;
+    save7();
+    render3();
+    if (currentStop()) goToCurrent();
+  }
+  function toggleGather(itemHrid) {
+    const item = t4.train?.gather?.find((candidate) => candidate.itemHrid === itemHrid);
+    if (!item) return;
+    item.on = !item.on;
+    const done2 = new Set(t4.train.stops.slice(0, t4.train.index).map((stop) => stop.actionHrid));
+    const all = trainStops(t4.train);
+    const passed = all.filter((stop) => done2.has(stop.actionHrid));
+    t4.train.stops = [...passed, ...all.filter((stop) => !done2.has(stop.actionHrid))];
+    t4.train.index = passed.length;
+    t4.notice = null;
+    save7();
+    render3();
+  }
+  function endTrain() {
+    clearTimeout(t4.queueClickTimer);
+    document.querySelectorAll(".mwia-train-target").forEach((node) => node.classList.remove("mwia-train-target"));
+    t4.train = null;
+    t4.notice = null;
+    save7();
+    render3();
+  }
+  function fillPanel() {
+    const stop = currentStop();
+    document.querySelectorAll(".mwia-train-target").forEach((node) => node.classList.remove("mwia-train-target"));
+    if (!stop) return;
+    const found = findActionPanel(stop.actionName);
+    if (!found) return;
+    if (t4.filled.get(found.input) !== t4.train.index) {
+      t4.filled.set(found.input, t4.train.index);
+      setReactInput(found.input, stop.count);
+    }
+    if (found.buttons) {
+      found.buttons.classList.add("mwia-train-target");
+      if (!found.buttons.dataset.mwiaTrain) {
+        found.buttons.dataset.mwiaTrain = "1";
+        found.buttons.addEventListener("click", onQueueButtonClick, true);
+      }
+    }
+  }
+  function onQueueButtonClick(event) {
+    if (!currentStop() || !event.target.closest?.("button")) return;
+    const index = t4.train.index;
+    clearTimeout(t4.queueClickTimer);
+    t4.queueClickTimer = setTimeout(() => {
+      if (t4.train?.index === index) {
+        setNotice2("warn", "Nothing reached the queue yet. If your action queue is full, wait for a free slot and click \u201CAdd to queue\u201D again \u2014 or press \u201CNext \u25B8\u201D to move on anyway.");
+      }
+    }, NOT_QUEUED_AFTER_MS);
+  }
+  function onGameMessage2(type, data) {
+    scheduleScan14();
+    if (type === "init_character_data") {
+      t4.seenActionIds = /* @__PURE__ */ new Set();
+      restore();
+      rememberQueuedActions();
+      render3();
+      return;
+    }
+    if (type !== "actions_updated") return;
+    const stop = currentStop();
+    let queued = false;
+    for (const action of data?.endCharacterActions || []) {
+      if (!action || action.id === void 0 || action.id === null || t4.seenActionIds.has(action.id)) continue;
+      t4.seenActionIds.add(action.id);
+      if (!action.isDone && stop && action.actionHrid === stop.actionHrid) queued = true;
+    }
+    if (queued) advance();
+  }
+  var cap2 = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  function levelNote(stop) {
+    if (stop.level === null || stop.level >= stop.levelRequired) return "";
+    return ` <span class="mwia-bad" title="Your ${esc(cap2(stop.skill))} level is ${stop.level}">\u26A0 needs ${esc(cap2(stop.skill))} ${stop.levelRequired}</span>`;
+  }
+  function render3() {
+    if (!t4.root) return;
+    const train = t4.train;
+    t4.root.classList.toggle("mwia-hidden", !train);
+    t4.root.classList.toggle("mwia-train-low", t4.low);
+    if (!train) return;
+    const stop = currentStop();
+    const done2 = train.index >= train.stops.length && !train.failed;
+    const headline2 = done2 ? "All stops queued" : stop ? `${train.index + 1}/${train.stops.length} \xB7 ${esc(stop.actionName)} \xD7${n5(stop.count)}` : "";
+    let html = `<div class="mwia-train-head">
+        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t4.collapsed ? "\u25B8" : "\u25BE"}</button>
+        <b>\u{1F682} ${esc(train.title)}</b>
+        <button class="mwia-link mwia-narrow-only" data-train="move" title="Move to the ${t4.low ? "top" : "bottom"} of the screen">\u21C5</button>
+        <button class="mwia-link" data-train="end" title="End the train">\u2715</button>
+      </div>`;
+    if (headline2) html += `<div class="mwia-train-now">${headline2}</div>`;
+    if (t4.notice) html += `<div class="mwia-notice mwia-notice-${t4.notice.kind}">${esc(t4.notice.text)}${t4.notice.diag ? `<div class="mwia-notice-diag">${esc(t4.notice.diag)}</div>` : ""}</div>`;
+    if (stop && !train.failed) {
+      if (!t4.collapsed) html += `<p class="mwia-dim">Click the game's <b>Add to queue</b>; the next stop opens when the game confirms it.</p>`;
+      html += `<div class="mwia-train-buttons">
+            <button class="mwia-cart-btn" data-train="back" ${train.index === 0 ? "disabled" : ""}>\u25C2 Back</button>
+            <button class="mwia-cart-btn" data-train="open">Open stop</button>
+            <button class="mwia-cart-btn" data-train="next">Next \u25B8</button>
+          </div>`;
+    }
+    if (!t4.collapsed && !train.failed) {
+      if (done2) {
+        html += `<p>Everything is in the queue. When it has finished, ${/→/.test(train.title) ? "upgrade the house room" : "the goal items are ready"}.</p>`;
+      }
+      html += `<ol class="mwia-train-stops">${train.stops.map((s4, i) => `<li class="${i < train.index ? "mwia-train-done" : i === train.index ? "mwia-train-current" : ""}">
+                <span>${esc(s4.actionName)}</span> <span class="mwia-num"${s4.gather ? ` title="${n5(s4.count)} actions give about ${n5(s4.output)}; ${n5(s4.need)} needed"` : ""}>\xD7${n5(s4.count)}</span>
+                <span class="mwia-dim">${esc(cap2(s4.skill))}</span>${levelNote(s4)}${s4.gather && i >= train.index ? ` <button class="mwia-link" data-train="gather" data-item="${esc(s4.itemHrid)}" title="Buy ${esc(s4.name)} instead of gathering it">buy instead</button>` : ""}</li>`).join("")}</ol>`;
+      if (!train.stops.length) html += `<p>Nothing needs to be made \u2014 your inventory already covers the plan.</p>`;
+      if (train.covered.length) html += `<p class="mwia-dim">Already in inventory: ${esc(train.covered.join(", "))}</p>`;
+      const buyable = toBuy(train).filter((s4) => s4.itemHrid !== "/items/coin");
+      const coins13 = train.shortages.find((s4) => s4.itemHrid === "/items/coin");
+      const gatherable = new Map((train.gather || []).map((item) => [item.itemHrid, item]));
+      const gatherButton = (s4) => {
+        const item = gatherable.get(s4.itemHrid);
+        if (!item) return "";
+        return ` <button class="mwia-link" data-train="gather" data-item="${esc(s4.itemHrid)}" title="Gather it yourself (${esc(cap2(item.skill))} ${item.levelRequired})">gather</button>${levelNote(item)}`;
+      };
+      if (buyable.length) {
+        html += `<p><b>Missing materials:</b> ${buyable.map((s4) => `${esc(s4.name)} \xD7${n5(s4.need)}${gatherButton(s4)}`).join(", ")}
+              <button class="mwia-cart-btn" data-train="cart" title="Add the missing materials to the \u{1F6D2} cart">\u{1F6D2} Add to cart</button></p>`;
+      }
+      if (coins13) html += `<p class="mwia-warn">Coins short: ${n5(coins13.need)}</p>`;
+      for (const warning of train.warnings) html += `<p class="mwia-warn">\u26A0 ${esc(warning)}</p>`;
+    }
+    t4.root.innerHTML = html;
+  }
+  async function onClick11(event) {
+    const button3 = event.target.closest("[data-train]");
+    if (!button3) return;
+    const action = button3.dataset.train;
+    if (action === "toggle") {
+      t4.collapsed = !t4.collapsed;
+      render3();
+    } else if (action === "move") {
+      t4.low = !t4.low;
+      try {
+        localStorage.setItem(LOW_KEY, t4.low ? "1" : "");
+      } catch {
+      }
+      render3();
+    } else if (action === "end") endTrain();
+    else if (action === "back") advance(-1);
+    else if (action === "next") advance(1);
+    else if (action === "open") {
+      t4.notice = null;
+      render3();
+      goToCurrent();
+    } else if (action === "gather") toggleGather(button3.dataset.item);
+    else if (action === "cart") {
+      const items = toBuy(t4.train).filter((s4) => s4.itemHrid !== "/items/coin").map((s4) => ({ hrid: s4.itemHrid, quantity: s4.need, enhancementLevel: 0 }));
+      try {
+        const outcome = await addToCart(t4.win, items);
+        const parts = [];
+        if (outcome.added.length) parts.push(`${outcome.added.length} added`);
+        if (outcome.updated.length) parts.push(`${outcome.updated.length} topped up`);
+        if (outcome.present.length) parts.push(`${outcome.present.length} already there`);
+        if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
+        setNotice2(outcome.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
+      } catch (error) {
+        setNotice2("bad", error.message);
+      }
+    }
+  }
+  function injectStartButtons() {
+    for (const stage of document.querySelectorAll(".planning-stage")) {
+      if (stage.querySelector(".mwia-train-start")) continue;
+      const bar = stage.querySelector(".planning-calculate-bar");
+      if (!bar) continue;
+      const button3 = document.createElement("button");
+      button3.type = "button";
+      button3.className = "mwia-train-start";
+      button3.textContent = "\u{1F682} Plan train";
+      button3.title = "MWI Advisor: walk through these production steps in order, with counts filled in";
+      button3.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        startFromPlanning();
+      });
+      bar.appendChild(button3);
+    }
+  }
+  var scanQueued = false;
+  function scheduleScan14() {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(() => {
+      scanQueued = false;
+      injectStartButtons();
+      showPlanCosts(t4.win);
+      if (currentStop()) fillPanel();
+    });
+  }
+  function trainActionsLeft() {
+    if (!t4.train) return [];
+    return trainStops(t4.train).slice(t4.train.index || 0).map((stop) => stop.actionHrid).filter(Boolean);
+  }
+  function mountPlanTrain(win2) {
+    t4.win = win2;
+    t4.root = document.createElement("div");
+    t4.root.className = "mwia-train mwia-hidden";
+    t4.root.addEventListener("click", onClick11);
+    enableTapTips(t4.root);
+    document.body.appendChild(t4.root);
+    try {
+      t4.low = !!localStorage.getItem(LOW_KEY);
+    } catch {
+      t4.low = false;
+    }
+    restore();
+    rememberQueuedActions();
+    render3();
+    onStateChange(onGameMessage2);
+    new MutationObserver(scheduleScan14).observe(document.body, { childList: true, subtree: true });
+    scheduleScan14();
   }
 
   // src/enhance-loop.js
@@ -15940,11 +16749,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       localStorage.setItem(MINIMIZED_KEY, minimized ? "1" : "");
     } catch {
     }
-    render3();
+    render4();
   }
   function setNotice3(kind, text, diag = "") {
     L.notice = text ? { kind, text, diag } : null;
-    render3();
+    render4();
   }
   function startLoop(options) {
     const total = heldAt3(options.itemHrid, 0);
@@ -15954,7 +16763,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     L.collapsed = false;
     setMinimized(false);
     save8();
-    render3();
+    render4();
     if (total > 0) openNext();
   }
   async function openNext() {
@@ -15966,7 +16775,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (opened2 === "item") L.notice = null;
     else if (opened2 === "partial") L.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.protect.itemHrid)} in as protection from +${loop.protect.from} \u2013 do that in the game.`, diag: navDiagnostics() };
     else L.notice = { kind: "warn", text: `Could not open ${itemName(loop.itemHrid)} in Enhancing${hash3 ? "" : " \u2013 no +0 in the inventory"}. Open it yourself with the target +${loop.target}.`, diag: navDiagnostics() };
-    render3();
+    render4();
     scheduleMark();
   }
   async function openDecompose() {
@@ -15978,7 +16787,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (opened2 === "item") L.notice = null;
     else if (opened2 === "partial") L.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
     else L.notice = { kind: "warn", text: `Could not open Decompose. Pick ${itemName(loop.itemHrid)} +${loop.target} there yourself and enter ${count4}.`, diag: navDiagnostics() };
-    render3();
+    render4();
     scheduleMark();
   }
   function endLoop() {
@@ -15987,7 +16796,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     L.loop = null;
     L.notice = null;
     save8();
-    render3();
+    render4();
   }
   function unmark3() {
     document.querySelectorAll(".mwia-loop-target").forEach((node) => node.classList.remove("mwia-loop-target", "mwia-train-target"));
@@ -16032,7 +16841,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function onGameMessage3(type, data) {
     if (type === "init_character_data") {
       restore2();
-      render3();
+      render4();
       return;
     }
     if (!L.loop) return;
@@ -16042,11 +16851,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       save8();
     }
     if (type === "actions_updated" || type === "items_updated") {
-      render3();
+      render4();
       scheduleMark();
     }
   }
-  function render3() {
+  function render4() {
     if (!L.root) return;
     const loop = L.loop;
     L.root.classList.toggle("mwia-hidden", !loop || L.minimized);
@@ -16105,7 +16914,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const action = button3.dataset.loop;
     if (action === "toggle") {
       L.collapsed = !L.collapsed;
-      render3();
+      render4();
     } else if (action === "minimize") setMinimized(true);
     else if (action === "end") endLoop();
     else if (action === "next") openNext();
@@ -16149,7 +16958,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       L.minimized = false;
     }
     restore2();
-    render3();
+    render4();
     onStateChange(onGameMessage3);
     new MutationObserver(() => L.loop && scheduleMark()).observe(document.body, { childList: true, subtree: true });
   }
@@ -16270,7 +17079,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function stepAside() {
     R.awayAt = Date.now() + AWAY_MS;
     clearTimeout(R.awayTimer);
-    R.awayTimer = setTimeout(render4, AWAY_MS + 100);
+    R.awayTimer = setTimeout(render5, AWAY_MS + 100);
   }
   function comeBack() {
     if (!R.awayAt) return;
@@ -16324,11 +17133,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       localStorage.setItem(MINIMIZED_KEY2, minimized ? "1" : "");
     } catch {
     }
-    render4();
+    render5();
   }
   function setNotice4(kind, text, diag = "") {
     R.notice = text ? { kind, text, diag } : null;
-    render4();
+    render5();
   }
   function startChain(spec) {
     R.run = newRun(spec, actions());
@@ -16338,7 +17147,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     R.collapsed = false;
     setMinimized2(false);
     save9();
-    render4();
+    render5();
     changed2();
     const st = status2();
     if (st.phase === "queue") openStep(st.toQueue[0]);
@@ -16352,7 +17161,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     R.run = null;
     R.notice = null;
     save9();
-    render4();
+    render5();
     changed2();
   }
   async function openStep(step2) {
@@ -16367,7 +17176,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     } else if (opened2 === "partial") R.notice = { kind: "info", text: `Opened with ${itemName(step2.itemHrid)}, but couldn't put ${itemName(step2.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
     else R.notice = { kind: "warn", text: `Could not open ${stepName(step2)}. Open Alchemy yourself, pick ${itemName(step2.itemHrid)}, set \u221E and Add to queue.`, diag: navDiagnostics() };
     if (opened2 === "item" && !/Set the count/.test(R.notice?.text || "")) stepAside();
-    render4();
+    render5();
   }
   async function openReserve() {
     const reserve = R.run?.reserve;
@@ -16380,7 +17189,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     else if (opened2) R.notice = { kind: "info", text: `Set the count to \u221E and tap Add to queue.` };
     else R.notice = { kind: "warn", text: `Could not open ${actionName2(reserve.actionHrid)}. Queue it yourself without a count.`, diag: navDiagnostics() };
     if (panel && !R.notice) stepAside();
-    render4();
+    render5();
   }
   function orderQueue() {
     const move = status2().move;
@@ -16391,7 +17200,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function onGameMessage4(type) {
     if (type === "init_character_data") {
       restore3();
-      render4();
+      render5();
       changed2();
       return;
     }
@@ -16405,12 +17214,12 @@ i.mwia-history-bid { background: #7ee2b0; }
         }
       }
       if (R.run || R.left) {
-        render4();
+        render5();
         if (type === "items_updated") changed2();
       }
     }
   }
-  function render4() {
+  function render5() {
     if (!R.root) return;
     const run = R.run;
     const small = R.minimized || away();
@@ -16483,7 +17292,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const action = button3.dataset.achain;
     if (action === "toggle") {
       R.collapsed = !R.collapsed;
-      render4();
+      render5();
     } else if (action === "minimize") setMinimized2(true);
     else if (action === "end") endChain();
     else if (action === "open") openStep(R.run.steps.find((s4) => s4.itemHrid === button3.dataset.item));
@@ -16520,7 +17329,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       R.minimized = false;
     }
     restore3();
-    render4();
+    render5();
     onStateChange(onGameMessage4);
   }
 
@@ -17015,26 +17824,26 @@ ${triggerWindowReport()}`, false);
   var coins9 = (n8) => (n8 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n8));
   var pctAbs = (fraction) => `${dec2(Math.abs(fraction) * 100, fraction && Math.abs(fraction) < 0.1 ? 1 : 0)}%`;
   var label2 = (hrid, level) => esc(itemName(hrid)) + (level ? ` <span class="mwia-enh">+${level}</span>` : "");
-  function readJson4(key3, fallback) {
+  function readJson5(key3, fallback) {
     try {
       return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
     } catch {
       return fallback;
     }
   }
-  function writeJson3(key3, value) {
+  function writeJson4(key3, value) {
     try {
       localStorage.setItem(key3, JSON.stringify(value));
     } catch {
     }
   }
-  var keepSet = () => new Set(readJson4(KEEP_KEY, []));
+  var keepSet = () => new Set(readJson5(KEEP_KEY, []));
   function toggleKeep(hrid, level) {
     const keep4 = keepSet();
     const key3 = keepKey(hrid, Number(level) || 0);
     if (keep4.has(key3)) keep4.delete(key3);
     else keep4.add(key3);
-    writeJson3(KEEP_KEY, [...keep4]);
+    writeJson4(KEEP_KEY, [...keep4]);
     prefsChanged();
   }
   function toggleShowAllMarket() {
@@ -17043,8 +17852,8 @@ ${triggerWindowReport()}`, false);
   var openListings = () => (state.character?.myMarketListings || []).filter((listing) => remaining(listing) > 0);
   function listingStatuses(now2 = Date.now()) {
     const listings = openListings();
-    const fills = trackFills(listings, readJson4(FILLS_KEY, {}), now2);
-    writeJson3(FILLS_KEY, fills);
+    const fills = trackFills(listings, readJson5(FILLS_KEY, {}), now2);
+    writeJson4(FILLS_KEY, fills);
     return listings.map((listing) => {
       const level = Number(listing.enhancementLevel) || 0;
       const own = listings.filter((other) => other.itemHrid === listing.itemHrid && (Number(other.enhancementLevel) || 0) === level && !!other.isSell === !!listing.isSell).map((other) => ({ price: Number(other.price) || 0, quantity: remaining(other) }));
@@ -18953,7 +19762,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto" };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto" };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -19057,7 +19866,7 @@ ${triggerWindowReport()}`, false);
     if (any(["labyCoffee", "labyFood"])) ui.labResult = ui.labImprove = ui.labBuild = null;
     if (keys.some((k) => k.startsWith("laby"))) scheduleScan11();
     if (keys.some((k) => k.startsWith("cplan"))) sendSettings(false).catch(() => null);
-    if (ui.root && !ui.root.classList.contains("mwia-hidden") && !ui.busy) render5();
+    if (ui.root && !ui.root.classList.contains("mwia-hidden") && !ui.busy) render6();
   }
   var int = (n8) => Math.round(n8).toLocaleString("en-US");
   var dec3 = (n8, d = 1) => n8.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -19110,7 +19919,7 @@ ${triggerWindowReport()}`, false);
     ui.busy = true;
     ui.error = null;
     ui.progress = { done: 0, total: 0, label: "Preparing\u2026" };
-    render5();
+    render6();
     try {
       await ensureReady();
       await task();
@@ -19122,7 +19931,7 @@ ${triggerWindowReport()}`, false);
     } finally {
       ui.busy = false;
       ui.progress = null;
-      render5();
+      render6();
     }
   }
   function progress(label3) {
@@ -19284,7 +20093,7 @@ ${triggerWindowReport()}`, false);
     if (!data) {
       const run = runsState();
       if (run.linked && (run.result || run.checked) && !ui.labLoading) {
-        ui.labLoading = loadClientData(ui.win).then(() => ui.tab === "labyrinth" && !ui.busy && render5(), (error) => console.warn("[MWI Advisor] game data", error));
+        ui.labLoading = loadClientData(ui.win).then(() => ui.tab === "labyrinth" && !ui.busy && render6(), (error) => console.warn("[MWI Advisor] game data", error));
       }
       return `<p>The game data loads with the first analysis.</p><button class="mwia-btn" data-action="laby-check" ${ui.busy ? "disabled" : ""}>Check the rooms</button>`;
     }
@@ -19314,7 +20123,7 @@ ${triggerWindowReport()}`, false);
     ui.upgradeResult = rateUpgrades(ui.upgradeRaw, ui.settings);
     ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
     ui.verified = null;
-    saveCombatSetup();
+    if (ui.upgradeRaw.role !== "trial") saveCombatSetup();
     saveTriggerAdvice(ui.plan);
   }
   var ADVICE_KEY = "mwia-trigger-advice";
@@ -19361,7 +20170,7 @@ ${triggerWindowReport()}`, false);
     } catch (error) {
       ui.notice = { level: "warn", text: error.message || String(error) };
     }
-    render5();
+    render6();
   }
   function saveCombatSetup() {
     const raw = ui.upgradeRaw;
@@ -19420,7 +20229,7 @@ ${triggerWindowReport()}`, false);
       saveCombatSetup();
     }
   }
-  function render5() {
+  function render6() {
     if (!ui.root) return;
     const body = ui.root.querySelector(".mwia-body");
     ui.root.querySelectorAll(".mwia-tab").forEach((t5) => t5.classList.toggle("mwia-active", t5.dataset.tab === ui.tab));
@@ -19433,6 +20242,7 @@ ${triggerWindowReport()}`, false);
     if (ui.tab === "overview") html += renderOverview();
     else if (ui.tab === "zones") html += renderZones();
     else if (ui.tab === "upgrades") html += renderUpgrades();
+    else if (ui.tab === "trial") html += renderTrialHealer();
     else if (ui.tab === "skilling") html += renderSkillingTab();
     else if (ui.tab === "horizon") html += renderHorizon(ui.settings);
     else if (ui.tab === "cplan") html += renderCombatPlan(ui.settings, labyrinthSetups());
@@ -19457,7 +20267,7 @@ ${triggerWindowReport()}`, false);
     if (!ui.marketLoading) {
       ui.marketLoading = Promise.all([loadClientData(ui.win), loadPrices()]).catch((error) => ui.error = error.message || String(error)).finally(() => {
         ui.marketLoading = null;
-        if (ui.tab === "market") render5();
+        if (ui.tab === "market") render6();
       });
     }
     return `<p>Loading the game data and market prices\u2026</p>`;
@@ -19481,7 +20291,7 @@ ${triggerWindowReport()}`, false);
     } catch {
     }
     updateAlertDot();
-    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "market") render5();
+    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "market") render6();
   }
   function statusLine() {
     if (!state.character) return '<span class="mwia-warn">Waiting for character data \u2013 reload the page if this stays.</span>';
@@ -19498,7 +20308,7 @@ ${triggerWindowReport()}`, false);
   }
   function renderProgress2() {
     const node = ui.root?.querySelector(".mwia-progress");
-    if (!node) return render5();
+    if (!node) return render6();
     const p2 = ui.progress;
     node.querySelector(".mwia-progress-label span").textContent = `${p2.label} ${p2.total ? `${p2.done}/${p2.total}` : ""}`;
     node.querySelector(".mwia-bar div").style.width = `${p2.total ? 100 * p2.done / p2.total : 0}%`;
@@ -19834,7 +20644,7 @@ ${triggerWindowReport()}`, false);
     } catch (error) {
       ui.notice = { level: "bad", text: error.message };
     }
-    render5();
+    render6();
   }
   function renderUpgrades() {
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies \u2013 bought or enhanced yourself \u2013, new abilities, levelling abilities with extra books,
@@ -19845,11 +20655,145 @@ ${triggerWindowReport()}`, false);
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
       <button class="mwia-btn" data-action="upgrades-abilities" ${ui.busy ? "disabled" : ""} title="Only abilities, their levels and order, and the triggers of your abilities and food \u2013 much quicker">Abilities &amp; triggers only</button>
       <button class="mwia-link" data-action="trigger-window" title="Open a loadout's \u2699 under an ability in the game first. Reads how the game's Combat Triggers window is built \u2013 changes nothing \u2013 for filling it in later.">\u{1F4CB} Read the game's trigger window</button>`;
+    if (ui.upgradeResult?.role === "trial") return html + `<p class="mwia-dim">The last analysis was for a guild trial \u2013 see the \u{1FA79} Trial healer tab.</p>`;
+    return html + upgradeResultsHtml();
+  }
+  var CALIBRATION_KEY = "mwia-trial-calibration";
+  function trialChoice() {
+    const trials = guildCombatTrials();
+    const picked = trials.find((t5) => t5.hrid === ui.settings.trialHrid) || trials.find((t5) => t5.mine) || trials[0] || null;
+    const size = Number(ui.settings.trialSize) > 0 ? Number(ui.settings.trialSize) : picked ? Math.max(1, picked.roster + (picked.mine ? 0 : 1)) : 1;
+    return { trials, picked, size };
+  }
+  function loadoutProfileFor(choice) {
+    const data = getClientData();
+    const profile = buildProfile(state.character, state.items, data);
+    return applyLoadout(profile, chooseLoadout(state.character, choice), state.items, data);
+  }
+  var readCalibration = () => {
+    try {
+      return JSON.parse(localStorage.getItem(CALIBRATION_KEY) || "null");
+    } catch {
+      return null;
+    }
+  };
+  function calibrationBuffs(cal) {
+    if (!cal) return [];
+    const buff = (type, ratio, flat) => ({ uniqueHrid: "/buff_uniques/mwia_trial_fit_" + type, typeHrid: "/buff_types/" + type, ratioBoost: ratio, ratioBoostLevelBonus: 0, flatBoost: flat, flatBoostLevelBonus: 0, startTime: "0001-01-01T00:00:00Z", duration: 0 });
+    return [buff("damage", (cal.damage || 1) - 1, 0), buff("damage_taken", 0, (cal.taken || 1) - 1)];
+  }
+  function trialZone(trial, size, mates, cal) {
+    const data = getClientData();
+    const player = toDTO(mates, data);
+    const extra = [...mates.extraBuffs || [], ...calibrationBuffs(cal)];
+    return { name: trial.name, trial: { monsters: trial.monsters, participants: size }, mates: Array.from({ length: Math.max(0, size - 1) }, () => ({ player, extraBuffs: extra })) };
+  }
+  async function trialMean(profile, zone, seeds) {
+    const data = getClientData();
+    const player = toDTO(profile, data);
+    const jobs2 = Array.from({ length: seeds }, (_, i) => ({ player, extraBuffs: profile.extraBuffs, mates: zone.mates, trial: zone.trial, seed: 9001 + 7919 * i }));
+    const results = await ui.pool.runAll(jobs2);
+    const mean = (f) => results.reduce((a, r2) => a + f(r2), 0) / results.length;
+    return { score: mean((r2) => r2.trial.score), seconds: mean((r2) => r2.trial.seconds) };
+  }
+  async function doCalibrate(force = false) {
+    const { trials } = trialChoice();
+    const done2 = trials.filter((t5) => t5.result && t5.result.seconds > 0).sort((a, b) => b.roster - a.roster);
+    const last = done2.find((t5) => t5.mine) || done2[0];
+    if (!last) throw new Error("No combat trial of this week has finished yet to fit the team to.");
+    const old = readCalibration();
+    const target = { score: last.result.cleared + last.result.progress, seconds: last.result.seconds };
+    if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear) return old;
+    await ensureReady();
+    const you = loadoutProfileFor(ui.settings.trialGear);
+    const mates = loadoutProfileFor(ui.settings.trialMatesGear);
+    const size = Math.max(1, last.roster);
+    const step2 = progress("Fitting your teammates to the last trial");
+    let n8 = 0;
+    const total = 18;
+    const run = async (damage2, taken2) => {
+      step2(++n8, total);
+      return trialMean(you, trialZone(last, size, mates, { damage: damage2, taken: taken2 }), 3);
+    };
+    let lo = 0.02;
+    let hi = 20;
+    let taken = 1;
+    for (let i = 0; i < 9; i++) {
+      taken = Math.sqrt(lo * hi);
+      const r2 = await run(1, taken);
+      if (r2.seconds > target.seconds) lo = taken;
+      else hi = taken;
+    }
+    let damage = 1;
+    let got = await run(damage, taken);
+    for (let i = 0; i < 6 && got.score <= 0 && target.score > 0; i++) {
+      damage *= 3;
+      got = await run(damage, taken);
+    }
+    if (got.score > 0) {
+      damage = Math.max(0.02, Math.min(500, damage * (target.score / got.score)));
+      got = await run(damage, taken);
+    }
+    const cal = { trialHrid: last.hrid, name: last.name, participants: size, target, got, damage, taken, at: Date.now(), mates: ui.settings.trialMatesGear };
+    try {
+      localStorage.setItem(CALIBRATION_KEY, JSON.stringify(cal));
+    } catch {
+    }
+    prefsChanged();
+    return cal;
+  }
+  async function doTrial(scope = "all") {
+    await ensureReady();
+    const { picked, size } = trialChoice();
+    if (!picked) throw new Error("No combat trial found \u2013 open the game's Guild panel once.");
+    let cal = readCalibration();
+    if (guildCombatTrials().some((t5) => t5.result && (!cal || t5.hrid !== cal.trialHrid || Math.abs(t5.result.seconds - cal.target.seconds) >= 0.5))) {
+      try {
+        cal = await doCalibrate(false);
+      } catch {
+      }
+    }
+    const profile = loadoutProfileFor(ui.settings.trialGear);
+    const zone = trialZone(picked, size, loadoutProfileFor(ui.settings.trialMatesGear), cal);
+    const run = runSettings();
+    const settings2 = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
+    ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings2, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
+    rerateUpgrades();
+    if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings2, progress("Checking the shopping list"));
+  }
+  function renderTrialHealer() {
+    const { trials, picked, size } = trialChoice();
+    const cal = readCalibration();
+    const loadouts = combatLoadouts(state.character);
+    const auto = chooseLoadout(state.character, "auto");
+    const options = (key3) => [["auto", `Default (${auto?.name || "Loadout"})`], ["equipped", "Equipped now"], ...loadouts.map((l2) => [l2.id, l2.name || "Loadout"])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings[key3] || "auto") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
+    const trialOptions = trials.map((t5) => `<option value="${esc(t5.hrid)}" ${picked?.hrid === t5.hrid ? "selected" : ""}>${esc(t5.name)}${t5.mine ? " \u2713" : ""} (${t5.roster})</option>`).join("");
+    const sizes = [["auto", `As signed up (${size})`], ...[5, 10, 15, 20, 25, 30, 40].map((n8) => [String(n8), String(n8)])].map(([k, v]) => `<option value="${k}" ${String(ui.settings.trialSize || "auto") === k ? "selected" : ""}>${v}</option>`).join("");
+    const fit = cal ? `<span title="Your teammates are copies of you in their loadout, made to do what the guild's party did in ${esc(cal.name)} (${cal.participants} people) \u2013 damage \xD7${dec3(cal.damage, 2)}, damage taken \xD7${dec3(cal.taken, 2)}.">Team fitted to ${esc(cal.name)}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s${cal.got ? ` <span class="mwia-dim">(simulated ${trialReach({ score: cal.got.score })} in ${Math.round(cal.got.seconds)} s)</span>` : ""}</span> <button class="mwia-link" data-action="trial-calibrate" ${ui.busy ? "disabled" : ""}>fit again</button>` : `<span class="mwia-dim">Team not fitted yet: fitted to the first finished combat trial of the week.</span>`;
+    let html = `<p>You as the party's healer in a guild combat trial; every change ranked by how far the party gets (the points).</p>
+      <div class="mwia-settings">
+        <label>Your loadout <select data-setting="trialGear">${options("trialGear")}</select></label>
+        <label title="The rest of the party: copies of you in this loadout, fitted to the last trial.">Teammates <select data-setting="trialMatesGear">${options("trialMatesGear")}</select></label>
+        <label>Trial <select data-setting="trialHrid">${trialOptions}</select></label>
+        <label>Party <select data-setting="trialSize">${sizes}</select></label>
+      </div>${settingsHtml3(["budget", "spending", "accuracy"])}
+      <p style="margin:4px 0">${fit}</p>
+      <button class="mwia-btn" data-action="trial-analyze" ${ui.busy || !picked ? "disabled" : ""}>Analyze</button>
+      <button class="mwia-btn" data-action="trial-abilities" ${ui.busy || !picked ? "disabled" : ""} title="Only abilities, their levels and order, and their triggers \u2013 quicker">Abilities &amp; triggers only</button>`;
+    if (!picked) html += `<p class="mwia-warn">No combat trial known yet \u2013 open the game's Guild panel once.</p>`;
+    if (ui.upgradeResult?.role === "trial") html += upgradeResultsHtml();
+    return html;
+  }
+  function upgradeResultsHtml() {
+    let html = "";
     const result = ui.upgradeResult;
     if (!result) return html;
     const base = result.base;
     const label3 = xpLabel();
-    if (result.role === "healer") {
+    if (result.role === "trial") {
+      const t5 = base.trial || {};
+      html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: now the party gets <b>${trialReach(t5)}</b> in ${Math.round(t5.seconds || 0)} s \u2248 <b>${Math.floor(t5.points || 0)} points</b>; you heal ${Math.round(t5.healing || 0).toLocaleString("en-US")} HP into the others${t5.youDied ? ` and fall in ${Math.round(100 * t5.youDied)} % of fights` : ""}.</p>`;
+    } else if (result.role === "healer") {
       const mates = result.zone.mates?.length || 0;
       html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
           the party gets ${xpNum(base.partyXp || 0)} XP/h in all, with ${dec3(base.partyDeaths || 0, 2)} deaths/h (you ${dec3(base.deaths, 2)}).</p>`;
@@ -19862,7 +20806,7 @@ ${triggerWindowReport()}`, false);
       html += `<p class="mwia-reco">\u23F1 In ${zoneLabel(result.zone)} you kill monsters as fast as they appear, so upgrades that add damage hardly matter here.
           A harder zone or tier is the biggest improvement \u2013 run <b>Where to fight</b> with a higher Max tier.</p>`;
     }
-    const bestNow = result.role !== "healer" && ui.settings.zone === "auto" && pickBestZone(ui.zoneResults, ui.settings);
+    const bestNow = result.role === "damage" && ui.settings.zone === "auto" && pickBestZone(ui.zoneResults, ui.settings);
     if (bestNow && (bestNow.zone.zoneHrid !== result.zone.zoneHrid || bestNow.zone.tier !== result.zone.tier)) {
       html += `<p class="mwia-reco">With this focus the best zone is ${zoneLabel(bestNow.zone)}, not ${zoneLabel(result.zone)}. Analyze again to see upgrades for that zone.</p>`;
     }
@@ -19931,7 +20875,10 @@ ${triggerWindowReport()}`, false);
       }
       html += `</ol><p>Total one-time cost: <b>${coins12(plan2.spent)}</b> of your ${coins12(Number(ui.settings.budget) || 0)} budget.
           ${cartButton4([...starterCart(plan2.starter), ...plan2.picks.flatMap(cartItems3)], "\u{1F6D2} Add all purchases to cart")}</p>`;
-      if (ui.verified && result.role === "healer") {
+      if (ui.verified && result.role === "trial") {
+        const v = ui.verified;
+        html += `<div class="mwia-reco">Everything combined (simulated): the party gets <b>${trialReach(v.base.trial || {})} \u2192 ${trialReach(v.planned.trial || {})}</b>, \u2248 ${Math.floor(v.base.trial?.points || 0)} \u2192 ${Math.floor(v.planned.trial?.points || 0)} points.</div>`;
+      } else if (ui.verified && result.role === "healer") {
         const v = ui.verified;
         html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} \u2192 ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
               ${(v.base.healing || 0) > 0 ? `(${pct7((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec3(v.base.partyDeaths || 0, 2)} \u2192 ${dec3(v.planned.partyDeaths || 0, 2)} per hour,
@@ -19993,7 +20940,13 @@ ${triggerWindowReport()}`, false);
     const after = c4.profile?.food || [];
     return before.some((h3) => h3 && heals(h3)) && !after.some((h3) => h3 && heals(h3));
   }
+  function trialReach(t5) {
+    const cleared = Math.floor(t5.cleared || 0);
+    const progress2 = t5.score !== void 0 ? t5.score - cleared : t5.progress || 0;
+    return cleared ? `tier ${cleared}${progress2 > 5e-3 ? ` + ${Math.round(progress2 * 100)} %` : ""}` : `${dec3(100 * progress2, progress2 < 0.1 ? 2 : 1)} % of tier 1`;
+  }
   function gainText3(c4) {
+    if (ui.upgradeResult.goal.trial) return `${pct7(c4.deltaPct)} further`;
     if (ui.upgradeResult.goal.healer) {
       const hp = Number.isFinite(c4.healingDelta) ? `${c4.healingDelta >= 0 ? "+" : "\u2212"}${Math.round(Math.abs(c4.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
       return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct7(c4.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct7(c4.deltaPct)} healing`;
@@ -20152,7 +21105,7 @@ ${triggerWindowReport()}`, false);
     }
     if (!load4?.loading) {
       ui.skillingLoad = { loading: true };
-      Promise.all([loadClientData(ui.win), loadPrices()]).then(() => ui.skillingLoad = null).catch((error) => ui.skillingLoad = { error: error.message || String(error) }).finally(() => ui.tab === "skilling" && render5());
+      Promise.all([loadClientData(ui.win), loadPrices()]).then(() => ui.skillingLoad = null).catch((error) => ui.skillingLoad = { error: error.message || String(error) }).finally(() => ui.tab === "skilling" && render6());
     }
     return `<p class="mwia-dim">Loading game data and market prices\u2026</p>`;
   }
@@ -20192,7 +21145,7 @@ ${triggerWindowReport()}`, false);
   }
   function showPanel() {
     ui.root.classList.remove("mwia-hidden");
-    render5();
+    render6();
     const row2 = ui.returnRow && ui.tab === "skilling" ? [...ui.root.querySelectorAll(".mwia-skill-row")].find((r2) => r2.dataset.hrid === ui.returnRow) : null;
     row2?.scrollIntoView({ block: "start" });
     ui.returnRow = null;
@@ -20243,7 +21196,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.128.2" : "dev";
+  var VERSION4 = true ? "0.129.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -20251,7 +21204,7 @@ ${triggerWindowReport()}`, false);
   function showNotice(notice) {
     ui.notice = notice;
     ui.showNotice = true;
-    render5();
+    render6();
   }
   function buttonFailed(what, error) {
     ui.root?.classList.remove("mwia-hidden");
@@ -20304,7 +21257,7 @@ ${triggerWindowReport()}`, false);
       ui.tab = target.dataset.tab;
       if (ui.tab === "progress") progressOpened();
       if (ui.tab === "make") makeOpened();
-      render5();
+      render6();
       return;
     }
     if (target.dataset.action?.startsWith("make-")) return makeAct(target);
@@ -20313,9 +21266,9 @@ ${triggerWindowReport()}`, false);
         ui.root.classList.add("mwia-hidden");
         break;
       case "horizon-run":
-        return sendSnapshot({ run: true }).then(() => ui.tab === "horizon" && render5());
+        return sendSnapshot({ run: true }).then(() => ui.tab === "horizon" && render6());
       case "cplan-run":
-        return askCombatPlanNow().then(() => ui.tab === "cplan" && render5());
+        return askCombatPlanNow().then(() => ui.tab === "cplan" && render6());
       case "cplan-cart": {
         const phase = combatPlanNow();
         const have6 = ownedNow();
@@ -20339,23 +21292,32 @@ ${triggerWindowReport()}`, false);
         break;
       case "laby-runs":
         askRuns(ui.settings);
-        render5();
+        render6();
         break;
       case "laby-combat-now":
-        askCombatNow().finally(() => ui.tab === "labyrinth" && !ui.busy && render5());
-        render5();
+        askCombatNow().finally(() => ui.tab === "labyrinth" && !ui.busy && render6());
+        render6();
         break;
       case "laby-sections":
         setAllOpen(!allOpen());
-        render5();
+        render6();
         break;
       case "laby-read":
         ui.notice = { level: "info", text: "The game's Labyrinth, read (nothing changed). Copy it and paste it into the chat.", diag: labyrinthReport() };
         ui.showNotice = true;
-        render5();
+        render6();
         break;
       case "upgrades-abilities":
         runTask(() => doUpgrades("abilities"));
+        break;
+      case "trial-analyze":
+        runTask(() => doTrial("all"));
+        break;
+      case "trial-abilities":
+        runTask(() => doTrial("abilities"));
+        break;
+      case "trial-calibrate":
+        runTask(() => doCalibrate(true));
         break;
       case "trigger-window": {
         const diag = triggerWindowReport();
@@ -20365,7 +21327,7 @@ ${triggerWindowReport()}`, false);
           text: open3 ? "The game's trigger window, read (nothing changed). Copy it and paste it into the chat." : "No Combat Triggers window is open. In the game: Loadouts \u2192 your combat loadout \u2192 \u2699 under an ability, then tap this again.",
           diag
         };
-        render5();
+        render6();
         break;
       }
       case "refine":
@@ -20377,7 +21339,7 @@ ${triggerWindowReport()}`, false);
         break;
       case "skilling-load":
         ui.skillingLoad = null;
-        render5();
+        render6();
         break;
       case "skilling-make":
         ui.returnRow = target.closest(".mwia-skill-row")?.dataset.hrid || null;
@@ -20415,7 +21377,7 @@ ${triggerWindowReport()}`, false);
           returnAfterMarket();
         } else {
           ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
-          render5();
+          render6();
         }
         break;
       case "book-check": {
@@ -20427,7 +21389,7 @@ ${triggerWindowReport()}`, false);
           returnAfterBook(item, tapped);
         } else {
           ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
-          render5();
+          render6();
         }
         break;
       }
@@ -20436,7 +21398,7 @@ ${triggerWindowReport()}`, false);
         break;
       case "skilling-all":
         toggleShowAll();
-        render5();
+        render6();
         break;
       case "cart-add":
         sendToCart(target.dataset.cart);
@@ -20447,16 +21409,16 @@ ${triggerWindowReport()}`, false);
           returnAfterMarket();
         } else {
           ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
-          render5();
+          render6();
         }
         break;
       case "market-keep":
         toggleKeep(target.dataset.item, target.dataset.level);
-        render5();
+        render6();
         break;
       case "market-all":
         toggleShowAllMarket();
-        render5();
+        render6();
         break;
       case "cancel":
         ui.pool?.cancel();
@@ -20485,12 +21447,12 @@ ${triggerWindowReport()}`, false);
     if (key3.startsWith("cplan")) {
       if (key3 === "cplanDays" || key3 === "cplanReserve") ui.settings[key3] = Number(ui.settings[key3]);
       saveSettings();
-      sendSettings(false).finally(() => ui.tab === "cplan" && render5());
-      render5();
+      sendSettings(false).finally(() => ui.tab === "cplan" && render6());
+      render6();
       return;
     }
     if (key3.startsWith("skilling") || key3.startsWith("horizon")) {
-      render5();
+      render6();
       return;
     }
     if (key3.startsWith("laby")) {
@@ -20502,14 +21464,19 @@ ${triggerWindowReport()}`, false);
         ui.labResult = ui.labImprove = ui.labBuild = null;
       }
       scheduleScan11();
-      render5();
+      render6();
+      return;
+    }
+    if (key3.startsWith("trial")) {
+      if (ui.upgradeRaw?.role === "trial") ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+      render6();
       return;
     }
     if (key3 === "combatStyle" || key3 === "combatGear" || key3 === "role" || key3 === "healerMates" || key3 === "healerMatesGear") {
       ui.zoneResults = null;
       if (key3 === "combatGear") ui.labBuild = null;
       ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
-      render5();
+      render6();
       return;
     }
     if (["budget", "spending", "goldWeight", "countLevels"].includes(key3) && !ui.busy) {
@@ -20518,7 +21485,7 @@ ${triggerWindowReport()}`, false);
         ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
         ui.verified = null;
       }
-      render5();
+      render6();
     }
   }
   var dotTimer = null;
@@ -20556,6 +21523,7 @@ ${triggerWindowReport()}`, false);
         <button class="mwia-tab" data-tab="overview">Overview</button>
         <button class="mwia-tab" data-tab="zones">Where to fight</button>
         <button class="mwia-tab" data-tab="upgrades">Upgrades</button>
+        <button class="mwia-tab" data-tab="trial">\u{1FA79} Trial healer</button>
         <button class="mwia-tab" data-tab="progress">\u{1F4CA} Progress</button>
         <button class="mwia-tab" data-tab="market">Market</button>
         <button class="mwia-tab" data-tab="labyrinth">Labyrinth</button>
@@ -20571,7 +21539,7 @@ ${triggerWindowReport()}`, false);
       },
       addToCart: (items) => addToCart(ui.win, items)
     };
-    startProgress({ win: win2, rerender: () => ui.tab === "progress" && !ui.root.classList.contains("mwia-hidden") && render5() });
+    startProgress({ win: win2, rerender: () => ui.tab === "progress" && !ui.root.classList.contains("mwia-hidden") && render6() });
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
@@ -20596,10 +21564,10 @@ ${triggerWindowReport()}`, false);
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
     });
     onRunsChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
     });
     startEnhancePlan(gameDeps);
     startMake({
@@ -20614,18 +21582,18 @@ ${triggerWindowReport()}`, false);
         return startTrain(plan2);
       },
       hide: () => ui.root.classList.add("mwia-hidden"),
-      rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render5()
+      rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6()
     });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     onCombatPlanChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "cplan") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "cplan") render6();
     });
     onHorizonChange(() => {
       scheduleDot();
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "horizon") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "horizon") render6();
     });
     watchTriggerClicks();
     startTriggerWindow({
@@ -20636,7 +21604,7 @@ ${triggerWindowReport()}`, false);
       onReport: (diag, copied) => {
         ui.tab = "upgrades";
         ui.notice = { level: "info", text: `The game's trigger window, read (nothing changed)${copied ? " and copied" : ""}. Paste it into the chat.`, diag };
-        render5();
+        render6();
       }
     });
     ui.root = root;
@@ -20665,10 +21633,10 @@ ${triggerWindowReport()}`, false);
       showPanel();
     });
     onHistoryChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render6();
     });
     onAttemptsChanged(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render5();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
     });
     onStateChange(() => {
       if (!root.classList.contains("mwia-hidden") && !ui.busy) {
@@ -20712,7 +21680,7 @@ ${triggerWindowReport()}`, false);
   // src/item-dots.js
   var GRID2 = '[class*="Inventory_itemGrid"]';
   var TILE2 = '[class*="Item_item__"]';
-  var MENU4 = '[class*="Item_actionMenu"]';
+  var MENU5 = '[class*="Item_actionMenu"]';
   var SELECTED2 = '[class*="Item_item"][class*="Item_selected"]';
   var SCAN_MS14 = 250;
   var D = { timer: null, marks: null };
@@ -20768,7 +21736,7 @@ ${triggerWindowReport()}`, false);
         box.title = dots.map((d) => d.text).join("\n");
       }
     }
-    for (const menu of document.querySelectorAll(MENU4)) {
+    for (const menu of document.querySelectorAll(MENU5)) {
       const item = menuItem(menu);
       const dots = item ? dotsFor(item.hrid, item.level) : [];
       const sig = item ? `${item.hrid}:${item.level}:${dots.map((d) => d.kind).join(",")}` : "";
@@ -21164,7 +22132,7 @@ ${triggerWindowReport()}`, false);
   // src/item-level.js
   var TILE4 = '[class*="Item_itemContainer"] [class*="Item_item__"]';
   var BADGES = '[class*="Item_markBadges"]';
-  var MENU5 = '[class*="Item_actionMenu"]';
+  var MENU6 = '[class*="Item_actionMenu"]';
   var SCAN_MS16 = 300;
   var L2 = { win: null, timer: null, needs: /* @__PURE__ */ new Map(), levels: null, loading: null };
   function itemNeeds(detail) {
@@ -21220,7 +22188,7 @@ ${triggerWindowReport()}`, false);
       const left = marks2 && marks2.offsetWidth > 0 ? `${marks2.offsetLeft + marks2.offsetWidth + 1}px` : "";
       if (el.style.left !== left) el.style.left = left;
     }
-    for (const menu of document.querySelectorAll(MENU5)) {
+    for (const menu of document.querySelectorAll(MENU6)) {
       const item = menuItem(menu);
       const needs = item ? needsOf(item.hrid) : null;
       const short5 = needs && lv ? needs.filter((r2) => (lv[r2.skillHrid] ?? 0) < r2.level) : [];
@@ -21472,14 +22440,14 @@ ${triggerWindowReport()}`, false);
   var SCAN_MS17 = 150;
   var TAP_COOLDOWN_MS = 5e3;
   var P2 = { timer: null, cooldownUntil: 0, note: "", open: false, sendTimer: null, sending: null, read: null };
-  var readJson5 = (key3, fallback) => {
+  var readJson6 = (key3, fallback) => {
     try {
       return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
     } catch {
       return fallback;
     }
   };
-  var writeJson4 = (key3, value) => {
+  var writeJson5 = (key3, value) => {
     try {
       localStorage.setItem(key3, JSON.stringify(value));
     } catch {
@@ -21487,7 +22455,7 @@ ${triggerWindowReport()}`, false);
   };
   var characterId10 = () => state.character?.character?.id ?? null;
   function fightsKept() {
-    const all = readJson5(FIGHTS_KEY, {});
+    const all = readJson6(FIGHTS_KEY, {});
     return all[characterId10()] || { fights: [], sent: [] };
   }
   function keepFights(entry) {
@@ -21495,13 +22463,13 @@ ${triggerWindowReport()}`, false);
     if (id === null) return;
     const fights = mergeFights(entry.fights, []).slice(0, FIGHTS_IN_BROWSER);
     const keys = new Set(fights.map((f) => f.key));
-    writeJson4(FIGHTS_KEY, { ...readJson5(FIGHTS_KEY, {}), [id]: { fights, sent: (entry.sent || []).filter((k) => keys.has(k)) } });
+    writeJson5(FIGHTS_KEY, { ...readJson6(FIGHTS_KEY, {}), [id]: { fights, sent: (entry.sent || []).filter((k) => keys.has(k)) } });
   }
   function noteParty(now2 = Date.now()) {
-    writeJson4(SESSIONS_KEY, trackSessions(readJson5(SESSIONS_KEY, []), state.character?.partyInfo || null, now2));
+    writeJson5(SESSIONS_KEY, trackSessions(readJson6(SESSIONS_KEY, []), state.character?.partyInfo || null, now2));
   }
   function noteFights(now2 = Date.now()) {
-    const records = fightRecords(state.lootLog, readJson5(SESSIONS_KEY, []), state.character?.characterActions, now2);
+    const records = fightRecords(state.lootLog, readJson6(SESSIONS_KEY, []), state.character?.characterActions, now2);
     if (!records.length) return;
     const kept4 = fightsKept();
     const before = new Map(kept4.fights.map((f) => [f.key, JSON.stringify(f)]));
@@ -21586,7 +22554,7 @@ ${triggerWindowReport()}`, false);
     } catch {
     }
   }
-  var myLevel = () => combatLevelOf2(state.character);
+  var myLevel2 = () => combatLevelOf2(state.character);
   var zoneName = (hrid) => actionName(hrid) || String(hrid).split("/").pop();
   var roleText = (roles) => roles.map((r2) => ROLE_NAMES[r2] || r2).join(", ");
   function seenText(s4) {
@@ -21605,7 +22573,7 @@ ${triggerWindowReport()}`, false);
     const data = getClientData();
     const zones = partyZones(data);
     const seen = loadSeen();
-    const level = myLevel();
+    const level = myLevel2();
     const plan2 = combatPlanResult();
     const grouped = plan2?.partyNow?.length ? suggestGroupZones(zones, plan2.partyNow, plan2.zonesNow) : null;
     const suggested = grouped ? grouped.list : suggestZones(zones, plan2?.zonesNow);
@@ -21683,7 +22651,7 @@ ${triggerWindowReport()}`, false);
   function markParties(find) {
     const list = state.partyList;
     if (!list) return;
-    const level = myLevel();
+    const level = myLevel2();
     const infos = [...list.linkedPartyInfo ? [list.linkedPartyInfo] : [], ...list.partyInfoList || []];
     const parties = infos.map((info) => summarizeParty(info, level)).filter((p2) => p2.leader);
     for (const card of find.querySelectorAll(PARTY)) {
@@ -21741,7 +22709,7 @@ ${triggerWindowReport()}`, false);
       } catch (error) {
         console.warn("[MWI Advisor] fights", error);
       }
-      if (type === "party_list_updated") saveSeen(keepSeen(loadSeen(), summarizeList(data, myLevel())));
+      if (type === "party_list_updated") saveSeen(keepSeen(loadSeen(), summarizeList(data, myLevel2())));
       if (type === "party_list_updated" || type === "party_updated" || type === "loot_log_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule6();
     });
     onCombatPlanChange(schedule6);
@@ -21921,774 +22889,6 @@ ${triggerWindowReport()}`, false);
     setInterval(send, SEND_EVERY_MS2);
     setInterval(showStatus, 2e3);
     document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && send());
-  }
-
-  // src/guild-trials.js
-  var TRIAL_SECONDS = 3600;
-  var BASE_WORK = 4e4;
-  var MAX_TIER = 21;
-  var tierLevel = (tier) => 100 + 10 * (tier - 1);
-  var tierWork = (tier, participants) => BASE_WORK * (1 + 0.1 * (tier - 1)) * (1 + 0.01 * participants);
-  function successChance(memberLevel, level) {
-    const above2 = level - memberLevel;
-    const chance = above2 >= 0 ? 0.8 - 8e-3 * above2 : 0.8 + 4e-3 * -above2;
-    return Math.max(0, Math.min(0.95, chance));
-  }
-  var medianRate = (level) => 27 * Math.pow(Math.max(1, level) / 102, 1.6);
-  function skillingPoints(cleared, progress2 = 0) {
-    const whole4 = cleared > 0 ? 200 + 100 * (cleared - 1) : 0;
-    const next = cleared > 0 ? 100 : 200;
-    return whole4 + (cleared < MAX_TIER ? 0.5 * Math.max(0, Math.min(1, progress2)) * next : 0);
-  }
-  function runTrial(members, { seconds = TRIAL_SECONDS, tier = 1, work = 0, step: step2 = 5, participants = members.length } = {}) {
-    let t5 = 0;
-    const tierEnds = [];
-    while (t5 < seconds && tier <= MAX_TIER) {
-      const level = tierLevel(tier);
-      const pace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, level), 0);
-      const need = tierWork(tier, participants) - work;
-      if (pace <= 0) break;
-      const dt = Math.min(step2, seconds - t5);
-      if (pace * dt >= need) {
-        t5 += need / pace;
-        tierEnds.push(t5);
-        tier += 1;
-        work = 0;
-      } else {
-        work += pace * dt;
-        t5 += dt;
-      }
-    }
-    const cleared = tier - 1;
-    const progress2 = tier <= MAX_TIER ? work / tierWork(tier, participants) : 0;
-    return { cleared, progress: progress2, points: skillingPoints(cleared, progress2), tierEnds };
-  }
-  function memberRate(level, factor = 1) {
-    return medianRate(level) * (factor > 0 ? factor : 1);
-  }
-  function signupAdvice(trials, you) {
-    const others = (t5) => t5.members.filter((m2) => String(m2.id) !== String(you.id));
-    const base = new Map(trials.map((t5) => [t5.hrid, runTrial(others(t5)).points]));
-    const totalBase = [...base.values()].reduce((a, b) => a + b, 0);
-    return trials.map((t5) => {
-      const me = you.rates[t5.skill];
-      const mine2 = t5.members.some((m2) => String(m2.id) === String(you.id));
-      const full = !mine2 && t5.cap > 0 && t5.members.length >= t5.cap;
-      if (!me) return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: null, gain: null, full, mine: mine2, members: others(t5).length };
-      const run = runTrial([...others(t5), { id: you.id, level: me.level, rate: me.rate }]);
-      return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: run.points, gain: run.points - base.get(t5.hrid), cleared: run.cleared, progress: run.progress, full, mine: mine2, members: others(t5).length, total: totalBase + run.points - base.get(t5.hrid), level: me.level, measured: !!me.measured };
-    }).sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
-  }
-  function memberFactors(stats, levels2) {
-    const byTrial = /* @__PURE__ */ new Map();
-    for (const s4 of stats) {
-      if (!(s4.workDone > 0) || !levels2[s4.characterId]) continue;
-      if (!byTrial.has(s4.trialHrid)) byTrial.set(s4.trialHrid, []);
-      byTrial.get(s4.trialHrid).push({ id: s4.characterId, level: levels2[s4.characterId], work: s4.workDone });
-    }
-    const out = {};
-    for (const [trial, members] of byTrial) {
-      const median3 = members.map((m2) => ({ level: m2.level, rate: medianRate(m2.level) }));
-      const run = runTrial(median3);
-      const timeline = [0, ...run.tierEnds, TRIAL_SECONDS];
-      const expected = members.map((m2) => {
-        let sum = 0;
-        for (let i = 0; i + 1 < timeline.length; i++) sum += medianRate(m2.level) * successChance(m2.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
-        return sum;
-      });
-      members.forEach((m2, i) => {
-        var _a;
-        if (expected[i] > 0) (out[_a = m2.id] || (out[_a] = {}))[trial] = m2.work / expected[i];
-      });
-    }
-    return out;
-  }
-  function liveRate(update2) {
-    if (!(update2?.progressPerAction > 0) || !(update2.actionTimeMs > 0)) return null;
-    return update2.progressPerAction * (1 + (update2.doubleProgressChance || 0)) / (update2.actionTimeMs / 1e3);
-  }
-  function liveEstimate(samples, members, secondsLeft2, participants = members.length) {
-    const last = samples[samples.length - 1];
-    if (!last) return null;
-    const same3 = samples.filter((s4) => s4.tier === last.tier && last.at - s4.at <= 12e4);
-    const first = same3[0];
-    const pace = first && last.at > first.at ? (last.work - first.work) / ((last.at - first.at) / 1e3) : null;
-    const need = tierWork(last.tier, participants) - last.work;
-    const eta = pace > 0 ? need / pace : null;
-    const modelPace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, tierLevel(last.tier)), 0);
-    const scale = pace > 0 && modelPace > 0 ? pace / modelPace : 1;
-    const scaled = members.map((m2) => ({ ...m2, rate: m2.rate * scale }));
-    const run = secondsLeft2 > 0 ? runTrial(scaled, { seconds: secondsLeft2, tier: last.tier, work: last.work, participants }) : null;
-    return { tier: last.tier, progress: last.work / tierWork(last.tier, participants), pace, eta, end: run };
-  }
-  function cheapestCredits(itemDetailMap, prices3, held2 = /* @__PURE__ */ new Map(), keep4 = Infinity) {
-    var _a;
-    const out = {};
-    for (const item of Object.values(itemDetailMap)) {
-      for (const c4 of item.guildCreditConversions || []) {
-        if (!(c4.creditCount > 0) || !(c4.itemCount > 0)) continue;
-        const entry = out[_a = c4.creditItemHrid] || (out[_a] = { get: [], held: [] });
-        const per = (unit2) => unit2 * c4.itemCount / c4.creditCount;
-        const ask = prices3.ask(item.hrid);
-        const made = prices3.make?.(item.hrid) || null;
-        const buyPerCredit = ask > 0 ? per(ask) : null;
-        const makePerCredit = made?.unitCost >= 0 ? per(made.unitCost) : null;
-        const route = makePerCredit !== null && (buyPerCredit === null || makePerCredit < buyPerCredit) ? "make" : buyPerCredit !== null ? "buy" : null;
-        if (route) {
-          entry.get.push({
-            hrid: item.hrid,
-            have: held2.get(item.hrid) || 0,
-            sellUnit: prices3.sell(item.hrid) || 0,
-            itemCount: c4.itemCount,
-            creditCount: c4.creditCount,
-            route,
-            perCredit: route === "make" ? makePerCredit : buyPerCredit,
-            buyPerCredit,
-            ...made ? { make: { perCredit: makePerCredit, cashPerCredit: per(made.cash || 0), hoursPerCredit: per(made.hours || 0) } } : {}
-          });
-        }
-        const have6 = held2.get(item.hrid) || 0;
-        if (have6 >= c4.itemCount) {
-          const value = prices3.sell(item.hrid);
-          entry.held.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, have: have6, credits: Math.floor(have6 / c4.itemCount) * c4.creditCount, perCredit: per(value) });
-        }
-      }
-    }
-    for (const entry of Object.values(out)) {
-      entry.get = entry.get.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
-      entry.held = entry.held.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
-    }
-    return out;
-  }
-  function cheapestFor(ways, n8) {
-    if (!(n8 > 0)) return { coins: 0, credits: 0, parts: [] };
-    const unitCost = (w) => w.perCredit * w.creditCount / w.itemCount;
-    const cost = (w, units) => {
-      const own = Math.min(units, w.have || 0);
-      return own * (w.sellUnit ?? unitCost(w)) + (units - own) * unitCost(w);
-    };
-    const part2 = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: cost(w, batches * w.itemCount) });
-    let best = null;
-    const consider = (parts) => {
-      const coins13 = parts.reduce((a, p2) => a + p2.coins, 0);
-      if (!best || coins13 < best.coins) best = { coins: coins13, credits: parts.reduce((a, p2) => a + p2.credits, 0), parts: parts.filter((p2) => p2.units > 0) };
-    };
-    for (const a of ways) {
-      consider([part2(a, Math.ceil(n8 / a.creditCount))]);
-      const bulk = Math.floor(n8 / a.creditCount);
-      const rest = n8 - bulk * a.creditCount;
-      if (bulk > 0 && rest > 0) {
-        for (const b of ways) if (b !== a) consider([part2(a, bulk), part2(b, Math.ceil(rest / b.creditCount))]);
-      }
-    }
-    return best;
-  }
-  var GUILD_TOKEN = "/items/guild_token";
-  function planBuffs(targets, buffs, mine2, cheapest, held2 = /* @__PURE__ */ new Map()) {
-    const need = /* @__PURE__ */ new Map();
-    let tokens = 0;
-    const levels2 = [];
-    for (const [hrid, to] of Object.entries(targets)) {
-      const buff = buffs[hrid];
-      const from = mine2[hrid] || 0;
-      if (!buff || !(to > from)) continue;
-      levels2.push({ hrid, from, to });
-      for (let level = from + 1; level <= to; level++) {
-        const cost = buff.levelCosts?.[String(level)];
-        if (!cost) continue;
-        tokens += cost.guildTokenCost || 0;
-        for (const c4 of cost.creditCosts || []) need.set(c4.itemHrid, (need.get(c4.itemHrid) || 0) + c4.count);
-      }
-    }
-    let coins13 = 0;
-    const colours = [...need].map(([hrid, count4]) => {
-      const have6 = held2.get(hrid) || 0;
-      const missing = Math.max(0, count4 - have6);
-      const plan2 = missing > 0 ? cheapestFor(cheapest[hrid]?.get || [], missing) : { coins: 0, credits: 0, parts: [] };
-      if (plan2) coins13 += plan2.coins;
-      return { hrid, need: count4, have: have6, missing, plan: plan2 };
-    });
-    return { tokens, tokensHeld: held2.get(GUILD_TOKEN) || 0, colours, coins: coins13, levels: levels2 };
-  }
-  function nextBuffCosts(buffs, mine2, shrines, cheapest, held2 = /* @__PURE__ */ new Map()) {
-    const out = [];
-    for (const buff of Object.values(buffs)) {
-      const level = mine2[buff.hrid] || 0;
-      const cap7 = shrines[buff.shrineHrid] || 0;
-      if (!buff.levelCosts?.[String(level + 1)] || level >= cap7) continue;
-      const plan2 = planBuffs({ [buff.hrid]: level + 1 }, buffs, mine2, cheapest, held2);
-      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, cap: cap7, tokens: plan2.tokens, credits: plan2.colours.map((c4) => ({ itemHrid: c4.hrid, count: c4.need, missing: c4.missing, plan: c4.plan })), coins: plan2.coins });
-    }
-    return out.sort((a, b) => a.coins - b.coins);
-  }
-
-  // src/guild-ui.js
-  var FACTORS_KEY = "mwia-trial-factors";
-  var PLAN_KEY = "mwia-shrine-plan";
-  var RATES_KEY = "mwia-trial-rates";
-  var G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: /* @__PURE__ */ new WeakMap(), filled: /* @__PURE__ */ new WeakSet(), win: null };
-  var readJson6 = (key3, fallback) => {
-    try {
-      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
-    } catch {
-      return fallback;
-    }
-  };
-  var writeJson5 = (key3, value) => {
-    try {
-      localStorage.setItem(key3, JSON.stringify(value));
-    } catch {
-    }
-  };
-  var TYPES2 = /^\{"type":"(init_character_data|guild_updated|guild_characters_updated|guild_trial_signup_updated|guild_trial_stats_updated|guild_buffs_updated|new_guild_skilling|guild_skilling_updated|end_guild_skilling)"/;
-  function onMessage3(raw) {
-    const type = TYPES2.exec(raw.slice(0, 60))?.[1];
-    if (!type) return;
-    const m2 = JSON.parse(raw);
-    if (type === "init_character_data" || type === "guild_updated") {
-      if (m2.guild !== void 0) G.guild = m2.guild;
-      if (m2.guildWeeklyTrialSet) G.weekly = m2.guildWeeklyTrialSet;
-      if (m2.guildBuildingLevelMap) G.buildings = m2.guildBuildingLevelMap;
-    }
-    if (m2.guildCharacterMap) G.characters = m2.guildCharacterMap;
-    if (m2.guildSharableCharacterMap) G.names = Object.fromEntries(Object.entries(m2.guildSharableCharacterMap).map(([id, c4]) => [id, c4.name]));
-    if (m2.guildTrialSignupLevelMap) G.levels = m2.guildTrialSignupLevelMap;
-    if (m2.characterGuildBuffMap) G.buffs = m2.characterGuildBuffMap;
-    if (type === "guild_trial_signup_updated" && G.characters[m2.characterId]) G.characters[m2.characterId] = { ...G.characters[m2.characterId], ...m2 };
-    if (type === "guild_trial_stats_updated") learnFactors(m2.guildTrialStatList || []);
-    if (type === "new_guild_skilling" || type === "guild_skilling_updated") {
-      if (G.live?.trialHrid !== m2.trialHrid) G.samples = [];
-      G.live = m2;
-      G.samples.push({ at: Date.now(), tier: m2.tier, work: m2.currentWorkValue || 0 });
-      if (G.samples.length > 200) G.samples.splice(0, G.samples.length - 200);
-      noteOwnRate(m2);
-    }
-    if (type === "end_guild_skilling") G.live = null;
-  }
-  function learnFactors(stats) {
-    const levels2 = {};
-    for (const [id, l2] of Object.entries(G.levels)) if (l2.skillingTrialLevel) levels2[id] = l2.skillingTrialLevel;
-    const found = memberFactors(stats.filter((s4) => s4.workDone > 0), levels2);
-    if (!Object.keys(found).length) return;
-    const all = readJson6(FACTORS_KEY, {});
-    for (const [id, byTrial] of Object.entries(found)) all[id] = { ...all[id] || {}, ...byTrial };
-    writeJson5(FACTORS_KEY, all);
-  }
-  var skillOf3 = (trialHrid) => getClientData()?.guildTrialDetailMap?.[trialHrid]?.skillHrid?.split("/").pop() || trialHrid.split("/").pop();
-  var myId = () => state.character?.character?.id ?? null;
-  function myLevel2(skill) {
-    return (state.character?.characterSkills || []).find((s4) => s4.skillHrid === "/skills/" + skill)?.level || 0;
-  }
-  function noteOwnRate(update2) {
-    const rate3 = liveRate(update2);
-    if (!rate3) return;
-    const skill = skillOf3(update2.trialHrid);
-    const rates = readJson6(RATES_KEY, {});
-    rates[skill] = { rate: rate3, level: myLevel2(skill), at: Date.now() };
-    writeJson5(RATES_KEY, rates);
-  }
-  function weekTrials() {
-    const data = getClientData();
-    const week = G.guild?.currentWeekStartAt;
-    const hrids = G.weekly?.skillHrids || [];
-    if (!data || !week || !hrids.length) return [];
-    const factors = readJson6(FACTORS_KEY, {});
-    const slots = data.guildBuildingDetailMap?.["/guild_buildings/skilling_encampment"]?.skillingTrialSlotsPerLevel || 0;
-    const cap7 = 20 + slots * (G.buildings["/guild_buildings/skilling_encampment"] || 0);
-    return hrids.map((hrid) => {
-      const members = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpSkillingTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week)).map((c4) => {
-        const level = G.levels[c4.characterID]?.skillingTrialLevel || 0;
-        return { id: c4.characterID, level, rate: memberRate(level, factors[c4.characterID]?.[hrid]), known: !!factors[c4.characterID]?.[hrid] };
-      });
-      return { hrid, skill: skillOf3(hrid), cap: cap7, members };
-    });
-  }
-  var sameWeek = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
-  function myRates(trials) {
-    const rates = readJson6(RATES_KEY, {});
-    const factors = readJson6(FACTORS_KEY, {})[myId()] || {};
-    const out = {};
-    for (const t5 of trials) {
-      const level = myLevel2(t5.skill);
-      if (!level) continue;
-      const seen = rates[t5.skill];
-      if (seen?.rate > 0 && seen.level > 0) out[t5.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), measured: true };
-      else out[t5.skill] = { level, rate: memberRate(level, factors[t5.hrid]), measured: !!factors[t5.hrid] };
-    }
-    return out;
-  }
-  var cap1 = (s4) => s4.charAt(0).toUpperCase() + s4.slice(1);
-  var pts = (n8) => Math.floor(n8).toLocaleString("en-US");
-  function adviceHtml2() {
-    const trials = weekTrials();
-    if (!trials.length) return "";
-    const advice = signupAdvice(trials, { id: myId(), rates: myRates(trials) });
-    const best = advice.find((a) => a.gain !== null && !a.full);
-    const rows = advice.map((a) => {
-      const gain = a.gain === null ? "\u2013" : `<b>+${pts(a.gain)}</b>`;
-      const where2 = a.with === null ? "" : ` \u2192 ${pts(a.with)} (tier ${a.cleared}${a.progress > 0.05 ? ` +${Math.round(a.progress * 100)} %` : ""})`;
-      const note2 = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : ", pace guessed"}` : "no level"].filter(Boolean).join(" \xB7 ");
-      return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where2}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note2)}</td></tr>`;
-    }).join("");
-    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
-    return `<details class="mwia-guild-box" style="${BOX}">
-      <summary style="cursor:pointer" title="${esc(why)}">\u{1F3F0} ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " \u2713" : ""}` : "No skilling trial to advise"}</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table></details>`;
-  }
-  function secondsLeft(trialHrid) {
-    try {
-      const party = JSON.parse(G.guild?.currentTrialsData || "{}")?.skilling?.parties?.[trialHrid];
-      if (party?.budgetRemainingMs >= 0 && party.tierStartedAtMs > 0) return Math.max(0, (party.tierStartedAtMs + party.budgetRemainingMs - Date.now()) / 1e3);
-    } catch {
-    }
-    const first = G.samples.find((s4) => s4.tier === 1);
-    return first ? Math.max(0, TRIAL_SECONDS - (Date.now() - first.at) / 1e3) : null;
-  }
-  var clock2 = (s4) => s4 >= 3600 ? `${Math.floor(s4 / 3600)} h ${Math.round(s4 % 3600 / 60)} min` : s4 >= 60 ? `${Math.floor(s4 / 60)} min ${Math.round(s4 % 60)} s` : `${Math.round(s4)} s`;
-  function liveHtml() {
-    const m2 = G.live;
-    if (!m2 || !G.samples.length) return "";
-    const trial = weekTrials().find((t5) => t5.hrid === m2.trialHrid);
-    const members = trial?.members?.length ? trial.members : (m2.participantIds || []).map(() => ({ level: 100, rate: medianRate(100) }));
-    const left = secondsLeft(m2.trialHrid);
-    const n8 = (m2.participantIds || []).length || members.length;
-    const est = liveEstimate(G.samples, members, left ?? 0, n8);
-    if (!est) return "";
-    const mine2 = liveRate(m2) * (m2.successRate ?? 1);
-    const share2 = est.pace > 0 && mine2 > 0 ? ` \xB7 you \u2248 ${Math.round(100 * mine2 / est.pace)} % of the pace` : "";
-    const end = est.end ? ` \xB7 by the end (${clock2(left)} left): <b>tier ${est.end.cleared}${est.end.progress > 0.05 ? ` +${Math.round(est.end.progress * 100)} %` : ""}</b> \u2248 ${pts(est.end.points)} points` : "";
-    return `<div class="mwia-guild-live" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      \u23F1 <b>${esc(cap1(skillOf3(m2.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m2.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n8))})${est.eta ? ` \xB7 next tier in <b>${clock2(est.eta)}</b>` : " \xB7 measuring the pace\u2026"}${share2}${end}</div>`;
-  }
-  var COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
-  var BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font:inherit;font-size:.9em";
-  function credits() {
-    const data = getClientData();
-    if (!data) return null;
-    if (!G.pricesAsked) {
-      G.pricesAsked = true;
-      loadPrices().catch(() => {
-      });
-    }
-    const held2 = inventoryCounts(state.items || /* @__PURE__ */ new Map());
-    G.convertible || (G.convertible = /* @__PURE__ */ new Set([...Object.values(data.itemDetailMap).filter((i) => i.guildCreditConversions?.length).map((i) => i.hrid), ...COLOURS, GUILD_TOKEN]));
-    const holding = [...held2].filter(([h3]) => G.convertible.has(h3)).map(([h3, n8]) => h3 + ":" + n8).sort().join(",");
-    const key3 = [pricesStamp(), JSON.stringify(G.buffs || {}), JSON.stringify(G.buildings || {}), holding].join("|");
-    if (G.credits && G.credits.key === key3 && Date.now() - G.credits.at < 6e4) return G.credits;
-    const make = (h3) => {
-      const q2 = quoteFor(h3);
-      return q2?.make ? { unitCost: q2.make.unitCost, cash: q2.make.cash, hours: q2.make.hours } : null;
-    };
-    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h3) => askPrice(h3, 0), sell: (h3) => sellValue(h3), make }, held2);
-    const next = nextBuffCosts(data.guildBuffDetailMap || {}, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), G.buildings || {}, cheap, held2);
-    const need = /* @__PURE__ */ new Map();
-    for (const b of next) for (const c4 of b.credits) if (c4.missing > 0 && !need.has(c4.itemHrid)) need.set(c4.itemHrid, c4.missing);
-    G.credits = { key: key3, at: Date.now(), cheap, next, need, held: held2, data };
-    return G.credits;
-  }
-  var shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
-  var shrineName = (data, hrid) => data?.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
-  var EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:30em;text-align:center;line-height:1.5";
-  var BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin:2px 4px;cursor:pointer;color:#fff;background:#3f8a5a";
-  var LINK = "font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px";
-  var INPUT = "font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px";
-  function partsActions(parts, held2) {
-    const buy = [];
-    const make = [];
-    for (const p2 of parts) {
-      if (p2.way.route === "make") make.push({ hrid: p2.way.hrid, count: p2.units });
-      else {
-        const quantity = Math.max(0, p2.units - (held2.get(p2.way.hrid) || 0));
-        if (quantity) buy.push({ hrid: p2.way.hrid, quantity });
-      }
-    }
-    return { buy, make };
-  }
-  var partsText = (parts) => parts.map((p2) => `${p2.units.toLocaleString("en-US")} ${itemName(p2.way.hrid)}`).join(" + ");
-  function actionButtons2(act2, plan2, held2) {
-    if (!plan2?.parts?.length) return "";
-    const { buy, make } = partsActions(plan2.parts, held2);
-    const cost = shortCoins(plan2.coins);
-    const out = [];
-    const list = (rows) => rows.map((r2) => `${r2.n.toLocaleString("en-US")} ${itemName(r2.hrid)}`).join(" + ");
-    const label3 = (rows, noun) => rows.length === 1 ? list(rows) : `${rows.length} ${noun}`;
-    const buys = buy.map((b) => ({ hrid: b.hrid, n: b.quantity }));
-    const makes = make.map((m2) => ({ hrid: m2.hrid, n: m2.count }));
-    if (buys.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="buy" title="${esc(list(buys))}" style="${BTN}">\u{1F6D2} ${esc(label3(buys, "items"))}${make.length ? "" : ` \xB7 ${cost}`}</button>`);
-    if (makes.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="make" title="${esc(list(makes))}" style="${BTN};background:#5a5a8a">\u{1F528} Plan ${esc(label3(makes, "items"))}</button>`);
-    if (!out.length) return `<span style="opacity:.8">\u2713 You have the items</span>`;
-    return out.join("");
-  }
-  async function runActions(button3, plan2, held2) {
-    const { buy, make } = partsActions(plan2.parts, held2);
-    if (button3.dataset.kind === "make") {
-      for (const m2 of make) planMake(m2.hrid, m2.count);
-      return;
-    }
-    const label3 = button3.textContent;
-    try {
-      const outcome = await addToCart(G.win, buy);
-      button3.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
-    } catch {
-      button3.textContent = "Couldn't add it";
-    }
-    setTimeout(() => button3.textContent = label3, 2500);
-  }
-  function exchangeColour(content) {
-    for (let node = content, up = 0; node && up < 6; node = node.parentElement, up++) {
-      const named = COLOURS.filter((h3) => node.textContent.includes(itemName(h3)));
-      if (named.length === 1) return named[0];
-      if (named.length > 1) return null;
-    }
-    return null;
-  }
-  function exchangeState(colour) {
-    const c4 = credits();
-    const ways = c4?.cheap[colour]?.get || [];
-    const ex2 = G.ex || (G.ex = {});
-    if (ex2.colour !== colour) Object.assign(ex2, { colour, pick: null, credits: c4?.need.get(colour) || 100 });
-    const n8 = Math.max(1, ex2.credits);
-    const picked = ex2.pick ? ways.find((w) => w.hrid === ex2.pick) : null;
-    const plan2 = picked ? cheapestFor([picked], n8) : cheapestFor(ways, n8);
-    const singles = ways.map((w) => ({ way: w, plan: cheapestFor([w], n8) })).sort((a, b) => a.plan.coins - b.plan.coins);
-    return { c: c4, ways, ex: ex2, n: n8, plan: plan2, singles };
-  }
-  function exchangeBox(colour) {
-    const { c: c4, ex: ex2, n: n8, plan: plan2, singles } = exchangeState(colour);
-    if (!plan2?.parts?.length) return null;
-    const spare = plan2.credits - n8;
-    const others = singles.filter((s4) => !(plan2.parts.length === 1 && s4.way.hrid === plan2.parts[0].way.hrid)).slice(0, 2).map((s4) => `<button class="mwia-gx-pick" data-pick="${esc(s4.way.hrid)}" style="${LINK}">${esc(itemName(s4.way.hrid))} ${shortCoins(s4.plan.coins)}</button>`).join("");
-    const back = ex2.pick ? `<button class="mwia-gx-pick" data-pick="" style="${LINK}">cheapest</button>` : "";
-    return `<div><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${n8}" style="${INPUT}"><span class="mwia-gx-what"> credits: <b>${esc(partsText(plan2.parts))}</b> \xB7 ${shortCoins(plan2.coins)}${spare > 0 ? ` <span style="opacity:.7">(+${spare.toLocaleString("en-US")} spare)</span>` : ""}</span></div>
-      <div class="mwia-gx-buttons">${exchangeNext(plan2, c4.held)}</div>
-      <div class="mwia-gx-others" style="opacity:.75">${others || back ? `or ${others}${back}` : ""}</div>`;
-  }
-  function exchangeNext(plan2, held2) {
-    if (!plan2.parts.every((p3) => (held2.get(p3.way.hrid) || 0) >= p3.units)) return actionButtons2("exchange", plan2, held2);
-    const p2 = plan2.parts[0];
-    const more = plan2.parts.length > 1 ? ` <span style="opacity:.7">(then ${esc(partsText(plan2.parts.slice(1)))})</span>` : "";
-    return `<span style="color:#6c6">\u2713 In hand:</span> ${p2.units.toLocaleString("en-US")} ${esc(itemName(p2.way.hrid))}${more}<button class="mwia-gx-fill" data-hrid="${esc(p2.way.hrid)}" data-units="${p2.units}" style="${BTN}">\u25B6 Fill in</button><span class="mwia-gx-filled" style="opacity:.8"></span>`;
-  }
-  var MENU6 = '[class*="ItemSelector_menu"]';
-  var MENU_ITEM2 = '[class*="ItemSelector_itemContainer"]';
-  var iconItem4 = (el) => {
-    const use = el?.querySelector("svg use");
-    const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
-    return id ? "/items/" + id : null;
-  };
-  var until = async (find, ms2 = 2500) => {
-    for (const end = Date.now() + ms2; Date.now() < end; ) {
-      const found = find();
-      if (found) return found;
-      await new Promise((r2) => setTimeout(r2, 80));
-    }
-    return null;
-  };
-  async function fillExchange(content, hrid, units) {
-    const selector = content.querySelector('[class*="GuildPanel_exchangeRow"] [class*="ItemSelector_itemSelector"]');
-    if (!selector) return "the window's item picker wasn't found";
-    if (iconItem4(selector) !== hrid) {
-      selector.click();
-      const entry = await until(() => [...document.querySelectorAll(`${MENU6} ${MENU_ITEM2}`)].find((el) => iconItem4(el) === hrid));
-      if (!entry) {
-        if (document.querySelector(MENU6)) selector.click();
-        return `${itemName(hrid)} isn't in the window's list`;
-      }
-      (entry.querySelector('[class*="Item_clickable"]') || entry.querySelector('[class*="Item_item__"]') || entry).click();
-      if (!await until(() => iconItem4(selector) === hrid)) return `couldn't pick ${itemName(hrid)}`;
-    }
-    const input = await until(() => content.querySelector('[class*="GuildPanel_inputContainer"] input'));
-    if (!input) return "the count field wasn't found";
-    input.focus();
-    setReactInput(input, units);
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
-    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    input.blur();
-    const shown = await until(() => content.textContent.replace(/[\s,]/g, "").includes(`${units}${itemName(hrid)}`.replace(/[\s,]/g, "")) ? true : null, 1500);
-    return shown ? "" : "filled in \u2013 check the count before you tap Exchange";
-  }
-  async function runFill(button3) {
-    const content = button3.closest('[class*="GuildPanel_exchangeModalContent"]');
-    const note2 = button3.parentElement?.querySelector(".mwia-gx-filled");
-    if (!content) return;
-    button3.disabled = true;
-    const problem = await fillExchange(content, button3.dataset.hrid, Number(button3.dataset.units));
-    button3.disabled = false;
-    if (note2) note2.textContent = problem ? ` ${problem}` : " \u2713 tap Exchange";
-  }
-  function markExchange(content) {
-    const colour = exchangeColour(content);
-    const anchor = content.querySelector('[class*="GuildPanel_creditDescription"]') || content.firstElementChild;
-    let box = content.querySelector(".mwia-guild-exchange");
-    if (!colour || !anchor) return box?.remove();
-    if (!box) {
-      box = document.createElement("div");
-      box.className = "mwia-guild-exchange";
-      box.style.cssText = EX_STYLE;
-      anchor.insertAdjacentElement("afterend", box);
-    }
-    const key3 = [colour, G.ex?.colour === colour ? G.ex.pick : "", G.ex?.colour === colour ? G.ex.credits : "", G.credits?.at].join("|");
-    const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
-    if (box.dataset.key === key3 || typing) return;
-    const html = exchangeBox(colour);
-    if (!html) return box.remove();
-    box.innerHTML = html;
-    box.dataset.key = [colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
-    const fill = box.querySelector(".mwia-gx-fill");
-    if (fill && !G.filled.has(content)) {
-      G.filled.add(content);
-      runFill(fill);
-    }
-  }
-  function buffOfWindow(costs) {
-    const c4 = credits();
-    for (let node = costs, up = 0; node && up < 6; node = node.parentElement, up++) {
-      const text = node.textContent;
-      const buffs = Object.values(c4?.data.guildBuffDetailMap || {});
-      const shrines = [...new Set(buffs.map((b) => b.shrineHrid))].filter((h3) => text.includes(shrineName(c4.data, h3)));
-      if (!shrines.length) continue;
-      if (shrines.length > 1) return null;
-      const combat = text.includes("Combat");
-      if (combat === text.includes("Skilling")) continue;
-      return buffs.find((b) => b.shrineHrid === shrines[0] && !!b.isCombat === combat) || null;
-    }
-    return null;
-  }
-  function buffWindowPlan(buff) {
-    const c4 = credits();
-    const level = (G.buffs?.[buff.hrid]?.level || 0) + 1;
-    return planBuffs({ [buff.hrid]: level }, c4.data.guildBuffDetailMap, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), c4.cheap, c4.held);
-  }
-  function markBuffWindow(costs) {
-    const buff = buffOfWindow(costs);
-    let box = costs.parentElement?.querySelector(":scope > .mwia-guild-buff");
-    if (!buff || !credits()) return box?.remove();
-    const plan2 = buffWindowPlan(buff);
-    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
-    const html = parts.length ? `<div>Credits you lack: <b>\u2248${shortCoins(plan2.coins)}</b> <span style="opacity:.7">(${esc(partsText(parts))})</span></div><div>${actionButtons2("buff", { parts, coins: plan2.coins }, credits().held)}</div>` : `<div style="opacity:.8">\u2713 You have the credits</div>`;
-    if (!box) {
-      box = document.createElement("div");
-      box.className = "mwia-guild-buff";
-      box.style.cssText = EX_STYLE;
-      costs.insertAdjacentElement("afterend", box);
-    }
-    if (G.html.get(box) !== html) {
-      box.innerHTML = html;
-      box.dataset.buff = buff.hrid;
-      G.html.set(box, html);
-    }
-  }
-  function plannerState() {
-    const c4 = credits();
-    const mine2 = Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0]));
-    const rows = Object.values(c4.data.guildBuffDetailMap || {}).map((b) => ({ buff: b, now: mine2[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) })).filter((r2) => r2.cap > r2.now);
-    const targets = G.targets || (G.targets = readJson6(PLAN_KEY, {}));
-    for (const r2 of rows) targets[r2.buff.hrid] = Math.max(r2.now, Math.min(r2.cap, targets[r2.buff.hrid] ?? r2.now));
-    const plan2 = planBuffs(targets, c4.data.guildBuffDetailMap, mine2, c4.cheap, c4.held);
-    return { c: c4, rows, targets, plan: plan2 };
-  }
-  var OPEN = "font:inherit;font-size:.9em;border:1px solid rgba(255,255,255,.35);border-radius:4px;background:none;color:inherit;padding:1px 8px;margin-left:6px;cursor:pointer";
-  function plannerHtml() {
-    const c4 = credits();
-    if (!c4) return "";
-    const { rows, targets, plan: plan2 } = plannerState();
-    if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
-    const name = (b) => `${shrineName(c4.data, b.shrineHrid).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
-    const step2 = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "\u2212"}</button>`;
-    const levels2 = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets[r2.buff.hrid] < r2.cap)}</div>`).join("");
-    if (!plan2.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary>${levels2}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
-    const short5 = plan2.tokens > plan2.tokensHeld;
-    const tokens = `<div style="margin-top:6px">${short5 ? "\u26A0" : "\u2713"} <b>${plan2.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span>${short5 ? ` <span style="color:#e66">${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} short \u2013 not all of this can be bought yet</span>` : ""}</div>`;
-    const colourRows = plan2.colours.map((x) => {
-      const head4 = `<b>${shortName(x.hrid)}</b> ${x.have.toLocaleString("en-US")} / ${x.need.toLocaleString("en-US")}`;
-      if (!x.missing) return `<div>\u2713 ${head4}</div>`;
-      const parts2 = (x.plan?.parts || []).map((p2) => {
-        const have6 = c4.held.get(p2.way.hrid) || 0;
-        const lack = Math.max(0, p2.units - have6);
-        const state2 = !lack ? `<span style="color:#6c6">\u2713 in hand</span>` : p2.way.route === "make" ? `<span style="color:#e9a">\u{1F528} make ${lack.toLocaleString("en-US")}</span>` : `<span style="color:#e9a">\u{1F6D2} buy ${lack.toLocaleString("en-US")}</span>`;
-        return `${p2.units.toLocaleString("en-US")} ${esc(itemName(p2.way.hrid))} \u2192 ${p2.credits.toLocaleString("en-US")} ${state2}`;
-      });
-      const ready3 = (x.plan?.parts || []).every((p2) => (c4.held.get(p2.way.hrid) || 0) >= p2.units);
-      return `<div>${ready3 ? "\u25B8" : "\xB7"} ${head4}: exchange ${parts2.join(" + ") || "\u2013"}${ready3 ? `<button class="mwia-gp-open" data-colour="${esc(x.hrid)}" data-credits="${x.missing}" style="${OPEN}">Exchange \u25B8</button>` : ""}</div>`;
-    }).join("");
-    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
-    const buttons2 = actionButtons2("planner", { parts, coins: plan2.coins }, c4.held);
-    const missing = parts.some((p2) => (c4.held.get(p2.way.hrid) || 0) < p2.units);
-    const creditsReady = plan2.colours.every((x) => !x.missing);
-    const upgrades = plan2.levels.map((l2) => {
-      const buff = c4.data.guildBuffDetailMap[l2.hrid];
-      return `<div>${creditsReady && !short5 ? "\u25B8" : "\xB7"} <b>${esc(name(buff))}</b> Lv.${l2.from} \u2192 ${l2.to}<button class="mwia-gp-open" data-buff="${esc(l2.hrid)}" style="${OPEN}">Open \u25B8</button></div>`;
-    }).join("");
-    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">\u{1F3DB} <b>Shrine buff planner</b> \u2013 ${missing ? `\u2248${shortCoins(plan2.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short5 ? " \u26A0" : ""}</summary>
-      ${levels2}${tokens}
-      <div style="margin-top:6px"><b>1. Credits</b></div>${colourRows}
-      ${missing ? `<div style="text-align:center">${buttons2}</div>` : ""}
-      <div style="margin-top:6px"><b>2. Buy the levels</b> <span style="opacity:.7">\u2013 Open \u25B8, then tap Upgrade</span></div>${upgrades}</details>`;
-  }
-  function openTile(button3) {
-    const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
-    if (!shop) return;
-    const c4 = credits();
-    const tiles = [...shop.querySelectorAll('[class*="GuildPanel_guildTile"]')];
-    const nameOf2 = (t5) => t5.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
-    let tile = null;
-    if (button3.dataset.colour) {
-      G.ex = { colour: button3.dataset.colour, pick: null, credits: Number(button3.dataset.credits) || 100 };
-      tile = tiles.find((t5) => nameOf2(t5) === itemName(button3.dataset.colour));
-    } else {
-      const buff = c4?.data.guildBuffDetailMap[button3.dataset.buff];
-      if (!buff) return;
-      tile = tiles.find((t5) => nameOf2(t5) === shrineName(c4.data, buff.shrineHrid) && t5.querySelector('[class*="GuildPanel_tileBottom"]')?.textContent.includes(buff.isCombat ? "Combat" : "Skilling"));
-    }
-    tile?.click();
-  }
-  function creditsHtml() {
-    const c4 = credits();
-    if (!c4) return "";
-    const rows = COLOURS.filter((h3) => c4.cheap[h3]?.get[0]).map((h3) => `<div>${shortName(h3)}: <b>${esc(itemName(c4.cheap[h3].get[0].hrid))}</b> ${shortCoins(c4.cheap[h3].get[0].perCredit)}${c4.cheap[h3].get[0].route === "make" ? " \u{1F528}" : ""}</div>`).join("");
-    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit in bulk: bought at the ask, or \u{1F528} made by you when that is cheaper. Items come whole \u2013 the exchange window works out the cheapest for the number you want.">\u{1F4B1} <b>Cheapest credits</b></summary>${rows}</details>`;
-  }
-  function onGuildInput(event) {
-    const input = event.target.closest?.(".mwia-gx-credits");
-    if (!input) return;
-    event.stopPropagation();
-    G.ex.credits = Math.max(1, Math.floor(Number(input.value) || 0));
-    const box = input.closest(".mwia-guild-exchange");
-    const html = box && exchangeBox(G.ex.colour);
-    if (!html) return;
-    const fresh = document.createElement("div");
-    fresh.innerHTML = html;
-    for (const part2 of [".mwia-gx-what", ".mwia-gx-buttons", ".mwia-gx-others"]) {
-      const now2 = box.querySelector(part2);
-      const next = fresh.querySelector(part2);
-      if (now2 && next) now2.innerHTML = next.innerHTML;
-    }
-    box.dataset.key = [G.ex.colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
-  }
-  async function onGuildClick(event) {
-    const pick3 = event.target.closest?.(".mwia-gx-pick");
-    const act2 = event.target.closest?.(".mwia-gx-act");
-    const step2 = event.target.closest?.(".mwia-gp-step");
-    const open3 = event.target.closest?.(".mwia-gp-open");
-    const fill = event.target.closest?.(".mwia-gx-fill");
-    if (!pick3 && !act2 && !step2 && !open3 && !fill) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (pick3) {
-      G.ex.pick = pick3.dataset.pick || null;
-      return render6();
-    }
-    if (open3) return openTile(open3);
-    if (fill) return runFill(fill);
-    if (step2) {
-      G.targets[step2.dataset.hrid] = (G.targets[step2.dataset.hrid] || 0) + Number(step2.dataset.d);
-      writeJson5(PLAN_KEY, G.targets);
-      prefsChanged();
-      const box = step2.closest(".mwia-guild-shop");
-      if (box) G.html.delete(box);
-      return render6();
-    }
-    const c4 = credits();
-    if (act2.dataset.act === "exchange") return runActions(act2, exchangeState(G.ex.colour).plan, c4.held);
-    if (act2.dataset.act === "buff") {
-      const buff = c4.data.guildBuffDetailMap[act2.closest(".mwia-guild-buff")?.dataset.buff];
-      if (!buff) return void 0;
-      const plan3 = buffWindowPlan(buff);
-      return runActions(act2, { parts: plan3.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
-    }
-    const plan2 = plannerState().plan;
-    return runActions(act2, { parts: plan2.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
-  }
-  function markBuffTiles(shop) {
-    const c4 = credits();
-    for (const tile of shop.querySelectorAll('[class*="GuildPanel_guildTile"]')) {
-      const name = tile.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
-      const bottom = tile.querySelector('[class*="GuildPanel_tileBottom"]');
-      if (!name || !bottom || !/^Shrine of /.test(name)) continue;
-      const combat = /Combat/.test(bottom.textContent);
-      const shrineName2 = (hrid) => c4.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
-      const next = c4?.next.find((b) => shrineName2(b.shrineHrid) === name && b.isCombat === combat);
-      let note2 = bottom.querySelector(".mwia-buff-cost");
-      if (!next) {
-        note2?.remove();
-        continue;
-      }
-      if (!note2) {
-        note2 = document.createElement("div");
-        note2.className = "mwia-buff-cost";
-        note2.style.cssText = "font-size:11px;opacity:.8";
-        bottom.appendChild(note2);
-      }
-      const text = next.coins > 0 ? `\u2248${shortCoins(next.coins)}` : "credits \u2713";
-      if (note2.textContent !== text) note2.textContent = text;
-      const lack = next.credits.filter((x) => x.missing > 0).map((x) => `${x.missing.toLocaleString("en-US")} ${itemName(x.itemHrid).replace(" Guild Credit", "")}`);
-      note2.title = `Lv.${next.level}: ${next.tokens} tokens${lack.length ? ` + ${lack.join(", ")} credits at the cheapest rate` : ", credits held"}`;
-    }
-  }
-  function place2(anchor, cls, html, where2 = "afterend") {
-    if (!anchor) return;
-    const parent = where2 === "afterbegin" ? anchor : anchor.parentElement;
-    let box = parent?.querySelector(`:scope > .${cls}`);
-    if (!html) {
-      box?.remove();
-      return;
-    }
-    if (!box) {
-      box = document.createElement("div");
-      box.className = cls;
-      anchor.insertAdjacentElement(where2, box);
-    }
-    if (G.html.get(box) !== html) {
-      const open3 = [...box.querySelectorAll("details")].map((d) => d.open);
-      box.innerHTML = html;
-      box.querySelectorAll("details").forEach((d, i) => open3[i] !== void 0 && (d.open = open3[i]));
-      G.html.set(box, html);
-    }
-  }
-  function render6() {
-    if (!getClientData() && G.win) loadClientData(G.win).catch(() => {
-    });
-    try {
-      const info = document.querySelector('[class*="GuildPanel_trialsInfo"]');
-      if (info) place2(info, "mwia-guild-trials", liveHtml() + adviceHtml2());
-      const progress2 = document.querySelector('[class*="GuildPanel_inProgressTab"]');
-      if (progress2) place2(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
-      const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
-      if (shop) {
-        place2(shop, "mwia-guild-shop", plannerHtml() + creditsHtml(), "afterbegin");
-        markBuffTiles(shop);
-      }
-      for (const costs of document.querySelectorAll('[class*="GuildPanel_costs"]')) markBuffWindow(costs);
-      const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
-      if (exchange) markExchange(exchange);
-    } catch (error) {
-      console.warn("[MWI Advisor] guild", error);
-    }
-  }
-  function startGuildTrials(win2) {
-    G.win = win2;
-    onRawMessage(onMessage3);
-    onPrefsApplied((what) => {
-      if (!what.has("shrinePlan")) return;
-      G.targets = readJson6(PLAN_KEY, {});
-      const box = document.querySelector(".mwia-guild-shop");
-      if (box) G.html.delete(box);
-    });
-    document.addEventListener("click", onGuildClick, true);
-    document.addEventListener("input", onGuildInput, true);
-    document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
-    document.addEventListener(
-      "click",
-      (event) => {
-        const button3 = event.target.closest?.(".mwia-guild-make");
-        if (!button3) return;
-        event.preventDefault();
-        event.stopPropagation();
-        planMake(button3.dataset.hrid, Number(button3.dataset.count) || null);
-      },
-      true
-    );
-    setInterval(render6, 2e3);
   }
 
   // src/main.js

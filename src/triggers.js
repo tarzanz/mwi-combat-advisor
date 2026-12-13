@@ -195,6 +195,16 @@ export function triggerChanges(profile, battle, telemetry, data, options = {}) {
                 }
             }
         }
+        // revive: it takes the first dead ally in the party's order – which, can't be chosen; what can be is
+        // when: at once (1 dead), or held until more are down (2, 3, 5), so a later, longer fight gets it.
+        if (kinds.includes("revive:deadAlly")) {
+            const now = valueOf(was, ALLIES, C("number_of_dead_units"), GTE) ?? 1;
+            const base = was.filter((t) => t.conditionHrid !== C("number_of_dead_units"));
+            for (const value of [1, 2, 3, 5]) {
+                if (value === now) continue;
+                add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("number_of_dead_units"), comparatorHrid: GTE, value }], "revive-wait", { to: value, from: now });
+            }
+        }
         if (kinds.includes("heal:self") && healable) {
             const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
             if (typical >= 2) {

@@ -50,6 +50,198 @@ var init_data_shim = __esm({
   }
 });
 
+// src/triggers.js
+function cleanTriggers(list) {
+  return (list || []).map((t) => ({ dependencyHrid: t.dependencyHrid, conditionHrid: t.conditionHrid, comparatorHrid: t.comparatorHrid, value: t.value ?? 0 }));
+}
+function abilityTriggers(profile, hrid, data) {
+  return cleanTriggers(profile.abilityTriggers?.[hrid] || data.abilityDetailMap[hrid]?.defaultCombatTriggers);
+}
+function consumableTriggers(profile, hrid, data) {
+  return cleanTriggers(profile.consumableTriggers?.[hrid] || data.itemDetailMap[hrid]?.consumableDetail?.defaultCombatTriggers);
+}
+function mergeTelemetry(list) {
+  const out = { abilities: {}, consumables: {}, maxEnemies: 0, deaths: 0, deathsFoodWaiting: 0, hours: 0 };
+  for (const t of list.filter(Boolean)) {
+    out.maxEnemies = Math.max(out.maxEnemies, t.maxEnemies);
+    out.deaths += t.deaths;
+    out.deathsFoodWaiting += t.deathsFoodWaiting;
+    out.hours += t.hours;
+    for (const [hrid, s] of Object.entries(t.abilities)) {
+      const o = out.abilities[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
+      for (const k of ["casts", "blocked", "hits", "hitDamage", "healed", "overheal", "heals"]) o[k] += s[k];
+      for (const [n, count] of Object.entries(s.enemiesAtCast)) o.enemiesAtCast[n] = (o.enemiesAtCast[n] || 0) + count;
+      o.kills.push(...s.kills);
+      o.healSamples.push(...s.healSamples);
+    }
+    for (const [hrid, s] of Object.entries(t.consumables)) {
+      const o = out.consumables[hrid] ||= { uses: 0, restore: 0, wasted: 0 };
+      for (const k of ["uses", "restore", "wasted"]) o[k] += s[k];
+    }
+  }
+  return out;
+}
+function effectTypes(ability) {
+  return (ability?.abilityEffects || []).map((e) => e.effectType.split("/").pop() + ":" + e.targetType);
+}
+function setCondition(list, dependencyHrid, conditionHrid, comparatorHrid, value) {
+  const rest = list.filter((t) => !(t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid));
+  return [...rest, { dependencyHrid, conditionHrid, comparatorHrid, value }];
+}
+function valueOf(list, dependencyHrid, conditionHrid, comparatorHrid) {
+  return list.find((t) => t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid && t.comparatorHrid === comparatorHrid)?.value ?? null;
+}
+function triggerChanges(profile, battle, telemetry, data, options = {}) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (target, hrid, was, triggers, rule, why) => {
+    if (triggers.length > MAX_CONDITIONS) return;
+    const key = hrid + "|" + triggersKey(triggers);
+    if (triggersKey(triggers) === triggersKey(was) || seen.has(key)) return;
+    seen.add(key);
+    out.push({ target, hrid, triggers, was, rule, why });
+  };
+  const stats = (hrid) => telemetry.abilities[hrid] || { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
+  const cost = (hrid) => data.abilityDetailMap[hrid]?.manaCost || 0;
+  const onlyHrids = options.only ? new Set(options.only) : null;
+  const starved = battle.filter((e) => {
+    const s = stats(e.hrid);
+    return s.blocked >= 3 && s.blocked >= SHARE * Math.max(1, s.casts);
+  });
+  battle.forEach((entry, position) => {
+    const hrid = entry.hrid;
+    if (onlyHrids && !onlyHrids.has(hrid)) return;
+    const ability = data.abilityDetailMap[hrid];
+    if (!ability) return;
+    const was = abilityTriggers(profile, hrid, data);
+    const s = stats(hrid);
+    const kinds = effectTypes(ability);
+    const later = battle.slice(position + 1);
+    if (starved.includes(entry) && later.some((e) => cost(e.hrid) < cost(hrid)) && !(valueOf(was, SELF, C("current_mp"), GTE) >= cost(hrid))) {
+      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(hrid)), "mana", { blocked: s.blocked, casts: s.casts });
+    }
+    const above = battle.slice(0, position).filter((e) => starved.includes(e) && cost(e.hrid) > 0);
+    if (above.length && s.casts > 0 && cost(hrid) > 0) {
+      const first = above.sort((a, b) => stats(b.hrid).blocked - stats(a.hrid).blocked)[0];
+      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(first.hrid) + cost(hrid)), "reserve", { for: first.hrid, blocked: stats(first.hrid).blocked });
+    }
+    if (kinds.includes("damage:enemy") && !kinds.includes("damage:allEnemies") && s.hits > 0) {
+      const typical = s.hitDamage / s.hits;
+      const wasted = s.kills.filter((hp) => hp < 0.5 * typical).length;
+      if (typical >= 2 && wasted >= SHARE * Math.max(1, s.casts)) {
+        for (const factor of [0.5, 1]) {
+          add("ability", hrid, was, setCondition(was, TARGET, C("current_hp"), GTE, whole(factor * typical)), "overkill", { typical: Math.round(typical), wasted, casts: s.casts });
+        }
+      }
+    }
+    const aoeNow = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
+    if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
+      const now2 = aoeNow;
+      const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum2, [n, count]) => sum2 + (Number(n) < k ? count : 0), 0);
+      for (let k = 1; k <= Math.min(telemetry.maxEnemies, now2 - 1); k++) {
+        add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k, castsBelow: castsBelow(now2) });
+      }
+    }
+    if (kinds.includes("damage:allEnemies") && s.hits > 0) {
+      const effect = (ability.abilityEffects || []).find((e) => e.targetType === "allEnemies" && e.effectType.endsWith("/damage"));
+      const typical = s.hitDamage / s.hits * (1 + (effect?.damageOverTimeRatio || 0));
+      const now2 = valueOf(was, ENEMIES, C("current_hp"), GTE) ?? 0;
+      if (typical >= 2) {
+        for (const factor of [0.5, 1, 1.5]) {
+          const value = whole(factor * typical);
+          if (Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, setCondition(was, ENEMIES, C("current_hp"), GTE, value), "aoe-hp", { typical: Math.round(typical), from: now2, to: value });
+        }
+      }
+    }
+    const healable = s.heals > 0 || s.blocked > 0;
+    if (kinds.includes("heal:lowestHpAlly") && healable) {
+      const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+      const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+      const now2 = valueOf(was, ALLIES, C("lowest_hp_percentage"), LTE);
+      for (const value of [50, 60, 75, 90]) {
+        if (value === now2) continue;
+        add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("lowest_hp_percentage"), comparatorHrid: LTE, value }], "heal-ally", { to: value, from: now2, overheal: s.overheal, heals: s.heals });
+      }
+    }
+    if (kinds.includes("heal:allAllies") && healable) {
+      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+      if (typical >= 2) {
+        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+        const now2 = valueOf(was, ALLIES, C("missing_hp"), GTE);
+        for (const members of [1, 2, 3, 5]) {
+          const value = whole(members * typical);
+          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal-all", { typical: Math.round(typical), to: value, from: now2, overheal: s.overheal, heals: s.heals });
+        }
+      }
+    }
+    if (kinds.includes("revive:deadAlly")) {
+      const now2 = valueOf(was, ALLIES, C("number_of_dead_units"), GTE) ?? 1;
+      const base = was.filter((t) => t.conditionHrid !== C("number_of_dead_units"));
+      for (const value of [1, 2, 3, 5]) {
+        if (value === now2) continue;
+        add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("number_of_dead_units"), comparatorHrid: GTE, value }], "revive-wait", { to: value, from: now2 });
+      }
+    }
+    if (kinds.includes("heal:self") && healable) {
+      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+      if (typical >= 2) {
+        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+        const now2 = valueOf(was, SELF, C("missing_hp"), GTE);
+        for (const factor of [0.5, 1, 2]) {
+          const value = whole(factor * typical);
+          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, [...base, { dependencyHrid: SELF, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal", { typical: Math.round(typical), overheal: s.overheal, heals: s.heals });
+        }
+      }
+    }
+  });
+  const blockedTotal = battle.reduce((sum2, e) => sum2 + stats(e.hrid).blocked, 0);
+  const castsTotal = battle.reduce((sum2, e) => sum2 + stats(e.hrid).casts, 0);
+  for (const hrid of new Set((options.food || []).filter(Boolean))) {
+    if (onlyHrids && !onlyHrids.has(hrid)) continue;
+    const detail = data.itemDetailMap[hrid]?.consumableDetail;
+    const used = telemetry.consumables[hrid]?.uses || 0;
+    if (!detail || !used) continue;
+    const was = consumableTriggers(profile, hrid, data);
+    for (const [condition, restore, short] of [
+      [C("missing_hp"), detail.hitpointRestore, telemetry.deaths > 0],
+      [C("missing_mp"), detail.manapointRestore, blockedTotal >= SHARE * Math.max(1, castsTotal)]
+    ]) {
+      if (!(restore > 0)) continue;
+      const now2 = valueOf(was, SELF, condition, GTE);
+      if (now2 === null) continue;
+      const value = short ? whole(now2 / 2) : whole(now2 * 1.5);
+      if (value !== now2) add("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short, deaths: telemetry.deaths, blocked: blockedTotal });
+    }
+  }
+  return out;
+}
+var SELF, TARGET, ENEMIES, ALLIES, C, GTE, LTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
+var init_triggers = __esm({
+  "src/triggers.js"() {
+    SELF = "/combat_trigger_dependencies/self";
+    TARGET = "/combat_trigger_dependencies/targeted_enemy";
+    ENEMIES = "/combat_trigger_dependencies/all_enemies";
+    ALLIES = "/combat_trigger_dependencies/all_allies";
+    C = (name) => "/combat_trigger_conditions/" + name;
+    GTE = "/combat_trigger_comparators/greater_than_equal";
+    LTE = "/combat_trigger_comparators/less_than_equal";
+    MAX_CONDITIONS = 4;
+    SHARE = 0.1;
+    whole = (x) => Math.max(1, Math.round(x));
+    median = (list) => {
+      if (!list.length) return null;
+      const sorted = [...list].sort((a, b) => a - b);
+      return sorted[sorted.length >> 1];
+    };
+    triggersKey = (list) => cleanTriggers(list).map((t) => [t.dependencyHrid, t.conditionHrid, t.comparatorHrid, t.value].join(":")).sort().join("|");
+  }
+});
+
 // src/game-data.js
 var game_data_exports = {};
 __export(game_data_exports, {
@@ -515,7 +707,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.128.2" : "dev";
+    VERSION = true ? "0.129.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -696,190 +888,6 @@ var init_sim_cache = __esm({
   }
 });
 
-// src/triggers.js
-function cleanTriggers(list) {
-  return (list || []).map((t) => ({ dependencyHrid: t.dependencyHrid, conditionHrid: t.conditionHrid, comparatorHrid: t.comparatorHrid, value: t.value ?? 0 }));
-}
-function abilityTriggers(profile, hrid, data) {
-  return cleanTriggers(profile.abilityTriggers?.[hrid] || data.abilityDetailMap[hrid]?.defaultCombatTriggers);
-}
-function consumableTriggers(profile, hrid, data) {
-  return cleanTriggers(profile.consumableTriggers?.[hrid] || data.itemDetailMap[hrid]?.consumableDetail?.defaultCombatTriggers);
-}
-function mergeTelemetry(list) {
-  const out = { abilities: {}, consumables: {}, maxEnemies: 0, deaths: 0, deathsFoodWaiting: 0, hours: 0 };
-  for (const t of list.filter(Boolean)) {
-    out.maxEnemies = Math.max(out.maxEnemies, t.maxEnemies);
-    out.deaths += t.deaths;
-    out.deathsFoodWaiting += t.deathsFoodWaiting;
-    out.hours += t.hours;
-    for (const [hrid, s] of Object.entries(t.abilities)) {
-      const o = out.abilities[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
-      for (const k of ["casts", "blocked", "hits", "hitDamage", "healed", "overheal", "heals"]) o[k] += s[k];
-      for (const [n, count] of Object.entries(s.enemiesAtCast)) o.enemiesAtCast[n] = (o.enemiesAtCast[n] || 0) + count;
-      o.kills.push(...s.kills);
-      o.healSamples.push(...s.healSamples);
-    }
-    for (const [hrid, s] of Object.entries(t.consumables)) {
-      const o = out.consumables[hrid] ||= { uses: 0, restore: 0, wasted: 0 };
-      for (const k of ["uses", "restore", "wasted"]) o[k] += s[k];
-    }
-  }
-  return out;
-}
-function effectTypes(ability) {
-  return (ability?.abilityEffects || []).map((e) => e.effectType.split("/").pop() + ":" + e.targetType);
-}
-function setCondition(list, dependencyHrid, conditionHrid, comparatorHrid, value) {
-  const rest = list.filter((t) => !(t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid));
-  return [...rest, { dependencyHrid, conditionHrid, comparatorHrid, value }];
-}
-function valueOf(list, dependencyHrid, conditionHrid, comparatorHrid) {
-  return list.find((t) => t.dependencyHrid === dependencyHrid && t.conditionHrid === conditionHrid && t.comparatorHrid === comparatorHrid)?.value ?? null;
-}
-function triggerChanges(profile, battle, telemetry, data, options = {}) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  const add = (target, hrid, was, triggers, rule, why) => {
-    if (triggers.length > MAX_CONDITIONS) return;
-    const key = hrid + "|" + triggersKey(triggers);
-    if (triggersKey(triggers) === triggersKey(was) || seen.has(key)) return;
-    seen.add(key);
-    out.push({ target, hrid, triggers, was, rule, why });
-  };
-  const stats = (hrid) => telemetry.abilities[hrid] || { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
-  const cost = (hrid) => data.abilityDetailMap[hrid]?.manaCost || 0;
-  const onlyHrids = options.only ? new Set(options.only) : null;
-  const starved = battle.filter((e) => {
-    const s = stats(e.hrid);
-    return s.blocked >= 3 && s.blocked >= SHARE * Math.max(1, s.casts);
-  });
-  battle.forEach((entry, position) => {
-    const hrid = entry.hrid;
-    if (onlyHrids && !onlyHrids.has(hrid)) return;
-    const ability = data.abilityDetailMap[hrid];
-    if (!ability) return;
-    const was = abilityTriggers(profile, hrid, data);
-    const s = stats(hrid);
-    const kinds = effectTypes(ability);
-    const later = battle.slice(position + 1);
-    if (starved.includes(entry) && later.some((e) => cost(e.hrid) < cost(hrid)) && !(valueOf(was, SELF, C("current_mp"), GTE) >= cost(hrid))) {
-      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(hrid)), "mana", { blocked: s.blocked, casts: s.casts });
-    }
-    const above = battle.slice(0, position).filter((e) => starved.includes(e) && cost(e.hrid) > 0);
-    if (above.length && s.casts > 0 && cost(hrid) > 0) {
-      const first = above.sort((a, b) => stats(b.hrid).blocked - stats(a.hrid).blocked)[0];
-      add("ability", hrid, was, setCondition(was, SELF, C("current_mp"), GTE, cost(first.hrid) + cost(hrid)), "reserve", { for: first.hrid, blocked: stats(first.hrid).blocked });
-    }
-    if (kinds.includes("damage:enemy") && !kinds.includes("damage:allEnemies") && s.hits > 0) {
-      const typical = s.hitDamage / s.hits;
-      const wasted = s.kills.filter((hp) => hp < 0.5 * typical).length;
-      if (typical >= 2 && wasted >= SHARE * Math.max(1, s.casts)) {
-        for (const factor of [0.5, 1]) {
-          add("ability", hrid, was, setCondition(was, TARGET, C("current_hp"), GTE, whole(factor * typical)), "overkill", { typical: Math.round(typical), wasted, casts: s.casts });
-        }
-      }
-    }
-    const aoeNow = valueOf(was, ENEMIES, C("number_of_active_units"), GTE) ?? 1;
-    if (kinds.includes("damage:allEnemies") && (telemetry.maxEnemies >= 2 || telemetry.maxEnemies >= 1 && aoeNow > telemetry.maxEnemies)) {
-      const now2 = aoeNow;
-      const castsBelow = (k) => Object.entries(s.enemiesAtCast).reduce((sum2, [n, count]) => sum2 + (Number(n) < k ? count : 0), 0);
-      for (let k = 1; k <= Math.min(telemetry.maxEnemies, now2 - 1); k++) {
-        add("ability", hrid, was, setCondition(was, ENEMIES, C("number_of_active_units"), GTE, k), "aoe", { from: now2, to: k, castsBelow: castsBelow(now2) });
-      }
-    }
-    if (kinds.includes("damage:allEnemies") && s.hits > 0) {
-      const effect = (ability.abilityEffects || []).find((e) => e.targetType === "allEnemies" && e.effectType.endsWith("/damage"));
-      const typical = s.hitDamage / s.hits * (1 + (effect?.damageOverTimeRatio || 0));
-      const now2 = valueOf(was, ENEMIES, C("current_hp"), GTE) ?? 0;
-      if (typical >= 2) {
-        for (const factor of [0.5, 1, 1.5]) {
-          const value = whole(factor * typical);
-          if (Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
-          add("ability", hrid, was, setCondition(was, ENEMIES, C("current_hp"), GTE, value), "aoe-hp", { typical: Math.round(typical), from: now2, to: value });
-        }
-      }
-    }
-    const healable = s.heals > 0 || s.blocked > 0;
-    if (kinds.includes("heal:lowestHpAlly") && healable) {
-      const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
-      const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
-      const now2 = valueOf(was, ALLIES, C("lowest_hp_percentage"), LTE);
-      for (const value of [50, 60, 75, 90]) {
-        if (value === now2) continue;
-        add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("lowest_hp_percentage"), comparatorHrid: LTE, value }], "heal-ally", { to: value, from: now2, overheal: s.overheal, heals: s.heals });
-      }
-    }
-    if (kinds.includes("heal:allAllies") && healable) {
-      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
-      if (typical >= 2) {
-        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
-        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
-        const now2 = valueOf(was, ALLIES, C("missing_hp"), GTE);
-        for (const members of [1, 2, 3, 5]) {
-          const value = whole(members * typical);
-          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
-          add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal-all", { typical: Math.round(typical), to: value, from: now2, overheal: s.overheal, heals: s.heals });
-        }
-      }
-    }
-    if (kinds.includes("heal:self") && healable) {
-      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
-      if (typical >= 2) {
-        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
-        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
-        const now2 = valueOf(was, SELF, C("missing_hp"), GTE);
-        for (const factor of [0.5, 1, 2]) {
-          const value = whole(factor * typical);
-          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
-          add("ability", hrid, was, [...base, { dependencyHrid: SELF, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal", { typical: Math.round(typical), overheal: s.overheal, heals: s.heals });
-        }
-      }
-    }
-  });
-  const blockedTotal = battle.reduce((sum2, e) => sum2 + stats(e.hrid).blocked, 0);
-  const castsTotal = battle.reduce((sum2, e) => sum2 + stats(e.hrid).casts, 0);
-  for (const hrid of new Set((options.food || []).filter(Boolean))) {
-    if (onlyHrids && !onlyHrids.has(hrid)) continue;
-    const detail = data.itemDetailMap[hrid]?.consumableDetail;
-    const used = telemetry.consumables[hrid]?.uses || 0;
-    if (!detail || !used) continue;
-    const was = consumableTriggers(profile, hrid, data);
-    for (const [condition, restore, short] of [
-      [C("missing_hp"), detail.hitpointRestore, telemetry.deaths > 0],
-      [C("missing_mp"), detail.manapointRestore, blockedTotal >= SHARE * Math.max(1, castsTotal)]
-    ]) {
-      if (!(restore > 0)) continue;
-      const now2 = valueOf(was, SELF, condition, GTE);
-      if (now2 === null) continue;
-      const value = short ? whole(now2 / 2) : whole(now2 * 1.5);
-      if (value !== now2) add("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short, deaths: telemetry.deaths, blocked: blockedTotal });
-    }
-  }
-  return out;
-}
-var SELF, TARGET, ENEMIES, ALLIES, C, GTE, LTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
-var init_triggers = __esm({
-  "src/triggers.js"() {
-    SELF = "/combat_trigger_dependencies/self";
-    TARGET = "/combat_trigger_dependencies/targeted_enemy";
-    ENEMIES = "/combat_trigger_dependencies/all_enemies";
-    ALLIES = "/combat_trigger_dependencies/all_allies";
-    C = (name) => "/combat_trigger_conditions/" + name;
-    GTE = "/combat_trigger_comparators/greater_than_equal";
-    LTE = "/combat_trigger_comparators/less_than_equal";
-    MAX_CONDITIONS = 4;
-    SHARE = 0.1;
-    whole = (x) => Math.max(1, Math.round(x));
-    median = (list) => {
-      if (!list.length) return null;
-      const sorted = [...list].sort((a, b) => a - b);
-      return sorted[sorted.length >> 1];
-    };
-    triggersKey = (list) => cleanTriggers(list).map((t) => [t.dependencyHrid, t.conditionHrid, t.comparatorHrid, t.value].join(":")).sort().join("|");
-  }
-});
-
 // src/analysis.js
 function offStyleStats(style) {
   const own = /* @__PURE__ */ new Set([...STYLE_STATS[style], ...style === "magic" ? [] : PHYSICAL_STATS]);
@@ -891,6 +899,7 @@ function xpValue(result, settings) {
 function makeGoal(settings, reference) {
   return {
     ...isHealer(settings) ? { healer: true, healRef: Math.max(MIN_HEAL_REF, reference.healing || 0) } : {},
+    ...isTrial(settings) ? { trial: true, trialRef: Math.max(MIN_TRIAL_REF, reference.trial || 0) } : {},
     countLevels: !!settings.countLevels,
     gold: Math.min(1, Math.max(0, Number(settings.goldWeight) || 0)),
     xpRef: Math.max(settings.countLevels ? 1e-6 : 1, reference.xp),
@@ -899,6 +908,7 @@ function makeGoal(settings, reference) {
 }
 function score(result, goal) {
   if (goal.healer) return (result.healing || 0) / goal.healRef;
+  if (goal.trial) return (result.trial?.score || 0) / goal.trialRef;
   return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
 }
 function zoneGoal(zoneResults, settings) {
@@ -935,7 +945,8 @@ function average(results) {
     kills: meanMap((r) => r.kills),
     consumables: meanMap((r) => r.consumables),
     manaUsed: meanMap((r) => r.manaUsed),
-    ...results[0].healing !== void 0 ? { healing: mean((r) => r.healing || 0), partyDeaths: mean((r) => r.partyDeaths || 0), partyXp: mean((r) => r.partyXp || 0) } : {}
+    ...results[0].healing !== void 0 ? { healing: mean((r) => r.healing || 0), partyDeaths: mean((r) => r.partyDeaths || 0), partyXp: mean((r) => r.partyXp || 0) } : {},
+    ...results[0].trial ? { trial: Object.fromEntries(Object.keys(results[0].trial).map((k) => [k, mean((r) => r.trial?.[k] || 0)])) } : {}
   };
 }
 function combatLevelsPerHour(result, profile) {
@@ -956,7 +967,7 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
   for (const item of items) {
     const player = toDTO(item.profile, data);
     for (const seed of item.seeds) {
-      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {} };
+      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {}, ...zone.trial ? { trial: zone.trial } : {} };
       jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
     }
   }
@@ -1353,7 +1364,8 @@ function bestPerItem(evaluated) {
 function triggerCandidates(profile, telemetry, only = null) {
   const data = getClientData();
   const slots = slotCounts(profile, data);
-  const changes = triggerChanges(profile, battleAbilityOrder(profile, data), telemetry, data, { food: profile.food.slice(0, slots.food), only });
+  const battle = [...battleAbilityOrder(profile, data), ...slots.special && profile.abilities[0] ? [profile.abilities[0]] : []];
+  const changes = triggerChanges(profile, battle, telemetry, data, { food: profile.food.slice(0, slots.food), only });
   return changes.map((change) => ({ change, profile: withTriggers(profile, change) }));
 }
 function withTriggers(profile, change) {
@@ -1363,12 +1375,12 @@ function withTriggers(profile, change) {
   return variant;
 }
 function screenGoals(base, settings) {
-  if (isHealer(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing })];
+  if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score })];
   const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
   if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
   return ends.map((end) => {
     const s = { ...settings, ...end };
-    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing });
+    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.score });
   });
 }
 function ruledOut(run, baseRuns, goals) {
@@ -1402,7 +1414,7 @@ async function analyzeUpgrades(pool, profile, zone, settings, onProgress, onRefi
   const budget = settings.budget;
   const all = settings.scope !== "abilities";
   const seeds = (n) => Array.from({ length: n }, (_, i) => i);
-  const keep = settings.keep || (() => true);
+  const keep = isTrial(settings) ? (c) => !["food", "drinks"].includes(c.kind) && (settings.keep || (() => true))(c) : settings.keep || (() => true);
   const candidates = [
     ...all ? gearCandidates(profile, settings) : [],
     ...abilityCandidates(profile, budget),
@@ -1433,7 +1445,7 @@ async function analyzeUpgrades(pool, profile, zone, settings, onProgress, onRefi
     hours: settings.hours,
     seedsPerRound: settings.seeds,
     scope: all ? "all" : "abilities",
-    role: isHealer(settings) ? "healer" : "damage",
+    role: isHealer(settings) ? "healer" : isTrial(settings) ? "trial" : "damage",
     emptyAbilitySlots,
     starter: settings.starter || null,
     baseProfile: profile,
@@ -1513,7 +1525,7 @@ async function refineUncertain(pool, raw, settings, onProgress) {
 function rateUpgrades(raw, settings) {
   settings = forRole(raw, settings);
   const { base } = raw;
-  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
+  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score });
   const baseScore = score(base, goal);
   const baseScores = raw.baseRuns.map((r) => score(r, goal));
   const used = (c) => c.remove || !["food", "drinks"].includes(c.kind) || (c.result.consumables[c.hrid] || 0) > 0.01;
@@ -1711,7 +1723,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_game_data();
@@ -1746,6 +1758,8 @@ var init_analysis = __esm({
     PHYSICAL_STATS = ["physicalAmplify", "armorPenetration"];
     MIN_GOLD_REF = 1e3;
     isHealer = (settings) => settings?.role === "healer";
+    isTrial = (settings) => settings?.role === "trial";
+    MIN_TRIAL_REF = 1e-3;
     MIN_HEAL_REF = 100;
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
@@ -7793,6 +7807,7 @@ async function measured(simulator, player, fn) {
 }
 
 // src/sim-core.js
+init_triggers();
 var ONE_HOUR = 36e11;
 var ROOM_LIMIT_NS = 12e10;
 function mulberry32(seed) {
@@ -7939,6 +7954,7 @@ async function runLabyrinthSim(job) {
     Math.random = nativeRandom;
   }
 }
+var TRIAL_REGEN = ["hp_regen", "mp_regen"].map((t) => ({ uniqueHrid: "/buff_uniques/guild_trial_" + t, typeHrid: "/buff_types/" + t, ratioBoost: 0, ratioBoostLevelBonus: 0, flatBoost: 0.03, flatBoostLevelBonus: 0, startTime: "0001-01-01T00:00:00Z", duration: 0 }));
 
 // pi/node-pool.js
 init_data_shim();
