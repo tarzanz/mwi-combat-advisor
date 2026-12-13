@@ -50,9 +50,11 @@ export function allyFromProfile(profile, data, at = Date.now()) {
     const name = profile?.sharableCharacter?.name;
     if (!name) return null;
     const levels = {};
+    const skills = {}; // the other skills (milking … enhancing): where they'd do most in a skilling trial
     for (const s of profile.characterSkills || []) {
         const skill = String(s.skillHrid || "").split("/").pop();
         if (COMBAT_SKILLS.includes(skill)) levels[skill] = s.level || 1;
+        else if (skill && skill !== "total_level") skills[skill] = s.level || 1;
     }
     const achievements = {};
     for (const a of profile.characterAchievements || []) if (a?.isCompleted) achievements[a.achievementHrid] = true;
@@ -63,6 +65,7 @@ export function allyFromProfile(profile, data, at = Date.now()) {
             name,
             at,
             levels: Object.keys(levels).length ? levels : null,
+            skills: Object.keys(skills).length ? skills : null,
             worn: profile.wearableItemMap ? { equipment: equipmentOf(profile.wearableItemMap), abilities: abilitiesOf(profile.equippedAbilities, data) } : null,
             house,
             achievements,
@@ -97,7 +100,7 @@ export function mergeAlly(old, fresh, data) {
     if (!old) return fresh;
     if (!fresh) return old;
     const pick = (key) => (fresh[key] !== undefined && fresh[key] !== null ? fresh[key] : old[key]);
-    return classify({ ...old, ...fresh, at: Math.max(old.at || 0, fresh.at || 0), levels: pick("levels"), worn: pick("worn"), loadout: pick("loadout"), house: pick("house"), achievements: pick("achievements"), guildBuffs: pick("guildBuffs") }, data);
+    return classify({ ...old, ...fresh, at: Math.max(old.at || 0, fresh.at || 0), levels: pick("levels"), skills: pick("skills"), worn: pick("worn"), loadout: pick("loadout"), house: pick("house"), achievements: pick("achievements"), guildBuffs: pick("guildBuffs") }, data);
 }
 
 export function mergeAllies(list, fresh, data) {
@@ -108,7 +111,8 @@ export function mergeAllies(list, fresh, data) {
 
 // The gear and abilities the record fights with: the trial loadout when seen, else what they wore –
 // unless that was skilling gear (then nothing: the trial healer takes a copy for them instead).
-export const fightingSet = (ally) => ally?.loadout || (ally?.worn && !ally.wornSkilling ? ally.worn : null);
+// A profile without a weapon (equipment hidden, or none on) isn't a fighting set either.
+export const fightingSet = (ally) => ally?.loadout || (ally?.worn && !ally.wornSkilling && (ally.worn.equipment?.main_hand || ally.worn.equipment?.two_hand) ? ally.worn : null);
 
 const skillingPiece = (item) => {
     const detail = item?.equipmentDetail;
@@ -170,5 +174,5 @@ export function allyProfile(ally, base) {
 
 // What the list needs of a record (the Pi's index; the full record is fetched when a party needs it).
 export function allyIndex(ally) {
-    return { name: ally.name, at: ally.at, class: ally.class, combatLevel: ally.combatLevel ?? null, loadout: !!ally.loadout, fights: !!fightingSet(ally) };
+    return { name: ally.name, at: ally.at, class: ally.class, combatLevel: ally.combatLevel ?? null, loadout: !!ally.loadout, fights: !!fightingSet(ally), skills: ally.skills || null };
 }

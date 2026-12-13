@@ -584,6 +584,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     at full success grows with level (~27 × (level/102)^1.6, the median member) – or is their own, learnt from a past
     trial's Stats (each member's work against the median of their level), and yours is measured live in a trial.
     One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
+    **👥 Plan the guild's sign-ups** (on a tap): who of those signed up for a skilling trial should move where for
+    the most points in all – their skilling levels from the 📚 library, their pace from a past trial's Stats; one
+    move at a time where it adds most, until none adds 2 points; members without levels stay where they are.
   - *While a trial runs* (Trials and In Progress tabs): the tier's progress, when it ends at the pace seen (the last
     2 minutes), your share of the pace, and how far the time left gets (the model scaled to the pace seen).
   - *In the game's exchange window for a credit*, under its description: a field for how many credits you want
@@ -619,7 +622,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   damage × so it gets as far; kept and shared through the Pi); **+ Tank** adds one (a 📚 tank or one of your
   loadouts) to see what a tank would do. Checked against 2026-12-13 (Chameleon, 19, unfitted): 0.46–0.78 % of tier 1
   in 62–80 s, healing 0.3–3k, against 0.66 % in 73 s and 2.3k healed.
-- **📚 Library of players** – every profile you open in the game (its levels, worn gear with +levels, abilities,
+- **📚 Library of players** – every profile you open in the game (its levels – combat and skilling –, worn gear with +levels, abilities,
   house, achievements) and every trial sign-up's **View Loadout** (that loadout's gear, abilities and triggers) is
   kept per name and sent to the Pi (`POST/GET /allies`: `data/allies/<character>/` – an index of name, class and
   combat level, and a gzipped file a player of ~1–2 kB; up to 5 000), classed by its weapon – magic, ranged, melee –

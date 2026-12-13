@@ -12,10 +12,11 @@ import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesSt
 import { inventoryCounts } from "./plan-train.js";
 import { setReactInput } from "./game-nav.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
+import { allyIndexByName } from "./allies-ui.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
-import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
+import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
 const FACTORS_KEY = "mwia-trial-factors"; // { characterId: { trialHrid: factor } }
 const PLAN_KEY = "mwia-shrine-plan"; // { buffHrid: level } – the planner's targets, shared through the Pi
@@ -146,7 +147,49 @@ function adviceHtml() {
     const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
     return `<details class="mwia-guild-box" style="${BOX}">
       <summary style="cursor:pointer" title="${esc(why)}">🏰 ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " ✓" : ""}` : "No skilling trial to advise"}</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table></details>`;
+      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table>${guildPlanHtml(trials)}</details>`;
+}
+
+// 👥 The whole guild's skilling sign-ups: who should move where for the most points in all – the
+// members signed up for a skilling trial; their levels from the 📚 library (else they stay put, at
+// their sign-up level), their pace from a past trial's Stats when known. Worked out on a tap.
+function guildPeople(trials) {
+    const factors = readJson(FACTORS_KEY, {});
+    const week = G.guild?.currentWeekStartAt;
+    const mine = myRates(trials);
+    return Object.values(G.characters)
+        .filter((c) => c.status === "joined" && c.signedUpSkillingTrialHrid && sameWeek(c.signupWeekStartAt, week))
+        .map((c) => {
+            const id = c.characterID;
+            const name = G.names[id] || String(id);
+            const me = String(id) === String(myId());
+            const skills = me ? null : allyIndexByName(name)?.skills;
+            const rates = me ? mine : skills ? Object.fromEntries(trials.filter((t) => skills[t.skill]).map((t) => [t.skill, { level: skills[t.skill], rate: memberRate(skills[t.skill], factors[id]?.[t.hrid]) }])) : null;
+            const level = G.levels[id]?.skillingTrialLevel || 1;
+            return { id, name: me ? "you" : name, at: c.signedUpSkillingTrialHrid, rates, fixed: !rates, level, rate: memberRate(level, factors[id]?.[c.signedUpSkillingTrialHrid]) };
+        });
+}
+
+function guildPlanHtml(trials) {
+    const people = guildPeople(trials);
+    const key = JSON.stringify([trials.map((t) => t.hrid), people.map((p) => [p.id, p.at, p.level, !!p.rates])]);
+    const plan = G.guildPlan?.key === key ? G.guildPlan.plan : null;
+    const unknown = people.filter((p) => p.fixed).length;
+    const name = (hrid) => cap1(skillOf(hrid));
+    if (!plan) return `<div style="margin-top:6px"><button class="mwia-guild-plan" style="font:inherit;font-size:.95em;border:1px solid rgba(255,255,255,.35);border-radius:4px;background:none;color:inherit;padding:2px 10px;cursor:pointer">👥 Plan the guild's sign-ups</button>${unknown ? ` <span style="opacity:.7" title="Their skilling levels aren't in the 📚 library yet (📚 Log next on the Members tab): they stay where they signed up.">${unknown} without levels</span>` : ""}</div>`;
+    const moves = plan.moves.length
+        ? plan.moves.map((m) => `<div>${esc(m.name)}: ${esc(name(m.from))} → <b>${esc(name(m.to))}</b> <span style="opacity:.7">+${pts(m.gain)}</span></div>`).join("")
+        : `<div style="opacity:.8">Everyone is where they add most ✓</div>`;
+    const totals = trials.map((t) => `${esc(name(t.hrid))} ${pts(plan.start[t.hrid] || 0)} → ${pts(plan.totals[t.hrid] || 0)}`).join(" · ");
+    return `<details style="margin-top:6px" open><summary style="cursor:pointer">👥 Guild: <b>${pts(plan.before)} → ${pts(plan.after)} points</b>${plan.moves.length ? ` with ${plan.moves.length} move${plan.moves.length === 1 ? "" : "s"}` : ""}</summary>${moves}<div style="opacity:.7;margin-top:2px">${totals}${unknown ? ` · ${unknown} without levels stay put` : ""}</div></details>`;
+}
+
+function runGuildPlan() {
+    const trials = weekTrials();
+    const people = guildPeople(trials);
+    const key = JSON.stringify([trials.map((t) => t.hrid), people.map((p) => [p.id, p.at, p.level, !!p.rates])]);
+    G.guildPlan = { key, plan: guildPlan(trials, people) };
+    render();
 }
 
 function secondsLeft(trialHrid) {
@@ -567,7 +610,8 @@ async function onGuildClick(event) {
     const step = event.target.closest?.(".mwia-gp-step");
     const open = event.target.closest?.(".mwia-gp-open");
     const fill = event.target.closest?.(".mwia-gx-fill");
-    if (!pick && !act && !step && !open && !fill) return;
+    const planButton = event.target.closest?.(".mwia-guild-plan");
+    if (!pick && !act && !step && !open && !fill && !planButton) return;
     event.preventDefault();
     event.stopPropagation();
     if (pick) {
@@ -576,6 +620,7 @@ async function onGuildClick(event) {
     }
     if (open) return openTile(open);
     if (fill) return runFill(fill);
+    if (planButton) return runGuildPlan();
     if (step) {
         G.targets[step.dataset.hrid] = (G.targets[step.dataset.hrid] || 0) + Number(step.dataset.d);
         // Kept, and shared with your other devices through the Pi.

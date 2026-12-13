@@ -258,3 +258,61 @@ export function nextBuffCosts(buffs, mine, shrines, cheapest, held = new Map()) 
     }
     return out.sort((a, b) => a.coins - b.coins);
 }
+
+// ---------- a plan for the whole guild ----------
+// Who should be in which skilling trial for the most points in all. trials: [{ hrid, skill, cap }];
+// people: [{ id, name, at: trial hrid now (or null), rates: { skill: { level, rate } } | null, fixed? }]
+// – rates for the skills you know of them (the 📚 library's levels and their past pace), fixed when
+// they can't be moved (no levels known: they stay where they signed up, at their sign-up level).
+// Moves one person at a time to where it adds the most, until no move adds MIN_GAIN points (or
+// rounds run out). Returns { before, after, gain, moves: [{ name, from, to, gain }], totals }.
+const MIN_GAIN = 2;
+const PLAN_STEP = 10;
+
+export function guildPlan(trials, people, rounds = 40) {
+    const place = new Map(people.map((p) => [p.id, p.at]));
+    const memberOf = (p, hrid) => {
+        const t = trials.find((x) => x.hrid === hrid);
+        const r = p.rates?.[t?.skill];
+        return r ? { level: r.level, rate: r.rate } : p.fixed && p.at === hrid ? { level: p.level || 1, rate: p.rate || 0 } : null;
+    };
+    const pointsOf = (hrid) => {
+        const members = people.filter((p) => place.get(p.id) === hrid).map((p) => memberOf(p, hrid)).filter(Boolean);
+        return members.length ? runTrial(members, { step: PLAN_STEP }).points : 0;
+    };
+    const totals = () => Object.fromEntries(trials.map((t) => [t.hrid, pointsOf(t.hrid)]));
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const startTotals = totals();
+    const before = sum(startTotals);
+    let current = { ...startTotals };
+    const moves = [];
+    for (let round = 0; round < rounds; round++) {
+        let best = null;
+        for (const p of people) {
+            if (p.fixed || !p.rates) continue;
+            const from = place.get(p.id);
+            for (const t of trials) {
+                if (t.hrid === from || !p.rates[t.skill]) continue;
+                const count = people.filter((q) => place.get(q.id) === t.hrid).length;
+                if (t.cap > 0 && count >= t.cap) continue;
+                place.set(p.id, t.hrid);
+                const toPoints = pointsOf(t.hrid);
+                const fromPoints = from ? pointsOf(from) : 0;
+                place.set(p.id, from);
+                const gain = toPoints - current[t.hrid] + (from ? fromPoints - current[from] : 0);
+                if (!best || gain > best.gain) best = { p, from, to: t.hrid, gain, toPoints, fromPoints };
+            }
+        }
+        if (!best || best.gain < MIN_GAIN) break;
+        place.set(best.p.id, best.to);
+        current[best.to] = best.toPoints;
+        if (best.from) current[best.from] = best.fromPoints;
+        const earlier = moves.find((m) => m.id === best.p.id);
+        if (earlier) {
+            earlier.to = best.to;
+            earlier.gain += best.gain;
+        } else moves.push({ id: best.p.id, name: best.p.name, from: best.from, to: best.to, gain: best.gain });
+    }
+    const after = sum(current);
+    return { before, after, gain: after - before, moves: moves.filter((m) => m.from !== m.to).sort((a, b) => b.gain - a.gain), totals: current, start: startTotals };
+}

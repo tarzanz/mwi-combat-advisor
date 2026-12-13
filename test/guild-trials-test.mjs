@@ -2,7 +2,7 @@
 // live estimate, and the cheapest guild credits.
 // Usage: node test/guild-trials-test.mjs
 
-import { cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
+import { cheapestCredits, cheapestFor, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -90,6 +90,14 @@ const heldVests = cheapestFor([red[0], { ...red[1], perCredit: 5000, have: 40, s
 check("held items: the 40 vests you hold beat a dearer-now alternative", heldVests.parts[0].way.hrid === "/items/vest" && heldVests.coins === 40 * 1000, JSON.stringify(heldVests.parts.map((p) => [p.way.hrid, p.units, p.coins])));
 const plan = planBuffs({ "/guild_buffs/x": 1 }, buffs, {}, cheap, new Map([["/items/green_guild_credit", 40], ["/items/guild_token", 1598]]));
 check("plan: tokens held, a colour's credits less what you hold, whole items", plan.tokens === 400 && plan.tokensHeld === 1598 && plan.colours.find((c) => c.hrid === "/items/green_guild_credit").missing === 60 && plan.coins === 27 * 300 + 3 * 250 + 10 * 50, JSON.stringify(plan));
+
+// The guild's plan: a strong alchemist sitting in a crowded foraging trial moves to the empty alchemy one.
+const gTrials = [{ hrid: "/guild_skilling/foraging", skill: "foraging", cap: 20 }, { hrid: "/guild_skilling/alchemy", skill: "alchemy", cap: 20 }];
+const forager = (i) => ({ id: "f" + i, name: "F" + i, at: "/guild_skilling/foraging", rates: { foraging: { level: 100, rate: medianRate(100) } } });
+const people = [...Array.from({ length: 10 }, (_, i) => forager(i)), { id: "x", name: "Alch", at: "/guild_skilling/foraging", rates: { foraging: { level: 70, rate: medianRate(70) }, alchemy: { level: 120, rate: medianRate(120) } } }, { id: "fixed", name: "Fixed", at: "/guild_skilling/alchemy", fixed: true, level: 90, rate: medianRate(90) }];
+const gplan = guildPlan(gTrials, people);
+check("guild plan: the alchemist moves to alchemy, the guild gains, the fixed one stays", gplan.moves.length >= 1 && gplan.moves[0].name === "Alch" && gplan.moves[0].to === "/guild_skilling/alchemy" && gplan.gain > 0 && !gplan.moves.some((m) => m.name === "Fixed"), JSON.stringify(gplan));
+check("guild plan: totals add up", Math.abs(gplan.after - Object.values(gplan.totals).reduce((a, b) => a + b, 0)) < 1e-6 && Math.abs(gplan.after - gplan.before - gplan.gain) < 1e-6);
 
 console.log(failures ? `${failures} FAILED` : "guild trials: all passed");
 process.exit(failures ? 1 : 0);

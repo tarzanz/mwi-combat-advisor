@@ -13,7 +13,8 @@ const MAX_SENT = 50;
 const MAX_ASKED = 100;
 
 const fileName = (name) => Buffer.from(name, "utf8").toString("hex") + ".json.gz";
-const indexOf = (a) => ({ name: a.name, at: a.at, class: a.class || null, combatLevel: a.combatLevel ?? null, loadout: !!a.loadout, fights: !!(a.loadout || (a.worn && !a.wornSkilling)) });
+// The index also carries the skilling levels (13 small numbers): the guild's sign-up plan needs them for everyone.
+const indexOf = (a) => ({ name: a.name, at: a.at, class: a.class || null, combatLevel: a.combatLevel ?? null, loadout: !!a.loadout, fights: !!(a.loadout || (a.worn && !a.wornSkilling)), skills: a.skills || null });
 
 export function openAlliesStore(dataDir) {
     const root = path.join(dataDir, "allies");

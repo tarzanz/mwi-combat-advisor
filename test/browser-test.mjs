@@ -399,6 +399,13 @@ try {
     await page.evaluate(() => (document.querySelector(".mwia-guild-trials details").open = true));
     const guildText = await page.$eval(".mwia-guild-trials", (n) => n.innerText);
     check("guild: one line with where to sign up, both trials' points without and with you on a tap", /Sign up for (Foraging|Milking): \+\d+ points/.test(guildShort) && !/Others/.test(guildShort) && /Foraging/.test(guildText) && /Milking/.test(guildText) && /Others/.test(guildText), guildText.slice(0, 400));
+    // 👥 The guild's plan: B, signed up for foraging, is a far better milker (the 📚 library's levels) – moved there.
+    gameSocket.send(JSON.stringify({ type: "profile_shared", profile: { sharableCharacter: { name: "B" }, characterSkills: [{ skillHrid: "/skills/milking", level: 95 }, { skillHrid: "/skills/foraging", level: 12 }, { skillHrid: "/skills/melee", level: 20 }], wearableItemMap: {}, equippedAbilities: [] } }));
+    await new Promise((r) => setTimeout(r, 1500));
+    await page.evaluate(() => { document.querySelector(".mwia-guild-trials details").open = true; document.querySelector(".mwia-guild-plan")?.click(); });
+    await page.waitForFunction(() => /👥 Guild:/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 20000 });
+    const planText = await page.$eval(".mwia-guild-trials", (n) => n.innerText);
+    check("👥 guild plan: B moved from foraging to milking, the guild's points before and after", /B: Foraging → Milking \+\d+/.test(planText) && /👥 Guild: \d+ → \d+ points with 1 move/.test(planText), planText.slice(planText.indexOf("👥"), planText.indexOf("👥") + 300));
     gameSocket.send(JSON.stringify({ type: "new_guild_skilling", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 0, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
     await new Promise((r) => setTimeout(r, 1500));
     gameSocket.send(JSON.stringify({ type: "guild_skilling_updated", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 3000, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
@@ -547,16 +554,17 @@ try {
         root._reactRootContainer = { current: { stateNode: app, child: null, sibling: null, return: null } };
         document.body.insertAdjacentHTML("beforeend", '<div id="memberstab" class="GuildPanel_membersTab__m"><div class="GuildPanel_membersTableContainer__t">members…</div></div>');
     });
-    await page.waitForFunction(() => /Log next: B · 1 left/.test(document.querySelector(".mwia-log-members")?.textContent || ""), { timeout: 10000 }).catch(async (e) => {
+    // (B was logged with its skilling levels above; A only with combat ones – logged again for its skills)
+    await page.waitForFunction(() => /Log next: A · 1 left/.test(document.querySelector(".mwia-log-members")?.textContent || ""), { timeout: 10000 }).catch(async (e) => {
         console.log("   members bar: " + (await page.evaluate(() => document.querySelector(".mwia-log-members")?.textContent || "none")));
         throw e;
     });
     check("📚 Log next: the members not in the library counted, the button lit", true);
     await page.$eval(".mwia-log-next", (b) => b.click());
-    check("📚 Log next: the game asked for B's profile", (await page.evaluate(() => window.__viewed.join())) === "B");
-    gameSocket.send(JSON.stringify({ type: "profile_shared", profile: { sharableCharacter: { name: "B" }, characterSkills: [{ skillHrid: "/skills/melee", level: 20 }], wearableItemMap: {}, equippedAbilities: [] } }));
+    check("📚 Log next: the game asked for A's profile", (await page.evaluate(() => window.__viewed.join())) === "A");
+    gameSocket.send(JSON.stringify({ type: "profile_shared", profile: { sharableCharacter: { name: "A" }, characterSkills: [{ skillHrid: "/skills/magic", level: 30 }, { skillHrid: "/skills/foraging", level: 40 }], wearableItemMap: {}, equippedAbilities: [] } }));
     await page.waitForFunction(() => window.__closed > 0 && /All members logged/.test(document.querySelector(".mwia-log-members")?.textContent || ""), { timeout: 10000 });
-    check("📚 Log next: B kept, the window closed again, everyone logged", true);
+    check("📚 Log next: A kept with its skills, the window closed again, everyone logged", true);
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

@@ -53,7 +53,8 @@ function membersToLog() {
     const now = Date.now();
     return guildMembers()
         .filter((m) => !m.me && m.name)
-        .map((m) => ({ ...m, seen: A.index.get(m.name)?.at || 0 }))
+        // Logged before the skilling levels were kept (v0.132.0) counts as never logged.
+        .map((m) => ({ ...m, seen: A.index.get(m.name)?.skills ? A.index.get(m.name).at || 0 : 0 }))
         .filter((m) => now - m.seen > STALE_MS && !A.skipped.has(m.name))
         .sort((a, b) => a.seen - b.seen || a.name.localeCompare(b.name));
 }

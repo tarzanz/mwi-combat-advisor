@@ -57,6 +57,10 @@ check("gear with threat (a bulwark): tank", wall.class.roles.includes("tank") &&
 const selfHealer = allyFromLoadout({ sharableCharacter: { name: "Selfie" }, hasLoadout: true, actionTypeHrid: "/action_types/combat", wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 0] }), equippedAbilities: [{ abilityHrid: "/abilities/heal", level: 20, slotNumber: 1 }, { abilityHrid: "/abilities/minor_heal", level: 9, slotNumber: 2 }] }, data);
 check("Heal and Minor Heal (self) make no support", classLabel(selfHealer) === "melee", classLabel(selfHealer));
 
+// A profile with no weapon on (hidden equipment, or none): kept, but not used to fight.
+const hidden = allyFromProfile({ sharableCharacter: { name: "Hidden" }, characterSkills: skills({ melee: 90 }), wearableItemMap: {}, equippedAbilities: [] }, data);
+check("no weapon in the profile: not a fighter", allyProfile(hidden, { levels: {}, equipment: {}, abilities: [] }) === null);
+
 // The same player seen twice: the profile's levels and the loadout's gear together.
 const tankProfile = allyFromProfile({ sharableCharacter: { name: "Tanky" }, characterSkills: skills({ stamina: 90, defense: 95, melee: 85 }), wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 1] }), equippedAbilities: [] }, data, 3000);
 const merged = mergeAllies([tank], [tankProfile], data);
