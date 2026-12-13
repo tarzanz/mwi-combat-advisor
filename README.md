@@ -70,6 +70,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     goes on the list as a free change (*Set the triggers of Heal to own missing HP ≥ 50*). The three best new
     abilities also get a round with their own triggers, and take that setting instead of the game's default only when
     it clearly beats it.
+  - **Role: Healer** – for a healer loadout (pick it under *Gear from*): you are simulated in a group with 1–4
+    teammates – copies of you in another loadout (*…fighting with*, e.g. your Magic one), since the simulation can't know
+    your real teammates – and every change (gear such as Tome of Healing or Luna robes, heal abilities and their books,
+    their order and triggers, drinks and food) is ranked by the HP your heals and revives put back into the party an
+    hour (only what went in, not past full). The zone is the one you pick, or *Automatic*: the group zone and tier up to
+    Max tier where the whole party gets the most XP with you as you are. The result shows your healing, the party's XP
+    and deaths an hour; the budget, spending levels and shopping list work as for damage ("% more healing per 1M").
+    Party heals get their own trigger changes: the lowest ally's HP % for Quick Aid (50/60/75/90), the party's missing
+    HP – a heal per member, for 1, 2, 3 or 5 members – for Rejuvenate.
   - **Abilities & triggers only** – the button beside *Analyze upgrades* tests only new abilities, ability levels,
     their order and the triggers of your abilities and food: no gear, house rooms, drinks or food to buy, so it is
     much quicker.
@@ -1045,6 +1054,7 @@ node test/prefs-browser-test.mjs /tmp                     # shared settings betw
 node test/party-finder-test.mjs                           # 🔍 group finder: combat level, group zones, party lists, where to look first
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
 node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
+node test/healer-test.mjs                                 # 🩹 healer role: a party fights along, your heals counted, the healer goal, party zones, party-heal triggers
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)

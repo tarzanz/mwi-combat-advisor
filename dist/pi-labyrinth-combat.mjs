@@ -2340,7 +2340,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.120.0" : "dev";
+    VERSION = true ? "0.121.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2648,7 +2648,30 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
         }
       }
     }
-    if (kinds.some((k) => k.startsWith("heal:")) && (s.heals > 0 || s.blocked > 0)) {
+    const healable = s.heals > 0 || s.blocked > 0;
+    if (kinds.includes("heal:lowestHpAlly") && healable) {
+      const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+      const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+      const now2 = valueOf(was, ALLIES, C("lowest_hp_percentage"), LTE);
+      for (const value of [50, 60, 75, 90]) {
+        if (value === now2) continue;
+        add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("lowest_hp_percentage"), comparatorHrid: LTE, value }], "heal-ally", { to: value, from: now2, overheal: s.overheal, heals: s.heals });
+      }
+    }
+    if (kinds.includes("heal:allAllies") && healable) {
+      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+      if (typical >= 2) {
+        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+        const now2 = valueOf(was, ALLIES, C("missing_hp"), GTE);
+        for (const members of [1, 2, 3, 5]) {
+          const value = whole(members * typical);
+          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal-all", { typical: Math.round(typical), to: value, from: now2, overheal: s.overheal, heals: s.heals });
+        }
+      }
+    }
+    if (kinds.includes("heal:self") && healable) {
       const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
       if (typical >= 2) {
         const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
@@ -2683,14 +2706,16 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
   }
   return out;
 }
-var SELF, TARGET, ENEMIES, C, GTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
+var SELF, TARGET, ENEMIES, ALLIES, C, GTE, LTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
 var init_triggers = __esm({
   "src/triggers.js"() {
     SELF = "/combat_trigger_dependencies/self";
     TARGET = "/combat_trigger_dependencies/targeted_enemy";
     ENEMIES = "/combat_trigger_dependencies/all_enemies";
+    ALLIES = "/combat_trigger_dependencies/all_allies";
     C = (name) => "/combat_trigger_conditions/" + name;
     GTE = "/combat_trigger_comparators/greater_than_equal";
+    LTE = "/combat_trigger_comparators/less_than_equal";
     MAX_CONDITIONS = 4;
     SHARE = 0.1;
     whole = (x) => Math.max(1, Math.round(x));
@@ -8826,6 +8851,7 @@ var labyrinth_default = Labyrinth;
 // src/sim-telemetry.js
 var MAX_SAMPLES = 2e3;
 var ctx = null;
+var isYou = (unit) => !ctx?.player || unit === ctx.player || unit.hrid === ctx.player.hrid;
 function abilityStats(hrid) {
   const all = ctx.data.abilities;
   return all[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
@@ -8842,14 +8868,14 @@ function install() {
   const canUseAbility = sim.canUseAbility;
   sim.canUseAbility = function(source, ability, oomCheck) {
     const ok = canUseAbility.call(this, source, ability, oomCheck);
-    if (ctx && !ok && oomCheck && source.isPlayer && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
+    if (ctx && !ok && oomCheck && source.isPlayer && isYou(source) && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
       abilityStats(ability.hrid).blocked++;
     }
     return ok;
   };
   const tryUseAbility = sim.tryUseAbility;
   sim.tryUseAbility = function(source, ability) {
-    if (!ctx || !source.isPlayer) return tryUseAbility.call(this, source, ability);
+    if (!ctx || !source.isPlayer || !isYou(source)) return tryUseAbility.call(this, source, ability);
     const before = source.combatDetails.currentManapoints;
     const up = alive(this.enemies);
     ctx.casting = ability.hrid;
@@ -8873,7 +8899,7 @@ function install() {
   };
   const tryUseConsumable = sim.tryUseConsumable;
   sim.tryUseConsumable = function(source, consumable) {
-    if (!ctx || !source.isPlayer || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
+    if (!ctx || !source.isPlayer || !isYou(source) || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
     const d = source.combatDetails;
     const missingHp = d.maxHitpoints - d.currentHitpoints;
     const missingMp = d.maxManapoints - d.currentManapoints;
@@ -8890,7 +8916,7 @@ function install() {
   };
   const processAttack = combatUtilities_default.processAttack;
   combatUtilities_default.processAttack = function(source, target, abilityEffect = null) {
-    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
     const hpBefore = target.combatDetails.currentHitpoints;
     const result = processAttack.call(this, source, target, abilityEffect);
     if (result.didHit) {
@@ -8915,7 +8941,7 @@ function install() {
   };
   const processHeal = combatUtilities_default.processHeal;
   combatUtilities_default.processHeal = function(source, abilityEffect, target) {
-    if (!ctx || !ctx.casting || !source.isPlayer) return processHeal.call(this, source, abilityEffect, target);
+    if (!ctx || !ctx.casting || !source.isPlayer || !isYou(source)) return processHeal.call(this, source, abilityEffect, target);
     const missing = target.combatDetails.maxHitpoints - target.combatDetails.currentHitpoints;
     const healed = processHeal.call(this, source, abilityEffect, target);
     const s = abilityStats(ctx.casting);

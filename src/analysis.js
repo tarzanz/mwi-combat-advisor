@@ -66,8 +66,14 @@ export function xpValue(result, settings) {
     return settings?.countLevels && result.levels !== null && result.levels !== undefined ? result.levels : result.xpTotal;
 }
 
+// settings.role "healer": what counts is the HP your heals put into your party (result.healing,
+// with job mates – sim-core.js), as a part of the reference's.
+export const isHealer = (settings) => settings?.role === "healer";
+const MIN_HEAL_REF = 100; // HP/h; a setup that heals nothing yet still has a scale
+
 export function makeGoal(settings, reference) {
     return {
+        ...(isHealer(settings) ? { healer: true, healRef: Math.max(MIN_HEAL_REF, reference.healing || 0) } : {}),
         countLevels: !!settings.countLevels,
         gold: Math.min(1, Math.max(0, Number(settings.goldWeight) || 0)),
         xpRef: Math.max(settings.countLevels ? 1e-6 : 1, reference.xp),
@@ -76,6 +82,7 @@ export function makeGoal(settings, reference) {
 }
 
 export function score(result, goal) {
+    if (goal.healer) return (result.healing || 0) / goal.healRef;
     return ((1 - goal.gold) * xpValue(result, goal)) / goal.xpRef + (goal.gold * result.profit) / goal.goldRef;
 }
 
@@ -121,6 +128,7 @@ function average(results) {
         kills: meanMap((r) => r.kills),
         consumables: meanMap((r) => r.consumables),
         manaUsed: meanMap((r) => r.manaUsed),
+        ...(results[0].healing !== undefined ? { healing: mean((r) => r.healing || 0), partyDeaths: mean((r) => r.partyDeaths || 0), partyXp: mean((r) => r.partyXp || 0) } : {}),
     };
 }
 
@@ -161,7 +169,8 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
     for (const item of items) {
         const player = toDTO(item.profile, data);
         for (const seed of item.seeds) {
-            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs };
+            // zone.mates: a healer's party (the rest of it, as DTOs) – it fights along in every run.
+            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...(zone.mates?.length ? { mates: zone.mates } : {}) };
             jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
         }
     }
@@ -221,6 +230,35 @@ export async function analyzePartyZones(pool, profile, settings, sizes, onProgre
     const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours, seed: seedFor(0), extraBuffs: profile.extraBuffs, partySize: v.size }));
     const results = await runCached(pool, jobs, onProgress);
     return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
+}
+
+// A healer's zones: every group zone the party fits (not the dungeons) and tier up to maxTier, you
+// with your mates (zone.mates, as simulateRuns sends them); the one where the whole party gets the
+// most XP an hour is where it would fight, and where your healing is weighed. As analyzeZones:
+// one seed, half the hours. Returns [{ zone, result }], the zone with its mates.
+export async function analyzeHealerZones(pool, profile, mates, settings, onProgress) {
+    const variants = [];
+    for (const zone of combatZones()) {
+        if ((zone.maxPartySize || 1) < 1 + mates.length || zone.isDungeon) continue;
+        for (let tier = 0; tier <= Math.min(settings.maxTier, zone.maxDifficulty ?? 0); tier++) variants.push({ zone: { zoneHrid: zone.hrid, tier, mates } });
+    }
+    const data = getClientData();
+    const player = toDTO(profile, data);
+    const hours = Math.max(1, settings.hours / 2);
+    const jobs = variants.map((v) => ({ player, zoneHrid: v.zone.zoneHrid, tier: v.zone.tier, hours, seed: seedFor(0), extraBuffs: profile.extraBuffs, mates }));
+    const results = await runCached(pool, jobs, onProgress);
+    return variants.map((v, i) => ({ ...v, result: enrich(results[i], v.zone.tier, profile) }));
+}
+
+export function pickHealerZone(zoneResults) {
+    return [...(zoneResults || [])].sort((a, b) => (b.result.partyXp || 0) - (a.result.partyXp || 0))[0] || null;
+}
+
+// The rest of a healer's party as the simulation takes it: copies of a setup (one of your loadouts).
+export function partyMates(profile, count) {
+    const data = getClientData();
+    const player = toDTO(profile, data);
+    return Array.from({ length: Math.max(0, Math.min(4, count)) }, () => ({ player, extraBuffs: profile.extraBuffs || [] }));
 }
 
 export function pickBestZone(zoneResults, settings) {
@@ -681,11 +719,12 @@ const SCREEN_BELOW = 0.02;
 const NOT_SCREENED = new Set(["skillLevel"]); // shown for what a level gives, whatever it is
 
 function screenGoals(base, settings) {
+    if (isHealer(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing })];
     const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
     if (base.levels !== null && base.levels !== undefined) ends.push({ goldWeight: 0, countLevels: true });
     return ends.map((end) => {
         const s = { ...settings, ...end };
-        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot });
+        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing });
     });
 }
 
@@ -763,6 +802,7 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
         hours: settings.hours,
         seedsPerRound: settings.seeds,
         scope: all ? "all" : "abilities",
+        role: isHealer(settings) ? "healer" : "damage",
         emptyAbilitySlots,
         starter: settings.starter || null,
         baseProfile: profile,
@@ -831,6 +871,7 @@ const TUNED_CONFIDENCE = 0.8;
 
 // Suggestions worth more runs: they look like an improvement, but are not beyond doubt.
 export function uncertainCandidates(raw, settings) {
+    settings = forRole(raw, settings);
     const rated = rateUpgrades(raw, settings);
     const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
     return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food]
@@ -864,9 +905,13 @@ export async function refineUncertain(pool, raw, settings, onProgress) {
 
 // Scores simulated upgrades for a goal. Cheap, so the XP/gold slider can re-rate
 // an analysis instantly without simulating again.
+// An analysis is rated for the role it was made for (a healer's has the healing to rate by).
+const forRole = (raw, settings) => ({ ...settings, role: raw.role || "damage" });
+
 export function rateUpgrades(raw, settings) {
+    settings = forRole(raw, settings);
     const { base } = raw;
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
     const baseScore = score(base, goal);
     const baseScores = raw.baseRuns.map((r) => score(r, goal));
 
@@ -884,6 +929,7 @@ export function rateUpgrades(raw, settings) {
             significant: confidence >= CONFIDENCE_LEVEL,
             xpDelta: xpValue(c.result, settings) - xpValue(base, settings),
             profitDelta: c.result.profit - base.profit,
+            healingDelta: (c.result.healing || 0) - (base.healing || 0),
             // Deaths are counted in what it gives (the waiting): a change is judged by that alone.
             safe: true,
             costPerHourDelta: c.result.cost - base.cost,
@@ -1177,7 +1223,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings.hours, (done) => onProgress?.(done, planned));
     const base = summarize(baseRuns, zone.tier, profile);
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
     const scored = [...without, ...removals].map((c, i) => ({ ...c, score: score(summarize(stepOne[i], zone.tier, c.profile), goal), runs: stepOne[i] }));
     const weakest = (pick) => scored.filter(pick).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c) => c.kind === "ability");

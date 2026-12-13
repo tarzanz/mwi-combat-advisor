@@ -8,6 +8,9 @@ import {
     CONFIDENCE_LEVEL,
     analyzeLoadout,
     analyzeUpgrades,
+    analyzeHealerZones,
+    pickHealerZone,
+    partyMates,
     refineUncertain,
     uncertainCandidates,
     isSpawnCapped,
@@ -82,7 +85,7 @@ import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
-const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto" };
+const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto" };
 
 const SKILL_NAMES = {
     stamina: "Stamina",
@@ -577,13 +580,34 @@ async function doRefine() {
 const hasPlan = (plan) => !!(plan && (plan.picks.length || plan.drink || plan.food || plan.order || plan.triggers?.length));
 
 // scope "abilities": only abilities, their levels, order and triggers – no gear to buy.
+// A healer's party: copies of you in the teammates' loadout; the zone where the party would fight
+// (auto: the most XP for the whole party, simulated with you as you are) – with the mates in it.
+function matesProfile() {
+    const data = getClientData();
+    const profile = buildProfile(state.character, state.items, data);
+    return applyLoadout(profile, chooseLoadout(state.character, ui.settings.healerMatesGear || "auto"), state.items, data);
+}
+async function healerZone(profile) {
+    const mates = partyMates(matesProfile(), Number(ui.settings.healerMates) || 2);
+    const selected = ui.settings.zone;
+    if (selected && selected !== "auto") {
+        const [zoneHrid, tier] = selected.split("#");
+        return { zoneHrid, tier: Number(tier) || 0, mates };
+    }
+    const zones = await analyzeHealerZones(ui.pool, profile, mates, runSettings(), progress("Finding where your party would fight"));
+    const best = pickHealerZone(zones);
+    if (!best) throw new Error("No group zone fits a party that size.");
+    return best.zone;
+}
+
 async function doUpgrades(scope = "all") {
-    const { profile, starter } = fightingProfile();
-    if (ui.settings.zone === "auto" && !ui.zoneResults) await doZones();
-    const zone = chosenZone(profile);
+    const healer = ui.settings.role === "healer";
+    const { profile, starter } = healer ? { profile: currentProfile(), starter: null } : fightingProfile();
+    if (!healer && ui.settings.zone === "auto" && !ui.zoneResults) await doZones();
+    const zone = healer ? await healerZone(profile) : chosenZone(profile);
     if (!zone) throw new Error("Pick a zone first.");
     const run = runSettings();
-    const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope };
+    const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage" };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings, progress("Testing upgrades"), progress("Re-running uncertain suggestions"));
     rerateUpgrades();
     if (hasPlan(ui.plan)) {
@@ -718,6 +742,19 @@ function settingsHtml(fields) {
             Gear from <select data-setting="combatGear">${options.map(([k, v]) => `<option value="${esc(k)}" ${String(s.combatGear) === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`);
         }
     }
+    if (fields.includes("role")) {
+        parts.push(`<label title="Damage: upgrades for your own XP or gold an hour. Healer: you in a group with teammates (copies of you in the loadout below), and upgrades ranked by how much HP your heals put back into the party an hour – what is bought, the abilities and their triggers.">
+            Role <select data-setting="role">${[["damage", "Damage (XP/gold)"], ["healer", "Healer (heal your party)"]].map(([k, v]) => `<option value="${k}" ${(s.role || "damage") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`);
+        if (s.role === "healer") {
+            const loadouts = combatLoadouts(state.character);
+            const auto = chooseLoadout(state.character, "auto");
+            const options = [["auto", `Default loadout (${auto?.name || "Loadout"})`], ["equipped", "Equipped now"], ...loadouts.map((l) => [l.id, `Loadout: ${l.name || "Loadout"}`])];
+            parts.push(`<label title="How many fight with you. The simulation can't know your real teammates: they are copies of you in the loadout to the right (your levels, that gear, its abilities, food and drinks).">
+            Teammates <select data-setting="healerMates">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${Number(s.healerMates || 2) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`);
+            parts.push(`<label title="The loadout your teammates fight with in the simulation (copies of you).">
+            …fighting with <select data-setting="healerMatesGear">${options.map(([k, v]) => `<option value="${esc(k)}" ${String(s.healerMatesGear || "auto") === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`);
+        }
+    }
     if (fields.includes("style")) {
         const profile = currentProfile();
         const now = profile && getClientData() ? STYLE_NAMES[weaponStyle(profile, getClientData())] : null;
@@ -744,7 +781,7 @@ function settingsHtml(fields) {
             .join("")}</select></label>`);
     }
     if (fields.includes("zone")) {
-        const options = ['<option value="auto">Automatic (best safe zone)</option>'];
+        const options = [`<option value="auto">${s.role === "healer" && fields.includes("role") ? "Automatic (where your party gets the most XP)" : "Automatic (best safe zone)"}</option>`];
         for (const zone of getClientData() ? combatZones() : []) {
             for (let t = 0; t <= Math.min(5, zone.maxDifficulty ?? 0); t++) {
                 const value = `${zone.hrid}#${t}`;
@@ -1078,7 +1115,8 @@ function renderUpgrades() {
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies – bought or enhanced yourself –, new abilities, levelling abilities with extra books,
       the order of your abilities and their triggers, combat house rooms, drinks, food and their triggers, and a few more levels in each skill) in the chosen zone
       and measures how much it improves your focus – XP per hour, gold per hour, or a mix. Buy the things that give the most per coin first.</p>
-      ${settingsHtml(["focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
+      ${ui.settings.role === "healer" ? `<p>🩹 <b>Healer</b>: you fight with ${Number(ui.settings.healerMates) || 2} teammate${Number(ui.settings.healerMates) === 1 ? "" : "s"} (copies of you in the loadout chosen), and every change is ranked by the HP your heals and revives put back into the party an hour – HP that went in, not past full. Pick your healer loadout under <i>Gear from</i>.</p>` : ""}
+      ${settingsHtml(ui.settings.role === "healer" ? ["role", "gear", "zone", "maxTier", "budget", "spending", "accuracy"] : ["role", "focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
       <button class="mwia-btn" data-action="upgrades-abilities" ${ui.busy ? "disabled" : ""} title="Only abilities, their levels and order, and the triggers of your abilities and food – much quicker">Abilities &amp; triggers only</button>
       <button class="mwia-link" data-action="trigger-window" title="Open a loadout's ⚙ under an ability in the game first. Reads how the game's Combat Triggers window is built – changes nothing – for filling it in later.">📋 Read the game's trigger window</button>`;
@@ -1086,13 +1124,20 @@ function renderUpgrades() {
     if (!result) return html;
     const base = result.base;
     const label = xpLabel();
+    if (result.role === "healer") {
+        const mates = result.zone.mates?.length || 0;
+        html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
+          the party gets ${xpNum(base.partyXp || 0)} XP/h in all, with ${dec(base.partyDeaths || 0, 2)} deaths/h (you ${dec(base.deaths, 2)}).</p>`;
+        if (!(base.healing > 0)) html += `<p class="mwia-reco">Your loadout heals nothing yet: give it a heal (Quick Aid, Rejuvenate, Heal…) – the Abilities table below shows which ones you can buy.</p>`;
+    } else {
     html += `<p>Zone: ${zoneLabel(result.zone)}. Now: <b>${xpNum(xpValue(base, ui.settings))} ${label}</b>, profit <b>${coins(perDay(base.profit))}/day</b>
       (loot ${coins(perDay(base.loot))} − food/drinks ${coins(perDay(base.cost))}), ${deathBadge(base.deaths)}.</p>`;
+    }
     if (isSpawnCapped(base)) {
         html += `<p class="mwia-reco">⏱ In ${zoneLabel(result.zone)} you kill monsters as fast as they appear, so upgrades that add damage hardly matter here.
           A harder zone or tier is the biggest improvement – run <b>Where to fight</b> with a higher Max tier.</p>`;
     }
-    const bestNow = ui.settings.zone === "auto" && pickBestZone(ui.zoneResults, ui.settings);
+    const bestNow = result.role !== "healer" && ui.settings.zone === "auto" && pickBestZone(ui.zoneResults, ui.settings);
     if (bestNow && (bestNow.zone.zoneHrid !== result.zone.zoneHrid || bestNow.zone.tier !== result.zone.tier)) {
         html += `<p class="mwia-reco">With this focus the best zone is ${zoneLabel(bestNow.zone)}, not ${zoneLabel(result.zone)}. Analyze again to see upgrades for that zone.</p>`;
     }
@@ -1162,7 +1207,12 @@ function renderUpgrades() {
         }
         html += `</ol><p>Total one-time cost: <b>${coins(plan.spent)}</b> of your ${coins(Number(ui.settings.budget) || 0)} budget.
           ${cartButton([...starterCart(plan.starter), ...plan.picks.flatMap(cartItems)], "🛒 Add all purchases to cart")}</p>`;
-        if (ui.verified) {
+        if (ui.verified && result.role === "healer") {
+            const v = ui.verified;
+            html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} → ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
+              ${(v.base.healing || 0) > 0 ? `(${pct((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec(v.base.partyDeaths || 0, 2)} → ${dec(v.planned.partyDeaths || 0, 2)} per hour,
+              party XP ${xpNum(v.base.partyXp || 0)} → ${xpNum(v.planned.partyXp || 0)}/h.</div>`;
+        } else if (ui.verified) {
             const v = ui.verified;
             const before = xpValue(v.base, ui.settings);
             const after = xpValue(v.planned, ui.settings);
@@ -1230,6 +1280,10 @@ function dropsHpFood(c) {
 
 // "+4.2% Combat XP/h", "+120k profit/day" or both, depending on the focus.
 function gainText(c) {
+    if (ui.upgradeResult.goal.healer) {
+        const hp = Number.isFinite(c.healingDelta) ? `${c.healingDelta >= 0 ? "+" : "−"}${Math.round(Math.abs(c.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
+        return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct(c.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct(c.deltaPct)} healing`;
+    }
     const gold = ui.upgradeResult.goal.gold;
     const profit = `${signed(coins, perDay(c.profitDelta))} profit/day`;
     if (gold === 0) return `${pct(c.deltaPct)} ${xpLabel()}`;
@@ -1810,7 +1864,7 @@ function onChange(event) {
         return;
     }
     // Another style or loadout means other gear and other zones: the old results no longer apply.
-    if (key === "combatStyle" || key === "combatGear") {
+    if (key === "combatStyle" || key === "combatGear" || key === "role" || key === "healerMates" || key === "healerMatesGear") {
         ui.zoneResults = null;
         if (key === "combatGear") ui.labBuild = null;
         ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;

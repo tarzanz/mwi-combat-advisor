@@ -1,0 +1,64 @@
+// The healer role (bundled and run by test/healer-test.mjs): a party fights along, your heals into
+// it are counted, healer goals rank by them, zones for a party, and trigger changes for party heals.
+import { readFileSync, readdirSync } from "node:fs";
+import { fill } from "../src/data-shim.js";
+import { runSim } from "../src/sim-core.js";
+import { engineTables, loadClientData } from "../src/game-data.js";
+import { buildProfile, cloneProfile, toDTO } from "../src/profile.js";
+import { analyzeHealerZones, makeGoal, partyMates, pickHealerZone, score } from "../src/analysis.js";
+import { triggerChanges } from "../src/triggers.js";
+import { fixtureCharacter } from "./fixture-character.js";
+
+const [, , dataDir] = process.argv;
+const clientData = {};
+for (const file of readdirSync(dataDir)) clientData[file.replace(".json", "")] = JSON.parse(readFileSync(dataDir + "/" + file, "utf8"));
+clientData.levelExperienceTable = Array.from({ length: 201 }, (_, level) => Math.round(30 * level ** 2.2));
+const data = await loadClientData({ localStorageUtil: { getInitClientData: () => clientData } });
+fill(engineTables());
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    globalThis.__log((ok ? "PASS " : "FAIL ") + name + (!ok && detail ? " — " + detail : ""));
+    if (!ok) failures++;
+};
+
+const character = fixtureCharacter();
+const items = new Map(character.characterItems.map((i) => ["h:" + i.hash, i]));
+const dps = buildProfile(character, items, data);
+const healer = cloneProfile(dps);
+healer.abilities = [null, { hrid: "/abilities/quick_aid", level: 10 }, { hrid: "/abilities/rejuvenate", level: 10 }, null, null];
+healer.abilityTriggers = {};
+const mates = partyMates(dps, 2);
+check("mates: copies of the setup, at most 4", mates.length === 2 && partyMates(dps, 9).length === 4 && mates[0].player.equipment);
+
+// A zone that hurts a level-20 party.
+const zoneHrid = "/actions/combat/swamp_planet";
+const job = (profile, seed = 7) => ({ player: toDTO(profile, data), zoneHrid, tier: 0, hours: 1, seed, extraBuffs: [], mates });
+const healed = await runSim(job(healer));
+const plain = await runSim(job(dps));
+check("a healer's party: HP healed into it counted", healed.healing > 0, JSON.stringify({ healing: healed.healing }));
+check("no heals: nothing counted", plain.healing === 0, String(plain.healing));
+check("the party's XP and deaths an hour", healed.partyXp > healed.xpTotal && healed.partyDeaths >= healed.deaths && healed.partySize === 3, JSON.stringify({ partyXp: healed.partyXp, xp: healed.xpTotal, size: healed.partySize }));
+const solo = await runSim({ ...job(healer), mates: undefined });
+check("solo: no party numbers", solo.healing === undefined && solo.partySize === undefined);
+
+const goal = makeGoal({ role: "healer" }, { xp: 1, gold: 1, healing: healed.healing });
+check("a healer's goal: healing as a part of the reference's", Math.abs(score(healed, goal) - 1) < 1e-9 && score({ ...healed, healing: healed.healing * 1.5 }, goal) > 1.49 && score({ xpTotal: 1e9 }, goal) === 0);
+check("a damage goal ignores healing", !makeGoal({}, { xp: 1, gold: 1 }).healer);
+
+const zones = await analyzeHealerZones({ runAll: async (jobs, cb) => { const out = []; for (const j of jobs) { out.push(await runSim(j)); cb?.(out.length, jobs.length); } return out; } }, healer, mates, { maxTier: 0, hours: 1 });
+const best = pickHealerZone(zones);
+check("healer zones: group zones with the mates, the most party XP picked", zones.length >= 3 && zones.every((z) => z.zone.mates === mates && z.result.partySize === 3) && best.result.partyXp === Math.max(...zones.map((z) => z.result.partyXp)), `${zones.length} zones`);
+
+// Party heals: the lowest ally's HP % (Quick Aid), the party's missing HP (Rejuvenate).
+const battle = [{ hrid: "/abilities/quick_aid" }, { hrid: "/abilities/rejuvenate" }];
+const stats = { casts: 20, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 2000, overheal: 5, heals: 40, healSamples: [50, 50, 60] };
+const telemetry = { abilities: { "/abilities/quick_aid": stats, "/abilities/rejuvenate": stats }, consumables: {}, maxEnemies: 3, deaths: 0, deathsFoodWaiting: 0, hours: 1 };
+const changes = triggerChanges(healer, battle, telemetry, clientData);
+const qa = changes.filter((c) => c.hrid === "/abilities/quick_aid").map((c) => c.triggers.find((t) => t.conditionHrid.endsWith("lowest_hp_percentage"))?.value);
+const rj = changes.filter((c) => c.hrid === "/abilities/rejuvenate").map((c) => c.triggers.find((t) => t.dependencyHrid.endsWith("all_allies") && t.conditionHrid.endsWith("missing_hp"))?.value);
+check("Quick Aid: the lowest ally's HP % (not its default 75)", qa.join() === "50,60,90", qa.join());
+check("Rejuvenate: the party's missing HP, a heal per member", rj.join() === "50,100,150,250", rj.join());
+
+globalThis.__log(failures ? `${failures} FAILED` : "healer: all passed");
+process.exit(failures ? 1 : 0);

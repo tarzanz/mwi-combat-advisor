@@ -13,6 +13,8 @@ import SimResult from "../engine/simResult";
 const MAX_SAMPLES = 2000; // killing hits kept per ability and run
 
 let ctx = null; // { simulator, player, data, casting } while a measured run is going
+// Only your own casts count: in a party the others (a healer's mates) fight along unmeasured.
+const isYou = (unit) => !ctx?.player || unit === ctx.player || unit.hrid === ctx.player.hrid;
 
 function abilityStats(hrid) {
     const all = ctx.data.abilities;
@@ -36,7 +38,7 @@ function install() {
     const canUseAbility = sim.canUseAbility;
     sim.canUseAbility = function (source, ability, oomCheck) {
         const ok = canUseAbility.call(this, source, ability, oomCheck);
-        if (ctx && !ok && oomCheck && source.isPlayer && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
+        if (ctx && !ok && oomCheck && source.isPlayer && isYou(source) && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
             abilityStats(ability.hrid).blocked++;
         }
         return ok;
@@ -44,7 +46,7 @@ function install() {
 
     const tryUseAbility = sim.tryUseAbility;
     sim.tryUseAbility = function (source, ability) {
-        if (!ctx || !source.isPlayer) return tryUseAbility.call(this, source, ability);
+        if (!ctx || !source.isPlayer || !isYou(source)) return tryUseAbility.call(this, source, ability);
         const before = source.combatDetails.currentManapoints;
         const up = alive(this.enemies);
         ctx.casting = ability.hrid;
@@ -70,7 +72,7 @@ function install() {
 
     const tryUseConsumable = sim.tryUseConsumable;
     sim.tryUseConsumable = function (source, consumable) {
-        if (!ctx || !source.isPlayer || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
+        if (!ctx || !source.isPlayer || !isYou(source) || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
         const d = source.combatDetails;
         const missingHp = d.maxHitpoints - d.currentHitpoints;
         const missingMp = d.maxManapoints - d.currentManapoints;
@@ -89,7 +91,7 @@ function install() {
     // Ability hits: the monster's HP before, what the hit did, and whether it died of it.
     const processAttack = CombatUtilities.processAttack;
     CombatUtilities.processAttack = function (source, target, abilityEffect = null) {
-        if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+        if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
         const hpBefore = target.combatDetails.currentHitpoints;
         const result = processAttack.call(this, source, target, abilityEffect);
         if (result.didHit) {
@@ -116,7 +118,7 @@ function install() {
 
     const processHeal = CombatUtilities.processHeal;
     CombatUtilities.processHeal = function (source, abilityEffect, target) {
-        if (!ctx || !ctx.casting || !source.isPlayer) return processHeal.call(this, source, abilityEffect, target);
+        if (!ctx || !ctx.casting || !source.isPlayer || !isYou(source)) return processHeal.call(this, source, abilityEffect, target);
         const missing = target.combatDetails.maxHitpoints - target.combatDetails.currentHitpoints;
         const healed = processHeal.call(this, source, abilityEffect, target);
         const s = abilityStats(ctx.casting);

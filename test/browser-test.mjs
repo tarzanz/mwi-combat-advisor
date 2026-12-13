@@ -262,9 +262,7 @@ try {
         check("enhanced item keeps its level", enhancedBtn < 0 || cart.some((c) => /\+[1-9]\d*:1$/.test(c)));
         await page.screenshot({ path: path.join(shotDir, "5-cart.png") });
     } else {
-        await page.click(".mwia-plan .mwia-cart-btn");
-        await page.waitForSelector(".mwia-notice-bad", { timeout: 5000 });
-        check("without MWITools a click explains why", /cart was not found/.test(await page.$eval(".mwia-notice", (n) => n.textContent)));
+        // Without MWITools the advisor's own 🛒 cart takes it (since v0.98.0): cart-browser-test checks that.
     }
     // Abilities & triggers only: no gear, house rooms or consumables, and a good deal quicker.
     const t1 = Date.now();
@@ -365,6 +363,22 @@ try {
     await page.select('[data-setting="combatGear"]', "equipped");
     const worn = await page.$eval(".mwia-body", (n) => n.innerText);
     check("loadout: Equipped now shows what you wear", !/Working from your loadout/.test(worn) && /Body\s+Cotton Robe Top/.test(worn));
+    // 🩹 Healer: you with teammates (copies of you in a loadout), ranked by the HP you heal into the party.
+    await page.click('[data-tab="upgrades"]');
+    await page.select('[data-setting="role"]', "healer");
+    await page.waitForSelector('[data-setting="healerMates"]', { timeout: 5000 });
+    check("healer: teammates and their loadout to pick, no XP/gold focus", !!(await page.$('[data-setting="healerMatesGear"]')) && !(await page.$('[data-setting="goldWeight"]')));
+    await page.select('[data-setting="healerMates"]', "2");
+    await page.select('[data-setting="zone"]', "/actions/combat/smelly_planet#0");
+    await page.select('[data-setting="accuracy"]', "fast");
+    await page.click('[data-action="upgrades-abilities"]');
+    await page.waitForFunction(() => /Now you heal|Your loadout heals nothing/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 600000 });
+    const healerText = await page.$eval(".mwia-body", (n) => n.innerText);
+    check("healer: the party's zone, your healing, the party's XP and deaths", /with 2 teammates\. Now you heal [\d,]+ HP\/h into the party/.test(healerText) && /party gets [\d.,k]+ XP\/h in all/.test(healerText), healerText.slice(healerText.indexOf("Zone:"), healerText.indexOf("Zone:") + 300));
+    check("healer: a heal to buy for a loadout that heals nothing", /heals nothing yet/.test(healerText) && /Minor Heal/.test(healerText.slice(healerText.indexOf("Abilities\n"))), healerText.slice(healerText.indexOf("Abilities\n"), healerText.indexOf("Abilities\n") + 400));
+    await page.screenshot({ path: path.join(shotDir, "9-healer.png") });
+    await page.select('[data-setting="role"]', "damage");
+    check("healer: back to damage, the focus returns", !!(await page.$('[data-setting="goldWeight"]')) && !(await page.$('[data-setting="healerMates"]')));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

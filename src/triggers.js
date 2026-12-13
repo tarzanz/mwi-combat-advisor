@@ -27,6 +27,7 @@
 const SELF = "/combat_trigger_dependencies/self";
 const TARGET = "/combat_trigger_dependencies/targeted_enemy";
 const ENEMIES = "/combat_trigger_dependencies/all_enemies";
+const ALLIES = "/combat_trigger_dependencies/all_allies";
 const C = (name) => "/combat_trigger_conditions/" + name;
 const GTE = "/combat_trigger_comparators/greater_than_equal";
 const LTE = "/combat_trigger_comparators/less_than_equal";
@@ -169,7 +170,32 @@ export function triggerChanges(profile, battle, telemetry, data, options = {}) {
             }
         }
         // heal: how much HP must be missing first.
-        if (kinds.some((k) => k.startsWith("heal:")) && (s.heals > 0 || s.blocked > 0)) {
+        // heal on others: the lowest ally's HP % for a heal that picks the one hurt most, how much HP the
+        // party misses (in all) for one that heals everyone – a heal per member, for parties of 2 to 5.
+        const healable = s.heals > 0 || s.blocked > 0;
+        if (kinds.includes("heal:lowestHpAlly") && healable) {
+            const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+            const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+            const now = valueOf(was, ALLIES, C("lowest_hp_percentage"), LTE);
+            for (const value of [50, 60, 75, 90]) {
+                if (value === now) continue;
+                add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("lowest_hp_percentage"), comparatorHrid: LTE, value }], "heal-ally", { to: value, from: now, overheal: s.overheal, heals: s.heals });
+            }
+        }
+        if (kinds.includes("heal:allAllies") && healable) {
+            const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+            if (typical >= 2) {
+                const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+                const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+                const now = valueOf(was, ALLIES, C("missing_hp"), GTE);
+                for (const members of [1, 2, 3, 5]) {
+                    const value = whole(members * typical);
+                    if (now !== null && Math.abs(value - now) <= 0.1 * Math.max(now, 1)) continue;
+                    add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal-all", { typical: Math.round(typical), to: value, from: now, overheal: s.overheal, heals: s.heals });
+                }
+            }
+        }
+        if (kinds.includes("heal:self") && healable) {
             const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
             if (typical >= 2) {
                 const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];

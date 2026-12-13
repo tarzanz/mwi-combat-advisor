@@ -49,14 +49,24 @@ export async function runSim(job) {
             mate.extraBuffs = player.extraBuffs;
             players.push(mate);
         }
+        // job.mates: the rest of a party that fights otherwise – [{ player, extraBuffs }] (a healer's
+        // teammates). XP and loot are shared as above, among all of them.
+        for (const mate of job.mates || []) {
+            const unit = Player.createFromDTO({ ...structuredClone(mate.player), hrid: "player" + (players.length + 1) });
+            unit.zoneBuffs = player.zoneBuffs;
+            unit.extraBuffs = mate.extraBuffs || [];
+            players.push(unit);
+        }
         const simulator = new CombatSimulator(players, zone, null, {});
+        const healing = job.mates?.length ? countHealing(simulator, player) : null;
         const simulate = () => simulator.simulate(job.hours * ONE_HOUR);
         const [result, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
         const hours = result.simulatedTime / ONE_HOUR;
 
+        const partySize = players.length;
         const kills = {};
         for (const [hrid, count] of Object.entries(result.deaths)) {
-            if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / size;
+            if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / partySize;
         }
 
         const xp = perHour(result.experienceGained.player1, hours);
@@ -65,7 +75,16 @@ export async function runSim(job) {
             xp,
             xpTotal: Object.values(xp).reduce((sum, value) => sum + value, 0),
             deaths: (result.deaths.player1 || 0) / hours,
-            ...(size > 1 ? { partySize: size } : {}),
+            ...(partySize > 1 ? { partySize } : {}),
+            ...(healing
+                ? {
+                      // What your heals and revives gave the party (HP that went in, not past full), the
+                      // party's deaths and all its XP, an hour.
+                      healing: healing.total / hours,
+                      partyDeaths: players.reduce((sum, p) => sum + (result.deaths[p.hrid] || 0), 0) / hours,
+                      partyXp: players.reduce((sum, p) => sum + Object.values(result.experienceGained[p.hrid] || {}).reduce((a, b) => a + b, 0), 0) / hours,
+                  }
+                : {}),
             encounters: result.encounters / hours,
             kills,
             consumables: perHour(result.consumablesUsed.player1, hours),
@@ -78,6 +97,31 @@ export async function runSim(job) {
     } finally {
         Math.random = nativeRandom;
     }
+}
+
+// The HP that player's heal and revive abilities put into the party (simResult counts it per unit
+// that got it; only what went in, not past full).
+function countHealing(simulator, player) {
+    const out = { total: 0 };
+    const gained = () => {
+        let sum = 0;
+        for (const [hrid, bySource] of Object.entries(simulator.simResult.hitpointsGained || {})) {
+            if (!/^player\d+$/.test(hrid)) continue;
+            for (const value of Object.values(bySource)) sum += value;
+        }
+        return sum;
+    };
+    for (const name of ["processAbilityHealEffect", "processAbilityReviveEffect"]) {
+        const original = simulator[name].bind(simulator);
+        simulator[name] = (source, ...rest) => {
+            if (source !== player) return original(source, ...rest);
+            const before = gained();
+            const value = original(source, ...rest);
+            out.total += gained() - before;
+            return value;
+        };
+    }
+    return out;
 }
 
 // ---------- labyrinth rooms ----------

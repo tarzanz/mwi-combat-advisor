@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.120.0" : "dev";
+    VERSION = true ? "0.121.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -800,7 +800,30 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
         }
       }
     }
-    if (kinds.some((k) => k.startsWith("heal:")) && (s.heals > 0 || s.blocked > 0)) {
+    const healable = s.heals > 0 || s.blocked > 0;
+    if (kinds.includes("heal:lowestHpAlly") && healable) {
+      const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+      const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+      const now2 = valueOf(was, ALLIES, C("lowest_hp_percentage"), LTE);
+      for (const value of [50, 60, 75, 90]) {
+        if (value === now2) continue;
+        add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("lowest_hp_percentage"), comparatorHrid: LTE, value }], "heal-ally", { to: value, from: now2, overheal: s.overheal, heals: s.heals });
+      }
+    }
+    if (kinds.includes("heal:allAllies") && healable) {
+      const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
+      if (typical >= 2) {
+        const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
+        const base = was.filter((t) => !hpConditions.includes(t.conditionHrid));
+        const now2 = valueOf(was, ALLIES, C("missing_hp"), GTE);
+        for (const members of [1, 2, 3, 5]) {
+          const value = whole(members * typical);
+          if (now2 !== null && Math.abs(value - now2) <= 0.1 * Math.max(now2, 1)) continue;
+          add("ability", hrid, was, [...base, { dependencyHrid: ALLIES, conditionHrid: C("missing_hp"), comparatorHrid: GTE, value }], "heal-all", { typical: Math.round(typical), to: value, from: now2, overheal: s.overheal, heals: s.heals });
+        }
+      }
+    }
+    if (kinds.includes("heal:self") && healable) {
       const typical = median(s.healSamples) ?? (s.heals ? s.healed / s.heals : null);
       if (typical >= 2) {
         const hpConditions = [C("current_hp"), C("missing_hp"), C("lowest_hp_percentage")];
@@ -835,14 +858,16 @@ function triggerChanges(profile, battle, telemetry, data, options = {}) {
   }
   return out;
 }
-var SELF, TARGET, ENEMIES, C, GTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
+var SELF, TARGET, ENEMIES, ALLIES, C, GTE, LTE, MAX_CONDITIONS, SHARE, whole, median, triggersKey;
 var init_triggers = __esm({
   "src/triggers.js"() {
     SELF = "/combat_trigger_dependencies/self";
     TARGET = "/combat_trigger_dependencies/targeted_enemy";
     ENEMIES = "/combat_trigger_dependencies/all_enemies";
+    ALLIES = "/combat_trigger_dependencies/all_allies";
     C = (name) => "/combat_trigger_conditions/" + name;
     GTE = "/combat_trigger_comparators/greater_than_equal";
+    LTE = "/combat_trigger_comparators/less_than_equal";
     MAX_CONDITIONS = 4;
     SHARE = 0.1;
     whole = (x) => Math.max(1, Math.round(x));
@@ -865,6 +890,7 @@ function xpValue(result, settings) {
 }
 function makeGoal(settings, reference) {
   return {
+    ...isHealer(settings) ? { healer: true, healRef: Math.max(MIN_HEAL_REF, reference.healing || 0) } : {},
     countLevels: !!settings.countLevels,
     gold: Math.min(1, Math.max(0, Number(settings.goldWeight) || 0)),
     xpRef: Math.max(settings.countLevels ? 1e-6 : 1, reference.xp),
@@ -872,6 +898,7 @@ function makeGoal(settings, reference) {
   };
 }
 function score(result, goal) {
+  if (goal.healer) return (result.healing || 0) / goal.healRef;
   return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
 }
 function zoneGoal(zoneResults, settings) {
@@ -907,7 +934,8 @@ function average(results) {
     encounters: mean((r) => r.encounters),
     kills: meanMap((r) => r.kills),
     consumables: meanMap((r) => r.consumables),
-    manaUsed: meanMap((r) => r.manaUsed)
+    manaUsed: meanMap((r) => r.manaUsed),
+    ...results[0].healing !== void 0 ? { healing: mean((r) => r.healing || 0), partyDeaths: mean((r) => r.partyDeaths || 0), partyXp: mean((r) => r.partyXp || 0) } : {}
   };
 }
 function combatLevelsPerHour(result, profile) {
@@ -928,7 +956,7 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
   for (const item of items) {
     const player = toDTO(item.profile, data);
     for (const seed of item.seeds) {
-      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs };
+      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {} };
       jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
     }
   }
@@ -1316,11 +1344,12 @@ function withTriggers(profile, change) {
   return variant;
 }
 function screenGoals(base, settings) {
+  if (isHealer(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing })];
   const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
   if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
   return ends.map((end) => {
     const s = { ...settings, ...end };
-    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot });
+    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing });
   });
 }
 function ruledOut(run, baseRuns, goals) {
@@ -1385,6 +1414,7 @@ async function analyzeUpgrades(pool, profile, zone, settings, onProgress, onRefi
     hours: settings.hours,
     seedsPerRound: settings.seeds,
     scope: all ? "all" : "abilities",
+    role: isHealer(settings) ? "healer" : "damage",
     emptyAbilitySlots,
     starter: settings.starter || null,
     baseProfile: profile,
@@ -1437,6 +1467,7 @@ async function tuneNewAbilities(pool, raw, settings, onProgress) {
   return tries.length;
 }
 function uncertainCandidates(raw, settings) {
+  settings = forRole(raw, settings);
   const rated = rateUpgrades(raw, settings);
   const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
   return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c) => c.delta > 0 && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
@@ -1461,8 +1492,9 @@ async function refineUncertain(pool, raw, settings, onProgress) {
   return targets.length;
 }
 function rateUpgrades(raw, settings) {
+  settings = forRole(raw, settings);
   const { base } = raw;
-  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot });
+  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing });
   const baseScore = score(base, goal);
   const baseScores = raw.baseRuns.map((r) => score(r, goal));
   const used = (c) => c.remove || !["food", "drinks"].includes(c.kind) || (c.result.consumables[c.hrid] || 0) > 0.01;
@@ -1478,6 +1510,7 @@ function rateUpgrades(raw, settings) {
       significant: confidence >= CONFIDENCE_LEVEL,
       xpDelta: xpValue(c.result, settings) - xpValue(base, settings),
       profitDelta: c.result.profit - base.profit,
+      healingDelta: (c.result.healing || 0) - (base.healing || 0),
       // Deaths are counted in what it gives (the waiting): a change is judged by that alone.
       safe: true,
       costPerHourDelta: c.result.cost - base.cost,
@@ -1659,7 +1692,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, outlayOf, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_game_data();
@@ -1693,6 +1726,8 @@ var init_analysis = __esm({
     };
     PHYSICAL_STATS = ["physicalAmplify", "armorPenetration"];
     MIN_GOLD_REF = 1e3;
+    isHealer = (settings) => settings?.role === "healer";
+    MIN_HEAL_REF = 100;
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
     summarize = (runs, tier, profile) => enrich(average(runs), tier, profile);
@@ -1704,6 +1739,7 @@ var init_analysis = __esm({
     NOT_SCREENED = /* @__PURE__ */ new Set(["skillLevel"]);
     TUNED_ABILITIES = 3;
     TUNED_CONFIDENCE = 0.8;
+    forRole = (raw, settings) => ({ ...settings, role: raw.role || "damage" });
     outlayOf = (pick) => pick ? pick.owned ? 0 : Math.max(pick.price ?? pick.cost ?? 0, pick.cost ?? 0) : 0;
     STOP_TOLERANCE = 5e-3;
   }
@@ -7622,6 +7658,7 @@ var labyrinth_default = Labyrinth;
 // src/sim-telemetry.js
 var MAX_SAMPLES = 2e3;
 var ctx = null;
+var isYou = (unit) => !ctx?.player || unit === ctx.player || unit.hrid === ctx.player.hrid;
 function abilityStats(hrid) {
   const all = ctx.data.abilities;
   return all[hrid] ||= { casts: 0, blocked: 0, enemiesAtCast: {}, hits: 0, hitDamage: 0, kills: [], healed: 0, overheal: 0, heals: 0, healSamples: [] };
@@ -7638,14 +7675,14 @@ function install() {
   const canUseAbility = sim.canUseAbility;
   sim.canUseAbility = function(source, ability, oomCheck) {
     const ok = canUseAbility.call(this, source, ability, oomCheck);
-    if (ctx && !ok && oomCheck && source.isPlayer && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
+    if (ctx && !ok && oomCheck && source.isPlayer && isYou(source) && source.combatDetails.currentHitpoints > 0 && source.combatDetails.currentManapoints < ability.manaCost) {
       abilityStats(ability.hrid).blocked++;
     }
     return ok;
   };
   const tryUseAbility = sim.tryUseAbility;
   sim.tryUseAbility = function(source, ability) {
-    if (!ctx || !source.isPlayer) return tryUseAbility.call(this, source, ability);
+    if (!ctx || !source.isPlayer || !isYou(source)) return tryUseAbility.call(this, source, ability);
     const before = source.combatDetails.currentManapoints;
     const up = alive(this.enemies);
     ctx.casting = ability.hrid;
@@ -7669,7 +7706,7 @@ function install() {
   };
   const tryUseConsumable = sim.tryUseConsumable;
   sim.tryUseConsumable = function(source, consumable) {
-    if (!ctx || !source.isPlayer || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
+    if (!ctx || !source.isPlayer || !isYou(source) || source.combatDetails.currentHitpoints <= 0) return tryUseConsumable.call(this, source, consumable);
     const d = source.combatDetails;
     const missingHp = d.maxHitpoints - d.currentHitpoints;
     const missingMp = d.maxManapoints - d.currentManapoints;
@@ -7686,7 +7723,7 @@ function install() {
   };
   const processAttack = combatUtilities_default.processAttack;
   combatUtilities_default.processAttack = function(source, target, abilityEffect = null) {
-    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
     const hpBefore = target.combatDetails.currentHitpoints;
     const result = processAttack.call(this, source, target, abilityEffect);
     if (result.didHit) {
@@ -7711,7 +7748,7 @@ function install() {
   };
   const processHeal = combatUtilities_default.processHeal;
   combatUtilities_default.processHeal = function(source, abilityEffect, target) {
-    if (!ctx || !ctx.casting || !source.isPlayer) return processHeal.call(this, source, abilityEffect, target);
+    if (!ctx || !ctx.casting || !source.isPlayer || !isYou(source)) return processHeal.call(this, source, abilityEffect, target);
     const missing = target.combatDetails.maxHitpoints - target.combatDetails.currentHitpoints;
     const healed = processHeal.call(this, source, abilityEffect, target);
     const s = abilityStats(ctx.casting);
@@ -7769,13 +7806,21 @@ async function runSim(job) {
       mate.extraBuffs = player.extraBuffs;
       players.push(mate);
     }
+    for (const mate of job.mates || []) {
+      const unit = player_default.createFromDTO({ ...structuredClone(mate.player), hrid: "player" + (players.length + 1) });
+      unit.zoneBuffs = player.zoneBuffs;
+      unit.extraBuffs = mate.extraBuffs || [];
+      players.push(unit);
+    }
     const simulator = new combatSimulator_default(players, zone, null, {});
+    const healing = job.mates?.length ? countHealing(simulator, player) : null;
     const simulate = () => simulator.simulate(job.hours * ONE_HOUR);
     const [result, telemetry] = job.telemetry ? await measured(simulator, player, simulate) : [await simulate(), null];
     const hours = result.simulatedTime / ONE_HOUR;
+    const partySize = players.length;
     const kills = {};
     for (const [hrid, count] of Object.entries(result.deaths)) {
-      if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / size;
+      if (!/^player\d+$/.test(hrid)) kills[hrid] = count / hours / partySize;
     }
     const xp = perHour(result.experienceGained.player1, hours);
     return {
@@ -7783,7 +7828,14 @@ async function runSim(job) {
       xp,
       xpTotal: Object.values(xp).reduce((sum2, value) => sum2 + value, 0),
       deaths: (result.deaths.player1 || 0) / hours,
-      ...size > 1 ? { partySize: size } : {},
+      ...partySize > 1 ? { partySize } : {},
+      ...healing ? {
+        // What your heals and revives gave the party (HP that went in, not past full), the
+        // party's deaths and all its XP, an hour.
+        healing: healing.total / hours,
+        partyDeaths: players.reduce((sum2, p) => sum2 + (result.deaths[p.hrid] || 0), 0) / hours,
+        partyXp: players.reduce((sum2, p) => sum2 + Object.values(result.experienceGained[p.hrid] || {}).reduce((a, b) => a + b, 0), 0) / hours
+      } : {},
       encounters: result.encounters / hours,
       kills,
       consumables: perHour(result.consumablesUsed.player1, hours),
@@ -7796,6 +7848,28 @@ async function runSim(job) {
   } finally {
     Math.random = nativeRandom;
   }
+}
+function countHealing(simulator, player) {
+  const out = { total: 0 };
+  const gained = () => {
+    let sum2 = 0;
+    for (const [hrid, bySource] of Object.entries(simulator.simResult.hitpointsGained || {})) {
+      if (!/^player\d+$/.test(hrid)) continue;
+      for (const value of Object.values(bySource)) sum2 += value;
+    }
+    return sum2;
+  };
+  for (const name of ["processAbilityHealEffect", "processAbilityReviveEffect"]) {
+    const original = simulator[name].bind(simulator);
+    simulator[name] = (source, ...rest) => {
+      if (source !== player) return original(source, ...rest);
+      const before = gained();
+      const value = original(source, ...rest);
+      out.total += gained() - before;
+      return value;
+    };
+  }
+  return out;
 }
 async function runLabyrinthSim(job) {
   const nativeRandom = Math.random;
