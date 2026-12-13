@@ -607,7 +607,7 @@ async function doUpgrades(scope = "all") {
     const zone = healer ? await healerZone(profile) : chosenZone(profile);
     if (!zone) throw new Error("Pick a zone first.");
     const run = runSettings();
-    const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage" };
+    const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage", keepOld: true };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings, progress("Testing upgrades"), progress("Re-running uncertain suggestions"));
     rerateUpgrades();
     if (hasPlan(ui.plan)) {
@@ -1115,7 +1115,7 @@ function renderUpgrades() {
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies – bought or enhanced yourself –, new abilities, levelling abilities with extra books,
       the order of your abilities and their triggers, combat house rooms, drinks, food and their triggers, and a few more levels in each skill) in the chosen zone
       and measures how much it improves your focus – XP per hour, gold per hour, or a mix. Buy the things that give the most per coin first.</p>
-      ${ui.settings.role === "healer" ? `<p>🩹 <b>Healer</b>: you fight with ${Number(ui.settings.healerMates) || 2} teammate${Number(ui.settings.healerMates) === 1 ? "" : "s"} (copies of you in the loadout chosen), and every change is ranked by the HP your heals and revives put back into the party an hour – HP that went in, not past full. Pick your healer loadout under <i>Gear from</i>.</p>` : ""}
+      ${ui.settings.role === "healer" ? `<p>🩹 <b>Healer</b>: you fight with ${Number(ui.settings.healerMates) || 2} teammate${Number(ui.settings.healerMates) === 1 ? "" : "s"} (copies of you in the loadout chosen), and every change is ranked by the HP your heals and revives put back into your teammates an hour – HP that went in, not past full; heals on yourself don't count (food covers those). Let the teammates fight with a damage loadout, not this one. Pick your healer loadout under <i>Gear from</i>.</p>` : ""}
       ${settingsHtml(ui.settings.role === "healer" ? ["role", "gear", "zone", "maxTier", "budget", "spending", "accuracy"] : ["role", "focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
       <button class="mwia-btn" data-action="upgrades-abilities" ${ui.busy ? "disabled" : ""} title="Only abilities, their levels and order, and the triggers of your abilities and food – much quicker">Abilities &amp; triggers only</button>
@@ -1258,7 +1258,7 @@ function renderUpgrades() {
     }
     html += `<p class="mwia-dim">Prices = lowest sell order on the market right now, also for enhanced (+N) gear – or, when it is cheaper, enhancing it yourself (🔨:
       your Enhancing level, tool and Observatory, the cheapest teas and protection; from the copy you wear or own, or a +0 bought for it). Gear you take off is
-      counted as sold at the best bid after the 4% tax, so the price is what the change really costs (* in the Price column); that is what the budget counts.
+      kept, not sold (it takes time to sell at a fair price, and it may be worn in another loadout), so a piece costs its whole price; that is what the budget counts.
       House rooms cost their coins and materials at the lowest sell order. "Gain" = improvement of your focus as a share of
       what you have now (XP/h and/or profit/h, weighted by the slider); "Gain per 1M" = gain per million coins spent. Profit counts loot minus food/drink cost,
       so with a gold focus expensive drinks drop out by themselves.

@@ -99,14 +99,14 @@ export async function runSim(job) {
     }
 }
 
-// The HP that player's heal and revive abilities put into the party (simResult counts it per unit
-// that got it; only what went in, not past full).
+// The HP that player's heal and revive abilities put into the rest of the party (simResult counts it
+// per unit that got it; only what went in, not past full). Heals on yourself don't count: food covers those.
 function countHealing(simulator, player) {
     const out = { total: 0 };
     const gained = () => {
         let sum = 0;
         for (const [hrid, bySource] of Object.entries(simulator.simResult.hitpointsGained || {})) {
-            if (!/^player\d+$/.test(hrid)) continue;
+            if (!/^player\d+$/.test(hrid) || hrid === player.hrid) continue;
             for (const value of Object.values(bySource)) sum += value;
         }
         return sum;

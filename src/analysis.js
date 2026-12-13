@@ -348,7 +348,9 @@ export function gearCandidates(profile, settings) {
         // The copy you wear can be enhanced further – not a starter weapon you haven't bought.
         const worn = current?.hrid === item.hrid && !(starter && weapon) ? current : null;
         const taken = displaced(profile, type, starter);
-        const resale = taken.reduce((sum, gear) => sum + resaleOf(gear, data), 0);
+        // keepOld (the Upgrades tab): what is taken off is kept, not sold – good gear takes long to sell at a
+        // fair price, and it may be worn in other loadouts – so a piece costs its whole price.
+        const resale = settings.keepOld ? 0 : taken.reduce((sum, gear) => sum + resaleOf(gear, data), 0);
         let options = gearOptions(profile, item.hrid, budget, { worn, enhanceCost, resale });
         if (type === "pouch") options = options.slice(0, 1); // enhancing a pouch adds little; keep the sim count down
         for (const option of options) {

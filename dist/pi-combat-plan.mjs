@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.121.0" : "dev";
+    VERSION = true ? "0.122.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1048,7 +1048,7 @@ function gearCandidates(profile, settings) {
     const current = profile.equipment[type];
     const worn = current?.hrid === item.hrid && !(starter && weapon) ? current : null;
     const taken = displaced(profile, type, starter);
-    const resale = taken.reduce((sum2, gear) => sum2 + resaleOf(gear, data), 0);
+    const resale = settings.keepOld ? 0 : taken.reduce((sum2, gear) => sum2 + resaleOf(gear, data), 0);
     let options = gearOptions(profile, item.hrid, budget, { worn, enhanceCost, resale });
     if (type === "pouch") options = options.slice(0, 1);
     for (const option of options) {
@@ -7854,7 +7854,7 @@ function countHealing(simulator, player) {
   const gained = () => {
     let sum2 = 0;
     for (const [hrid, bySource] of Object.entries(simulator.simResult.hitpointsGained || {})) {
-      if (!/^player\d+$/.test(hrid)) continue;
+      if (!/^player\d+$/.test(hrid) || hrid === player.hrid) continue;
       for (const value of Object.values(bySource)) sum2 += value;
     }
     return sum2;

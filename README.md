@@ -47,10 +47,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     level, tool and Observatory, the tea setup and *protect from* +level that cost the least; the row and the list
     say 🔨 with the attempts, hours of Enhancing, protection and teas, and 🛒 adds the +0, materials, protections
     and teas. Essence, crates and the XP the attempts give are not counted.
-  - **Selling what you take off** – the price of a new piece is less what the piece it replaces sells for (the best
-    bid at its +level after the 4% tax; a lower level's bid, else the vendor price), and that net price is what the
-    budget and *Gain per 1M* count (never below 0). The list says e.g. *for 1.5M (2.0M − 500k selling your
-    Cheese Helmet)*. Enhancing the piece you wear sells nothing; a weapon for another style (*Fight as*) keeps yours.
+  - **What you take off is kept** – a new piece costs its whole price, and that is what the budget and *Gain per 1M*
+    count: good gear takes long to sell at a fair price, and the piece may be worn in another loadout, so Upgrades
+    never counts on selling it (since v0.122.0; the ⚔ plan still weighs selling, at 80 % of the bid).
   - **House rooms** – the combat rooms (Dojo, Gym, Armory, Archery Range, Mystical Study, Library, Dining Room) one
     level up, for their coins and materials at the ask; they go on the shopping list like gear, and 🛒 adds the
     materials. The small wisdom and rare find every room adds are simulated too.
@@ -74,7 +73,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     teammates – copies of you in another loadout (*…fighting with*, e.g. your Magic one), since the simulation can't know
     your real teammates – and every change (gear such as Tome of Healing or Luna robes, heal abilities and their books,
     their order and triggers, drinks and food) is ranked by the HP your heals and revives put back into the party an
-    hour (only what went in, not past full). The zone is the one you pick, or *Automatic*: the group zone and tier up to
+    hour (only what went into your teammates, not past full; heals on yourself don't count – food covers those). The zone is the one you pick, or *Automatic*: the group zone and tier up to
     Max tier where the whole party gets the most XP with you as you are. The result shows your healing, the party's XP
     and deaths an hour; the budget, spending levels and shopping list work as for damage ("% more healing per 1M").
     Party heals get their own trigger changes: the lowest ally's HP % for Quick Aid (50/60/75/90), the party's missing
