@@ -98,6 +98,7 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error" && !/favicon/.test(m.location()?.url || "")) errors.push(m.text() + " " + (m.location()?.url || "")); });
+    page.on("console", (m) => { if (/\[MWI Advisor\] guild/.test(m.text())) console.log("   page: " + m.text()); });
     await page.setViewport(MOBILE ? { width: 390, height: 844 } : { width: 1300, height: 1000 });
     await page.goto(url);
     await page.waitForFunction(() => window.lastType === "items_updated", { timeout: 10000 });
@@ -447,9 +448,49 @@ try {
     await page.click('.mwia-gp-step[data-d="1"]');
     await page.waitForFunction(() => /tokens/.test(document.querySelector(".mwia-guild-planner")?.textContent || ""), { timeout: 5000 });
     const plannerText = await page.$eval(".mwia-guild-planner", (n) => n.innerText);
-    check("shrine planner: a level planned on +, its tokens against yours and the credits for it", /Lv\.0 → 1/.test(plannerText) && /400 tokens \(you have [\d,]+\) \+ credits ≈[\d.,]+[kMB]?/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gx-act")), plannerText);
+    check("shrine planner: a level planned on +, its tokens against yours and the credits for it", /Lv\.0 → 1/.test(plannerText) && /400 guild tokens \(you have [\d,]+\)/.test(plannerText) && /≈[\d.,]+[kMB]? to get/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gx-act")), plannerText);
     // More levels than the tokens held (the test mage has none): a warning.
-    check("shrine planner: a warning when the guild tokens won't cover the plan", /⚠ [\d,]+ guild tokens short/.test(plannerText), plannerText);
+    check("shrine planner: a warning when the guild tokens won't cover the plan", /⚠ 400 guild tokens/.test(plannerText) && /400 short/.test(plannerText), plannerText);
+    check("shrine planner: step by step – each colour's credits, what to exchange and whether you hold it, then the levels to buy", /1\. Credits/.test(plannerText) && /Blue 0 \/ [\d,]+: exchange [\d,]+ .+ → [\d,]+ 🛒 buy [\d,]+/.test(plannerText) && /2\. Buy the levels/.test(plannerText) && /Scholar combat Lv\.0 → 1/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gp-open[data-buff]")), plannerText);
+    // Holding the items: the colour can be exchanged – Exchange ▸ opens the game's window for it with the amount in.
+    const blueItem = /Blue 0 \/ [\d,]+: exchange ([\d,]+) (.+?) →/.exec(plannerText);
+    const blueHrid = Object.values(clientData.itemDetailMap).find((i) => i.name === blueItem?.[2])?.hrid;
+    if (blueHrid) {
+        gameSocket.send(JSON.stringify({ type: "items_updated", endCharacterItems: [{ id: 99901, characterID: 1, itemLocationHrid: "/item_locations/inventory", itemHrid: blueHrid, enhancementLevel: 0, count: Number(blueItem[1].replace(/,/g, "")), hash: "1::/item_locations/inventory::" + blueHrid + "::0" }] }));
+        // A stand-in for the game's exchange window: its item picker opens a list, a tap picks, then the count field.
+        await page.evaluate((hrid, itemNameText) => {
+            const id = hrid.split("/").pop();
+            window.openBlueModal = () => {
+                document.getElementById("guildpanel").insertAdjacentHTML("beforeend", `<div class="Modal_modal__x" id="gx2"><div>Blue Guild Credit</div><div class="GuildPanel_exchangeModalContent__y"><div class="GuildPanel_creditDescription__d">Guild currency…</div><div class="GuildPanel_exchangeRow__r"><div class="ItemSelector_itemSelector__s" id="gxsel">Select Item</div></div><div id="gxpreview"></div></div></div>`);
+                const sel = document.getElementById("gxsel");
+                sel.addEventListener("click", () => {
+                    if (document.getElementById("gxmenu")) return document.getElementById("gxmenu").remove();
+                    document.body.insertAdjacentHTML("beforeend", `<div class="ItemSelector_menu__m" id="gxmenu"><div class="ItemSelector_itemContainer__c"><div class="Item_item__i Item_clickable__k" id="gxother"><svg><use href="#cheese"></use></svg></div></div><div class="ItemSelector_itemContainer__c"><div class="Item_item__i Item_clickable__k" id="gxpick"><svg><use href="#${id}"></use></svg></div></div></div>`);
+                    document.getElementById("gxpick").addEventListener("click", () => {
+                        sel.innerHTML = `<svg><use href="#${id}"></use></svg>`;
+                        document.getElementById("gxmenu").remove();
+                        document.querySelector("#gx2 .GuildPanel_exchangeRow__r").insertAdjacentHTML("beforeend", '<div class="GuildPanel_inputContainer__q"><input id="gxcount" value="1"></div>');
+                        document.getElementById("gxcount").addEventListener("input", (e) => (document.getElementById("gxpreview").textContent = `You give: ${Number(e.target.value).toLocaleString("en-US")} ${itemNameText}`));
+                    });
+                });
+            };
+            document.querySelector(".GuildPanel_shopTab__c").insertAdjacentHTML("beforeend", '<div class="GuildPanel_guildTile__t" id="bluetile" onclick="openBlueModal()"><div class="GuildPanel_tileName__n">Blue Guild Credit</div><div class="GuildPanel_tileBottom__b">0</div></div>');
+        }, blueHrid, blueItem[2]);
+        await page.waitForFunction(() => document.querySelector('.mwia-guild-planner .mwia-gp-open[data-colour="/items/blue_guild_credit"]'), { timeout: 70000 }).catch(async (e) => {
+            console.log("   planner now: " + (await page.$eval(".mwia-guild-planner", (n) => n.innerText)) + " / held: " + JSON.stringify(blueItem) + " " + blueHrid);
+            throw e;
+        });
+        // (the advisor's own panel lies over that part of the fake page, so the button is tapped directly)
+        await page.$eval('.mwia-guild-planner .mwia-gp-open[data-colour="/items/blue_guild_credit"]', (b) => b.click());
+        await page.waitForFunction(() => /tap Exchange|isn't|wasn't|couldn't|check the count/.test(document.querySelector("#gx2 .mwia-guild-exchange")?.textContent || ""), { timeout: 10000 }).catch(async (e) => {
+            console.log("   exchange window now: " + (await page.evaluate(() => (document.getElementById("gx2")?.innerText || "no window") + " | tiles: " + [...document.querySelectorAll('.GuildPanel_shopTab__c [class*="GuildPanel_guildTile"]')].map((t) => t.querySelector('[class*="GuildPanel_tileName"]')?.textContent).join(",") + " | fn " + typeof window.openBlueModal + " | open btns " + document.querySelectorAll(".mwia-gp-open").length)));
+            throw e;
+        });
+        const handText = await page.$eval("#gx2 .mwia-guild-exchange", (n) => n.innerText);
+        const filled = await page.evaluate(() => ({ item: document.querySelector("#gxsel use")?.getAttribute("href"), count: document.getElementById("gxcount")?.value }));
+        check("shrine planner: Exchange ▸ opens the colour's window and fills in the item and the count (Exchange is yours)", /In hand/.test(handText) && /✓ tap Exchange/.test(handText) && filled.item === "#" + blueHrid.split("/").pop() && filled.count === blueItem[1].replace(/,/g, ""), handText + " " + JSON.stringify(filled));
+        await page.evaluate(() => document.getElementById("gx2")?.remove());
+    } else console.log("   shrine planner: no blue item to hold – Exchange ▸ not checked");
     await page.screenshot({ path: path.join(shotDir, "10c-planner.png") });
     // Made by you where that is cheaper (the 🔨 Make tab's sums): its 🔨 Make puts the item into that tab.
     const makeButton = await page.$(".mwia-guild-make");

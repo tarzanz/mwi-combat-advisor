@@ -592,9 +592,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     bulk item and another for the rest – and the buttons: 🛒 puts what you lack in the cart, 🔨 Plan puts what is
     cheaper made in the 🔨 Make tab; the next cheapest items to use instead on a tap.
   - *In the game's window for a shrine buff*, under its costs: what the credits you lack cost (whole items), with 🛒/🔨.
-  - *Shop tab – 🏛 Shrine buff planner*: each buff your guild's shrines allow, − / + to the level you aim for; the
-    tokens against yours (⚠ when they won't cover it) and the credits for all of it – pooled per colour, so two
-    buffs that both need red credits are planned as one sum – with one 🛒/🔨 for everything.
+  - *Shop tab – 🏛 Shrine buff planner*, step by step: each buff your guild's shrines allow, − / + to the level you
+    aim for; the guild tokens against yours (⚠ when they won't cover it); **1. Credits** – per colour what you have
+    of what you need, the items to exchange for the rest (pooled over all the buffs, whole items; what you already
+    hold counts at what it sells for, so things bought for the plan stay in it) and whether you hold them (✓ in
+    hand / 🛒 buy N / 🔨 make N), with **Exchange ▸** once you do – the game's window for that colour opens with the
+    item and the count filled in (its item picker opened, the item tapped, the count typed – Exchange is yours to
+    tap; the window filled in the same way whenever it opens with the items in hand, or on ▶ Fill in); one 🛒/🔨 for everything still missing; **2. Buy the levels** – each
+    level with **Open ▸**, the buff's window, where you tap Upgrade.
   - *Shop tab – shrine buff tiles*: ≈ coins under each tile your guild's shrine lets you raise – the credits you
     lack for its next level, whole items; its tokens and credits on a tap.
   - *Shop tab – Cheapest credits*: one line a colour, the cheapest item to exchange (coins a credit at the

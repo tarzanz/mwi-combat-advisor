@@ -161,6 +161,8 @@ export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = 
             if (route) {
                 entry.get.push({
                     hrid: item.hrid,
+                    have: held.get(item.hrid) || 0,
+                    sellUnit: prices.sell(item.hrid) || 0,
                     itemCount: c.itemCount,
                     creditCount: c.creditCount,
                     route,
@@ -190,7 +192,13 @@ export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = 
 export function cheapestFor(ways, n) {
     if (!(n > 0)) return { coins: 0, credits: 0, parts: [] };
     const unitCost = (w) => (w.perCredit * w.creditCount) / w.itemCount;
-    const part = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: batches * w.itemCount * unitCost(w) });
+    // What you hold of an item (w.have) costs what selling it would bring (w.sellUnit), not the ask:
+    // things bought or made for the plan stay in it when prices move.
+    const cost = (w, units) => {
+        const own = Math.min(units, w.have || 0);
+        return own * (w.sellUnit ?? unitCost(w)) + (units - own) * unitCost(w);
+    };
+    const part = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: cost(w, batches * w.itemCount) });
     let best = null;
     const consider = (parts) => {
         const coins = parts.reduce((a, p) => a + p.coins, 0);

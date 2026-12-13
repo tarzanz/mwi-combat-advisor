@@ -10,14 +10,15 @@
 import { onRawMessage, state } from "./game-state.js";
 import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesStamp, sellValue } from "./game-data.js";
 import { inventoryCounts } from "./plan-train.js";
+import { setReactInput } from "./game-nav.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
-import { TRIAL_SECONDS, cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
+import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
 const FACTORS_KEY = "mwia-trial-factors"; // { characterId: { trialHrid: factor } }
 const RATES_KEY = "mwia-trial-rates"; // { skill: { rate, level, at } } – your own, measured in a trial
-const G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: new WeakMap(), win: null };
+const G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: new WeakMap(), filled: new WeakSet(), win: null };
 
 const readJson = (key, fallback) => {
     try {
@@ -187,9 +188,13 @@ function credits() {
         G.pricesAsked = true;
         loadPrices().catch(() => {});
     }
-    const key = [pricesStamp(), Object.keys(G.buffs || {}).length, JSON.stringify(G.buildings || {})].join("|");
-    if (G.credits && G.credits.key === key && Date.now() - G.credits.at < 60000) return G.credits;
+    // Worked out again when the prices, your buffs, the shrines or what you hold of the credits, the
+    // guild token or anything that converts change (an exchange, a buy, a level bought).
     const held = inventoryCounts(state.items || new Map());
+    G.convertible ||= new Set([...Object.values(data.itemDetailMap).filter((i) => i.guildCreditConversions?.length).map((i) => i.hrid), ...COLOURS, GUILD_TOKEN]);
+    const holding = [...held].filter(([h]) => G.convertible.has(h)).map(([h, n]) => h + ":" + n).sort().join(",");
+    const key = [pricesStamp(), JSON.stringify(G.buffs || {}), JSON.stringify(G.buildings || {}), holding].join("|");
+    if (G.credits && G.credits.key === key && Date.now() - G.credits.at < 60000) return G.credits;
     const make = (h) => {
         const q = quoteFor(h);
         return q?.make ? { unitCost: q.make.unitCost, cash: q.make.cash, hours: q.make.hours } : null;
@@ -297,8 +302,69 @@ function exchangeBox(colour) {
         .join("");
     const back = ex.pick ? `<button class="mwia-gx-pick" data-pick="" style="${LINK}">cheapest</button>` : "";
     return `<div><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${n}" style="${INPUT}"><span class="mwia-gx-what"> credits: <b>${esc(partsText(plan.parts))}</b> · ${shortCoins(plan.coins)}${spare > 0 ? ` <span style="opacity:.7">(+${spare.toLocaleString("en-US")} spare)</span>` : ""}</span></div>
-      <div class="mwia-gx-buttons">${actionButtons("exchange", plan, c.held)}</div>
+      <div class="mwia-gx-buttons">${exchangeNext(plan, c.held)}</div>
       <div class="mwia-gx-others" style="opacity:.75">${others || back ? `or ${others}${back}` : ""}</div>`;
+}
+
+// With the items in hand: ▶ Fill in picks the item and the count in the game's window (the first part
+// of the plan; the next comes after that exchange) – Exchange stays yours to tap. Else the buttons to get them.
+function exchangeNext(plan, held) {
+    if (!plan.parts.every((p) => (held.get(p.way.hrid) || 0) >= p.units)) return actionButtons("exchange", plan, held);
+    const p = plan.parts[0];
+    const more = plan.parts.length > 1 ? ` <span style="opacity:.7">(then ${esc(partsText(plan.parts.slice(1)))})</span>` : "";
+    return `<span style="color:#6c6">✓ In hand:</span> ${p.units.toLocaleString("en-US")} ${esc(itemName(p.way.hrid))}${more}<button class="mwia-gx-fill" data-hrid="${esc(p.way.hrid)}" data-units="${p.units}" style="${BTN}">▶ Fill in</button><span class="mwia-gx-filled" style="opacity:.8"></span>`;
+}
+
+// The game's exchange window, filled in as a person would: open its "Select Item", tap the item in
+// the list, type the count. All on the page – nothing is sent; the Exchange button is the player's.
+const MENU = '[class*="ItemSelector_menu"]';
+const MENU_ITEM = '[class*="ItemSelector_itemContainer"]';
+const iconItem = (el) => {
+    const use = el?.querySelector("svg use");
+    const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
+    return id ? "/items/" + id : null;
+};
+const until = async (find, ms = 2500) => {
+    for (const end = Date.now() + ms; Date.now() < end; ) {
+        const found = find();
+        if (found) return found;
+        await new Promise((r) => setTimeout(r, 80));
+    }
+    return null;
+};
+
+async function fillExchange(content, hrid, units) {
+    const selector = content.querySelector('[class*="GuildPanel_exchangeRow"] [class*="ItemSelector_itemSelector"]');
+    if (!selector) return "the window's item picker wasn't found";
+    if (iconItem(selector) !== hrid) {
+        selector.click();
+        const entry = await until(() => [...document.querySelectorAll(`${MENU} ${MENU_ITEM}`)].find((el) => iconItem(el) === hrid));
+        if (!entry) {
+            if (document.querySelector(MENU)) selector.click(); // closes the list again
+            return `${itemName(hrid)} isn't in the window's list`;
+        }
+        (entry.querySelector('[class*="Item_clickable"], [class*="Item_item"]') || entry.firstElementChild || entry).click();
+        if (!(await until(() => iconItem(selector) === hrid))) return `couldn't pick ${itemName(hrid)}`;
+    }
+    const input = await until(() => content.querySelector('[class*="GuildPanel_inputContainer"] input'));
+    if (!input) return "the count field wasn't found";
+    input.focus();
+    setReactInput(input, units);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    input.blur();
+    const shown = await until(() => (content.textContent.replace(/[\s,]/g, "").includes(`${units}${itemName(hrid)}`.replace(/[\s,]/g, "")) ? true : null), 1500);
+    return shown ? "" : "filled in – check the count before you tap Exchange";
+}
+
+async function runFill(button) {
+    const content = button.closest('[class*="GuildPanel_exchangeModalContent"]');
+    const note = button.parentElement?.querySelector(".mwia-gx-filled");
+    if (!content) return;
+    button.disabled = true;
+    const problem = await fillExchange(content, button.dataset.hrid, Number(button.dataset.units));
+    button.disabled = false;
+    if (note) note.textContent = problem ? ` ${problem}` : " ✓ tap Exchange";
 }
 
 function markExchange(content) {
@@ -319,6 +385,12 @@ function markExchange(content) {
     if (!html) return box.remove();
     box.innerHTML = html;
     box.dataset.key = [colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
+    // A window just opened with the items in hand is filled in at once (once per opening).
+    const fill = box.querySelector(".mwia-gx-fill");
+    if (fill && !G.filled.has(content)) {
+        G.filled.add(content);
+        runFill(fill);
+    }
 }
 
 // ---------- the game's window for a shrine buff ----------
@@ -384,22 +456,77 @@ function plannerState() {
     return { c, rows, targets, plan };
 }
 
+// The planner, step by step: the levels you aim for (− +); then per credit colour what you have, what
+// to exchange for the rest and whether you hold it (✓ / buy / make) with Exchange ▸ – the game's window
+// for that colour, the amount filled in; then each level to buy with Open ▸ – the buff's window, where
+// you tap Upgrade. One 🛒 / 🔨 for everything still missing.
+const OPEN = "font:inherit;font-size:.9em;border:1px solid rgba(255,255,255,.35);border-radius:4px;background:none;color:inherit;padding:1px 8px;margin-left:6px;cursor:pointer";
+
 function plannerHtml() {
     const c = credits();
     if (!c) return "";
     const { rows, targets, plan } = plannerState();
     if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">🏛 <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
-    const name = (b) => `${(c.data.guildShrineDetailMap?.[b.shrineHrid]?.name || cap1(b.shrineHrid.split("/").pop())).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
+    const name = (b) => `${shrineName(c.data, b.shrineHrid).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
     const step = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "−"}</button>`;
-    const lines = rows
+    const levels = rows
         .map((r) => `<div>${step(r.buff.hrid, -1, targets[r.buff.hrid] > r.now)} <b>${esc(name(r.buff))}</b> Lv.${r.now} → <b>${targets[r.buff.hrid]}</b> <span style="opacity:.6">/ ${r.cap}</span> ${step(r.buff.hrid, 1, targets[r.buff.hrid] < r.cap)}</div>`)
         .join("");
-    const parts = plan.colours.flatMap((x) => x.plan?.parts || []);
+    if (!plan.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">🏛 <b>Shrine buff planner</b></summary>${levels}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
+
     const short = plan.tokens > plan.tokensHeld;
-    const total = plan.levels.length
-        ? `<div style="margin-top:4px">${plan.tokens.toLocaleString("en-US")} tokens <span style="opacity:.7">(you have ${plan.tokensHeld.toLocaleString("en-US")})</span> + credits <b>≈${shortCoins(plan.coins)}</b></div>${short ? `<div style="color:#e66">⚠ ${(plan.tokens - plan.tokensHeld).toLocaleString("en-US")} guild tokens short – not all of this can be bought yet</div>` : ""}<div>${actionButtons("planner", { parts, coins: plan.coins }, c.held)}</div>`
-        : `<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div>`;
-    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">🏛 <b>Shrine buff planner</b>${plan.levels.length ? ` – ≈${shortCoins(plan.coins)}${short ? " ⚠" : ""}` : ""}</summary>${lines}${total}</details>`;
+    const tokens = `<div style="margin-top:6px">${short ? "⚠" : "✓"} <b>${plan.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan.tokensHeld.toLocaleString("en-US")})</span>${short ? ` <span style="color:#e66">${(plan.tokens - plan.tokensHeld).toLocaleString("en-US")} short – not all of this can be bought yet</span>` : ""}</div>`;
+    // One row a colour: credits have/need, then what to exchange and whether you hold it.
+    const colourRows = plan.colours
+        .map((x) => {
+            const head = `<b>${shortName(x.hrid)}</b> ${x.have.toLocaleString("en-US")} / ${x.need.toLocaleString("en-US")}`;
+            if (!x.missing) return `<div>✓ ${head}</div>`;
+            const parts = (x.plan?.parts || []).map((p) => {
+                const have = c.held.get(p.way.hrid) || 0;
+                const lack = Math.max(0, p.units - have);
+                const state = !lack ? `<span style="color:#6c6">✓ in hand</span>` : p.way.route === "make" ? `<span style="color:#e9a">🔨 make ${lack.toLocaleString("en-US")}</span>` : `<span style="color:#e9a">🛒 buy ${lack.toLocaleString("en-US")}</span>`;
+                return `${p.units.toLocaleString("en-US")} ${esc(itemName(p.way.hrid))} → ${p.credits.toLocaleString("en-US")} ${state}`;
+            });
+            const ready = (x.plan?.parts || []).every((p) => (c.held.get(p.way.hrid) || 0) >= p.units);
+            return `<div>${ready ? "▸" : "·"} ${head}: exchange ${parts.join(" + ") || "–"}${ready ? `<button class="mwia-gp-open" data-colour="${esc(x.hrid)}" data-credits="${x.missing}" style="${OPEN}">Exchange ▸</button>` : ""}</div>`;
+        })
+        .join("");
+    const parts = plan.colours.flatMap((x) => x.plan?.parts || []);
+    const buttons = actionButtons("planner", { parts, coins: plan.coins }, c.held);
+    const missing = parts.some((p) => (c.held.get(p.way.hrid) || 0) < p.units);
+    // The levels to buy once the credits are there.
+    const creditsReady = plan.colours.every((x) => !x.missing);
+    const upgrades = plan.levels
+        .map((l) => {
+            const buff = c.data.guildBuffDetailMap[l.hrid];
+            return `<div>${creditsReady && !short ? "▸" : "·"} <b>${esc(name(buff))}</b> Lv.${l.from} → ${l.to}<button class="mwia-gp-open" data-buff="${esc(l.hrid)}" style="${OPEN}">Open ▸</button></div>`;
+        })
+        .join("");
+    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">🏛 <b>Shrine buff planner</b> – ${missing ? `≈${shortCoins(plan.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short ? " ⚠" : ""}</summary>
+      ${levels}${tokens}
+      <div style="margin-top:6px"><b>1. Credits</b></div>${colourRows}
+      ${missing ? `<div style="text-align:center">${buttons}</div>` : ""}
+      <div style="margin-top:6px"><b>2. Buy the levels</b> <span style="opacity:.7">– Open ▸, then tap Upgrade</span></div>${upgrades}</details>`;
+}
+
+// Opens the game's own window for a credit colour or a shrine buff: a tap on its tile in the Shop
+// (the game opens it on the page; nothing is sent). The exchange window gets the colour's amount.
+function openTile(button) {
+    const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
+    if (!shop) return;
+    const c = credits();
+    const tiles = [...shop.querySelectorAll('[class*="GuildPanel_guildTile"]')];
+    const nameOf = (t) => t.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
+    let tile = null;
+    if (button.dataset.colour) {
+        G.ex = { colour: button.dataset.colour, pick: null, credits: Number(button.dataset.credits) || 100 };
+        tile = tiles.find((t) => nameOf(t) === itemName(button.dataset.colour));
+    } else {
+        const buff = c?.data.guildBuffDetailMap[button.dataset.buff];
+        if (!buff) return;
+        tile = tiles.find((t) => nameOf(t) === shrineName(c.data, buff.shrineHrid) && t.querySelector('[class*="GuildPanel_tileBottom"]')?.textContent.includes(buff.isCombat ? "Combat" : "Skilling"));
+    }
+    tile?.click();
 }
 
 // The cheapest way to each colour, one line each, behind a tap.
@@ -435,13 +562,17 @@ async function onGuildClick(event) {
     const pick = event.target.closest?.(".mwia-gx-pick");
     const act = event.target.closest?.(".mwia-gx-act");
     const step = event.target.closest?.(".mwia-gp-step");
-    if (!pick && !act && !step) return;
+    const open = event.target.closest?.(".mwia-gp-open");
+    const fill = event.target.closest?.(".mwia-gx-fill");
+    if (!pick && !act && !step && !open && !fill) return;
     event.preventDefault();
     event.stopPropagation();
     if (pick) {
         G.ex.pick = pick.dataset.pick || null;
         return render();
     }
+    if (open) return openTile(open);
+    if (fill) return runFill(fill);
     if (step) {
         G.targets[step.dataset.hrid] = (G.targets[step.dataset.hrid] || 0) + Number(step.dataset.d);
         const box = step.closest(".mwia-guild-shop");
