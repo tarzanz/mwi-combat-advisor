@@ -10,7 +10,10 @@ import { cloneProfile, combatLevel, styleOfItem } from "./profile.js";
 const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
 const SUPPORT_ABILITIES = new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
 const TANK_ABILITIES = new Set(["/abilities/provoke", "/abilities/taunt", "/abilities/toughness", "/abilities/invincible", "/abilities/guardian_aura"]);
-export const ALLIES_KEPT = 300;
+export const ALLIES_KEPT = 5000;
+// Skilling gear is told by the armour, not the weapon (a weapon often stays on while skilling): two or
+// more of these with skilling stats and no combat stats.
+const ARMOUR = ["head", "body", "legs", "feet"];
 
 const slotOf = (location) => String(location || "").split("/").pop();
 
@@ -97,12 +100,25 @@ export function mergeAllies(list, fresh, data) {
     return [...byName.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, ALLIES_KEPT);
 }
 
-// The gear and abilities the record fights with: the trial loadout when seen, else what they wore.
-export const fightingSet = (ally) => ally?.loadout || ally?.worn || null;
+// The gear and abilities the record fights with: the trial loadout when seen, else what they wore –
+// unless that was skilling gear (then nothing: the trial healer takes a copy for them instead).
+export const fightingSet = (ally) => ally?.loadout || (ally?.worn && !ally.wornSkilling ? ally.worn : null);
+
+const skillingPiece = (item) => {
+    const detail = item?.equipmentDetail;
+    if (!detail) return false;
+    const combat = Object.values(detail.combatStats || {}).some((v) => typeof v === "number" && v > 0);
+    const skilling = Object.values(detail.noncombatStats || {}).some((v) => typeof v === "number" && v > 0);
+    return skilling && !combat;
+};
+export function wearsSkilling(equipment, data) {
+    return ARMOUR.filter((slot) => equipment?.[slot] && skillingPiece(data?.itemDetailMap?.[equipment[slot].hrid])).length >= 2;
+}
 
 // What they fight with and as what. style: magic / ranged / melee / null; roles: support, tank, skilling.
 export function classify(ally, data) {
-    const set = fightingSet(ally);
+    ally = { ...ally, wornSkilling: !!ally.worn && wearsSkilling(ally.worn.equipment, data) };
+    const set = fightingSet(ally) || ally.worn;
     const items = data?.itemDetailMap || {};
     const eq = set?.equipment || {};
     const weapon = eq.main_hand || eq.two_hand || null;
@@ -115,7 +131,7 @@ export function classify(ally, data) {
     const offHand = eq.off_hand ? items[eq.off_hand.hrid] : null;
     const shield = /shield|buckler|bulwark/i.test(offHand?.name || "") || /bulwark/i.test(items[eq.two_hand?.hrid]?.name || "");
     if (shield || abilities.some((h) => TANK_ABILITIES.has(h))) roles.push("tank");
-    if (set && !weapon) roles.push("skilling");
+    if (ally.wornSkilling && !ally.loadout) roles.push("skilling");
     const level = ally.levels ? combatLevel({ stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1, ...ally.levels }) : null;
     return { ...ally, class: { style, roles }, combatLevel: level === null ? null : Math.floor(level) };
 }
@@ -144,4 +160,9 @@ export function allyProfile(ally, base) {
     p.extraBuffs = [];
     p.name = ally.name;
     return p;
+}
+
+// What the list needs of a record (the Pi's index; the full record is fetched when a party needs it).
+export function allyIndex(ally) {
+    return { name: ally.name, at: ally.at, class: ally.class, combatLevel: ally.combatLevel ?? null, loadout: !!ally.loadout, fights: !!fightingSet(ally) };
 }

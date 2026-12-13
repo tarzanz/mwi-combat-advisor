@@ -1,25 +1,29 @@
 // The 📚 library of other players in the page (src/allies.js does the sums): every profile you open
 // (profile_shared) and every trial sign-up's View Loadout (loadout_shared) is kept, classed, and
 // sent to the Pi, which keeps them for all your devices; a short "📚 saved" line in the game's
-// window says what it was classed as. Read back from the Pi once a page.
+// window says what it was classed as. The Pi's index (name, class, level) is read once a page; a
+// player's whole record only when a party needs it (ensureAllies).
 
 import { onRawMessage, state } from "./game-state.js";
 import { getClientData } from "./game-data.js";
 import { piConfig, piStatus } from "./pi-sync.js";
-import { allyFromLoadout, allyFromProfile, classLabel, mergeAllies } from "./allies.js";
+import { allyFromLoadout, allyFromProfile, allyIndex, classLabel, mergeAlly } from "./allies.js";
 
 const LOCAL_KEY = "mwia-allies"; // only without a Pi, and only a few
 const LOCAL_KEPT = 30;
-const A = { list: [], pending: [], loaded: false, last: null, sending: null };
+// index: name -> { name, at, class, combatLevel, loadout, fights }; full: name -> the whole record.
+const A = { index: new Map(), full: new Map(), pending: [], loaded: false, last: null, sending: null };
 const characterId = () => state.character?.character?.id ?? null;
 
-export const alliesList = () => A.list;
-export const allyByName = (name) => A.list.find((a) => a.name === name) || null;
+export const alliesList = () => [...A.index.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+export const allyIndexByName = (name) => A.index.get(name) || null;
+// The whole record when this page has it (seen here, or fetched by ensureAllies).
+export const allyByName = (name) => A.full.get(name) || null;
 
 function keepLocal() {
     if (piConfig()) return;
     try {
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(A.list.slice(0, LOCAL_KEPT)));
+        localStorage.setItem(LOCAL_KEY, JSON.stringify([...A.full.values()].sort((a, b) => b.at - a.at).slice(0, LOCAL_KEPT)));
     } catch {
         // for this page
     }
@@ -27,12 +31,30 @@ function keepLocal() {
 
 function note(ally) {
     if (!ally) return;
-    A.list = mergeAllies(A.list, [ally], getClientData());
-    const merged = allyByName(ally.name);
+    const merged = mergeAlly(A.full.get(ally.name), ally, getClientData());
+    A.full.set(ally.name, merged);
+    A.index.set(ally.name, allyIndex(merged));
     A.pending = [...A.pending.filter((a) => a.name !== ally.name), merged];
     A.last = { name: ally.name, at: Date.now() };
     keepLocal();
     send();
+}
+
+// The whole records of these players, fetched from the Pi when this page doesn't have them.
+export async function ensureAllies(names) {
+    const config = piConfig();
+    const missing = [...new Set(names.filter((n) => n && A.index.has(n) && !A.full.has(n)))];
+    if (!config || !piStatus().allies || !missing.length || characterId() === null) return;
+    for (let i = 0; i < missing.length; i += 50) {
+        const batch = missing.slice(i, i + 50);
+        try {
+            const response = await fetch(`${config.url}/allies?character=${encodeURIComponent(String(characterId()))}&names=${batch.map(encodeURIComponent).join(",")}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(30000) });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            for (const a of (await response.json()).allies || []) if (a?.name) A.full.set(a.name, mergeAlly(a, A.full.get(a.name), getClientData()));
+        } catch (error) {
+            console.warn("[MWI Advisor] allies from the Pi", error);
+        }
+    }
 }
 
 function onMessage(raw) {
@@ -66,7 +88,11 @@ async function load() {
     const config = piConfig();
     if (!config) {
         try {
-            A.list = mergeAllies(JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"), A.list, getClientData());
+            for (const a of JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]")) {
+                if (!a?.name || A.full.has(a.name)) continue;
+                A.full.set(a.name, a);
+                A.index.set(a.name, allyIndex(a));
+            }
         } catch {
             // none
         }
@@ -78,8 +104,13 @@ async function load() {
     try {
         const response = await fetch(`${config.url}/allies?character=${encodeURIComponent(String(characterId()))}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(30000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const answer = await response.json();
-        A.list = mergeAllies(answer.allies || [], A.list, getClientData());
+        for (const entry of (await response.json()).allies || []) {
+            const here = A.index.get(entry.name);
+            if (!here || (here.at || 0) < (entry.at || 0)) {
+                A.index.set(entry.name, entry);
+                if (here) A.full.delete(entry.name); // a newer one on the Pi: fetched when needed
+            }
+        }
     } catch (error) {
         A.loaded = false;
         console.warn("[MWI Advisor] allies from the Pi", error);
@@ -92,7 +123,7 @@ function markWindow() {
     const header = [...document.querySelectorAll('[class*="SharableProfile_header"]')].find((h) => h.textContent.includes(A.last.name));
     if (!header) return;
     const ally = allyByName(A.last.name);
-    const text = `📚 Saved: ${classLabel(ally)}${ally?.combatLevel ? ` · combat ${ally.combatLevel}` : ""}`;
+    const text = `📚 Saved: ${classLabel(ally)}${ally?.combatLevel ? ` · combat ${ally.combatLevel}` : ""}${ally?.wornSkilling && !ally.loadout ? " (in skilling gear – View Loadout in a trial's sign-ups gives their fighting set)" : ""}`;
     let line = header.parentElement.querySelector(":scope > .mwia-ally-saved");
     if (!line) {
         line = document.createElement("div");

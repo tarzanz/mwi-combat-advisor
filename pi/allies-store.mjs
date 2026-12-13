@@ -1,26 +1,36 @@
-// The library of other players (src/allies.js) seen from your devices: one file a character,
-// data/allies/<character>.json, a record a name – the newer one kept. The browser classes and
-// merges them; the Pi only keeps the latest of each.
+// The library of other players (src/allies.js) seen from your devices: per character a folder,
+// data/allies/<character>/, with index.json (name, when, class, combat level – what the list needs)
+// and one gzipped file a player (~1–2 kB; the whole record, fetched when a party needs it). The
+// browser classes and merges; the Pi keeps the newest record of each name, up to KEPT.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 
-export const MAX_ALLIES_BYTES = 512 * 1024;
-const KEPT = 300;
+export const MAX_ALLIES_BYTES = 1024 * 1024;
+export const KEPT = 5000;
 const MAX_SENT = 50;
+const MAX_ASKED = 100;
+
+const fileName = (name) => Buffer.from(name, "utf8").toString("hex") + ".json.gz";
+const indexOf = (a) => ({ name: a.name, at: a.at, class: a.class || null, combatLevel: a.combatLevel ?? null, loadout: !!a.loadout, fights: !!(a.loadout || (a.worn && !a.wornSkilling)) });
 
 export function openAlliesStore(dataDir) {
-    const dir = path.join(dataDir, "allies");
-    mkdirSync(dir, { recursive: true });
+    const root = path.join(dataDir, "allies");
+    mkdirSync(root, { recursive: true });
     const validCharacter = (c) => typeof c === "string" && /^[\w-]{1,40}$/.test(c);
-    const file = (c) => path.join(dir, `${c}.json`);
-    const load = (c) => {
+    const dirOf = (c) => path.join(root, c);
+    const cache = new Map(); // character -> index list
+    const index = (c) => {
+        if (cache.has(c)) return cache.get(c);
+        let list = [];
         try {
-            const list = JSON.parse(readFileSync(file(c), "utf8"));
-            return Array.isArray(list) ? list : [];
+            list = JSON.parse(readFileSync(path.join(dirOf(c), "index.json"), "utf8"));
         } catch {
-            return [];
+            list = [];
         }
+        cache.set(c, Array.isArray(list) ? list : []);
+        return cache.get(c);
     };
     const valid = (a) => a && typeof a === "object" && typeof a.name === "string" && a.name.length > 0 && a.name.length <= 40 && Number.isFinite(a.at);
     return {
@@ -28,23 +38,41 @@ export function openAlliesStore(dataDir) {
             character = String(character ?? "");
             if (!validCharacter(character)) return { ok: false, error: "character wanted" };
             if (!Array.isArray(allies) || allies.length > MAX_SENT) return { ok: false, error: `allies: a list of at most ${MAX_SENT}` };
-            const byName = new Map(load(character).map((a) => [a.name, a]));
+            const dir = dirOf(character);
+            mkdirSync(dir, { recursive: true });
+            const byName = new Map(index(character).map((a) => [a.name, a]));
             let accepted = 0;
             for (const a of allies.filter(valid)) {
                 const old = byName.get(a.name);
                 if (old && old.at > a.at) continue;
-                byName.set(a.name, a);
+                writeFileSync(path.join(dir, fileName(a.name)), gzipSync(JSON.stringify(a)));
+                byName.set(a.name, indexOf(a));
                 accepted++;
             }
-            const list = [...byName.values()].sort((a, b) => b.at - a.at).slice(0, KEPT);
-            const tmp = file(character) + ".tmp";
+            const list = [...byName.values()].sort((a, b) => b.at - a.at);
+            for (const gone of list.splice(KEPT)) rmSync(path.join(dir, fileName(gone.name)), { force: true });
+            const tmp = path.join(dir, "index.json.tmp");
             writeFileSync(tmp, JSON.stringify(list));
-            renameSync(tmp, file(character));
+            renameSync(tmp, path.join(dir, "index.json"));
+            cache.set(character, list);
             return { ok: true, accepted, kept: list.length };
         },
-        get(character) {
+        // Without names: the index. With names: those players' whole records.
+        get(character, names = null) {
             character = String(character ?? "");
-            return { allies: validCharacter(character) ? load(character) : [] };
+            if (!validCharacter(character)) return { allies: [] };
+            if (!names) return { allies: index(character) };
+            const out = [];
+            for (const name of names.slice(0, MAX_ASKED)) {
+                const file = path.join(dirOf(character), fileName(String(name)));
+                if (!existsSync(file)) continue;
+                try {
+                    out.push(JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")));
+                } catch {
+                    // a broken file: as if not there
+                }
+            }
+            return { allies: out };
         },
     };
 }

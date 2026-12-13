@@ -63,7 +63,7 @@ import { skipRule } from "./labyrinth-skip.js";
 import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, startLabyrinthLog } from "./labyrinth-log.js";
 import { startEnhancePlan } from "./enhance-plan-ui.js";
 import { guildCombatTrials } from "./guild-ui.js";
-import { allyByName, alliesList } from "./allies-ui.js";
+import { allyByName, allyIndexByName, alliesList, ensureAllies } from "./allies-ui.js";
 import { allyProfile, classLabel } from "./allies.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
@@ -1220,6 +1220,7 @@ async function doCalibrate(force = false) {
     if (!last) throw new Error("No combat trial of this week has finished yet to fit the team to.");
     const old = readCalibration();
     const target = { score: last.result.cleared + last.result.progress, seconds: last.result.seconds };
+    await ensureAllies((last.members || []).map((m) => m.name));
     const knownNow = (last.members || []).filter((m) => !m.me && m.name && allyByName(m.name)).length;
     if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear && old.known === knownNow) return old;
     await ensureReady();
@@ -1279,6 +1280,8 @@ async function doTrial(scope = "all") {
             // the old fit, or none
         }
     }
+    const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
+    await ensureAllies([...(picked.members || []).map((m) => m.name), tankName]);
     const party = trialParty(picked, size, cal);
     const run = runSettings();
     const settings = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
@@ -1292,13 +1295,13 @@ async function doTrial(scope = "all") {
 function partyLine(picked, size) {
     if (!picked) return "";
     const others = (picked.members || []).filter((m) => !m.me).slice(0, Math.max(0, size - 1));
-    const known = others.map((m) => (m.name ? allyByName(m.name) : null)).filter(Boolean);
+    const known = others.map((m) => (m.name ? allyIndexByName(m.name) : null)).filter((a) => a?.fights);
     const counts = {};
     for (const a of known) counts[classLabel(a)] = (counts[classLabel(a)] || 0) + 1;
     const kinds = Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ");
     const copies = size - 1 - known.length;
     const mates = chooseLoadout(state.character, ui.settings.trialMatesGear)?.name || "your loadout";
-    const unknown = others.filter((m) => !(m.name && allyByName(m.name))).map((m) => m.name).filter(Boolean);
+    const unknown = others.filter((m) => !(m.name && allyIndexByName(m.name)?.fights)).map((m) => m.name).filter(Boolean);
     return `<span title="${esc(unknown.length ? `Not in the 📚 library yet: ${unknown.join(", ")} – open their profile, or View Loadout in the trial's sign-ups, and they are kept.` : "Everyone signed up is in the 📚 library.")}">Party ${size}: you${known.length ? `, ${known.length} from 📚 (${esc(kinds)})` : ""}${copies > 0 ? `, ${copies} copies of ${esc(mates)}` : ""}</span>`;
 }
 

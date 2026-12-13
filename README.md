@@ -621,10 +621,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   in 62–80 s, healing 0.3–3k, against 0.66 % in 73 s and 2.3k healed.
 - **📚 Library of players** – every profile you open in the game (its levels, worn gear with +levels, abilities,
   house, achievements) and every trial sign-up's **View Loadout** (that loadout's gear, abilities and triggers) is
-  kept per name and sent to the Pi (`POST/GET /allies`, `data/allies/<character>.json`, up to 300), classed by its
-  weapon – magic, ranged, melee – and as support (heal abilities or healing gear), tank (a shield or bulwark, threat
-  abilities) or skilling (no combat weapon on); "📚 Saved: magic · support" shows in the game's window. The newest
-  sighting of each part wins (a profile's levels with a trial loadout's gear).
+  kept per name and sent to the Pi (`POST/GET /allies`: `data/allies/<character>/` – an index of name, class and
+  combat level, and a gzipped file a player of ~1–2 kB; up to 5 000), classed by its weapon – magic, ranged, melee –
+  and as support (heal abilities or healing gear), tank (a shield or bulwark, threat abilities) or skilling (two or
+  more of head, body, legs, feet are skilling gear – a weapon often stays on while skilling; such a profile isn't
+  used to fight, its trial loadout is); "📚 Saved: magic · support" shows in the game's window. The newest sighting
+  of each part wins (a profile's levels with a trial loadout's gear). A page reads the index; a player's whole
+  record is fetched when a trial party needs it.
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the

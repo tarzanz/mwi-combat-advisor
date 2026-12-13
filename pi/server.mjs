@@ -356,7 +356,8 @@ function serve() {
             }
             if (url.pathname === "/allies" && allies) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
-                return send(200, allies.get(url.searchParams.get("character")));
+                const names = url.searchParams.get("names");
+                return send(200, allies.get(url.searchParams.get("character"), names ? names.split(",").map((n) => n.trim()).filter(Boolean) : null));
             }
             if (url.pathname === "/fights" && fights) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });

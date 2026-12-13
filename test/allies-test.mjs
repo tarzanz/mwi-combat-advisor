@@ -40,8 +40,11 @@ const tank = allyFromLoadout({
 }, data, 2000);
 check("trial loadout: its gear, abilities and triggers; a sword and a buckler – melee · tank", tank.loadout.equipment.off_hand.enhancementLevel === 12 && tank.loadout.abilityTriggers["/abilities/provoke"].length === 1 && classLabel(tank) === "melee · tank" && tank.levels === undefined, classLabel(tank));
 check("a non-combat loadout or none: nothing kept", allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: false }, data) === null && allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: true, actionTypeHrid: "/action_types/foraging" }, data) === null);
-const skiller = allyFromProfile({ sharableCharacter: { name: "Picker" }, characterSkills: skills({ foraging: 100 }), wearableItemMap: wear({ foraging_tool: ["/items/cheese_sword", 0] }), equippedAbilities: [] }, data);
-check("no combat weapon on: skilling", classLabel(skiller) === "skilling", classLabel(skiller));
+// Skilling gear is told by the armour: a weapon often stays on (2026-12-13: "man kan ju ha vapen på sig när man kör skilling").
+const skillingArmour = Object.values(data.itemDetailMap).filter((i) => ["head", "body", "legs", "feet"].includes(i.equipmentDetail?.type?.split("/").pop()) && Object.values(i.equipmentDetail.noncombatStats || {}).some((v) => v > 0) && !Object.values(i.equipmentDetail.combatStats || {}).some((v) => v > 0));
+const piece = (slot) => skillingArmour.find((i) => i.equipmentDetail.type.endsWith("/" + slot))?.hrid;
+const skiller = allyFromProfile({ sharableCharacter: { name: "Picker" }, characterSkills: skills({ foraging: 100, magic: 50 }), wearableItemMap: wear({ main_hand: ["/items/birch_water_staff", 0], body: [piece("body"), 0], legs: [piece("legs"), 0] }), equippedAbilities: [] }, data);
+check("skilling armour with a staff on: magic · skilling, and not used as a fighter", classLabel(skiller) === "magic · skilling" && allyProfile(skiller, { levels: {}, equipment: {}, abilities: [] }) === null, classLabel(skiller) + " " + piece("body") + " " + piece("legs"));
 
 // The same player seen twice: the profile's levels and the loadout's gear together.
 const tankProfile = allyFromProfile({ sharableCharacter: { name: "Tanky" }, characterSkills: skills({ stamina: 90, defense: 95, melee: 85 }), wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 1] }), equippedAbilities: [] }, data, 3000);
@@ -59,7 +62,11 @@ const store = openAlliesStore(dir);
 store.add("713560", [healer, tank]);
 store.add("713560", [{ ...tank, at: 1500, levels: { stamina: 1 } }]); // older: not taken
 const back = store.get("713560").allies;
-check("store: a record a name, the newer kept, newest first", back.length === 2 && back[0].name === "Tanky" && !back[0].levels, JSON.stringify(back.map((a) => [a.name, a.at])));
+check("store: an index – a line a name, the newer kept, newest first, no gear in it", back.length === 2 && back[0].name === "Tanky" && back[0].class.roles.includes("tank") && back[0].loadout === true && !back[0].equipment && !("levels" in back[0]), JSON.stringify(back));
+const full = store.get("713560", ["Tanky", "Nobody"]).allies;
+check("store: whole records by name, the newer one", full.length === 1 && full[0].loadout.equipment.off_hand.enhancementLevel === 12 && full[0].levels === undefined, JSON.stringify(full).slice(0, 200));
+const sizeOf = (a) => Buffer.byteLength(readFileSync(path.join(dir, "allies", "713560", Buffer.from(a, "utf8").toString("hex") + ".json.gz")));
+check("store: a player is a small gzipped file", sizeOf("Tanky") < 2000 && sizeOf("Healy") < 2000, `${sizeOf("Tanky")} / ${sizeOf("Healy")} bytes`);
 check("store: bad character refused", !store.add("../x", []).ok && store.get("../x").allies.length === 0);
 
 console.log(failures ? `${failures} FAILED` : "allies: all passed");

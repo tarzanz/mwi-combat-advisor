@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.130.0
+// @version      0.130.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.130.0" : "dev";
+  var VERSION = true ? "0.130.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16204,7 +16204,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var COMBAT_SKILLS2 = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
   var SUPPORT_ABILITIES = /* @__PURE__ */ new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
   var TANK_ABILITIES = /* @__PURE__ */ new Set(["/abilities/provoke", "/abilities/taunt", "/abilities/toughness", "/abilities/invincible", "/abilities/guardian_aura"]);
-  var ALLIES_KEPT = 300;
+  var ARMOUR = ["head", "body", "legs", "feet"];
   var slotOf = (location2) => String(location2 || "").split("/").pop();
   function equipmentOf(wearableItemMap) {
     const out = {};
@@ -16275,14 +16275,20 @@ i.mwia-history-bid { background: #7ee2b0; }
     const pick3 = (key3) => fresh[key3] !== void 0 && fresh[key3] !== null ? fresh[key3] : old[key3];
     return classify({ ...old, ...fresh, at: Math.max(old.at || 0, fresh.at || 0), levels: pick3("levels"), worn: pick3("worn"), loadout: pick3("loadout"), house: pick3("house"), achievements: pick3("achievements"), guildBuffs: pick3("guildBuffs") }, data);
   }
-  function mergeAllies(list, fresh, data) {
-    const byName = new Map((list || []).map((a) => [a.name, a]));
-    for (const a of fresh || []) if (a?.name) byName.set(a.name, mergeAlly(byName.get(a.name), a, data));
-    return [...byName.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, ALLIES_KEPT);
+  var fightingSet = (ally) => ally?.loadout || (ally?.worn && !ally.wornSkilling ? ally.worn : null);
+  var skillingPiece = (item) => {
+    const detail = item?.equipmentDetail;
+    if (!detail) return false;
+    const combat = Object.values(detail.combatStats || {}).some((v) => typeof v === "number" && v > 0);
+    const skilling = Object.values(detail.noncombatStats || {}).some((v) => typeof v === "number" && v > 0);
+    return skilling && !combat;
+  };
+  function wearsSkilling(equipment, data) {
+    return ARMOUR.filter((slot) => equipment?.[slot] && skillingPiece(data?.itemDetailMap?.[equipment[slot].hrid])).length >= 2;
   }
-  var fightingSet = (ally) => ally?.loadout || ally?.worn || null;
   function classify(ally, data) {
-    const set = fightingSet(ally);
+    ally = { ...ally, wornSkilling: !!ally.worn && wearsSkilling(ally.worn.equipment, data) };
+    const set = fightingSet(ally) || ally.worn;
     const items = data?.itemDetailMap || {};
     const eq = set?.equipment || {};
     const weapon = eq.main_hand || eq.two_hand || null;
@@ -16295,7 +16301,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const offHand = eq.off_hand ? items[eq.off_hand.hrid] : null;
     const shield = /shield|buckler|bulwark/i.test(offHand?.name || "") || /bulwark/i.test(items[eq.two_hand?.hrid]?.name || "");
     if (shield || abilities.some((h3) => TANK_ABILITIES.has(h3))) roles.push("tank");
-    if (set && !weapon) roles.push("skilling");
+    if (ally.wornSkilling && !ally.loadout) roles.push("skilling");
     const level = ally.levels ? combatLevel({ stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1, ...ally.levels }) : null;
     return { ...ally, class: { style, roles }, combatLevel: level === null ? null : Math.floor(level) };
   }
@@ -16321,29 +16327,49 @@ i.mwia-history-bid { background: #7ee2b0; }
     p2.name = ally.name;
     return p2;
   }
+  function allyIndex(ally) {
+    return { name: ally.name, at: ally.at, class: ally.class, combatLevel: ally.combatLevel ?? null, loadout: !!ally.loadout, fights: !!fightingSet(ally) };
+  }
 
   // src/allies-ui.js
   var LOCAL_KEY = "mwia-allies";
   var LOCAL_KEPT = 30;
-  var A = { list: [], pending: [], loaded: false, last: null, sending: null };
+  var A = { index: /* @__PURE__ */ new Map(), full: /* @__PURE__ */ new Map(), pending: [], loaded: false, last: null, sending: null };
   var characterId3 = () => state.character?.character?.id ?? null;
-  var alliesList = () => A.list;
-  var allyByName = (name) => A.list.find((a) => a.name === name) || null;
+  var alliesList = () => [...A.index.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+  var allyIndexByName = (name) => A.index.get(name) || null;
+  var allyByName = (name) => A.full.get(name) || null;
   function keepLocal() {
     if (piConfig()) return;
     try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(A.list.slice(0, LOCAL_KEPT)));
+      localStorage.setItem(LOCAL_KEY, JSON.stringify([...A.full.values()].sort((a, b) => b.at - a.at).slice(0, LOCAL_KEPT)));
     } catch {
     }
   }
   function note2(ally) {
     if (!ally) return;
-    A.list = mergeAllies(A.list, [ally], getClientData());
-    const merged = allyByName(ally.name);
+    const merged = mergeAlly(A.full.get(ally.name), ally, getClientData());
+    A.full.set(ally.name, merged);
+    A.index.set(ally.name, allyIndex(merged));
     A.pending = [...A.pending.filter((a) => a.name !== ally.name), merged];
     A.last = { name: ally.name, at: Date.now() };
     keepLocal();
     send();
+  }
+  async function ensureAllies(names2) {
+    const config = piConfig();
+    const missing = [...new Set(names2.filter((n8) => n8 && A.index.has(n8) && !A.full.has(n8)))];
+    if (!config || !piStatus().allies || !missing.length || characterId3() === null) return;
+    for (let i = 0; i < missing.length; i += 50) {
+      const batch = missing.slice(i, i + 50);
+      try {
+        const response = await fetch(`${config.url}/allies?character=${encodeURIComponent(String(characterId3()))}&names=${batch.map(encodeURIComponent).join(",")}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(3e4) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        for (const a of (await response.json()).allies || []) if (a?.name) A.full.set(a.name, mergeAlly(a, A.full.get(a.name), getClientData()));
+      } catch (error) {
+        console.warn("[MWI Advisor] allies from the Pi", error);
+      }
+    }
   }
   function onMessage4(raw) {
     const type = /^\{"type":"(profile_shared|loadout_shared)"/.exec(raw.slice(0, 40))?.[1];
@@ -16374,7 +16400,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const config = piConfig();
     if (!config) {
       try {
-        A.list = mergeAllies(JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"), A.list, getClientData());
+        for (const a of JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]")) {
+          if (!a?.name || A.full.has(a.name)) continue;
+          A.full.set(a.name, a);
+          A.index.set(a.name, allyIndex(a));
+        }
       } catch {
       }
       A.loaded = true;
@@ -16385,8 +16415,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     try {
       const response = await fetch(`${config.url}/allies?character=${encodeURIComponent(String(characterId3()))}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(3e4) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const answer = await response.json();
-      A.list = mergeAllies(answer.allies || [], A.list, getClientData());
+      for (const entry of (await response.json()).allies || []) {
+        const here = A.index.get(entry.name);
+        if (!here || (here.at || 0) < (entry.at || 0)) {
+          A.index.set(entry.name, entry);
+          if (here) A.full.delete(entry.name);
+        }
+      }
     } catch (error) {
       A.loaded = false;
       console.warn("[MWI Advisor] allies from the Pi", error);
@@ -16397,7 +16432,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const header = [...document.querySelectorAll('[class*="SharableProfile_header"]')].find((h3) => h3.textContent.includes(A.last.name));
     if (!header) return;
     const ally = allyByName(A.last.name);
-    const text = `\u{1F4DA} Saved: ${classLabel(ally)}${ally?.combatLevel ? ` \xB7 combat ${ally.combatLevel}` : ""}`;
+    const text = `\u{1F4DA} Saved: ${classLabel(ally)}${ally?.combatLevel ? ` \xB7 combat ${ally.combatLevel}` : ""}${ally?.wornSkilling && !ally.loadout ? " (in skilling gear \u2013 View Loadout in a trial's sign-ups gives their fighting set)" : ""}`;
     let line = header.parentElement.querySelector(":scope > .mwia-ally-saved");
     if (!line) {
       line = document.createElement("div");
@@ -20955,6 +20990,7 @@ ${triggerWindowReport()}`, false);
     if (!last) throw new Error("No combat trial of this week has finished yet to fit the team to.");
     const old = readCalibration();
     const target = { score: last.result.cleared + last.result.progress, seconds: last.result.seconds };
+    await ensureAllies((last.members || []).map((m2) => m2.name));
     const knownNow = (last.members || []).filter((m2) => !m2.me && m2.name && allyByName(m2.name)).length;
     if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear && old.known === knownNow) return old;
     await ensureReady();
@@ -21011,6 +21047,8 @@ ${triggerWindowReport()}`, false);
       } catch {
       }
     }
+    const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
+    await ensureAllies([...(picked.members || []).map((m2) => m2.name), tankName]);
     const party = trialParty(picked, size, cal);
     const run = runSettings();
     const settings2 = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
@@ -21022,13 +21060,13 @@ ${triggerWindowReport()}`, false);
   function partyLine(picked, size) {
     if (!picked) return "";
     const others = (picked.members || []).filter((m2) => !m2.me).slice(0, Math.max(0, size - 1));
-    const known = others.map((m2) => m2.name ? allyByName(m2.name) : null).filter(Boolean);
+    const known = others.map((m2) => m2.name ? allyIndexByName(m2.name) : null).filter((a) => a?.fights);
     const counts2 = {};
     for (const a of known) counts2[classLabel(a)] = (counts2[classLabel(a)] || 0) + 1;
     const kinds = Object.entries(counts2).map(([k, n8]) => `${n8} ${k}`).join(", ");
     const copies = size - 1 - known.length;
     const mates = chooseLoadout(state.character, ui.settings.trialMatesGear)?.name || "your loadout";
-    const unknown = others.filter((m2) => !(m2.name && allyByName(m2.name))).map((m2) => m2.name).filter(Boolean);
+    const unknown = others.filter((m2) => !(m2.name && allyIndexByName(m2.name)?.fights)).map((m2) => m2.name).filter(Boolean);
     return `<span title="${esc(unknown.length ? `Not in the \u{1F4DA} library yet: ${unknown.join(", ")} \u2013 open their profile, or View Loadout in the trial's sign-ups, and they are kept.` : "Everyone signed up is in the \u{1F4DA} library.")}">Party ${size}: you${known.length ? `, ${known.length} from \u{1F4DA} (${esc(kinds)})` : ""}${copies > 0 ? `, ${copies} copies of ${esc(mates)}` : ""}</span>`;
   }
   function renderTrialHealer() {
@@ -21471,7 +21509,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.130.0" : "dev";
+  var VERSION4 = true ? "0.130.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
