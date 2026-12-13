@@ -146,7 +146,7 @@ export function liveEstimate(samples, members, secondsLeft, participants = membe
 // bid, else the vendor price). Equipment converts at its base: +0 only.
 // prices: { ask(hrid), sell(hrid), make?(hrid) }; held: Map hrid -> count.
 // Returns { credit: { get: [{ hrid, route "buy"|"make", perCredit, buyPerCredit, make }], held: [..] } }.
-export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = 3) {
+export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = Infinity) {
     const out = {};
     for (const item of Object.values(itemDetailMap)) {
         for (const c of item.guildCreditConversions || []) {
@@ -183,23 +183,70 @@ export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = 
     return out;
 }
 
-// What the next level of each shrine buff costs you: its tokens, and its credits at the cheapest rate
-// less the credits you hold. buffs: guildBuffDetailMap; mine: { hrid: level }; shrines: { shrineHrid: level }.
-export function nextBuffCosts(buffs, mine, shrines, cheapest, heldCredits = new Map()) {
+// Items come whole: an Advanced Defense Charm gives 1 600 red credits, so 200 red credits that way cost
+// a whole charm. The cheapest way to n credits of a colour: one item, or a bulk item for most of it and
+// another for the rest. ways: cheapestCredits' get list. Returns { coins, credits (got), parts: [{ way,
+// units, credits, coins }] } or null.
+export function cheapestFor(ways, n) {
+    if (!(n > 0)) return { coins: 0, credits: 0, parts: [] };
+    const unitCost = (w) => (w.perCredit * w.creditCount) / w.itemCount;
+    const part = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: batches * w.itemCount * unitCost(w) });
+    let best = null;
+    const consider = (parts) => {
+        const coins = parts.reduce((a, p) => a + p.coins, 0);
+        if (!best || coins < best.coins) best = { coins, credits: parts.reduce((a, p) => a + p.credits, 0), parts: parts.filter((p) => p.units > 0) };
+    };
+    for (const a of ways) {
+        consider([part(a, Math.ceil(n / a.creditCount))]);
+        const bulk = Math.floor(n / a.creditCount);
+        const rest = n - bulk * a.creditCount;
+        if (bulk > 0 && rest > 0) for (const b of ways) if (b !== a) consider([part(a, bulk), part(b, Math.ceil(rest / b.creditCount))]);
+    }
+    return best;
+}
+
+// The credits and tokens for raising buffs to target levels, together (a colour's credits pooled
+// across them, so a bulk item's spare credits count): targets { buffHrid: level }; mine { hrid: level };
+// held: Map hrid -> count (credits and the guild token). Returns { tokens, tokensHeld, colours: [{ hrid,
+// need, have, missing, plan }], coins, levels: [{ hrid, from, to }] }.
+export const GUILD_TOKEN = "/items/guild_token";
+export function planBuffs(targets, buffs, mine, cheapest, held = new Map()) {
+    const need = new Map();
+    let tokens = 0;
+    const levels = [];
+    for (const [hrid, to] of Object.entries(targets)) {
+        const buff = buffs[hrid];
+        const from = mine[hrid] || 0;
+        if (!buff || !(to > from)) continue;
+        levels.push({ hrid, from, to });
+        for (let level = from + 1; level <= to; level++) {
+            const cost = buff.levelCosts?.[String(level)];
+            if (!cost) continue;
+            tokens += cost.guildTokenCost || 0;
+            for (const c of cost.creditCosts || []) need.set(c.itemHrid, (need.get(c.itemHrid) || 0) + c.count);
+        }
+    }
+    let coins = 0;
+    const colours = [...need].map(([hrid, count]) => {
+        const have = held.get(hrid) || 0;
+        const missing = Math.max(0, count - have);
+        const plan = missing > 0 ? cheapestFor(cheapest[hrid]?.get || [], missing) : { coins: 0, credits: 0, parts: [] };
+        if (plan) coins += plan.coins;
+        return { hrid, need: count, have, missing, plan };
+    });
+    return { tokens, tokensHeld: held.get(GUILD_TOKEN) || 0, colours, coins, levels };
+}
+
+// The next level of each shrine buff your guild's shrines allow, and what it costs you on its own.
+// buffs: guildBuffDetailMap; mine: { hrid: level }; shrines: { shrineHrid: level }.
+export function nextBuffCosts(buffs, mine, shrines, cheapest, held = new Map()) {
     const out = [];
     for (const buff of Object.values(buffs)) {
         const level = mine[buff.hrid] || 0;
         const cap = shrines[buff.shrineHrid] || 0;
-        const cost = buff.levelCosts?.[String(level + 1)];
-        if (!cost || level >= cap) continue;
-        let coins = 0;
-        const credits = (cost.creditCosts || []).map((c) => {
-            const missing = Math.max(0, c.count - (heldCredits.get(c.itemHrid) || 0));
-            const rate = cheapest[c.itemHrid]?.get?.[0]?.perCredit ?? null;
-            if (rate !== null) coins += missing * rate;
-            return { ...c, missing, rate };
-        });
-        out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, tokens: cost.guildTokenCost || 0, credits, coins });
+        if (!buff.levelCosts?.[String(level + 1)] || level >= cap) continue;
+        const plan = planBuffs({ [buff.hrid]: level + 1 }, buffs, mine, cheapest, held);
+        out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, cap, tokens: plan.tokens, credits: plan.colours.map((c) => ({ itemHrid: c.hrid, count: c.need, missing: c.missing, plan: c.plan })), coins: plan.coins });
     }
     return out.sort((a, b) => a.coins - b.coins);
 }

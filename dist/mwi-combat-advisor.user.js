@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.126.0
+// @version      0.127.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.126.0" : "dev";
+  var VERSION = true ? "0.127.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -20241,7 +20241,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.126.0" : "dev";
+  var VERSION4 = true ? "0.127.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22019,7 +22019,7 @@ ${triggerWindowReport()}`, false);
     const run = secondsLeft2 > 0 ? runTrial(scaled, { seconds: secondsLeft2, tier: last.tier, work: last.work, participants }) : null;
     return { tier: last.tier, progress: last.work / tierWork(last.tier, participants), pace, eta, end: run };
   }
-  function cheapestCredits(itemDetailMap, prices3, held2 = /* @__PURE__ */ new Map(), keep4 = 3) {
+  function cheapestCredits(itemDetailMap, prices3, held2 = /* @__PURE__ */ new Map(), keep4 = Infinity) {
     var _a;
     const out = {};
     for (const item of Object.values(itemDetailMap)) {
@@ -22056,21 +22056,60 @@ ${triggerWindowReport()}`, false);
     }
     return out;
   }
-  function nextBuffCosts(buffs, mine2, shrines, cheapest, heldCredits = /* @__PURE__ */ new Map()) {
+  function cheapestFor(ways, n8) {
+    if (!(n8 > 0)) return { coins: 0, credits: 0, parts: [] };
+    const unitCost = (w) => w.perCredit * w.creditCount / w.itemCount;
+    const part2 = (w, batches) => ({ way: w, units: batches * w.itemCount, credits: batches * w.creditCount, coins: batches * w.itemCount * unitCost(w) });
+    let best = null;
+    const consider = (parts) => {
+      const coins13 = parts.reduce((a, p2) => a + p2.coins, 0);
+      if (!best || coins13 < best.coins) best = { coins: coins13, credits: parts.reduce((a, p2) => a + p2.credits, 0), parts: parts.filter((p2) => p2.units > 0) };
+    };
+    for (const a of ways) {
+      consider([part2(a, Math.ceil(n8 / a.creditCount))]);
+      const bulk = Math.floor(n8 / a.creditCount);
+      const rest = n8 - bulk * a.creditCount;
+      if (bulk > 0 && rest > 0) {
+        for (const b of ways) if (b !== a) consider([part2(a, bulk), part2(b, Math.ceil(rest / b.creditCount))]);
+      }
+    }
+    return best;
+  }
+  var GUILD_TOKEN = "/items/guild_token";
+  function planBuffs(targets, buffs, mine2, cheapest, held2 = /* @__PURE__ */ new Map()) {
+    const need = /* @__PURE__ */ new Map();
+    let tokens = 0;
+    const levels2 = [];
+    for (const [hrid, to] of Object.entries(targets)) {
+      const buff = buffs[hrid];
+      const from = mine2[hrid] || 0;
+      if (!buff || !(to > from)) continue;
+      levels2.push({ hrid, from, to });
+      for (let level = from + 1; level <= to; level++) {
+        const cost = buff.levelCosts?.[String(level)];
+        if (!cost) continue;
+        tokens += cost.guildTokenCost || 0;
+        for (const c4 of cost.creditCosts || []) need.set(c4.itemHrid, (need.get(c4.itemHrid) || 0) + c4.count);
+      }
+    }
+    let coins13 = 0;
+    const colours = [...need].map(([hrid, count4]) => {
+      const have6 = held2.get(hrid) || 0;
+      const missing = Math.max(0, count4 - have6);
+      const plan2 = missing > 0 ? cheapestFor(cheapest[hrid]?.get || [], missing) : { coins: 0, credits: 0, parts: [] };
+      if (plan2) coins13 += plan2.coins;
+      return { hrid, need: count4, have: have6, missing, plan: plan2 };
+    });
+    return { tokens, tokensHeld: held2.get(GUILD_TOKEN) || 0, colours, coins: coins13, levels: levels2 };
+  }
+  function nextBuffCosts(buffs, mine2, shrines, cheapest, held2 = /* @__PURE__ */ new Map()) {
     const out = [];
     for (const buff of Object.values(buffs)) {
       const level = mine2[buff.hrid] || 0;
       const cap7 = shrines[buff.shrineHrid] || 0;
-      const cost = buff.levelCosts?.[String(level + 1)];
-      if (!cost || level >= cap7) continue;
-      let coins13 = 0;
-      const credits2 = (cost.creditCosts || []).map((c4) => {
-        const missing = Math.max(0, c4.count - (heldCredits.get(c4.itemHrid) || 0));
-        const rate3 = cheapest[c4.itemHrid]?.get?.[0]?.perCredit ?? null;
-        if (rate3 !== null) coins13 += missing * rate3;
-        return { ...c4, missing, rate: rate3 };
-      });
-      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, tokens: cost.guildTokenCost || 0, credits: credits2, coins: coins13 });
+      if (!buff.levelCosts?.[String(level + 1)] || level >= cap7) continue;
+      const plan2 = planBuffs({ [buff.hrid]: level + 1 }, buffs, mine2, cheapest, held2);
+      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, cap: cap7, tokens: plan2.tokens, credits: plan2.colours.map((c4) => ({ itemHrid: c4.hrid, count: c4.need, missing: c4.missing, plan: c4.plan })), coins: plan2.coins });
     }
     return out.sort((a, b) => a.coins - b.coins);
   }
@@ -22236,25 +22275,54 @@ ${triggerWindowReport()}`, false);
     G.credits = { key: key3, at: Date.now(), cheap, next, need, held: held2, data };
     return G.credits;
   }
-  function wayHtml(o2, colour, need) {
-    const count4 = o2.itemCount * Math.max(1, Math.ceil((need.get(colour) || o2.creditCount) / o2.creditCount));
-    const make = o2.route === "make" ? ` <button class="mwia-guild-make" data-hrid="${esc(o2.hrid)}" data-count="${count4}" title="Cheaper made than bought (${o2.buyPerCredit === null ? "not for sale" : `buy ${shortCoins(o2.buyPerCredit)}`}): into the \u{1F528} Make tab" style="font-size:11px;padding:0 4px">\u{1F528} Make</button>` : "";
-    return `<b>${esc(itemName(o2.hrid))}</b> ${shortCoins(o2.perCredit)}${make}`;
-  }
   var shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
-  function creditsHtml() {
-    const c4 = credits();
-    if (!c4) return "";
-    const rows = COLOURS.filter((h3) => c4.cheap[h3]?.get[0]).map((h3) => `<div>${shortName(h3)}: ${wayHtml(c4.cheap[h3].get[0], h3, c4.need)}</div>`).join("");
-    const buffs = c4.next.map((b) => {
-      const name = (c4.data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop()).replace("Shrine of ", "");
-      return `<div>${esc(name)} ${b.isCombat ? "combat" : "skilling"} Lv.${b.level}: ${b.tokens} tokens${b.coins > 0 ? ` + \u2248${shortCoins(b.coins)}` : ""}</div>`;
-    }).join("");
-    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit: bought at the ask, or \u{1F528} made by you (materials, teas and your time, as the \u{1F528} Make tab counts) when that is cheaper. Equipment converts at +0.">\u{1F4B1} <b>Cheapest credits</b></summary>
-      ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
+  var shrineName = (data, hrid) => data?.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+  var EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:30em;text-align:center;line-height:1.5";
+  var BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin:2px 4px;cursor:pointer;color:#fff;background:#3f8a5a";
+  var LINK = "font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px";
+  var INPUT = "font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px";
+  function partsActions(parts, held2) {
+    const buy = [];
+    const make = [];
+    for (const p2 of parts) {
+      if (p2.way.route === "make") make.push({ hrid: p2.way.hrid, count: p2.units });
+      else {
+        const quantity = Math.max(0, p2.units - (held2.get(p2.way.hrid) || 0));
+        if (quantity) buy.push({ hrid: p2.way.hrid, quantity });
+      }
+    }
+    return { buy, make };
   }
-  var EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:28em;text-align:center;line-height:1.5";
-  var BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin-left:6px;cursor:pointer;color:#fff;background:#3f8a5a";
+  var partsText = (parts) => parts.map((p2) => `${p2.units.toLocaleString("en-US")} ${itemName(p2.way.hrid)}`).join(" + ");
+  function actionButtons2(act2, plan2, held2) {
+    if (!plan2?.parts?.length) return "";
+    const { buy, make } = partsActions(plan2.parts, held2);
+    const cost = shortCoins(plan2.coins);
+    const out = [];
+    const list = (rows) => rows.map((r2) => `${r2.n.toLocaleString("en-US")} ${itemName(r2.hrid)}`).join(" + ");
+    const label3 = (rows, noun) => rows.length === 1 ? list(rows) : `${rows.length} ${noun}`;
+    const buys = buy.map((b) => ({ hrid: b.hrid, n: b.quantity }));
+    const makes = make.map((m2) => ({ hrid: m2.hrid, n: m2.count }));
+    if (buys.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="buy" title="${esc(list(buys))}" style="${BTN}">\u{1F6D2} ${esc(label3(buys, "items"))}${make.length ? "" : ` \xB7 ${cost}`}</button>`);
+    if (makes.length) out.push(`<button class="mwia-gx-act" data-act="${act2}" data-kind="make" title="${esc(list(makes))}" style="${BTN};background:#5a5a8a">\u{1F528} Plan ${esc(label3(makes, "items"))}</button>`);
+    if (!out.length) return `<span style="opacity:.8">\u2713 You have the items</span>`;
+    return out.join("");
+  }
+  async function runActions(button3, plan2, held2) {
+    const { buy, make } = partsActions(plan2.parts, held2);
+    if (button3.dataset.kind === "make") {
+      for (const m2 of make) planMake(m2.hrid, m2.count);
+      return;
+    }
+    const label3 = button3.textContent;
+    try {
+      const outcome = await addToCart(G.win, buy);
+      button3.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
+    } catch {
+      button3.textContent = "Couldn't add it";
+    }
+    setTimeout(() => button3.textContent = label3, 2500);
+  }
   function exchangeColour(content) {
     for (let node = content, up = 0; node && up < 6; node = node.parentElement, up++) {
       const named = COLOURS.filter((h3) => node.textContent.includes(itemName(h3)));
@@ -22263,34 +22331,26 @@ ${triggerWindowReport()}`, false);
     }
     return null;
   }
-  function exchangeWays(colour) {
+  function exchangeState(colour) {
     const c4 = credits();
     const ways = c4?.cheap[colour]?.get || [];
     const ex2 = G.ex || (G.ex = {});
-    if (ex2.colour !== colour) Object.assign(ex2, { colour, pick: 0, credits: c4?.need.get(colour) || (ways[0] ? ways[0].creditCount * 10 : 100) });
-    return { c: c4, ways, ex: ex2, way: ways[Math.min(ex2.pick, ways.length - 1)] };
+    if (ex2.colour !== colour) Object.assign(ex2, { colour, pick: null, credits: c4?.need.get(colour) || 100 });
+    const n8 = Math.max(1, ex2.credits);
+    const picked = ex2.pick ? ways.find((w) => w.hrid === ex2.pick) : null;
+    const plan2 = picked ? cheapestFor([picked], n8) : cheapestFor(ways, n8);
+    const singles = ways.map((w) => ({ way: w, plan: cheapestFor([w], n8) })).sort((a, b) => a.plan.coins - b.plan.coins);
+    return { c: c4, ways, ex: ex2, n: n8, plan: plan2, singles };
   }
-  function exchangePlan(way, credits2, held2) {
-    const units = Math.ceil(Math.max(1, credits2) / way.creditCount) * way.itemCount;
-    const have6 = held2.get(way.hrid) || 0;
-    const unitCost = way.perCredit * way.creditCount / way.itemCount;
-    const toGet = way.route === "make" ? units : Math.max(0, units - have6);
-    return { units, have: have6, toGet, coins: toGet * unitCost };
-  }
-  function exchangeLabel(way, plan2) {
-    if (way.route === "make") return `\u{1F528} Plan ${plan2.units.toLocaleString("en-US")} ${itemName(way.hrid)}`;
-    if (!plan2.toGet) return `\u2713 You have the ${plan2.units.toLocaleString("en-US")}`;
-    return `\u{1F6D2} ${plan2.toGet.toLocaleString("en-US")} ${itemName(way.hrid)} \xB7 ${shortCoins(plan2.coins)}`;
-  }
-  function exchangeBox(content, colour) {
-    const { c: c4, ways, ex: ex2, way } = exchangeWays(colour);
-    if (!way) return null;
-    const plan2 = exchangePlan(way, ex2.credits, c4.held);
-    const others = ways.map((o2, i) => i === ex2.pick ? "" : `<button class="mwia-gx-pick" data-pick="${i}" style="font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px">${esc(itemName(o2.hrid))} ${shortCoins(o2.perCredit)}${o2.route === "make" ? " \u{1F528}" : ""}</button>`).filter(Boolean).join("");
-    const how = way.route === "make" ? ` <span title="Cheaper made than bought${way.buyPerCredit === null ? " (not for sale)" : ` (${shortCoins(way.buyPerCredit)} bought)`}: materials, teas and your time, as the \u{1F528} Make tab counts">\u{1F528}</span>` : "";
-    return `<div><span style="opacity:.75">${ex2.pick ? "Picked" : "Cheapest"}:</span> <b>${esc(itemName(way.hrid))}</b>${how} \xB7 ${shortCoins(way.perCredit)} a credit${plan2.have ? ` <span style="opacity:.75">(you have ${plan2.have.toLocaleString("en-US")})</span>` : ""}</div>
-      <div style="margin-top:4px"><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${ex2.credits}" style="font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px"> credits<button class="mwia-gx-go" style="${BTN}">${esc(exchangeLabel(way, plan2))}</button></div>
-      ${others ? `<div style="opacity:.75;margin-top:2px">or ${others}</div>` : ""}`;
+  function exchangeBox(colour) {
+    const { c: c4, ex: ex2, n: n8, plan: plan2, singles } = exchangeState(colour);
+    if (!plan2?.parts?.length) return null;
+    const spare = plan2.credits - n8;
+    const others = singles.filter((s4) => !(plan2.parts.length === 1 && s4.way.hrid === plan2.parts[0].way.hrid)).slice(0, 2).map((s4) => `<button class="mwia-gx-pick" data-pick="${esc(s4.way.hrid)}" style="${LINK}">${esc(itemName(s4.way.hrid))} ${shortCoins(s4.plan.coins)}</button>`).join("");
+    const back = ex2.pick ? `<button class="mwia-gx-pick" data-pick="" style="${LINK}">cheapest</button>` : "";
+    return `<div><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${n8}" style="${INPUT}"><span class="mwia-gx-what"> credits: <b>${esc(partsText(plan2.parts))}</b> \xB7 ${shortCoins(plan2.coins)}${spare > 0 ? ` <span style="opacity:.7">(+${spare.toLocaleString("en-US")} spare)</span>` : ""}</span></div>
+      <div class="mwia-gx-buttons">${actionButtons2("exchange", plan2, c4.held)}</div>
+      <div class="mwia-gx-others" style="opacity:.75">${others || back ? `or ${others}${back}` : ""}</div>`;
   }
   function markExchange(content) {
     const colour = exchangeColour(content);
@@ -22303,49 +22363,124 @@ ${triggerWindowReport()}`, false);
       box.style.cssText = EX_STYLE;
       anchor.insertAdjacentElement("afterend", box);
     }
-    const key3 = [colour, G.ex?.pick, G.credits?.at].join("|");
+    const key3 = [colour, G.ex?.colour === colour ? G.ex.pick : "", G.ex?.colour === colour ? G.ex.credits : "", G.credits?.at].join("|");
     const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
     if (box.dataset.key === key3 || typing) return;
-    const html = exchangeBox(content, colour);
+    const html = exchangeBox(colour);
     if (!html) return box.remove();
     box.innerHTML = html;
-    box.dataset.key = [colour, G.ex.pick, G.credits?.at].join("|");
+    box.dataset.key = [colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
   }
-  function onExchangeInput(event) {
+  function buffOfWindow(costs) {
+    const c4 = credits();
+    for (let node = costs, up = 0; node && up < 6; node = node.parentElement, up++) {
+      const text = node.textContent;
+      const buffs = Object.values(c4?.data.guildBuffDetailMap || {});
+      const shrines = [...new Set(buffs.map((b) => b.shrineHrid))].filter((h3) => text.includes(shrineName(c4.data, h3)));
+      if (!shrines.length) continue;
+      if (shrines.length > 1) return null;
+      const combat = text.includes("Combat");
+      if (combat === text.includes("Skilling")) continue;
+      return buffs.find((b) => b.shrineHrid === shrines[0] && !!b.isCombat === combat) || null;
+    }
+    return null;
+  }
+  function buffWindowPlan(buff) {
+    const c4 = credits();
+    const level = (G.buffs?.[buff.hrid]?.level || 0) + 1;
+    return planBuffs({ [buff.hrid]: level }, c4.data.guildBuffDetailMap, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), c4.cheap, c4.held);
+  }
+  function markBuffWindow(costs) {
+    const buff = buffOfWindow(costs);
+    let box = costs.parentElement?.querySelector(":scope > .mwia-guild-buff");
+    if (!buff || !credits()) return box?.remove();
+    const plan2 = buffWindowPlan(buff);
+    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
+    const html = parts.length ? `<div>Credits you lack: <b>\u2248${shortCoins(plan2.coins)}</b> <span style="opacity:.7">(${esc(partsText(parts))})</span></div><div>${actionButtons2("buff", { parts, coins: plan2.coins }, credits().held)}</div>` : `<div style="opacity:.8">\u2713 You have the credits</div>`;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-guild-buff";
+      box.style.cssText = EX_STYLE;
+      costs.insertAdjacentElement("afterend", box);
+    }
+    if (G.html.get(box) !== html) {
+      box.innerHTML = html;
+      box.dataset.buff = buff.hrid;
+      G.html.set(box, html);
+    }
+  }
+  function plannerState() {
+    const c4 = credits();
+    const mine2 = Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0]));
+    const rows = Object.values(c4.data.guildBuffDetailMap || {}).map((b) => ({ buff: b, now: mine2[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) })).filter((r2) => r2.cap > r2.now);
+    const targets = G.targets || (G.targets = {});
+    for (const r2 of rows) targets[r2.buff.hrid] = Math.max(r2.now, Math.min(r2.cap, targets[r2.buff.hrid] ?? r2.now));
+    const plan2 = planBuffs(targets, c4.data.guildBuffDetailMap, mine2, c4.cheap, c4.held);
+    return { c: c4, rows, targets, plan: plan2 };
+  }
+  function plannerHtml() {
+    const c4 = credits();
+    if (!c4) return "";
+    const { rows, targets, plan: plan2 } = plannerState();
+    if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
+    const name = (b) => `${(c4.data.guildShrineDetailMap?.[b.shrineHrid]?.name || cap1(b.shrineHrid.split("/").pop())).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
+    const step2 = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "\u2212"}</button>`;
+    const lines = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets[r2.buff.hrid] < r2.cap)}</div>`).join("");
+    const parts = plan2.colours.flatMap((x) => x.plan?.parts || []);
+    const short5 = plan2.tokens > plan2.tokensHeld;
+    const total = plan2.levels.length ? `<div style="margin-top:4px">${plan2.tokens.toLocaleString("en-US")} tokens <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span> + credits <b>\u2248${shortCoins(plan2.coins)}</b></div>${short5 ? `<div style="color:#e66">\u26A0 ${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} guild tokens short \u2013 not all of this can be bought yet</div>` : ""}<div>${actionButtons2("planner", { parts, coins: plan2.coins }, c4.held)}</div>` : `<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div>`;
+    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b>${plan2.levels.length ? ` \u2013 \u2248${shortCoins(plan2.coins)}${short5 ? " \u26A0" : ""}` : ""}</summary>${lines}${total}</details>`;
+  }
+  function creditsHtml() {
+    const c4 = credits();
+    if (!c4) return "";
+    const rows = COLOURS.filter((h3) => c4.cheap[h3]?.get[0]).map((h3) => `<div>${shortName(h3)}: <b>${esc(itemName(c4.cheap[h3].get[0].hrid))}</b> ${shortCoins(c4.cheap[h3].get[0].perCredit)}${c4.cheap[h3].get[0].route === "make" ? " \u{1F528}" : ""}</div>`).join("");
+    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit in bulk: bought at the ask, or \u{1F528} made by you when that is cheaper. Items come whole \u2013 the exchange window works out the cheapest for the number you want.">\u{1F4B1} <b>Cheapest credits</b></summary>${rows}</details>`;
+  }
+  function onGuildInput(event) {
     const input = event.target.closest?.(".mwia-gx-credits");
     if (!input) return;
     event.stopPropagation();
-    const value = Math.max(1, Math.floor(Number(input.value) || 0));
-    G.ex.credits = value;
-    const { c: c4, way } = exchangeWays(G.ex.colour);
-    const button3 = input.parentElement.querySelector(".mwia-gx-go");
-    if (way && button3) button3.textContent = exchangeLabel(way, exchangePlan(way, value, c4.held));
+    G.ex.credits = Math.max(1, Math.floor(Number(input.value) || 0));
+    const box = input.closest(".mwia-guild-exchange");
+    const html = box && exchangeBox(G.ex.colour);
+    if (!html) return;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = html;
+    for (const part2 of [".mwia-gx-what", ".mwia-gx-buttons", ".mwia-gx-others"]) {
+      const now2 = box.querySelector(part2);
+      const next = fresh.querySelector(part2);
+      if (now2 && next) now2.innerHTML = next.innerHTML;
+    }
+    box.dataset.key = [G.ex.colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
   }
-  async function onExchangeClick(event) {
+  async function onGuildClick(event) {
     const pick3 = event.target.closest?.(".mwia-gx-pick");
-    const go = event.target.closest?.(".mwia-gx-go");
-    if (!pick3 && !go) return;
+    const act2 = event.target.closest?.(".mwia-gx-act");
+    const step2 = event.target.closest?.(".mwia-gp-step");
+    if (!pick3 && !act2 && !step2) return;
     event.preventDefault();
     event.stopPropagation();
     if (pick3) {
-      G.ex.pick = Number(pick3.dataset.pick) || 0;
-      const box = pick3.closest(".mwia-guild-exchange");
-      if (box) delete box.dataset.key;
+      G.ex.pick = pick3.dataset.pick || null;
       return render6();
     }
-    const { c: c4, way } = exchangeWays(G.ex.colour);
-    if (!way) return;
-    const plan2 = exchangePlan(way, G.ex.credits, c4.held);
-    if (way.route === "make") return planMake(way.hrid, plan2.units);
-    if (!plan2.toGet) return;
-    const label3 = go.textContent;
-    try {
-      const outcome = await addToCart(G.win, [{ hrid: way.hrid, quantity: plan2.toGet }]);
-      go.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
-    } catch {
-      go.textContent = "Couldn't add it";
+    if (step2) {
+      G.targets[step2.dataset.hrid] = (G.targets[step2.dataset.hrid] || 0) + Number(step2.dataset.d);
+      const box = step2.closest(".mwia-guild-shop");
+      if (box) G.html.delete(box);
+      return render6();
     }
-    setTimeout(() => go.textContent = label3, 2500);
+    const c4 = credits();
+    if (act2.dataset.act === "exchange") return runActions(act2, exchangeState(G.ex.colour).plan, c4.held);
+    if (act2.dataset.act === "buff") {
+      const buff = c4.data.guildBuffDetailMap[act2.closest(".mwia-guild-buff")?.dataset.buff];
+      if (!buff) return void 0;
+      const plan3 = buffWindowPlan(buff);
+      return runActions(act2, { parts: plan3.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
+    }
+    const plan2 = plannerState().plan;
+    return runActions(act2, { parts: plan2.colours.flatMap((x) => x.plan?.parts || []) }, c4.held);
   }
   function markBuffTiles(shop) {
     const c4 = credits();
@@ -22354,8 +22489,8 @@ ${triggerWindowReport()}`, false);
       const bottom = tile.querySelector('[class*="GuildPanel_tileBottom"]');
       if (!name || !bottom || !/^Shrine of /.test(name)) continue;
       const combat = /Combat/.test(bottom.textContent);
-      const shrineName = (hrid) => c4.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
-      const next = c4?.next.find((b) => shrineName(b.shrineHrid) === name && b.isCombat === combat);
+      const shrineName2 = (hrid) => c4.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+      const next = c4?.next.find((b) => shrineName2(b.shrineHrid) === name && b.isCombat === combat);
       let note2 = bottom.querySelector(".mwia-buff-cost");
       if (!next) {
         note2?.remove();
@@ -22387,9 +22522,9 @@ ${triggerWindowReport()}`, false);
       anchor.insertAdjacentElement(where2, box);
     }
     if (G.html.get(box) !== html) {
-      const open3 = box.querySelector("details")?.open;
+      const open3 = [...box.querySelectorAll("details")].map((d) => d.open);
       box.innerHTML = html;
-      if (open3 !== void 0 && box.querySelector("details")) box.querySelector("details").open = open3;
+      box.querySelectorAll("details").forEach((d, i) => open3[i] !== void 0 && (d.open = open3[i]));
       G.html.set(box, html);
     }
   }
@@ -22403,9 +22538,10 @@ ${triggerWindowReport()}`, false);
       if (progress2) place2(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
       const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
       if (shop) {
-        place2(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+        place2(shop, "mwia-guild-shop", plannerHtml() + creditsHtml(), "afterbegin");
         markBuffTiles(shop);
       }
+      for (const costs of document.querySelectorAll('[class*="GuildPanel_costs"]')) markBuffWindow(costs);
       const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
       if (exchange) markExchange(exchange);
     } catch (error) {
@@ -22415,8 +22551,8 @@ ${triggerWindowReport()}`, false);
   function startGuildTrials(win2) {
     G.win = win2;
     onRawMessage(onMessage3);
-    document.addEventListener("click", onExchangeClick, true);
-    document.addEventListener("input", onExchangeInput, true);
+    document.addEventListener("click", onGuildClick, true);
+    document.addEventListener("input", onGuildInput, true);
     document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
     document.addEventListener(
       "click",

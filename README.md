@@ -586,12 +586,17 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
   - *While a trial runs* (Trials and In Progress tabs): the tier's progress, when it ends at the pace seen (the last
     2 minutes), your share of the pace, and how far the time left gets (the model scaled to the pace seen).
-  - *In the game's exchange window for a credit*, under its description: the cheapest item for that colour, a
-    field for how many credits you want (what the next shrine buff lacks to begin with) and one button – 🛒 puts
-    the items you lack in the cart when buying is cheapest, 🔨 Plan puts them in the 🔨 Make tab when making them
-    is; the next cheapest items to pick instead on a tap.
+  - *In the game's exchange window for a credit*, under its description: a field for how many credits you want
+    (what the next shrine buff lacks to begin with), the cheapest whole items for that many – items come whole: an
+    Advanced Defense Charm gives 1 600 red credits, so 200 red credits are cheaper from 40 Gator Vests; one item, or a
+    bulk item and another for the rest – and the buttons: 🛒 puts what you lack in the cart, 🔨 Plan puts what is
+    cheaper made in the 🔨 Make tab; the next cheapest items to use instead on a tap.
+  - *In the game's window for a shrine buff*, under its costs: what the credits you lack cost (whole items), with 🛒/🔨.
+  - *Shop tab – 🏛 Shrine buff planner*: each buff your guild's shrines allow, − / + to the level you aim for; the
+    tokens against yours (⚠ when they won't cover it) and the credits for all of it – pooled per colour, so two
+    buffs that both need red credits are planned as one sum – with one 🛒/🔨 for everything.
   - *Shop tab – shrine buff tiles*: ≈ coins under each tile your guild's shrine lets you raise – the credits you
-    lack for its next level at the cheapest rate; its tokens and credits on a tap.
+    lack for its next level, whole items; its tokens and credits on a tap.
   - *Shop tab – Cheapest credits*: one line a colour, the cheapest item to exchange (coins a credit at the
     ask, or 🔨 made by you when that is cheaper – the 🔨 Make tab's sums: materials and teas, less what else the job
     drops, plus your time at the Skilling list's top job; its 🔨 Make puts the item into that tab, as many as the

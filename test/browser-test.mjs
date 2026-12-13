@@ -399,7 +399,7 @@ try {
     await page.waitForFunction(() => /next tier in/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
     check("guild: the running tier with its end at the pace seen", /Foraging tier 1/.test(await page.$eval(".mwia-guild-trials", (n) => n.innerText)));
     await page.waitForFunction(() => /Cheapest credits/.test(document.querySelector(".mwia-guild-shop")?.textContent || ""), { timeout: 15000 });
-    await page.evaluate(() => (document.querySelector(".mwia-guild-shop details").open = true));
+    await page.evaluate(() => document.querySelectorAll(".mwia-guild-shop details").forEach((d) => (d.open = true)));
     const shopText = await page.$eval(".mwia-guild-shop", (n) => n.innerText);
     check("guild shop: one line a colour – the cheapest item and its coins a credit", /Green: \S.* [\d.,]+k?/.test(shopText) && /White: /.test(shopText), shopText.slice(0, 400));
     // The shrine buff tiles: the coins under the one the guild's shrine lets you raise, nothing under the rest.
@@ -413,28 +413,44 @@ try {
         const notes = await page.$$eval(".GuildPanel_guildTile__t", (tiles) => tiles.map((t) => t.querySelector(".mwia-buff-cost")?.textContent || ""));
         check("shrine tiles: coins under the one you can raise, nothing under the rest", /^≈[\d.,]+[kMB]?$|^credits ✓$/.test(notes[0]) && notes[1] === "", JSON.stringify(notes));
     } else console.log("   shrine tiles: the engine's data has no shrines – not checked", shrineData.has);
-    // The game's exchange window for a colour: under its description the cheapest item, a credits field and one button.
-    await page.evaluate(() => document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x"><div>Green Guild Credit</div><div class="GuildPanel_exchangeModalContent__y"><div class="GuildPanel_creditDescription__d">Guild currency…</div><div class="GuildPanel_exchangeRow__r">Select Item</div></div></div>'));
-    await page.waitForFunction(() => /Cheapest:/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 10000 });
+    // The game's exchange window for a colour: under its description a credits field, the cheapest whole items for it and a button.
+    await page.evaluate(() => document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x" id="gx"><div>Green Guild Credit</div><div class="GuildPanel_exchangeModalContent__y"><div class="GuildPanel_creditDescription__d">Guild currency…</div><div class="GuildPanel_exchangeRow__r">Select Item</div></div></div>'));
+    await page.waitForFunction(() => document.querySelector(".mwia-guild-exchange .mwia-gx-act, .mwia-guild-exchange .mwia-gx-credits"), { timeout: 10000 });
     const exchangeText = await page.$eval(".mwia-guild-exchange", (n) => n.innerText);
     const placed = await page.$eval(".mwia-guild-exchange", (n) => n.previousElementSibling?.className || "");
-    check("guild exchange window: the cheapest item under the description, with a credits field and a button", exchangeText.includes(shopText.split("Green: ")[1].split(/ [\d.,]+k?/)[0]) && /CreditDescription|creditDescription/.test(placed) && !!(await page.$(".mwia-gx-credits")) && !!(await page.$(".mwia-gx-go")), exchangeText + " / " + placed);
+    check("guild exchange window: under the description, credits → whole items and their coins, a button", /credits: .+ · [\d.,]+[kMB]?/.test(exchangeText) && /creditDescription/.test(placed) && !!(await page.$(".mwia-gx-act")), exchangeText + " / " + placed);
     await page.$eval(".mwia-gx-credits", (n) => { n.focus(); n.select(); });
     await page.keyboard.type("50");
-    const label50 = await page.$eval(".mwia-gx-go", (n) => n.textContent);
     await new Promise((r) => setTimeout(r, 2500)); // a render or two: the field keeps what was typed
-    check("guild exchange window: the button follows the credits typed, and a render keeps them", (await page.$eval(".mwia-gx-credits", (n) => n.value)) === "50" && /^(🛒 [\d,]+ .+ · [\d.,]+k?M?|🔨 Plan [\d,]+ .+|✓ You have)/.test(label50), label50);
-    if (label50.startsWith("🛒")) {
-        await page.click(".mwia-gx-go");
-        await page.waitForFunction(() => /In the 🛒 cart|Couldn't/.test(document.querySelector(".mwia-gx-go")?.textContent || ""), { timeout: 5000 });
-        check("guild exchange window: 🛒 puts the items in the cart", /In the 🛒 cart/.test(await page.$eval(".mwia-gx-go", (n) => n.textContent)));
+    const after50 = await page.$eval(".mwia-guild-exchange", (n) => n.innerText);
+    check("guild exchange window: what is typed stays, the items follow it", (await page.$eval(".mwia-gx-credits", (n) => n.value)) === "50" && after50 !== exchangeText, after50);
+    const actLabel = await page.$eval(".mwia-gx-act", (n) => n.textContent);
+    if (actLabel.startsWith("🛒")) {
+        await page.click(".mwia-gx-act");
+        await page.waitForFunction(() => /In the 🛒 cart|Couldn't/.test(document.querySelector(".mwia-gx-act")?.textContent || ""), { timeout: 5000 });
+        check("guild exchange window: 🛒 puts the items in the cart", /In the 🛒 cart/.test(await page.$eval(".mwia-gx-act", (n) => n.textContent)));
     }
     if (await page.$(".mwia-gx-pick")) {
         await page.click(".mwia-gx-pick");
-        await page.waitForFunction(() => /Picked:/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 5000 });
-        check("guild exchange window: another item picked on a tap", true);
+        await page.waitForFunction(() => /cheapest/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 5000 });
+        check("guild exchange window: another item picked on a tap, back to the cheapest offered", true);
     }
     await page.screenshot({ path: path.join(shotDir, "10b-exchange.png") });
+    // The game's window for a shrine buff: under its costs, what the credits you lack cost and the button.
+    await page.evaluate(() => { document.getElementById("gx").remove(); document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x" id="gb"><div>Shrine of Scholar</div><div>Combat</div><div>Level 0 → Level 1</div><div class="GuildPanel_costs__k">Cost</div><button>Upgrade</button></div>'); });
+    await page.waitForFunction(() => /Credits you lack|You have the credits/.test(document.querySelector(".mwia-guild-buff")?.textContent || ""), { timeout: 10000 });
+    const buffText = await page.$eval(".mwia-guild-buff", (n) => n.innerText);
+    check("shrine buff window: what the credits you lack cost, whole items, and a button", /Credits you lack: ≈[\d.,]+[kMB]? \(.+\)/.test(buffText) && !!(await page.$(".mwia-guild-buff .mwia-gx-act")), buffText);
+    await page.evaluate(() => document.getElementById("gb").remove());
+    // The planner: + raises a buff's target, the tokens and the credits for all of it, one button.
+    await page.evaluate(() => (document.querySelector(".mwia-guild-planner").open = true));
+    await page.click('.mwia-gp-step[data-d="1"]');
+    await page.waitForFunction(() => /tokens/.test(document.querySelector(".mwia-guild-planner")?.textContent || ""), { timeout: 5000 });
+    const plannerText = await page.$eval(".mwia-guild-planner", (n) => n.innerText);
+    check("shrine planner: a level planned on +, its tokens against yours and the credits for it", /Lv\.0 → 1/.test(plannerText) && /400 tokens \(you have [\d,]+\) \+ credits ≈[\d.,]+[kMB]?/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gx-act")), plannerText);
+    // More levels than the tokens held (the test mage has none): a warning.
+    check("shrine planner: a warning when the guild tokens won't cover the plan", /⚠ [\d,]+ guild tokens short/.test(plannerText), plannerText);
+    await page.screenshot({ path: path.join(shotDir, "10c-planner.png") });
     // Made by you where that is cheaper (the 🔨 Make tab's sums): its 🔨 Make puts the item into that tab.
     const makeButton = await page.$(".mwia-guild-make");
     console.log(`   guild credits: ${makeButton ? "a credit is cheapest made" : "every credit cheapest bought"} for the test mage`);

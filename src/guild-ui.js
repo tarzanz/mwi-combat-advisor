@@ -13,7 +13,7 @@ import { inventoryCounts } from "./plan-train.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
-import { TRIAL_SECONDS, cheapestCredits, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
+import { TRIAL_SECONDS, cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
 const FACTORS_KEY = "mwia-trial-factors"; // { characterId: { trialHrid: factor } }
 const RATES_KEY = "mwia-trial-rates"; // { skill: { rate, level, at } } – your own, measured in a trial
@@ -203,37 +203,65 @@ function credits() {
     return G.credits;
 }
 
-// "Emp Tea Leaf 182" – with 🔨 Make when making it is cheaper.
-function wayHtml(o, colour, need) {
-    const count = o.itemCount * Math.max(1, Math.ceil((need.get(colour) || o.creditCount) / o.creditCount));
-    const make = o.route === "make" ? ` <button class="mwia-guild-make" data-hrid="${esc(o.hrid)}" data-count="${count}" title="Cheaper made than bought (${o.buyPerCredit === null ? "not for sale" : `buy ${shortCoins(o.buyPerCredit)}`}): into the 🔨 Make tab" style="font-size:11px;padding:0 4px">🔨 Make</button>` : "";
-    return `<b>${esc(itemName(o.hrid))}</b> ${shortCoins(o.perCredit)}${make}`;
-}
 const shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
+const shrineName = (data, hrid) => data?.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+const EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:30em;text-align:center;line-height:1.5";
+const BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin:2px 4px;cursor:pointer;color:#fff;background:#3f8a5a";
+const LINK = "font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px";
+const INPUT = "font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px";
 
-// The Shop tab: one line a colour – the cheapest way – and the next buff levels; the rest on a tap.
-function creditsHtml() {
-    const c = credits();
-    if (!c) return "";
-    const rows = COLOURS.filter((h) => c.cheap[h]?.get[0])
-        .map((h) => `<div>${shortName(h)}: ${wayHtml(c.cheap[h].get[0], h, c.need)}</div>`)
-        .join("");
-    const buffs = c.next
-        .map((b) => {
-            const name = (c.data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop()).replace("Shrine of ", "");
-            return `<div>${esc(name)} ${b.isCombat ? "combat" : "skilling"} Lv.${b.level}: ${b.tokens} tokens${b.coins > 0 ? ` + ≈${shortCoins(b.coins)}` : ""}</div>`;
-        })
-        .join("");
-    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit: bought at the ask, or 🔨 made by you (materials, teas and your time, as the 🔨 Make tab counts) when that is cheaper. Equipment converts at +0.">💱 <b>Cheapest credits</b></summary>
-      ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
+// What a plan's parts come to: the items to buy (less what you hold) for the cart, the ones to make for the Make tab.
+function partsActions(parts, held) {
+    const buy = [];
+    const make = [];
+    for (const p of parts) {
+        if (p.way.route === "make") make.push({ hrid: p.way.hrid, count: p.units });
+        else {
+            const quantity = Math.max(0, p.units - (held.get(p.way.hrid) || 0));
+            if (quantity) buy.push({ hrid: p.way.hrid, quantity });
+        }
+    }
+    return { buy, make };
+}
+const partsText = (parts) => parts.map((p) => `${p.units.toLocaleString("en-US")} ${itemName(p.way.hrid)}`).join(" + ");
+
+// The buttons for a plan: 🛒 for what is bought, 🔨 for what is made. data-act names what they do.
+function actionButtons(act, plan, held) {
+    if (!plan?.parts?.length) return "";
+    const { buy, make } = partsActions(plan.parts, held);
+    const cost = shortCoins(plan.coins);
+    const out = [];
+    // One item by name; more as a count, the list on a tap (title).
+    const list = (rows) => rows.map((r) => `${r.n.toLocaleString("en-US")} ${itemName(r.hrid)}`).join(" + ");
+    const label = (rows, noun) => (rows.length === 1 ? list(rows) : `${rows.length} ${noun}`);
+    const buys = buy.map((b) => ({ hrid: b.hrid, n: b.quantity }));
+    const makes = make.map((m) => ({ hrid: m.hrid, n: m.count }));
+    if (buys.length) out.push(`<button class="mwia-gx-act" data-act="${act}" data-kind="buy" title="${esc(list(buys))}" style="${BTN}">🛒 ${esc(label(buys, "items"))}${make.length ? "" : ` · ${cost}`}</button>`);
+    if (makes.length) out.push(`<button class="mwia-gx-act" data-act="${act}" data-kind="make" title="${esc(list(makes))}" style="${BTN};background:#5a5a8a">🔨 Plan ${esc(label(makes, "items"))}</button>`);
+    if (!out.length) return `<span style="opacity:.8">✓ You have the items</span>`;
+    return out.join("");
 }
 
-// The game's exchange window for one colour, under its description: the cheapest item, how many
-// credits you want (the next shrine buff's lack to begin with) and one button – 🛒 to the cart when
-// buying is cheapest, 🔨 into the Make tab when making it is; the other items to pick on a tap.
-// Built once per colour and choice, so typing in the field isn't undone by the next render.
-const EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:28em;text-align:center;line-height:1.5";
-const BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin-left:6px;cursor:pointer;color:#fff;background:#3f8a5a";
+async function runActions(button, plan, held) {
+    const { buy, make } = partsActions(plan.parts, held);
+    if (button.dataset.kind === "make") {
+        for (const m of make) planMake(m.hrid, m.count);
+        return;
+    }
+    const label = button.textContent;
+    try {
+        const outcome = await addToCart(G.win, buy);
+        button.textContent = outcome.failed?.length ? "Couldn't add it" : "✓ In the 🛒 cart";
+    } catch {
+        button.textContent = "Couldn't add it";
+    }
+    setTimeout(() => (button.textContent = label), 2500);
+}
+
+// ---------- the game's exchange window for one colour ----------
+// Under its description: the cheapest way to the credits you ask for (the next shrine buff's lack to
+// begin with) – whole items, the cheapest one or a bulk item plus another for the rest – and its
+// button; one other item to use instead on a tap. Built once per choice, so typing isn't undone.
 
 function exchangeColour(content) {
     // The colour is in the window's title: the nearest ancestor naming exactly one (higher up, the Shop's tiles name them all).
@@ -245,41 +273,32 @@ function exchangeColour(content) {
     return null;
 }
 
-function exchangeWays(colour) {
+function exchangeState(colour) {
     const c = credits();
     const ways = c?.cheap[colour]?.get || [];
     const ex = (G.ex ||= {});
-    if (ex.colour !== colour) Object.assign(ex, { colour, pick: 0, credits: c?.need.get(colour) || (ways[0] ? ways[0].creditCount * 10 : 100) });
-    return { c, ways, ex, way: ways[Math.min(ex.pick, ways.length - 1)] };
+    if (ex.colour !== colour) Object.assign(ex, { colour, pick: null, credits: c?.need.get(colour) || 100 });
+    const n = Math.max(1, ex.credits);
+    const picked = ex.pick ? ways.find((w) => w.hrid === ex.pick) : null;
+    const plan = picked ? cheapestFor([picked], n) : cheapestFor(ways, n);
+    // Single items for that many credits, cheapest first: the ones to pick instead.
+    const singles = ways.map((w) => ({ way: w, plan: cheapestFor([w], n) })).sort((a, b) => a.plan.coins - b.plan.coins);
+    return { c, ways, ex, n, plan, singles };
 }
 
-// What the button does for that many credits: units of the item, less what you hold when buying.
-function exchangePlan(way, credits, held) {
-    const units = Math.ceil(Math.max(1, credits) / way.creditCount) * way.itemCount;
-    const have = held.get(way.hrid) || 0;
-    const unitCost = (way.perCredit * way.creditCount) / way.itemCount;
-    const toGet = way.route === "make" ? units : Math.max(0, units - have);
-    return { units, have, toGet, coins: toGet * unitCost };
-}
-
-function exchangeLabel(way, plan) {
-    if (way.route === "make") return `🔨 Plan ${plan.units.toLocaleString("en-US")} ${itemName(way.hrid)}`;
-    if (!plan.toGet) return `✓ You have the ${plan.units.toLocaleString("en-US")}`;
-    return `🛒 ${plan.toGet.toLocaleString("en-US")} ${itemName(way.hrid)} · ${shortCoins(plan.coins)}`;
-}
-
-function exchangeBox(content, colour) {
-    const { c, ways, ex, way } = exchangeWays(colour);
-    if (!way) return null;
-    const plan = exchangePlan(way, ex.credits, c.held);
-    const others = ways
-        .map((o, i) => (i === ex.pick ? "" : `<button class="mwia-gx-pick" data-pick="${i}" style="font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px">${esc(itemName(o.hrid))} ${shortCoins(o.perCredit)}${o.route === "make" ? " 🔨" : ""}</button>`))
-        .filter(Boolean)
+function exchangeBox(colour) {
+    const { c, ex, n, plan, singles } = exchangeState(colour);
+    if (!plan?.parts?.length) return null;
+    const spare = plan.credits - n;
+    const others = singles
+        .filter((s) => !(plan.parts.length === 1 && s.way.hrid === plan.parts[0].way.hrid))
+        .slice(0, 2)
+        .map((s) => `<button class="mwia-gx-pick" data-pick="${esc(s.way.hrid)}" style="${LINK}">${esc(itemName(s.way.hrid))} ${shortCoins(s.plan.coins)}</button>`)
         .join("");
-    const how = way.route === "make" ? ` <span title="Cheaper made than bought${way.buyPerCredit === null ? " (not for sale)" : ` (${shortCoins(way.buyPerCredit)} bought)`}: materials, teas and your time, as the 🔨 Make tab counts">🔨</span>` : "";
-    return `<div><span style="opacity:.75">${ex.pick ? "Picked" : "Cheapest"}:</span> <b>${esc(itemName(way.hrid))}</b>${how} · ${shortCoins(way.perCredit)} a credit${plan.have ? ` <span style="opacity:.75">(you have ${plan.have.toLocaleString("en-US")})</span>` : ""}</div>
-      <div style="margin-top:4px"><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${ex.credits}" style="font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px"> credits<button class="mwia-gx-go" style="${BTN}">${esc(exchangeLabel(way, plan))}</button></div>
-      ${others ? `<div style="opacity:.75;margin-top:2px">or ${others}</div>` : ""}`;
+    const back = ex.pick ? `<button class="mwia-gx-pick" data-pick="" style="${LINK}">cheapest</button>` : "";
+    return `<div><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${n}" style="${INPUT}"><span class="mwia-gx-what"> credits: <b>${esc(partsText(plan.parts))}</b> · ${shortCoins(plan.coins)}${spare > 0 ? ` <span style="opacity:.7">(+${spare.toLocaleString("en-US")} spare)</span>` : ""}</span></div>
+      <div class="mwia-gx-buttons">${actionButtons("exchange", plan, c.held)}</div>
+      <div class="mwia-gx-others" style="opacity:.75">${others || back ? `or ${others}${back}` : ""}</div>`;
 }
 
 function markExchange(content) {
@@ -293,51 +312,152 @@ function markExchange(content) {
         box.style.cssText = EX_STYLE;
         anchor.insertAdjacentElement("afterend", box);
     }
-    const key = [colour, G.ex?.pick, G.credits?.at].join("|");
+    const key = [colour, G.ex?.colour === colour ? G.ex.pick : "", G.ex?.colour === colour ? G.ex.credits : "", G.credits?.at].join("|");
     const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
     if (box.dataset.key === key || typing) return;
-    const html = exchangeBox(content, colour);
+    const html = exchangeBox(colour);
     if (!html) return box.remove();
     box.innerHTML = html;
-    box.dataset.key = [colour, G.ex.pick, G.credits?.at].join("|");
+    box.dataset.key = [colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
 }
 
-function onExchangeInput(event) {
+// ---------- the game's window for a shrine buff ----------
+// Under its costs: what the credits you lack cost (whole items), and the buttons to get them.
+
+function buffOfWindow(costs) {
+    const c = credits();
+    for (let node = costs, up = 0; node && up < 6; node = node.parentElement, up++) {
+        // The window's text runs together ("Shrine of TempoCombatLevel 0 → …"): the shrine by its name, the domain by its word.
+        const text = node.textContent;
+        const buffs = Object.values(c?.data.guildBuffDetailMap || {});
+        const shrines = [...new Set(buffs.map((b) => b.shrineHrid))].filter((h) => text.includes(shrineName(c.data, h)));
+        if (!shrines.length) continue;
+        if (shrines.length > 1) return null;
+        const combat = text.includes("Combat");
+        if (combat === text.includes("Skilling")) continue;
+        return buffs.find((b) => b.shrineHrid === shrines[0] && !!b.isCombat === combat) || null;
+    }
+    return null;
+}
+
+function buffWindowPlan(buff) {
+    const c = credits();
+    const level = (G.buffs?.[buff.hrid]?.level || 0) + 1;
+    return planBuffs({ [buff.hrid]: level }, c.data.guildBuffDetailMap, Object.fromEntries(Object.entries(G.buffs || {}).map(([h, b]) => [h, b?.level || 0])), c.cheap, c.held);
+}
+
+function markBuffWindow(costs) {
+    const buff = buffOfWindow(costs);
+    let box = costs.parentElement?.querySelector(":scope > .mwia-guild-buff");
+    if (!buff || !credits()) return box?.remove();
+    const plan = buffWindowPlan(buff);
+    const parts = plan.colours.flatMap((x) => x.plan?.parts || []);
+    const html = parts.length
+        ? `<div>Credits you lack: <b>≈${shortCoins(plan.coins)}</b> <span style="opacity:.7">(${esc(partsText(parts))})</span></div><div>${actionButtons("buff", { parts, coins: plan.coins }, credits().held)}</div>`
+        : `<div style="opacity:.8">✓ You have the credits</div>`;
+    if (!box) {
+        box = document.createElement("div");
+        box.className = "mwia-guild-buff";
+        box.style.cssText = EX_STYLE;
+        costs.insertAdjacentElement("afterend", box);
+    }
+    if (G.html.get(box) !== html) {
+        box.innerHTML = html;
+        box.dataset.buff = buff.hrid;
+        G.html.set(box, html);
+    }
+}
+
+// ---------- the Shop tab: a planner for shrine buffs ----------
+// Each buff your guild's shrines allow, its level now → the level you aim for (− +); the tokens against
+// yours, the credits you lack for all of it (pooled per colour, whole items) and one 🛒 / 🔨 for all.
+
+function plannerState() {
+    const c = credits();
+    const mine = Object.fromEntries(Object.entries(G.buffs || {}).map(([h, b]) => [h, b?.level || 0]));
+    const rows = Object.values(c.data.guildBuffDetailMap || {})
+        .map((b) => ({ buff: b, now: mine[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) }))
+        .filter((r) => r.cap > r.now);
+    const targets = (G.targets ||= {});
+    for (const r of rows) targets[r.buff.hrid] = Math.max(r.now, Math.min(r.cap, targets[r.buff.hrid] ?? r.now));
+    const plan = planBuffs(targets, c.data.guildBuffDetailMap, mine, c.cheap, c.held);
+    return { c, rows, targets, plan };
+}
+
+function plannerHtml() {
+    const c = credits();
+    if (!c) return "";
+    const { rows, targets, plan } = plannerState();
+    if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">🏛 <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
+    const name = (b) => `${(c.data.guildShrineDetailMap?.[b.shrineHrid]?.name || cap1(b.shrineHrid.split("/").pop())).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
+    const step = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "−"}</button>`;
+    const lines = rows
+        .map((r) => `<div>${step(r.buff.hrid, -1, targets[r.buff.hrid] > r.now)} <b>${esc(name(r.buff))}</b> Lv.${r.now} → <b>${targets[r.buff.hrid]}</b> <span style="opacity:.6">/ ${r.cap}</span> ${step(r.buff.hrid, 1, targets[r.buff.hrid] < r.cap)}</div>`)
+        .join("");
+    const parts = plan.colours.flatMap((x) => x.plan?.parts || []);
+    const short = plan.tokens > plan.tokensHeld;
+    const total = plan.levels.length
+        ? `<div style="margin-top:4px">${plan.tokens.toLocaleString("en-US")} tokens <span style="opacity:.7">(you have ${plan.tokensHeld.toLocaleString("en-US")})</span> + credits <b>≈${shortCoins(plan.coins)}</b></div>${short ? `<div style="color:#e66">⚠ ${(plan.tokens - plan.tokensHeld).toLocaleString("en-US")} guild tokens short – not all of this can be bought yet</div>` : ""}<div>${actionButtons("planner", { parts, coins: plan.coins }, c.held)}</div>`
+        : `<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div>`;
+    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">🏛 <b>Shrine buff planner</b>${plan.levels.length ? ` – ≈${shortCoins(plan.coins)}${short ? " ⚠" : ""}` : ""}</summary>${lines}${total}</details>`;
+}
+
+// The cheapest way to each colour, one line each, behind a tap.
+function creditsHtml() {
+    const c = credits();
+    if (!c) return "";
+    const rows = COLOURS.filter((h) => c.cheap[h]?.get[0])
+        .map((h) => `<div>${shortName(h)}: <b>${esc(itemName(c.cheap[h].get[0].hrid))}</b> ${shortCoins(c.cheap[h].get[0].perCredit)}${c.cheap[h].get[0].route === "make" ? " 🔨" : ""}</div>`)
+        .join("");
+    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit in bulk: bought at the ask, or 🔨 made by you when that is cheaper. Items come whole – the exchange window works out the cheapest for the number you want.">💱 <b>Cheapest credits</b></summary>${rows}</details>`;
+}
+
+function onGuildInput(event) {
     const input = event.target.closest?.(".mwia-gx-credits");
     if (!input) return;
     event.stopPropagation();
-    const value = Math.max(1, Math.floor(Number(input.value) || 0));
-    G.ex.credits = value;
-    const { c, way } = exchangeWays(G.ex.colour);
-    const button = input.parentElement.querySelector(".mwia-gx-go");
-    if (way && button) button.textContent = exchangeLabel(way, exchangePlan(way, value, c.held));
+    G.ex.credits = Math.max(1, Math.floor(Number(input.value) || 0));
+    // Everything but the field follows what is typed (the field itself is left alone).
+    const box = input.closest(".mwia-guild-exchange");
+    const html = box && exchangeBox(G.ex.colour);
+    if (!html) return;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = html;
+    for (const part of [".mwia-gx-what", ".mwia-gx-buttons", ".mwia-gx-others"]) {
+        const now = box.querySelector(part);
+        const next = fresh.querySelector(part);
+        if (now && next) now.innerHTML = next.innerHTML;
+    }
+    box.dataset.key = [G.ex.colour, G.ex.pick, G.ex.credits, G.credits?.at].join("|");
 }
 
-async function onExchangeClick(event) {
+async function onGuildClick(event) {
     const pick = event.target.closest?.(".mwia-gx-pick");
-    const go = event.target.closest?.(".mwia-gx-go");
-    if (!pick && !go) return;
+    const act = event.target.closest?.(".mwia-gx-act");
+    const step = event.target.closest?.(".mwia-gp-step");
+    if (!pick && !act && !step) return;
     event.preventDefault();
     event.stopPropagation();
     if (pick) {
-        G.ex.pick = Number(pick.dataset.pick) || 0;
-        const box = pick.closest(".mwia-guild-exchange");
-        if (box) delete box.dataset.key;
+        G.ex.pick = pick.dataset.pick || null;
         return render();
     }
-    const { c, way } = exchangeWays(G.ex.colour);
-    if (!way) return;
-    const plan = exchangePlan(way, G.ex.credits, c.held);
-    if (way.route === "make") return planMake(way.hrid, plan.units);
-    if (!plan.toGet) return;
-    const label = go.textContent;
-    try {
-        const outcome = await addToCart(G.win, [{ hrid: way.hrid, quantity: plan.toGet }]);
-        go.textContent = outcome.failed?.length ? "Couldn't add it" : "✓ In the 🛒 cart";
-    } catch {
-        go.textContent = "Couldn't add it";
+    if (step) {
+        G.targets[step.dataset.hrid] = (G.targets[step.dataset.hrid] || 0) + Number(step.dataset.d);
+        const box = step.closest(".mwia-guild-shop");
+        if (box) G.html.delete(box);
+        return render();
     }
-    setTimeout(() => (go.textContent = label), 2500);
+    const c = credits();
+    if (act.dataset.act === "exchange") return runActions(act, exchangeState(G.ex.colour).plan, c.held);
+    if (act.dataset.act === "buff") {
+        const buff = c.data.guildBuffDetailMap[act.closest(".mwia-guild-buff")?.dataset.buff];
+        if (!buff) return undefined;
+        const plan = buffWindowPlan(buff);
+        return runActions(act, { parts: plan.colours.flatMap((x) => x.plan?.parts || []) }, c.held);
+    }
+    const plan = plannerState().plan;
+    return runActions(act, { parts: plan.colours.flatMap((x) => x.plan?.parts || []) }, c.held);
 }
 
 // The Shop's shrine buff tiles: "≈1.2M" under each one your guild lets you raise – the credits you
@@ -384,9 +504,9 @@ function place(anchor, cls, html, where = "afterend") {
         anchor.insertAdjacentElement(where, box);
     }
     if (G.html.get(box) !== html) {
-        const open = box.querySelector("details")?.open;
+        const open = [...box.querySelectorAll("details")].map((d) => d.open);
         box.innerHTML = html;
-        if (open !== undefined && box.querySelector("details")) box.querySelector("details").open = open;
+        box.querySelectorAll("details").forEach((d, i) => open[i] !== undefined && (d.open = open[i]));
         G.html.set(box, html);
     }
 }
@@ -400,9 +520,10 @@ function render() {
         if (progress) place(progress, "mwia-guild-progress", liveHtml(), "afterbegin");
         const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
         if (shop) {
-            place(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+            place(shop, "mwia-guild-shop", plannerHtml() + creditsHtml(), "afterbegin");
             markBuffTiles(shop);
         }
+        for (const costs of document.querySelectorAll('[class*="GuildPanel_costs"]')) markBuffWindow(costs);
         const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
         if (exchange) markExchange(exchange);
     } catch (error) {
@@ -415,8 +536,8 @@ export function startGuildTrials(win) {
     G.win = win;
     onRawMessage(onMessage);
     // The exchange window's field and buttons (in capture: the game's window doesn't see them).
-    document.addEventListener("click", onExchangeClick, true);
-    document.addEventListener("input", onExchangeInput, true);
+    document.addEventListener("click", onGuildClick, true);
+    document.addEventListener("input", onGuildInput, true);
     document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
     // 🔨 Make: the item into the Make tab. In capture, before the game's panel sees the click.
     document.addEventListener(

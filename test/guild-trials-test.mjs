@@ -2,7 +2,7 @@
 // live estimate, and the cheapest guild credits.
 // Usage: node test/guild-trials-test.mjs
 
-import { cheapestCredits, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
+import { cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -74,7 +74,18 @@ check("credits: an item nobody sells but you can make", onlyMade["/items/red_gui
 check("credits: what you hold, at what selling it would bring", cheap["/items/green_guild_credit"].held[0].hrid === "/items/b" && cheap["/items/green_guild_credit"].held[0].credits === 6 && cheap["/items/green_guild_credit"].held[0].perCredit === 125);
 const buffs = { "/guild_buffs/x": { hrid: "/guild_buffs/x", shrineHrid: "/guild_shrines/s", levelCosts: { 1: { guildTokenCost: 400, creditCosts: [{ itemHrid: "/items/green_guild_credit", count: 100 }, { itemHrid: "/items/blue_guild_credit", count: 10 }] } } }, "/guild_buffs/y": { hrid: "/guild_buffs/y", shrineHrid: "/guild_shrines/none", levelCosts: { 1: { guildTokenCost: 1, creditCosts: [] } } } };
 const next = nextBuffCosts(buffs, {}, { "/guild_shrines/s": 1 }, cheap, new Map([["/items/green_guild_credit", 40]]));
-check("buffs: only what the guild's shrines allow; credits you lack at the cheapest rate", next.length === 1 && next[0].tokens === 400 && next[0].coins === 60 * 150 + 10 * 50, JSON.stringify(next));
+check("buffs: only what the guild's shrines allow; credits you lack at the cheapest rate", next.length === 1 && next[0].tokens === 400 && next[0].coins === 60 * 150 + 10 * 50, JSON.stringify(next.map((b) => b.coins)));
+// Items come whole (2026-12-13: 200 red credits "≈780k" at the charm's rate, but a charm gives 1 600 and costs 6.25M).
+const red = [
+    { hrid: "/items/charm", itemCount: 1, creditCount: 1600, perCredit: 3906, route: "buy" },
+    { hrid: "/items/vest", itemCount: 1, creditCount: 5, perCredit: 3872 * 1.2, route: "buy" },
+];
+const small = cheapestFor(red, 200);
+check("whole items: 200 red credits from 40 vests, not a whole charm", small.parts.length === 1 && small.parts[0].way.hrid === "/items/vest" && small.parts[0].units === 40 && near(small.coins, 40 * 5 * 3872 * 1.2, 1e-6), JSON.stringify(small));
+const big = cheapestFor(red, 1700);
+check("whole items: 1 700 from a charm and 20 vests for the rest", big.parts.map((p) => `${p.way.hrid}×${p.units}`).join() === "/items/charm×1,/items/vest×20" && big.credits === 1700, JSON.stringify(big.parts.map((p) => [p.way.hrid, p.units])));
+const plan = planBuffs({ "/guild_buffs/x": 1 }, buffs, {}, cheap, new Map([["/items/green_guild_credit", 40], ["/items/guild_token", 1598]]));
+check("plan: tokens held, a colour's credits less what you hold, whole items", plan.tokens === 400 && plan.tokensHeld === 1598 && plan.colours.find((c) => c.hrid === "/items/green_guild_credit").missing === 60 && plan.coins === 60 * 150 + 10 * 50, JSON.stringify(plan));
 
 console.log(failures ? `${failures} FAILED` : "guild trials: all passed");
 process.exit(failures ? 1 : 0);
