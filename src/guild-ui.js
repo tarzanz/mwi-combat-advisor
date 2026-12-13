@@ -11,6 +11,7 @@ import { onRawMessage, state } from "./game-state.js";
 import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesStamp, sellValue } from "./game-data.js";
 import { inventoryCounts } from "./plan-train.js";
 import { planMake, quoteFor } from "./make-ui.js";
+import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
 import { TRIAL_SECONDS, cheapestCredits, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
@@ -175,7 +176,7 @@ function liveHtml() {
 }
 
 const COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c) => `/items/${c}_guild_credit`);
-const BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px";
+const BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font:inherit;font-size:.9em";
 
 // The credits worked out at most every minute (the make side runs the 🔨 Make tab's sums over every
 // item that converts): per colour the cheapest ways, and the next shrine buff levels.
@@ -227,21 +228,145 @@ function creditsHtml() {
       ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
 }
 
-// The game's exchange window for one colour: the cheapest way first, the rest (and your own) on a tap.
-function exchangeHtml(content) {
-    const c = credits();
-    // The colour is in the window's title, a little above the content: the nearest ancestor naming one.
-    let colour = null;
-    // (one that names exactly one: higher up, the Shop tab's tiles name them all).
-    for (let node = content, up = 0; node && !colour && up < 6; node = node.parentElement, up++) {
+// The game's exchange window for one colour, under its description: the cheapest item, how many
+// credits you want (the next shrine buff's lack to begin with) and one button – 🛒 to the cart when
+// buying is cheapest, 🔨 into the Make tab when making it is; the other items to pick on a tap.
+// Built once per colour and choice, so typing in the field isn't undone by the next render.
+const EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:28em;text-align:center;line-height:1.5";
+const BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin-left:6px;cursor:pointer;color:#fff;background:#3f8a5a";
+
+function exchangeColour(content) {
+    // The colour is in the window's title: the nearest ancestor naming exactly one (higher up, the Shop's tiles name them all).
+    for (let node = content, up = 0; node && up < 6; node = node.parentElement, up++) {
         const named = COLOURS.filter((h) => node.textContent.includes(itemName(h)));
-        if (named.length === 1) colour = named[0];
-        else if (named.length > 1) break;
+        if (named.length === 1) return named[0];
+        if (named.length > 1) return null;
     }
-    const ways = colour && c?.cheap[colour];
-    if (!ways?.get[0]) return "";
-    const more = [...ways.get.slice(1).map((o) => wayHtml(o, colour, c.need)), ...ways.held.slice(0, 2).map((o) => `yours: ${esc(itemName(o.hrid))} ×${o.have.toLocaleString("en-US")} → ${o.credits.toLocaleString("en-US")} (${shortCoins(o.perCredit)} sold)`)];
-    return `<div style="${BOX};text-align:left">💡 Cheapest: ${wayHtml(ways.get[0], colour, c.need)} <span style="opacity:.7">coins a credit</span>${more.length ? `<details><summary style="cursor:pointer;opacity:.8">more</summary>${more.map((m) => `<div>${m}</div>`).join("")}</details>` : ""}</div>`;
+    return null;
+}
+
+function exchangeWays(colour) {
+    const c = credits();
+    const ways = c?.cheap[colour]?.get || [];
+    const ex = (G.ex ||= {});
+    if (ex.colour !== colour) Object.assign(ex, { colour, pick: 0, credits: c?.need.get(colour) || (ways[0] ? ways[0].creditCount * 10 : 100) });
+    return { c, ways, ex, way: ways[Math.min(ex.pick, ways.length - 1)] };
+}
+
+// What the button does for that many credits: units of the item, less what you hold when buying.
+function exchangePlan(way, credits, held) {
+    const units = Math.ceil(Math.max(1, credits) / way.creditCount) * way.itemCount;
+    const have = held.get(way.hrid) || 0;
+    const unitCost = (way.perCredit * way.creditCount) / way.itemCount;
+    const toGet = way.route === "make" ? units : Math.max(0, units - have);
+    return { units, have, toGet, coins: toGet * unitCost };
+}
+
+function exchangeLabel(way, plan) {
+    if (way.route === "make") return `🔨 Plan ${plan.units.toLocaleString("en-US")} ${itemName(way.hrid)}`;
+    if (!plan.toGet) return `✓ You have the ${plan.units.toLocaleString("en-US")}`;
+    return `🛒 ${plan.toGet.toLocaleString("en-US")} ${itemName(way.hrid)} · ${shortCoins(plan.coins)}`;
+}
+
+function exchangeBox(content, colour) {
+    const { c, ways, ex, way } = exchangeWays(colour);
+    if (!way) return null;
+    const plan = exchangePlan(way, ex.credits, c.held);
+    const others = ways
+        .map((o, i) => (i === ex.pick ? "" : `<button class="mwia-gx-pick" data-pick="${i}" style="font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px">${esc(itemName(o.hrid))} ${shortCoins(o.perCredit)}${o.route === "make" ? " 🔨" : ""}</button>`))
+        .filter(Boolean)
+        .join("");
+    const how = way.route === "make" ? ` <span title="Cheaper made than bought${way.buyPerCredit === null ? " (not for sale)" : ` (${shortCoins(way.buyPerCredit)} bought)`}: materials, teas and your time, as the 🔨 Make tab counts">🔨</span>` : "";
+    return `<div><span style="opacity:.75">${ex.pick ? "Picked" : "Cheapest"}:</span> <b>${esc(itemName(way.hrid))}</b>${how} · ${shortCoins(way.perCredit)} a credit${plan.have ? ` <span style="opacity:.75">(you have ${plan.have.toLocaleString("en-US")})</span>` : ""}</div>
+      <div style="margin-top:4px"><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${ex.credits}" style="font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px"> credits<button class="mwia-gx-go" style="${BTN}">${esc(exchangeLabel(way, plan))}</button></div>
+      ${others ? `<div style="opacity:.75;margin-top:2px">or ${others}</div>` : ""}`;
+}
+
+function markExchange(content) {
+    const colour = exchangeColour(content);
+    const anchor = content.querySelector('[class*="GuildPanel_creditDescription"]') || content.firstElementChild;
+    let box = content.querySelector(".mwia-guild-exchange");
+    if (!colour || !anchor) return box?.remove();
+    if (!box) {
+        box = document.createElement("div");
+        box.className = "mwia-guild-exchange";
+        box.style.cssText = EX_STYLE;
+        anchor.insertAdjacentElement("afterend", box);
+    }
+    const key = [colour, G.ex?.pick, G.credits?.at].join("|");
+    const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
+    if (box.dataset.key === key || typing) return;
+    const html = exchangeBox(content, colour);
+    if (!html) return box.remove();
+    box.innerHTML = html;
+    box.dataset.key = [colour, G.ex.pick, G.credits?.at].join("|");
+}
+
+function onExchangeInput(event) {
+    const input = event.target.closest?.(".mwia-gx-credits");
+    if (!input) return;
+    event.stopPropagation();
+    const value = Math.max(1, Math.floor(Number(input.value) || 0));
+    G.ex.credits = value;
+    const { c, way } = exchangeWays(G.ex.colour);
+    const button = input.parentElement.querySelector(".mwia-gx-go");
+    if (way && button) button.textContent = exchangeLabel(way, exchangePlan(way, value, c.held));
+}
+
+async function onExchangeClick(event) {
+    const pick = event.target.closest?.(".mwia-gx-pick");
+    const go = event.target.closest?.(".mwia-gx-go");
+    if (!pick && !go) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pick) {
+        G.ex.pick = Number(pick.dataset.pick) || 0;
+        const box = pick.closest(".mwia-guild-exchange");
+        if (box) delete box.dataset.key;
+        return render();
+    }
+    const { c, way } = exchangeWays(G.ex.colour);
+    if (!way) return;
+    const plan = exchangePlan(way, G.ex.credits, c.held);
+    if (way.route === "make") return planMake(way.hrid, plan.units);
+    if (!plan.toGet) return;
+    const label = go.textContent;
+    try {
+        const outcome = await addToCart(G.win, [{ hrid: way.hrid, quantity: plan.toGet }]);
+        go.textContent = outcome.failed?.length ? "Couldn't add it" : "✓ In the 🛒 cart";
+    } catch {
+        go.textContent = "Couldn't add it";
+    }
+    setTimeout(() => (go.textContent = label), 2500);
+}
+
+// The Shop's shrine buff tiles: "≈1.2M" under each one your guild lets you raise – the credits you
+// lack for its next level at the cheapest rate (made or bought); its tokens and credits on a tap.
+function markBuffTiles(shop) {
+    const c = credits();
+    for (const tile of shop.querySelectorAll('[class*="GuildPanel_guildTile"]')) {
+        const name = tile.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
+        const bottom = tile.querySelector('[class*="GuildPanel_tileBottom"]');
+        if (!name || !bottom || !/^Shrine of /.test(name)) continue;
+        const combat = /Combat/.test(bottom.textContent);
+        const shrineName = (hrid) => c.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+        const next = c?.next.find((b) => shrineName(b.shrineHrid) === name && b.isCombat === combat);
+        let note = bottom.querySelector(".mwia-buff-cost");
+        if (!next) {
+            note?.remove();
+            continue;
+        }
+        if (!note) {
+            note = document.createElement("div");
+            note.className = "mwia-buff-cost";
+            note.style.cssText = "font-size:11px;opacity:.8";
+            bottom.appendChild(note);
+        }
+        const text = next.coins > 0 ? `≈${shortCoins(next.coins)}` : "credits ✓";
+        if (note.textContent !== text) note.textContent = text;
+        const lack = next.credits.filter((x) => x.missing > 0).map((x) => `${x.missing.toLocaleString("en-US")} ${itemName(x.itemHrid).replace(" Guild Credit", "")}`);
+        note.title = `Lv.${next.level}: ${next.tokens} tokens${lack.length ? ` + ${lack.join(", ")} credits at the cheapest rate` : ", credits held"}`;
+    }
 }
 
 // One box per place, rewritten only when its text changes.
@@ -274,9 +399,12 @@ function render() {
         const progress = document.querySelector('[class*="GuildPanel_inProgressTab"]');
         if (progress) place(progress, "mwia-guild-progress", liveHtml(), "afterbegin");
         const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
-        if (shop) place(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+        if (shop) {
+            place(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+            markBuffTiles(shop);
+        }
         const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
-        if (exchange) place(exchange, "mwia-guild-exchange", exchangeHtml(exchange), "afterbegin");
+        if (exchange) markExchange(exchange);
     } catch (error) {
         console.warn("[MWI Advisor] guild", error);
     }
@@ -286,6 +414,10 @@ function render() {
 export function startGuildTrials(win) {
     G.win = win;
     onRawMessage(onMessage);
+    // The exchange window's field and buttons (in capture: the game's window doesn't see them).
+    document.addEventListener("click", onExchangeClick, true);
+    document.addEventListener("input", onExchangeInput, true);
+    document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
     // 🔨 Make: the item into the Make tab. In capture, before the game's panel sees the click.
     document.addEventListener(
         "click",

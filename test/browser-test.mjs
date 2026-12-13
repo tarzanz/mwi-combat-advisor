@@ -402,11 +402,39 @@ try {
     await page.evaluate(() => (document.querySelector(".mwia-guild-shop details").open = true));
     const shopText = await page.$eval(".mwia-guild-shop", (n) => n.innerText);
     check("guild shop: one line a colour – the cheapest item and its coins a credit", /Green: \S.* [\d.,]+k?/.test(shopText) && /White: /.test(shopText), shopText.slice(0, 400));
-    // The game's exchange window for a colour: the cheapest way at its top.
-    await page.evaluate(() => document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x"><div>Green Guild Credit</div><div class="GuildPanel_exchangeModalContent__y">Guild currency…</div></div>'));
+    // The shrine buff tiles: the coins under the one the guild's shrine lets you raise, nothing under the rest.
+    gameSocket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: week, currentTrialsData: "{}" }, guildWeeklyTrialSet: { skillHrids: ["/guild_skilling/foraging", "/guild_skilling/milking"], combatHrids: [] }, guildBuildingLevelMap: { "/guild_shrines/scholar": 1 } }));
+    const shrineData = await page.evaluate(() => ({ has: !!document.querySelector(".mwia-guild-shop") }));
+    const tile = (name, domain) => `<div class="GuildPanel_guildTile__t"><div class="GuildPanel_tileName__n">${name}</div><div class="GuildPanel_tileIcon__i"></div><div class="GuildPanel_tileBottom__b">${domain}<div>Lv. 0 / ${name.includes("Scholar") ? 1 : 0}</div></div></div>`;
+    await page.evaluate((html) => document.querySelector(".GuildPanel_shopTab__c").insertAdjacentHTML("beforeend", html), tile("Shrine of Scholar", "Combat") + tile("Shrine of Force", "Combat"));
+    const hasShrines = !!clientData.guildBuffDetailMap;
+    if (hasShrines) {
+        await page.waitForFunction(() => document.querySelector(".GuildPanel_guildTile__t .mwia-buff-cost"), { timeout: 70000 });
+        const notes = await page.$$eval(".GuildPanel_guildTile__t", (tiles) => tiles.map((t) => t.querySelector(".mwia-buff-cost")?.textContent || ""));
+        check("shrine tiles: coins under the one you can raise, nothing under the rest", /^≈[\d.,]+[kMB]?$|^credits ✓$/.test(notes[0]) && notes[1] === "", JSON.stringify(notes));
+    } else console.log("   shrine tiles: the engine's data has no shrines – not checked", shrineData.has);
+    // The game's exchange window for a colour: under its description the cheapest item, a credits field and one button.
+    await page.evaluate(() => document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x"><div>Green Guild Credit</div><div class="GuildPanel_exchangeModalContent__y"><div class="GuildPanel_creditDescription__d">Guild currency…</div><div class="GuildPanel_exchangeRow__r">Select Item</div></div></div>'));
     await page.waitForFunction(() => /Cheapest:/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 10000 });
     const exchangeText = await page.$eval(".mwia-guild-exchange", (n) => n.innerText);
-    check("guild exchange window: the cheapest item for that colour, the rest on a tap", exchangeText.split("\n")[0].includes("Cheapest:") && exchangeText.split("\n")[0].includes(shopText.split("Green: ")[1].split(/ [\d.,]+k?/)[0]), exchangeText);
+    const placed = await page.$eval(".mwia-guild-exchange", (n) => n.previousElementSibling?.className || "");
+    check("guild exchange window: the cheapest item under the description, with a credits field and a button", exchangeText.includes(shopText.split("Green: ")[1].split(/ [\d.,]+k?/)[0]) && /CreditDescription|creditDescription/.test(placed) && !!(await page.$(".mwia-gx-credits")) && !!(await page.$(".mwia-gx-go")), exchangeText + " / " + placed);
+    await page.$eval(".mwia-gx-credits", (n) => { n.focus(); n.select(); });
+    await page.keyboard.type("50");
+    const label50 = await page.$eval(".mwia-gx-go", (n) => n.textContent);
+    await new Promise((r) => setTimeout(r, 2500)); // a render or two: the field keeps what was typed
+    check("guild exchange window: the button follows the credits typed, and a render keeps them", (await page.$eval(".mwia-gx-credits", (n) => n.value)) === "50" && /^(🛒 [\d,]+ .+ · [\d.,]+k?M?|🔨 Plan [\d,]+ .+|✓ You have)/.test(label50), label50);
+    if (label50.startsWith("🛒")) {
+        await page.click(".mwia-gx-go");
+        await page.waitForFunction(() => /In the 🛒 cart|Couldn't/.test(document.querySelector(".mwia-gx-go")?.textContent || ""), { timeout: 5000 });
+        check("guild exchange window: 🛒 puts the items in the cart", /In the 🛒 cart/.test(await page.$eval(".mwia-gx-go", (n) => n.textContent)));
+    }
+    if (await page.$(".mwia-gx-pick")) {
+        await page.click(".mwia-gx-pick");
+        await page.waitForFunction(() => /Picked:/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 5000 });
+        check("guild exchange window: another item picked on a tap", true);
+    }
+    await page.screenshot({ path: path.join(shotDir, "10b-exchange.png") });
     // Made by you where that is cheaper (the 🔨 Make tab's sums): its 🔨 Make puts the item into that tab.
     const makeButton = await page.$(".mwia-guild-make");
     console.log(`   guild credits: ${makeButton ? "a credit is cheapest made" : "every credit cheapest bought"} for the test mage`);

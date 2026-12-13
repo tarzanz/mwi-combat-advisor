@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.125.0
+// @version      0.126.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.125.0" : "dev";
+  var VERSION = true ? "0.126.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -20241,7 +20241,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.125.0" : "dev";
+  var VERSION4 = true ? "0.126.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22213,7 +22213,7 @@ ${triggerWindowReport()}`, false);
       \u23F1 <b>${esc(cap1(skillOf3(m2.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m2.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n8))})${est.eta ? ` \xB7 next tier in <b>${clock2(est.eta)}</b>` : " \xB7 measuring the pace\u2026"}${share2}${end}</div>`;
   }
   var COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
-  var BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px";
+  var BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font:inherit;font-size:.9em";
   function credits() {
     const data = getClientData();
     if (!data) return null;
@@ -22253,18 +22253,125 @@ ${triggerWindowReport()}`, false);
     return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit: bought at the ask, or \u{1F528} made by you (materials, teas and your time, as the \u{1F528} Make tab counts) when that is cheaper. Equipment converts at +0.">\u{1F4B1} <b>Cheapest credits</b></summary>
       ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
   }
-  function exchangeHtml(content) {
-    const c4 = credits();
-    let colour = null;
-    for (let node = content, up = 0; node && !colour && up < 6; node = node.parentElement, up++) {
+  var EX_STYLE = "font:inherit;font-size:.92em;margin:8px auto;max-width:28em;text-align:center;line-height:1.5";
+  var BTN = "font:inherit;font-size:.95em;border:none;border-radius:4px;padding:3px 10px;margin-left:6px;cursor:pointer;color:#fff;background:#3f8a5a";
+  function exchangeColour(content) {
+    for (let node = content, up = 0; node && up < 6; node = node.parentElement, up++) {
       const named = COLOURS.filter((h3) => node.textContent.includes(itemName(h3)));
-      if (named.length === 1) colour = named[0];
-      else if (named.length > 1) break;
+      if (named.length === 1) return named[0];
+      if (named.length > 1) return null;
     }
-    const ways = colour && c4?.cheap[colour];
-    if (!ways?.get[0]) return "";
-    const more = [...ways.get.slice(1).map((o2) => wayHtml(o2, colour, c4.need)), ...ways.held.slice(0, 2).map((o2) => `yours: ${esc(itemName(o2.hrid))} \xD7${o2.have.toLocaleString("en-US")} \u2192 ${o2.credits.toLocaleString("en-US")} (${shortCoins(o2.perCredit)} sold)`)];
-    return `<div style="${BOX};text-align:left">\u{1F4A1} Cheapest: ${wayHtml(ways.get[0], colour, c4.need)} <span style="opacity:.7">coins a credit</span>${more.length ? `<details><summary style="cursor:pointer;opacity:.8">more</summary>${more.map((m2) => `<div>${m2}</div>`).join("")}</details>` : ""}</div>`;
+    return null;
+  }
+  function exchangeWays(colour) {
+    const c4 = credits();
+    const ways = c4?.cheap[colour]?.get || [];
+    const ex2 = G.ex || (G.ex = {});
+    if (ex2.colour !== colour) Object.assign(ex2, { colour, pick: 0, credits: c4?.need.get(colour) || (ways[0] ? ways[0].creditCount * 10 : 100) });
+    return { c: c4, ways, ex: ex2, way: ways[Math.min(ex2.pick, ways.length - 1)] };
+  }
+  function exchangePlan(way, credits2, held2) {
+    const units = Math.ceil(Math.max(1, credits2) / way.creditCount) * way.itemCount;
+    const have6 = held2.get(way.hrid) || 0;
+    const unitCost = way.perCredit * way.creditCount / way.itemCount;
+    const toGet = way.route === "make" ? units : Math.max(0, units - have6);
+    return { units, have: have6, toGet, coins: toGet * unitCost };
+  }
+  function exchangeLabel(way, plan2) {
+    if (way.route === "make") return `\u{1F528} Plan ${plan2.units.toLocaleString("en-US")} ${itemName(way.hrid)}`;
+    if (!plan2.toGet) return `\u2713 You have the ${plan2.units.toLocaleString("en-US")}`;
+    return `\u{1F6D2} ${plan2.toGet.toLocaleString("en-US")} ${itemName(way.hrid)} \xB7 ${shortCoins(plan2.coins)}`;
+  }
+  function exchangeBox(content, colour) {
+    const { c: c4, ways, ex: ex2, way } = exchangeWays(colour);
+    if (!way) return null;
+    const plan2 = exchangePlan(way, ex2.credits, c4.held);
+    const others = ways.map((o2, i) => i === ex2.pick ? "" : `<button class="mwia-gx-pick" data-pick="${i}" style="font:inherit;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0 4px">${esc(itemName(o2.hrid))} ${shortCoins(o2.perCredit)}${o2.route === "make" ? " \u{1F528}" : ""}</button>`).filter(Boolean).join("");
+    const how = way.route === "make" ? ` <span title="Cheaper made than bought${way.buyPerCredit === null ? " (not for sale)" : ` (${shortCoins(way.buyPerCredit)} bought)`}: materials, teas and your time, as the \u{1F528} Make tab counts">\u{1F528}</span>` : "";
+    return `<div><span style="opacity:.75">${ex2.pick ? "Picked" : "Cheapest"}:</span> <b>${esc(itemName(way.hrid))}</b>${how} \xB7 ${shortCoins(way.perCredit)} a credit${plan2.have ? ` <span style="opacity:.75">(you have ${plan2.have.toLocaleString("en-US")})</span>` : ""}</div>
+      <div style="margin-top:4px"><input class="mwia-gx-credits" type="number" inputmode="numeric" min="1" value="${ex2.credits}" style="font:inherit;width:5.5em;text-align:right;padding:2px 6px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.35);border-radius:4px"> credits<button class="mwia-gx-go" style="${BTN}">${esc(exchangeLabel(way, plan2))}</button></div>
+      ${others ? `<div style="opacity:.75;margin-top:2px">or ${others}</div>` : ""}`;
+  }
+  function markExchange(content) {
+    const colour = exchangeColour(content);
+    const anchor = content.querySelector('[class*="GuildPanel_creditDescription"]') || content.firstElementChild;
+    let box = content.querySelector(".mwia-guild-exchange");
+    if (!colour || !anchor) return box?.remove();
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "mwia-guild-exchange";
+      box.style.cssText = EX_STYLE;
+      anchor.insertAdjacentElement("afterend", box);
+    }
+    const key3 = [colour, G.ex?.pick, G.credits?.at].join("|");
+    const typing = document.activeElement?.classList?.contains("mwia-gx-credits") && box.contains(document.activeElement);
+    if (box.dataset.key === key3 || typing) return;
+    const html = exchangeBox(content, colour);
+    if (!html) return box.remove();
+    box.innerHTML = html;
+    box.dataset.key = [colour, G.ex.pick, G.credits?.at].join("|");
+  }
+  function onExchangeInput(event) {
+    const input = event.target.closest?.(".mwia-gx-credits");
+    if (!input) return;
+    event.stopPropagation();
+    const value = Math.max(1, Math.floor(Number(input.value) || 0));
+    G.ex.credits = value;
+    const { c: c4, way } = exchangeWays(G.ex.colour);
+    const button3 = input.parentElement.querySelector(".mwia-gx-go");
+    if (way && button3) button3.textContent = exchangeLabel(way, exchangePlan(way, value, c4.held));
+  }
+  async function onExchangeClick(event) {
+    const pick3 = event.target.closest?.(".mwia-gx-pick");
+    const go = event.target.closest?.(".mwia-gx-go");
+    if (!pick3 && !go) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pick3) {
+      G.ex.pick = Number(pick3.dataset.pick) || 0;
+      const box = pick3.closest(".mwia-guild-exchange");
+      if (box) delete box.dataset.key;
+      return render6();
+    }
+    const { c: c4, way } = exchangeWays(G.ex.colour);
+    if (!way) return;
+    const plan2 = exchangePlan(way, G.ex.credits, c4.held);
+    if (way.route === "make") return planMake(way.hrid, plan2.units);
+    if (!plan2.toGet) return;
+    const label3 = go.textContent;
+    try {
+      const outcome = await addToCart(G.win, [{ hrid: way.hrid, quantity: plan2.toGet }]);
+      go.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
+    } catch {
+      go.textContent = "Couldn't add it";
+    }
+    setTimeout(() => go.textContent = label3, 2500);
+  }
+  function markBuffTiles(shop) {
+    const c4 = credits();
+    for (const tile of shop.querySelectorAll('[class*="GuildPanel_guildTile"]')) {
+      const name = tile.querySelector('[class*="GuildPanel_tileName"]')?.textContent?.trim();
+      const bottom = tile.querySelector('[class*="GuildPanel_tileBottom"]');
+      if (!name || !bottom || !/^Shrine of /.test(name)) continue;
+      const combat = /Combat/.test(bottom.textContent);
+      const shrineName = (hrid) => c4.data.guildShrineDetailMap?.[hrid]?.name || `Shrine of ${cap1(hrid.split("/").pop())}`;
+      const next = c4?.next.find((b) => shrineName(b.shrineHrid) === name && b.isCombat === combat);
+      let note2 = bottom.querySelector(".mwia-buff-cost");
+      if (!next) {
+        note2?.remove();
+        continue;
+      }
+      if (!note2) {
+        note2 = document.createElement("div");
+        note2.className = "mwia-buff-cost";
+        note2.style.cssText = "font-size:11px;opacity:.8";
+        bottom.appendChild(note2);
+      }
+      const text = next.coins > 0 ? `\u2248${shortCoins(next.coins)}` : "credits \u2713";
+      if (note2.textContent !== text) note2.textContent = text;
+      const lack = next.credits.filter((x) => x.missing > 0).map((x) => `${x.missing.toLocaleString("en-US")} ${itemName(x.itemHrid).replace(" Guild Credit", "")}`);
+      note2.title = `Lv.${next.level}: ${next.tokens} tokens${lack.length ? ` + ${lack.join(", ")} credits at the cheapest rate` : ", credits held"}`;
+    }
   }
   function place2(anchor, cls, html, where2 = "afterend") {
     if (!anchor) return;
@@ -22295,9 +22402,12 @@ ${triggerWindowReport()}`, false);
       const progress2 = document.querySelector('[class*="GuildPanel_inProgressTab"]');
       if (progress2) place2(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
       const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
-      if (shop) place2(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+      if (shop) {
+        place2(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+        markBuffTiles(shop);
+      }
       const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
-      if (exchange) place2(exchange, "mwia-guild-exchange", exchangeHtml(exchange), "afterbegin");
+      if (exchange) markExchange(exchange);
     } catch (error) {
       console.warn("[MWI Advisor] guild", error);
     }
@@ -22305,6 +22415,9 @@ ${triggerWindowReport()}`, false);
   function startGuildTrials(win2) {
     G.win = win2;
     onRawMessage(onMessage3);
+    document.addEventListener("click", onExchangeClick, true);
+    document.addEventListener("input", onExchangeInput, true);
+    document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);
     document.addEventListener(
       "click",
       (event) => {
