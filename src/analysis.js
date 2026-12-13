@@ -21,6 +21,8 @@ export const ACCURACY = {
 export const CONFIDENCE_LEVEL = 0.9;
 // Uncertain suggestions get extra runs, up to this many times the normal number of seeds.
 const MAX_SEED_FACTOR = 3;
+// Rounds of extra runs done by themselves (a backstop: the ceiling of runs ends them sooner).
+const AUTO_REFINE_ROUNDS = 8;
 // Every suggestion is compared with the current setup, so that one gets extra runs up front.
 const BASE_SEED_FACTOR = 3;
 const MAX_REFINED = 40;
@@ -845,8 +847,9 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
     };
     if (!settings.noTriggers) await tuneNewAbilities(pool, raw, settings, onRefineProgress);
     for (const c of raw.candidates) delete c.telemetry;
-    // Two automatic rounds of extra runs for promising but uncertain suggestions.
-    for (let round = 0; round < 2; round++) {
+    // Extra runs for promising but uncertain suggestions, round after round until none is left that
+    // may get more (each has a ceiling of runs, so this ends): no "run more" button to tap afterwards.
+    for (let round = 0; round < AUTO_REFINE_ROUNDS; round++) {
         if (!(await refineUncertain(pool, raw, settings, onRefineProgress))) break;
     }
     return raw;

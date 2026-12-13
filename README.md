@@ -1012,8 +1012,9 @@ the game after installing or updating it. It works next to MWITools/Toolasha.
   three times as many). A one-sided Welch t-test against the current setup gives the **Sure** column – how certain it
   is that the change really improves your focus. Only suggestions that are at least 90% sure go on the shopping
   list, and a pricier option must also be 90% sure to beat the cheaper one it replaces. Because ~150 suggestions are
-  tested at once, some useless ones would pass 90% by luck; so everything promising below 99% automatically gets two
-  more rounds of fresh runs (up to 3× the normal count), and a button runs further rounds on demand.
+  tested at once, some useless ones would pass 90% by luck; so everything promising below 99% automatically gets
+  more rounds of fresh runs until none is left that may get more (up to 3× the normal count each) – the button for
+  further rounds is only there if any are left.
 - **Ruled out early:** every suggestion gets one run first. One that is all but sure (under 2%) to give less than
   the 1% a plan step needs – at both ends of the XP–gold slider, and counting XP or levels – gets no more runs; its
   **Sure** shows ✗. On a test character with decent gear about 30% of the suggestions went out this way (15–20% less

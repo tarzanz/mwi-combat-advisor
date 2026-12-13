@@ -707,7 +707,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.129.0" : "dev";
+    VERSION = true ? "0.129.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1456,7 +1456,7 @@ async function analyzeUpgrades(pool, profile, zone, settings, onProgress, onRefi
   };
   if (!settings.noTriggers) await tuneNewAbilities(pool, raw, settings, onRefineProgress);
   for (const c of raw.candidates) delete c.telemetry;
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < AUTO_REFINE_ROUNDS; round++) {
     if (!await refineUncertain(pool, raw, settings, onRefineProgress)) break;
   }
   return raw;
@@ -1723,7 +1723,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, AUTO_REFINE_ROUNDS, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_game_data();
@@ -1741,6 +1741,7 @@ var init_analysis = __esm({
     };
     CONFIDENCE_LEVEL = 0.9;
     MAX_SEED_FACTOR = 3;
+    AUTO_REFINE_ROUNDS = 8;
     BASE_SEED_FACTOR = 3;
     MAX_REFINED = 40;
     REFINE_BELOW = 0.99;
