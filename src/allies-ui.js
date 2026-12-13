@@ -7,7 +7,7 @@
 import { onRawMessage, state } from "./game-state.js";
 import { getClientData } from "./game-data.js";
 import { piConfig, piStatus } from "./pi-sync.js";
-import { allyFromLoadout, allyFromProfile, allyIndex, classLabel, mergeAlly } from "./allies.js";
+import { CLASS_VERSION, allyFromLoadout, allyFromProfile, allyIndex, classLabel, classify, mergeAlly } from "./allies.js";
 
 const LOCAL_KEY = "mwia-allies"; // only without a Pi, and only a few
 const LOCAL_KEPT = 30;
@@ -114,7 +114,25 @@ async function load() {
     } catch (error) {
         A.loaded = false;
         console.warn("[MWI Advisor] allies from the Pi", error);
+        return;
     }
+    await reclassify();
+}
+
+// Records classed by an older rule: fetched, classed again and sent back (the same time, so the Pi takes them).
+async function reclassify() {
+    const old = [...A.index.values()].filter((a) => (a.class?.v || 0) < CLASS_VERSION).map((a) => a.name);
+    if (!old.length) return;
+    await ensureAllies(old);
+    for (const name of old) {
+        const full = A.full.get(name);
+        if (!full) continue;
+        const again = classify(full, getClientData());
+        A.full.set(name, again);
+        A.index.set(name, allyIndex(again));
+        A.pending = [...A.pending.filter((a) => a.name !== name), again];
+    }
+    send();
 }
 
 // "📚 Saved: magic · support" in the game's profile or loadout window just opened.

@@ -9,7 +9,12 @@ import { cloneProfile, combatLevel, styleOfItem } from "./profile.js";
 
 const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
 const SUPPORT_ABILITIES = new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
-const TANK_ABILITIES = new Set(["/abilities/provoke", "/abilities/taunt", "/abilities/toughness", "/abilities/invincible", "/abilities/guardian_aura"]);
+// A tank draws the monsters' attacks: threat – from Provoke or Taunt, or from gear with threat (the
+// bulwarks, Anchorbound plate). Toughness, Invincible and the like only make you hard to kill, and
+// any style uses them – and a name with "shield" says nothing (Arcane Shield is a ranged off-hand).
+const TANK_ABILITIES = new Set(["/abilities/provoke", "/abilities/taunt"]);
+// Bumped when the classes change: older records are classed again.
+export const CLASS_VERSION = 2;
 export const ALLIES_KEPT = 5000;
 // Skilling gear is told by the armour, not the weapon (a weapon often stays on while skilling): two or
 // more of these with skilling stats and no combat stats.
@@ -128,12 +133,12 @@ export function classify(ally, data) {
     let healingAmp = 0;
     for (const g of Object.values(eq)) healingAmp += items[g.hrid]?.equipmentDetail?.combatStats?.healingAmplify || 0;
     if (abilities.some((h) => SUPPORT_ABILITIES.has(h)) || healingAmp >= 0.1) roles.push("support");
-    const offHand = eq.off_hand ? items[eq.off_hand.hrid] : null;
-    const shield = /shield|buckler|bulwark/i.test(offHand?.name || "") || /bulwark/i.test(items[eq.two_hand?.hrid]?.name || "");
-    if (shield || abilities.some((h) => TANK_ABILITIES.has(h))) roles.push("tank");
+    let threat = 0;
+    for (const g of Object.values(eq)) threat += items[g.hrid]?.equipmentDetail?.combatStats?.threat || 0;
+    if (threat > 0 || abilities.some((h) => TANK_ABILITIES.has(h))) roles.push("tank");
     if (ally.wornSkilling && !ally.loadout) roles.push("skilling");
     const level = ally.levels ? combatLevel({ stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1, ...ally.levels }) : null;
-    return { ...ally, class: { style, roles }, combatLevel: level === null ? null : Math.floor(level) };
+    return { ...ally, class: { style, roles, v: CLASS_VERSION }, combatLevel: level === null ? null : Math.floor(level) };
 }
 
 export function classLabel(ally) {

@@ -38,13 +38,21 @@ const tank = allyFromLoadout({
     equippedAbilities: [{ abilityHrid: "/abilities/provoke", level: 20, slotNumber: 1 }],
     abilityCombatTriggersMap: { "/abilities/provoke": [{ dependencyHrid: "/combat_trigger_dependencies/self", conditionHrid: "/combat_trigger_conditions/current_hp", comparatorHrid: "/combat_trigger_comparators/greater_than_equal", value: 1 }] },
 }, data, 2000);
-check("trial loadout: its gear, abilities and triggers; a sword and a buckler – melee · tank", tank.loadout.equipment.off_hand.enhancementLevel === 12 && tank.loadout.abilityTriggers["/abilities/provoke"].length === 1 && classLabel(tank) === "melee · tank" && tank.levels === undefined, classLabel(tank));
+check("trial loadout: its gear, abilities and triggers; a sword, a buckler and Provoke – melee · tank", tank.loadout.equipment.off_hand.enhancementLevel === 12 && tank.loadout.abilityTriggers["/abilities/provoke"].length === 1 && classLabel(tank) === "melee · tank" && tank.levels === undefined, classLabel(tank));
 check("a non-combat loadout or none: nothing kept", allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: false }, data) === null && allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: true, actionTypeHrid: "/action_types/foraging" }, data) === null);
 // Skilling gear is told by the armour: a weapon often stays on (2026-12-13: "man kan ju ha vapen på sig när man kör skilling").
 const skillingArmour = Object.values(data.itemDetailMap).filter((i) => ["head", "body", "legs", "feet"].includes(i.equipmentDetail?.type?.split("/").pop()) && Object.values(i.equipmentDetail.noncombatStats || {}).some((v) => v > 0) && !Object.values(i.equipmentDetail.combatStats || {}).some((v) => v > 0));
 const piece = (slot) => skillingArmour.find((i) => i.equipmentDetail.type.endsWith("/" + slot))?.hrid;
 const skiller = allyFromProfile({ sharableCharacter: { name: "Picker" }, characterSkills: skills({ foraging: 100, magic: 50 }), wearableItemMap: wear({ main_hand: ["/items/birch_water_staff", 0], body: [piece("body"), 0], legs: [piece("legs"), 0] }), equippedAbilities: [] }, data);
 check("skilling armour with a staff on: magic · skilling, and not used as a fighter", classLabel(skiller) === "magic · skilling" && allyProfile(skiller, { levels: {}, equipment: {}, abilities: [] }) === null, classLabel(skiller) + " " + piece("body") + " " + piece("legs"));
+
+// No tank without threat (2026-12-13: qwertywerexcv – crossbow, Arcane Shield, Berserk – was classed tank by the
+// "shield" in a ranged off-hand's name); Toughness alone makes none either.
+const archer = allyFromLoadout({ sharableCharacter: { name: "Archer" }, hasLoadout: true, actionTypeHrid: "/action_types/combat", wearableItemMap: wear({ two_hand: ["/items/cheese_bow", 3].map((x, i) => (i ? x : Object.keys(data.itemDetailMap).find((h) => /_bow$/.test(h) && data.itemDetailMap[h].equipmentDetail))) }), equippedAbilities: [{ abilityHrid: "/abilities/toughness", level: 24, slotNumber: 1 }] }, data);
+check("Toughness alone makes no tank: ranged", classLabel(archer) === "ranged", classLabel(archer));
+const bulwarkHrid = Object.keys(data.itemDetailMap).find((h) => /bulwark/.test(h) && data.itemDetailMap[h].equipmentDetail?.combatStats?.threat > 0);
+const wall = allyFromLoadout({ sharableCharacter: { name: "Wall" }, hasLoadout: true, actionTypeHrid: "/action_types/combat", wearableItemMap: wear({ two_hand: [bulwarkHrid, 0] }), equippedAbilities: [] }, data);
+check("gear with threat (a bulwark): tank", wall.class.roles.includes("tank") && wall.class.v === 2, classLabel(wall) + " " + bulwarkHrid);
 
 // The same player seen twice: the profile's levels and the loadout's gear together.
 const tankProfile = allyFromProfile({ sharableCharacter: { name: "Tanky" }, characterSkills: skills({ stamina: 90, defense: 95, melee: 85 }), wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 1] }), equippedAbilities: [] }, data, 3000);

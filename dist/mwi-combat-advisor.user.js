@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.130.1
+// @version      0.130.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.130.1" : "dev";
+  var VERSION = true ? "0.130.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16203,7 +16203,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/allies.js
   var COMBAT_SKILLS2 = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
   var SUPPORT_ABILITIES = /* @__PURE__ */ new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
-  var TANK_ABILITIES = /* @__PURE__ */ new Set(["/abilities/provoke", "/abilities/taunt", "/abilities/toughness", "/abilities/invincible", "/abilities/guardian_aura"]);
+  var TANK_ABILITIES = /* @__PURE__ */ new Set(["/abilities/provoke", "/abilities/taunt"]);
+  var CLASS_VERSION = 2;
   var ARMOUR = ["head", "body", "legs", "feet"];
   var slotOf = (location2) => String(location2 || "").split("/").pop();
   function equipmentOf(wearableItemMap) {
@@ -16298,12 +16299,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     let healingAmp = 0;
     for (const g4 of Object.values(eq)) healingAmp += items[g4.hrid]?.equipmentDetail?.combatStats?.healingAmplify || 0;
     if (abilities.some((h3) => SUPPORT_ABILITIES.has(h3)) || healingAmp >= 0.1) roles.push("support");
-    const offHand = eq.off_hand ? items[eq.off_hand.hrid] : null;
-    const shield = /shield|buckler|bulwark/i.test(offHand?.name || "") || /bulwark/i.test(items[eq.two_hand?.hrid]?.name || "");
-    if (shield || abilities.some((h3) => TANK_ABILITIES.has(h3))) roles.push("tank");
+    let threat = 0;
+    for (const g4 of Object.values(eq)) threat += items[g4.hrid]?.equipmentDetail?.combatStats?.threat || 0;
+    if (threat > 0 || abilities.some((h3) => TANK_ABILITIES.has(h3))) roles.push("tank");
     if (ally.wornSkilling && !ally.loadout) roles.push("skilling");
     const level = ally.levels ? combatLevel({ stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1, ...ally.levels }) : null;
-    return { ...ally, class: { style, roles }, combatLevel: level === null ? null : Math.floor(level) };
+    return { ...ally, class: { style, roles, v: CLASS_VERSION }, combatLevel: level === null ? null : Math.floor(level) };
   }
   function classLabel(ally) {
     const c4 = ally?.class || {};
@@ -16425,7 +16426,23 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch (error) {
       A.loaded = false;
       console.warn("[MWI Advisor] allies from the Pi", error);
+      return;
     }
+    await reclassify();
+  }
+  async function reclassify() {
+    const old = [...A.index.values()].filter((a) => (a.class?.v || 0) < CLASS_VERSION).map((a) => a.name);
+    if (!old.length) return;
+    await ensureAllies(old);
+    for (const name of old) {
+      const full = A.full.get(name);
+      if (!full) continue;
+      const again = classify(full, getClientData());
+      A.full.set(name, again);
+      A.index.set(name, allyIndex(again));
+      A.pending = [...A.pending.filter((a) => a.name !== name), again];
+    }
+    send();
   }
   function markWindow() {
     if (!A.last || Date.now() - A.last.at > 6e4) return;
@@ -21509,7 +21526,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.130.1" : "dev";
+  var VERSION4 = true ? "0.130.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
