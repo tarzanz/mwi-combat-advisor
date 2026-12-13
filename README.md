@@ -628,7 +628,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   more of head, body, legs, feet are skilling gear – a weapon often stays on while skilling; such a profile isn't
   used to fight, its trial loadout is); "📚 Saved: magic · support" shows in the game's window. The newest sighting
   of each part wins (a profile's levels with a trial loadout's gear). A page reads the index; a player's whole
-  record is fetched when a trial party needs it.
+  record is fetched when a trial party needs it. **📚 Log next** over the guild's Members tab (lit while any are
+  left: members never logged, then those last seen over 20 days ago) opens the next one's profile – the game's own
+  "view profile", one request a tap – and closes the window again once it is kept; a profile that doesn't come
+  within 8 s (hidden) is passed over on that page.
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the

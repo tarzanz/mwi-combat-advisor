@@ -536,6 +536,27 @@ try {
     const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
     check("trial healer: the fit kept (and shared through the Pi), the party lasting about as long as the real one", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0 && Math.abs(fit.got.seconds - 30) < 12, JSON.stringify(fit));
     await page.screenshot({ path: path.join(shotDir, "11-trial-healer.png") });
+    // 📚 Log next: a button over the Members tab opens the next member not in the library through the game's
+    // own "view profile"; once it is kept, the window is closed again.
+    await page.evaluate(() => {
+        let root = document.getElementById("root");
+        if (!root) { root = document.createElement("div"); root.id = "root"; document.body.appendChild(root); }
+        window.__viewed = [];
+        window.__closed = 0;
+        const app = { handleViewProfile: (name) => window.__viewed.push(name), handleCloseSharableProfile: () => window.__closed++ };
+        root._reactRootContainer = { current: { stateNode: app, child: null, sibling: null, return: null } };
+        document.body.insertAdjacentHTML("beforeend", '<div id="memberstab" class="GuildPanel_membersTab__m"><div class="GuildPanel_membersTableContainer__t">members…</div></div>');
+    });
+    await page.waitForFunction(() => /Log next: B · 1 left/.test(document.querySelector(".mwia-log-members")?.textContent || ""), { timeout: 10000 }).catch(async (e) => {
+        console.log("   members bar: " + (await page.evaluate(() => document.querySelector(".mwia-log-members")?.textContent || "none")));
+        throw e;
+    });
+    check("📚 Log next: the members not in the library counted, the button lit", true);
+    await page.$eval(".mwia-log-next", (b) => b.click());
+    check("📚 Log next: the game asked for B's profile", (await page.evaluate(() => window.__viewed.join())) === "B");
+    gameSocket.send(JSON.stringify({ type: "profile_shared", profile: { sharableCharacter: { name: "B" }, characterSkills: [{ skillHrid: "/skills/melee", level: 20 }], wearableItemMap: {}, equippedAbilities: [] } }));
+    await page.waitForFunction(() => window.__closed > 0 && /All members logged/.test(document.querySelector(".mwia-log-members")?.textContent || ""), { timeout: 10000 });
+    check("📚 Log next: B kept, the window closed again, everyone logged", true);
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

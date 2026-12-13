@@ -730,3 +730,10 @@ export function guildCombatTrials() {
             };
         });
 }
+
+// The guild's members (joined), with their names: for the 📚 library's "log next" button.
+export function guildMembers() {
+    return Object.values(G.characters)
+        .filter((c) => c.status === "joined")
+        .map((c) => ({ id: c.characterID, name: G.names[c.characterID] || null, me: String(c.characterID) === String(myId()) }));
+}

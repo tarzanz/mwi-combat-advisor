@@ -535,3 +535,38 @@ export function openMarketplace(win, itemHrid, level = 0) {
         return false;
     }
 }
+
+// A player's profile, as the game's own "View Profile" asks for it: one call on the tap that asked
+// (the game's top component sends the request; nothing is clicked). Returns whether it was found.
+export function viewProfile(name) {
+    let done = false;
+    walkFibers((f) => {
+        const app = f.stateNode;
+        if (!app || typeof app.handleViewProfile !== "function" || typeof app.handleCloseSharableProfile !== "function") return false;
+        try {
+            app.handleViewProfile(name);
+            done = true;
+        } catch {
+            return false;
+        }
+        return true;
+    });
+    return done;
+}
+
+// Closes the game's profile window (on the page only).
+export function closeProfile() {
+    let done = false;
+    walkFibers((f) => {
+        const app = f.stateNode;
+        if (!app || typeof app.handleCloseSharableProfile !== "function") return false;
+        try {
+            app.handleCloseSharableProfile();
+            done = true;
+        } catch {
+            return false;
+        }
+        return true;
+    });
+    return done;
+}

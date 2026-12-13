@@ -7,12 +7,14 @@
 import { onRawMessage, state } from "./game-state.js";
 import { getClientData } from "./game-data.js";
 import { piConfig, piStatus } from "./pi-sync.js";
+import { closeProfile, viewProfile } from "./game-nav.js";
+import { guildMembers } from "./guild-ui.js";
 import { CLASS_VERSION, allyFromLoadout, allyFromProfile, allyIndex, classLabel, classify, mergeAlly } from "./allies.js";
 
 const LOCAL_KEY = "mwia-allies"; // only without a Pi, and only a few
 const LOCAL_KEPT = 30;
 // index: name -> { name, at, class, combatLevel, loadout, fights }; full: name -> the whole record.
-const A = { index: new Map(), full: new Map(), pending: [], loaded: false, last: null, sending: null };
+const A = { index: new Map(), full: new Map(), pending: [], loaded: false, last: null, sending: null, autoClose: null, skipped: new Set() };
 const characterId = () => state.character?.character?.id ?? null;
 
 export const alliesList = () => [...A.index.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -38,7 +40,62 @@ function note(ally) {
     A.last = { name: ally.name, at: Date.now() };
     keepLocal();
     send();
+    // Opened by "Log next": logged, so the window closes again (a moment later, so the game has drawn it).
+    if (A.autoClose && A.autoClose.name === ally.name && Date.now() - A.autoClose.at < 15000) {
+        A.autoClose = null;
+        setTimeout(closeProfile, 400);
+    }
 }
+
+// ---------- the Members tab: log the members not in the library (or not seen for 20 days) ----------
+const STALE_MS = 20 * 24 * 3600 * 1000;
+function membersToLog() {
+    const now = Date.now();
+    return guildMembers()
+        .filter((m) => !m.me && m.name)
+        .map((m) => ({ ...m, seen: A.index.get(m.name)?.at || 0 }))
+        .filter((m) => now - m.seen > STALE_MS && !A.skipped.has(m.name))
+        .sort((a, b) => a.seen - b.seen || a.name.localeCompare(b.name));
+}
+
+function markMembers() {
+    const table = document.querySelector('[class*="GuildPanel_membersTableContainer"]');
+    if (!table) return;
+    let bar = table.parentElement.querySelector(":scope > .mwia-log-members");
+    if (!bar) {
+        bar = document.createElement("div");
+        bar.className = "mwia-log-members";
+        bar.style.cssText = "text-align:center;margin:6px 0;font:inherit";
+        table.insertAdjacentElement("beforebegin", bar);
+    }
+    const todo = membersToLog();
+    const html = todo.length
+        ? `<button class="mwia-log-next" style="font:inherit;font-size:.9em;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;color:#fff;background:#3f8a5a;box-shadow:0 0 8px 2px rgba(90,220,140,.7)" title="Opens the next member's profile; the 📚 library keeps it and the window closes again. Never logged first, then the oldest (over 20 days).">📚 Log next: ${esc(todo[0].name)} · ${todo.length} left</button>`
+        : `<span style="font-size:.85em;opacity:.6" title="Every member is in the 📚 library, none older than 20 days.">📚 All members logged ✓</span>`;
+    if (bar.dataset.html !== html) {
+        bar.innerHTML = html;
+        bar.dataset.html = html;
+    }
+}
+
+function onLogClick(event) {
+    if (!event.target.closest?.(".mwia-log-next")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = membersToLog()[0];
+    if (!next) return;
+    A.autoClose = { name: next.name, at: Date.now() };
+    if (!viewProfile(next.name)) {
+        A.autoClose = null;
+        return;
+    }
+    // No profile in 8 s (hidden, or the request lost): passed over on this page, so the button moves on.
+    setTimeout(() => {
+        if ((A.index.get(next.name)?.at || 0) < A.autoClose?.at || A.autoClose?.name === next.name) A.skipped.add(next.name);
+        markMembers();
+    }, 8000);
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // The whole records of these players, fetched from the Pi when this page doesn't have them.
 export async function ensureAllies(names) {
@@ -162,9 +219,11 @@ export function startAllies() {
             console.warn("[MWI Advisor] allies", error);
         }
     });
+    document.addEventListener("click", onLogClick, true);
     setInterval(() => {
         load();
         send();
         markWindow();
-    }, 2000);
+        markMembers();
+    }, 1000);
 }

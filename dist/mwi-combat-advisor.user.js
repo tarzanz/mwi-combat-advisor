@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.130.2
+// @version      0.131.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4587,6 +4587,36 @@
       return false;
     }
   }
+  function viewProfile(name) {
+    let done2 = false;
+    walkFibers((f) => {
+      const app = f.stateNode;
+      if (!app || typeof app.handleViewProfile !== "function" || typeof app.handleCloseSharableProfile !== "function") return false;
+      try {
+        app.handleViewProfile(name);
+        done2 = true;
+      } catch {
+        return false;
+      }
+      return true;
+    });
+    return done2;
+  }
+  function closeProfile() {
+    let done2 = false;
+    walkFibers((f) => {
+      const app = f.stateNode;
+      if (!app || typeof app.handleCloseSharableProfile !== "function") return false;
+      try {
+        app.handleCloseSharableProfile();
+        done2 = true;
+      } catch {
+        return false;
+      }
+      return true;
+    });
+    return done2;
+  }
 
   // src/combat-log.js
   var HOURS_PER_DAY2 = 24;
@@ -6680,7 +6710,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.130.2" : "dev";
+  var VERSION = true ? "0.131.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16199,6 +16229,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       };
     });
   }
+  function guildMembers() {
+    return Object.values(G.characters).filter((c4) => c4.status === "joined").map((c4) => ({ id: c4.characterID, name: G.names[c4.characterID] || null, me: String(c4.characterID) === String(myId()) }));
+  }
 
   // src/allies.js
   var COMBAT_SKILLS2 = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
@@ -16335,7 +16368,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/allies-ui.js
   var LOCAL_KEY = "mwia-allies";
   var LOCAL_KEPT = 30;
-  var A = { index: /* @__PURE__ */ new Map(), full: /* @__PURE__ */ new Map(), pending: [], loaded: false, last: null, sending: null };
+  var A = { index: /* @__PURE__ */ new Map(), full: /* @__PURE__ */ new Map(), pending: [], loaded: false, last: null, sending: null, autoClose: null, skipped: /* @__PURE__ */ new Set() };
   var characterId3 = () => state.character?.character?.id ?? null;
   var alliesList = () => [...A.index.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
   var allyIndexByName = (name) => A.index.get(name) || null;
@@ -16356,7 +16389,50 @@ i.mwia-history-bid { background: #7ee2b0; }
     A.last = { name: ally.name, at: Date.now() };
     keepLocal();
     send();
+    if (A.autoClose && A.autoClose.name === ally.name && Date.now() - A.autoClose.at < 15e3) {
+      A.autoClose = null;
+      setTimeout(closeProfile, 400);
+    }
   }
+  var STALE_MS = 20 * 24 * 3600 * 1e3;
+  function membersToLog() {
+    const now2 = Date.now();
+    return guildMembers().filter((m2) => !m2.me && m2.name).map((m2) => ({ ...m2, seen: A.index.get(m2.name)?.at || 0 })).filter((m2) => now2 - m2.seen > STALE_MS && !A.skipped.has(m2.name)).sort((a, b) => a.seen - b.seen || a.name.localeCompare(b.name));
+  }
+  function markMembers() {
+    const table = document.querySelector('[class*="GuildPanel_membersTableContainer"]');
+    if (!table) return;
+    let bar = table.parentElement.querySelector(":scope > .mwia-log-members");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "mwia-log-members";
+      bar.style.cssText = "text-align:center;margin:6px 0;font:inherit";
+      table.insertAdjacentElement("beforebegin", bar);
+    }
+    const todo = membersToLog();
+    const html = todo.length ? `<button class="mwia-log-next" style="font:inherit;font-size:.9em;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;color:#fff;background:#3f8a5a;box-shadow:0 0 8px 2px rgba(90,220,140,.7)" title="Opens the next member's profile; the \u{1F4DA} library keeps it and the window closes again. Never logged first, then the oldest (over 20 days).">\u{1F4DA} Log next: ${esc2(todo[0].name)} \xB7 ${todo.length} left</button>` : `<span style="font-size:.85em;opacity:.6" title="Every member is in the \u{1F4DA} library, none older than 20 days.">\u{1F4DA} All members logged \u2713</span>`;
+    if (bar.dataset.html !== html) {
+      bar.innerHTML = html;
+      bar.dataset.html = html;
+    }
+  }
+  function onLogClick(event) {
+    if (!event.target.closest?.(".mwia-log-next")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = membersToLog()[0];
+    if (!next) return;
+    A.autoClose = { name: next.name, at: Date.now() };
+    if (!viewProfile(next.name)) {
+      A.autoClose = null;
+      return;
+    }
+    setTimeout(() => {
+      if ((A.index.get(next.name)?.at || 0) < A.autoClose?.at || A.autoClose?.name === next.name) A.skipped.add(next.name);
+      markMembers();
+    }, 8e3);
+  }
+  var esc2 = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
   async function ensureAllies(names2) {
     const config = piConfig();
     const missing = [...new Set(names2.filter((n8) => n8 && A.index.has(n8) && !A.full.has(n8)))];
@@ -16468,11 +16544,13 @@ i.mwia-history-bid { background: #7ee2b0; }
         console.warn("[MWI Advisor] allies", error);
       }
     });
+    document.addEventListener("click", onLogClick, true);
     setInterval(() => {
       load4();
       send();
       markWindow();
-    }, 2e3);
+      markMembers();
+    }, 1e3);
   }
 
   // src/plan-costs-ui.js
@@ -21526,7 +21604,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.130.2" : "dev";
+  var VERSION4 = true ? "0.131.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
