@@ -11,12 +11,14 @@ import { onRawMessage, state } from "./game-state.js";
 import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesStamp, sellValue } from "./game-data.js";
 import { inventoryCounts } from "./plan-train.js";
 import { setReactInput } from "./game-nav.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
 import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
 const FACTORS_KEY = "mwia-trial-factors"; // { characterId: { trialHrid: factor } }
+const PLAN_KEY = "mwia-shrine-plan"; // { buffHrid: level } – the planner's targets, shared through the Pi
 const RATES_KEY = "mwia-trial-rates"; // { skill: { rate, level, at } } – your own, measured in a trial
 const G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: new WeakMap(), filled: new WeakSet(), win: null };
 
@@ -450,7 +452,7 @@ function plannerState() {
     const rows = Object.values(c.data.guildBuffDetailMap || {})
         .map((b) => ({ buff: b, now: mine[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) }))
         .filter((r) => r.cap > r.now);
-    const targets = (G.targets ||= {});
+    const targets = (G.targets ||= readJson(PLAN_KEY, {}));
     for (const r of rows) targets[r.buff.hrid] = Math.max(r.now, Math.min(r.cap, targets[r.buff.hrid] ?? r.now));
     const plan = planBuffs(targets, c.data.guildBuffDetailMap, mine, c.cheap, c.held);
     return { c, rows, targets, plan };
@@ -575,6 +577,9 @@ async function onGuildClick(event) {
     if (fill) return runFill(fill);
     if (step) {
         G.targets[step.dataset.hrid] = (G.targets[step.dataset.hrid] || 0) + Number(step.dataset.d);
+        // Kept, and shared with your other devices through the Pi.
+        writeJson(PLAN_KEY, G.targets);
+        prefsChanged();
         const box = step.closest(".mwia-guild-shop");
         if (box) G.html.delete(box);
         return render();
@@ -666,6 +671,13 @@ function render() {
 export function startGuildTrials(win) {
     G.win = win;
     onRawMessage(onMessage);
+    // Another device changed the plan: taken on the next render.
+    onPrefsApplied((what) => {
+        if (!what.has("shrinePlan")) return;
+        G.targets = readJson(PLAN_KEY, {});
+        const box = document.querySelector(".mwia-guild-shop");
+        if (box) G.html.delete(box);
+    });
     // The exchange window's field and buttons (in capture: the game's window doesn't see them).
     document.addEventListener("click", onGuildClick, true);
     document.addEventListener("input", onGuildInput, true);

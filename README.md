@@ -593,7 +593,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     cheaper made in the 🔨 Make tab; the next cheapest items to use instead on a tap.
   - *In the game's window for a shrine buff*, under its costs: what the credits you lack cost (whole items), with 🛒/🔨.
   - *Shop tab – 🏛 Shrine buff planner*, step by step: each buff your guild's shrines allow, − / + to the level you
-    aim for; the guild tokens against yours (⚠ when they won't cover it); **1. Credits** – per colour what you have
+    aim for (kept, and shared with your other devices through the Pi like the settings); the guild tokens against yours (⚠ when they won't cover it); **1. Credits** – per colour what you have
     of what you need, the items to exchange for the rest (pooled over all the buffs, whole items; what you already
     hold counts at what it sells for, so things bought for the plan stay in it) and whether you hold them (✓ in
     hand / 🛒 buy N / 🔨 make N), with **Exchange ▸** once you do – the game's window for that colour opens with the

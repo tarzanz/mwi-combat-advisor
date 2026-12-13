@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.128.0
+// @version      0.128.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.128.0" : "dev";
+  var VERSION = true ? "0.128.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9979,7 +9979,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/synced-prefs.js
   var SHADOW_KEY = "mwia-prefs-synced";
   var LOCAL_SETTINGS = /* @__PURE__ */ new Set(["skillingSkill", "accuracy", "labyFloor"]);
-  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort" };
+  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan" };
   var s3 = { settings: null, listeners: /* @__PURE__ */ new Set(), applied: /* @__PURE__ */ new Set(), status: { linked: false, at: null, error: "" } };
   var readJson3 = (key3) => {
     try {
@@ -10024,6 +10024,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const purpose = readJson3(STORED.loadoutPurpose);
     out.loadoutPurpose = purpose && typeof purpose === "object" && !Array.isArray(purpose) ? purpose : {};
     out.invSort = readString(STORED.invSort) || "bid";
+    const shrines = readJson3(STORED.shrinePlan);
+    out.shrinePlan = shrines && typeof shrines === "object" && !Array.isArray(shrines) ? shrines : {};
     return out;
   }
   var shadow = () => {
@@ -20241,7 +20243,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.128.0" : "dev";
+  var VERSION4 = true ? "0.128.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22122,6 +22124,7 @@ ${triggerWindowReport()}`, false);
 
   // src/guild-ui.js
   var FACTORS_KEY = "mwia-trial-factors";
+  var PLAN_KEY = "mwia-shrine-plan";
   var RATES_KEY = "mwia-trial-rates";
   var G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: /* @__PURE__ */ new WeakMap(), filled: /* @__PURE__ */ new WeakSet(), win: null };
   var readJson6 = (key3, fallback) => {
@@ -22479,7 +22482,7 @@ ${triggerWindowReport()}`, false);
     const c4 = credits();
     const mine2 = Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0]));
     const rows = Object.values(c4.data.guildBuffDetailMap || {}).map((b) => ({ buff: b, now: mine2[b.hrid] || 0, cap: Math.min(G.buildings?.[b.shrineHrid] || 0, Math.max(0, ...Object.keys(b.levelCosts || {}).map(Number))) })).filter((r2) => r2.cap > r2.now);
-    const targets = G.targets || (G.targets = {});
+    const targets = G.targets || (G.targets = readJson6(PLAN_KEY, {}));
     for (const r2 of rows) targets[r2.buff.hrid] = Math.max(r2.now, Math.min(r2.cap, targets[r2.buff.hrid] ?? r2.now));
     const plan2 = planBuffs(targets, c4.data.guildBuffDetailMap, mine2, c4.cheap, c4.held);
     return { c: c4, rows, targets, plan: plan2 };
@@ -22579,6 +22582,8 @@ ${triggerWindowReport()}`, false);
     if (fill) return runFill(fill);
     if (step2) {
       G.targets[step2.dataset.hrid] = (G.targets[step2.dataset.hrid] || 0) + Number(step2.dataset.d);
+      writeJson5(PLAN_KEY, G.targets);
+      prefsChanged();
       const box = step2.closest(".mwia-guild-shop");
       if (box) G.html.delete(box);
       return render6();
@@ -22663,6 +22668,12 @@ ${triggerWindowReport()}`, false);
   function startGuildTrials(win2) {
     G.win = win2;
     onRawMessage(onMessage3);
+    onPrefsApplied((what) => {
+      if (!what.has("shrinePlan")) return;
+      G.targets = readJson6(PLAN_KEY, {});
+      const box = document.querySelector(".mwia-guild-shop");
+      if (box) G.html.delete(box);
+    });
     document.addEventListener("click", onGuildClick, true);
     document.addEventListener("input", onGuildInput, true);
     document.addEventListener("keydown", (event) => event.target.closest?.(".mwia-gx-credits") && event.stopPropagation(), true);

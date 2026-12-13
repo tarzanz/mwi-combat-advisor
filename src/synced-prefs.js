@@ -2,7 +2,7 @@
 // src/prefs.js merges): the advisor's settings – Skilling's XP/gold focus (and
 // per skill), sell at, teas, the plan, the combat and Labyrinth choices, the ⚔
 // and 📈 plans' settings … –, the items you keep (🔒 Keep in the sell list),
-// which loadouts are for the Labyrinth and the inventory's sort. Not shared:
+// which loadouts are for the Labyrinth, the inventory's sort and the shrine planner's levels. Not shared:
 // what only suits a device – the skill shown, the simulation's accuracy
 // (a phone is slower), where buttons sit, what is open.
 //
@@ -15,7 +15,7 @@ import { emptyPrefs, notePrefs, prefsToApply } from "./prefs.js";
 const SHADOW_KEY = "mwia-prefs-synced"; // the document as last synced
 // Settings that stay on the device.
 const LOCAL_SETTINGS = new Set(["skillingSkill", "accuracy", "labyFloor"]);
-const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort" };
+const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan" };
 
 const s = { settings: null, listeners: new Set(), applied: new Set(), status: { linked: false, at: null, error: "" } };
 
@@ -70,6 +70,9 @@ export function currentPrefs() {
     const purpose = readJson(STORED.loadoutPurpose);
     out.loadoutPurpose = purpose && typeof purpose === "object" && !Array.isArray(purpose) ? purpose : {};
     out.invSort = readString(STORED.invSort) || "bid";
+    // The 🏛 shrine buff planner's target levels: { buffHrid: level }.
+    const shrines = readJson(STORED.shrinePlan);
+    out.shrinePlan = shrines && typeof shrines === "object" && !Array.isArray(shrines) ? shrines : {};
     return out;
 }
 

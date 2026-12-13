@@ -449,6 +449,7 @@ try {
     await page.waitForFunction(() => /tokens/.test(document.querySelector(".mwia-guild-planner")?.textContent || ""), { timeout: 5000 });
     const plannerText = await page.$eval(".mwia-guild-planner", (n) => n.innerText);
     check("shrine planner: a level planned on +, its tokens against yours and the credits for it", /Lv\.0 → 1/.test(plannerText) && /400 guild tokens \(you have [\d,]+\)/.test(plannerText) && /≈[\d.,]+[kMB]? to get/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gx-act")), plannerText);
+    check("shrine planner: the plan is kept (and shared through the Pi)", (await page.evaluate(() => localStorage.getItem("mwia-shrine-plan"))) === JSON.stringify({ "/guild_buffs/scholar_combat": 1 }) || /scholar/.test(await page.evaluate(() => localStorage.getItem("mwia-shrine-plan") || "")), await page.evaluate(() => localStorage.getItem("mwia-shrine-plan")));
     // More levels than the tokens held (the test mage has none): a warning.
     check("shrine planner: a warning when the guild tokens won't cover the plan", /⚠ 400 guild tokens/.test(plannerText) && /400 short/.test(plannerText), plannerText);
     check("shrine planner: step by step – each colour's credits, what to exchange and whether you hold it, then the levels to buy", /1\. Credits/.test(plannerText) && /Blue 0 \/ [\d,]+: exchange [\d,]+ .+ → [\d,]+ 🛒 buy [\d,]+/.test(plannerText) && /2\. Buy the levels/.test(plannerText) && /Scholar combat Lv\.0 → 1/.test(plannerText) && !!(await page.$(".mwia-guild-planner .mwia-gp-open[data-buff]")), plannerText);
