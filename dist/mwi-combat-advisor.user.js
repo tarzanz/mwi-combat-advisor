@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.124.0
+// @version      0.125.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.124.0" : "dev";
+  var VERSION = true ? "0.125.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15830,6 +15830,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       true
     );
   }
+  function planMake(hrid, count4 = null) {
+    if (!M.deps) return;
+    addTarget("item", hrid, count4 > 0 ? count4 : null);
+    M.deps.show();
+  }
   function makeOpened() {
     if (M.deps && ready2()) timeValue();
   }
@@ -20236,7 +20241,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.124.0" : "dev";
+  var VERSION4 = true ? "0.125.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -21888,8 +21893,10 @@ ${triggerWindowReport()}`, false);
   }
   function statusText2() {
     const waiting = T2.log.entries.length;
-    const pi = !piConfig() ? "no Pi linked \u2013 nothing is saved" : !piStatus().trials ? "the Pi doesn't take it yet" : T2.error ? `Pi: ${T2.error}` : T2.sentAt ? `${T2.sent} sent to the Pi` : "nothing sent yet";
-    return `\u{1F4FC} Trial log: ${T2.kept} kept this page, ${waiting} waiting \xB7 ${pi}. Keep the game open while the trials run.`;
+    if (!piConfig()) return "\u{1F4FC} Trial log: no Pi linked";
+    if (!piStatus().trials) return "\u{1F4FC} Trial log: the Pi doesn't take it yet";
+    if (T2.error) return `\u{1F4FC} Trial log: ${waiting} waiting (${T2.error})`;
+    return `\u{1F4FC} Trial log: ${T2.sent} sent${waiting ? `, ${waiting} waiting` : ""}`;
   }
   function showStatus() {
     const info = document.querySelector('[class*="GuildPanel_trialsInfo"]');
@@ -21903,6 +21910,7 @@ ${triggerWindowReport()}`, false);
     }
     const text = statusText2();
     if (line.textContent !== text) line.textContent = text;
+    line.title = `${T2.kept} kept on this page. Keep the game open while the trials run: only what this tab sees is logged.`;
   }
   function startTrialLog() {
     onRawMessage((raw) => {
@@ -22017,18 +22025,33 @@ ${triggerWindowReport()}`, false);
     for (const item of Object.values(itemDetailMap)) {
       for (const c4 of item.guildCreditConversions || []) {
         if (!(c4.creditCount > 0) || !(c4.itemCount > 0)) continue;
-        const entry = out[_a = c4.creditItemHrid] || (out[_a] = { buy: [], held: [] });
+        const entry = out[_a = c4.creditItemHrid] || (out[_a] = { get: [], held: [] });
+        const per = (unit2) => unit2 * c4.itemCount / c4.creditCount;
         const ask = prices3.ask(item.hrid);
-        if (ask > 0) entry.buy.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, perCredit: ask * c4.itemCount / c4.creditCount });
+        const made = prices3.make?.(item.hrid) || null;
+        const buyPerCredit = ask > 0 ? per(ask) : null;
+        const makePerCredit = made?.unitCost >= 0 ? per(made.unitCost) : null;
+        const route = makePerCredit !== null && (buyPerCredit === null || makePerCredit < buyPerCredit) ? "make" : buyPerCredit !== null ? "buy" : null;
+        if (route) {
+          entry.get.push({
+            hrid: item.hrid,
+            itemCount: c4.itemCount,
+            creditCount: c4.creditCount,
+            route,
+            perCredit: route === "make" ? makePerCredit : buyPerCredit,
+            buyPerCredit,
+            ...made ? { make: { perCredit: makePerCredit, cashPerCredit: per(made.cash || 0), hoursPerCredit: per(made.hours || 0) } } : {}
+          });
+        }
         const have6 = held2.get(item.hrid) || 0;
         if (have6 >= c4.itemCount) {
           const value = prices3.sell(item.hrid);
-          entry.held.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, have: have6, credits: Math.floor(have6 / c4.itemCount) * c4.creditCount, perCredit: value * c4.itemCount / c4.creditCount });
+          entry.held.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, have: have6, credits: Math.floor(have6 / c4.itemCount) * c4.creditCount, perCredit: per(value) });
         }
       }
     }
     for (const entry of Object.values(out)) {
-      entry.buy = entry.buy.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
+      entry.get = entry.get.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
       entry.held = entry.held.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
     }
     return out;
@@ -22041,13 +22064,13 @@ ${triggerWindowReport()}`, false);
       const cost = buff.levelCosts?.[String(level + 1)];
       if (!cost || level >= cap7) continue;
       let coins13 = 0;
-      const credits = (cost.creditCosts || []).map((c4) => {
+      const credits2 = (cost.creditCosts || []).map((c4) => {
         const missing = Math.max(0, c4.count - (heldCredits.get(c4.itemHrid) || 0));
-        const rate3 = cheapest[c4.itemHrid]?.buy?.[0]?.perCredit ?? null;
+        const rate3 = cheapest[c4.itemHrid]?.get?.[0]?.perCredit ?? null;
         if (rate3 !== null) coins13 += missing * rate3;
         return { ...c4, missing, rate: rate3 };
       });
-      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, tokens: cost.guildTokenCost || 0, credits, coins: coins13 });
+      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, tokens: cost.guildTokenCost || 0, credits: credits2, coins: coins13 });
     }
     return out.sort((a, b) => a.coins - b.coins);
   }
@@ -22159,11 +22182,10 @@ ${triggerWindowReport()}`, false);
       const note2 = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : ", pace guessed"}` : "no level"].filter(Boolean).join(" \xB7 ");
       return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where2}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note2)}</td></tr>`;
     }).join("");
-    const bestText = best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: the guild gets about <b>+${pts(best.gain)}</b> points from you there${best.mine ? " (you are already in it)" : ""}.` : "No skilling trial to advise.";
-    return `<details class="mwia-guild-box" open style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      <summary style="cursor:pointer">\u{1F3F0} <b>Where to sign up</b> \u2013 ${bestText}</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points without you \u2192 with you</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table>
-      <div style="opacity:.7;margin-top:4px">From the sign-ups now: the others at their sign-up level, at the median pace for it (or their own, from a past trial's Stats \u2013 open Stats after a trial). One more member in a big trial moves its end a little; a small one gains a lot from a second member. Combat trials barely score until a party can clear tier 1 (0.66 % of it on 2026-12-13).</div></details>`;
+    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
+    return `<details class="mwia-guild-box" style="${BOX}">
+      <summary style="cursor:pointer" title="${esc(why)}">\u{1F3F0} ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " \u2713" : ""}` : "No skilling trial to advise"}</summary>
+      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table></details>`;
   }
   function secondsLeft(trialHrid) {
     try {
@@ -22190,35 +22212,59 @@ ${triggerWindowReport()}`, false);
     return `<div class="mwia-guild-live" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
       \u23F1 <b>${esc(cap1(skillOf3(m2.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m2.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n8))})${est.eta ? ` \xB7 next tier in <b>${clock2(est.eta)}</b>` : " \xB7 measuring the pace\u2026"}${share2}${end}</div>`;
   }
-  function creditsHtml() {
+  var COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
+  var BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px";
+  function credits() {
     const data = getClientData();
-    if (!data) return "";
+    if (!data) return null;
     if (!G.pricesAsked) {
       G.pricesAsked = true;
       loadPrices().catch(() => {
       });
     }
+    const key3 = [pricesStamp(), Object.keys(G.buffs || {}).length, JSON.stringify(G.buildings || {})].join("|");
+    if (G.credits && G.credits.key === key3 && Date.now() - G.credits.at < 6e4) return G.credits;
     const held2 = inventoryCounts(state.items || /* @__PURE__ */ new Map());
-    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h3) => askPrice(h3, 0), sell: (h3) => sellValue(h3) }, held2);
-    const colours = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
-    const rows = colours.map((hrid) => {
-      const c4 = cheap[hrid];
-      if (!c4) return "";
-      const buy = c4.buy.map((o2) => `${esc(itemName(o2.hrid))} <span style="opacity:.7">(${o2.itemCount} \u2192 ${o2.creditCount})</span> <b>${shortCoins(o2.perCredit)}</b>`).join(" \xB7 ");
-      const own = c4.held[0] ? `<br><span style="opacity:.85">From your inventory: ${esc(itemName(c4.held[0].hrid))} \u2013 ${c4.held[0].have.toLocaleString("en-US")} held \u2192 ${c4.held[0].credits.toLocaleString("en-US")} credits, worth ${shortCoins(c4.held[0].perCredit)} a credit sold</span>` : "";
-      return `<tr><td style="vertical-align:top;white-space:nowrap">${esc(itemName(hrid))}<br><span style="opacity:.7">${(held2.get(hrid) || 0).toLocaleString("en-US")} held</span></td><td>${buy || "\u2013"}${own}</td></tr>`;
-    }).join("");
+    const make = (h3) => {
+      const q2 = quoteFor(h3);
+      return q2?.make ? { unitCost: q2.make.unitCost, cash: q2.make.cash, hours: q2.make.hours } : null;
+    };
+    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h3) => askPrice(h3, 0), sell: (h3) => sellValue(h3), make }, held2);
     const next = nextBuffCosts(data.guildBuffDetailMap || {}, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), G.buildings || {}, cheap, held2);
-    const buffRows = next.map((b) => {
-      const name = data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop();
-      const lack = b.credits.filter((c4) => c4.missing > 0).map((c4) => `${c4.missing.toLocaleString("en-US")} ${esc(itemName(c4.itemHrid).replace(" Guild Credit", ""))}`).join(", ");
-      return `<li>${esc(name)} (${b.isCombat ? "combat" : "skilling"}) Lv.${b.level}: ${b.tokens} tokens${lack ? ` + ${lack} credits \u2248 <b>${shortCoins(b.coins)}</b>` : " (credits held)"}</li>`;
+    const need = /* @__PURE__ */ new Map();
+    for (const b of next) for (const c4 of b.credits) if (c4.missing > 0 && !need.has(c4.itemHrid)) need.set(c4.itemHrid, c4.missing);
+    G.credits = { key: key3, at: Date.now(), cheap, next, need, held: held2, data };
+    return G.credits;
+  }
+  function wayHtml(o2, colour, need) {
+    const count4 = o2.itemCount * Math.max(1, Math.ceil((need.get(colour) || o2.creditCount) / o2.creditCount));
+    const make = o2.route === "make" ? ` <button class="mwia-guild-make" data-hrid="${esc(o2.hrid)}" data-count="${count4}" title="Cheaper made than bought (${o2.buyPerCredit === null ? "not for sale" : `buy ${shortCoins(o2.buyPerCredit)}`}): into the \u{1F528} Make tab" style="font-size:11px;padding:0 4px">\u{1F528} Make</button>` : "";
+    return `<b>${esc(itemName(o2.hrid))}</b> ${shortCoins(o2.perCredit)}${make}`;
+  }
+  var shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
+  function creditsHtml() {
+    const c4 = credits();
+    if (!c4) return "";
+    const rows = COLOURS.filter((h3) => c4.cheap[h3]?.get[0]).map((h3) => `<div>${shortName(h3)}: ${wayHtml(c4.cheap[h3].get[0], h3, c4.need)}</div>`).join("");
+    const buffs = c4.next.map((b) => {
+      const name = (c4.data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop()).replace("Shrine of ", "");
+      return `<div>${esc(name)} ${b.isCombat ? "combat" : "skilling"} Lv.${b.level}: ${b.tokens} tokens${b.coins > 0 ? ` + \u2248${shortCoins(b.coins)}` : ""}</div>`;
     }).join("");
-    return `<details class="mwia-guild-box" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      <summary style="cursor:pointer">\u{1F4B1} <b>Cheapest guild credits</b> \u2013 coins a credit, buying at the ask</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px">${rows}</table>
-      ${buffRows ? `<div style="margin-top:6px"><b>Next shrine buff levels your guild allows</b><ul style="margin:2px 0 0 16px;padding:0">${buffRows}</ul></div>` : `<div style="margin-top:6px;opacity:.75">Your guild's shrines allow no further buff levels yet.</div>`}
-      <div style="opacity:.7;margin-top:4px">Equipment converts at its base, so only +0 is counted. Prices from the market file (refreshed now and then).</div></details>`;
+    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit: bought at the ask, or \u{1F528} made by you (materials, teas and your time, as the \u{1F528} Make tab counts) when that is cheaper. Equipment converts at +0.">\u{1F4B1} <b>Cheapest credits</b></summary>
+      ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
+  }
+  function exchangeHtml(content) {
+    const c4 = credits();
+    let colour = null;
+    for (let node = content, up = 0; node && !colour && up < 6; node = node.parentElement, up++) {
+      const named = COLOURS.filter((h3) => node.textContent.includes(itemName(h3)));
+      if (named.length === 1) colour = named[0];
+      else if (named.length > 1) break;
+    }
+    const ways = colour && c4?.cheap[colour];
+    if (!ways?.get[0]) return "";
+    const more = [...ways.get.slice(1).map((o2) => wayHtml(o2, colour, c4.need)), ...ways.held.slice(0, 2).map((o2) => `yours: ${esc(itemName(o2.hrid))} \xD7${o2.have.toLocaleString("en-US")} \u2192 ${o2.credits.toLocaleString("en-US")} (${shortCoins(o2.perCredit)} sold)`)];
+    return `<div style="${BOX};text-align:left">\u{1F4A1} Cheapest: ${wayHtml(ways.get[0], colour, c4.need)} <span style="opacity:.7">coins a credit</span>${more.length ? `<details><summary style="cursor:pointer;opacity:.8">more</summary>${more.map((m2) => `<div>${m2}</div>`).join("")}</details>` : ""}</div>`;
   }
   function place2(anchor, cls, html, where2 = "afterend") {
     if (!anchor) return;
@@ -22250,6 +22296,8 @@ ${triggerWindowReport()}`, false);
       if (progress2) place2(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
       const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
       if (shop) place2(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+      const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
+      if (exchange) place2(exchange, "mwia-guild-exchange", exchangeHtml(exchange), "afterbegin");
     } catch (error) {
       console.warn("[MWI Advisor] guild", error);
     }
@@ -22257,6 +22305,17 @@ ${triggerWindowReport()}`, false);
   function startGuildTrials(win2) {
     G.win = win2;
     onRawMessage(onMessage3);
+    document.addEventListener(
+      "click",
+      (event) => {
+        const button3 = event.target.closest?.(".mwia-guild-make");
+        if (!button3) return;
+        event.preventDefault();
+        event.stopPropagation();
+        planMake(button3.dataset.hrid, Number(button3.dataset.count) || null);
+      },
+      true
+    );
     setInterval(render6, 2e3);
   }
 

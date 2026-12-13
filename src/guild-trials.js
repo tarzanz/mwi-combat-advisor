@@ -140,26 +140,44 @@ export function liveEstimate(samples, members, secondsLeft, participants = membe
 
 // ---------- guild credits ----------
 
-// The cheapest items to exchange for each credit colour: buying them (the ask) or from what you hold
-// (what selling would bring: the bid, else the vendor price). Equipment converts at its base: +0 only.
-// prices: { ask(hrid), sell(hrid) }; held: Map hrid -> count. Returns { credit: { buy: [..], held: [..] } }.
+// The cheapest items to exchange for each credit colour: getting them – bought at the ask, or made
+// by you (prices.make(hrid) -> { unitCost – coins a unit with your time, cash, hours } | null, the
+// 🔨 Make tab's sums), whichever is cheaper – or from what you hold (what selling would bring: the
+// bid, else the vendor price). Equipment converts at its base: +0 only.
+// prices: { ask(hrid), sell(hrid), make?(hrid) }; held: Map hrid -> count.
+// Returns { credit: { get: [{ hrid, route "buy"|"make", perCredit, buyPerCredit, make }], held: [..] } }.
 export function cheapestCredits(itemDetailMap, prices, held = new Map(), keep = 3) {
     const out = {};
     for (const item of Object.values(itemDetailMap)) {
         for (const c of item.guildCreditConversions || []) {
             if (!(c.creditCount > 0) || !(c.itemCount > 0)) continue;
-            const entry = (out[c.creditItemHrid] ||= { buy: [], held: [] });
+            const entry = (out[c.creditItemHrid] ||= { get: [], held: [] });
+            const per = (unit) => (unit * c.itemCount) / c.creditCount;
             const ask = prices.ask(item.hrid);
-            if (ask > 0) entry.buy.push({ hrid: item.hrid, itemCount: c.itemCount, creditCount: c.creditCount, perCredit: (ask * c.itemCount) / c.creditCount });
+            const made = prices.make?.(item.hrid) || null;
+            const buyPerCredit = ask > 0 ? per(ask) : null;
+            const makePerCredit = made?.unitCost >= 0 ? per(made.unitCost) : null;
+            const route = makePerCredit !== null && (buyPerCredit === null || makePerCredit < buyPerCredit) ? "make" : buyPerCredit !== null ? "buy" : null;
+            if (route) {
+                entry.get.push({
+                    hrid: item.hrid,
+                    itemCount: c.itemCount,
+                    creditCount: c.creditCount,
+                    route,
+                    perCredit: route === "make" ? makePerCredit : buyPerCredit,
+                    buyPerCredit,
+                    ...(made ? { make: { perCredit: makePerCredit, cashPerCredit: per(made.cash || 0), hoursPerCredit: per(made.hours || 0) } } : {}),
+                });
+            }
             const have = held.get(item.hrid) || 0;
             if (have >= c.itemCount) {
                 const value = prices.sell(item.hrid);
-                entry.held.push({ hrid: item.hrid, itemCount: c.itemCount, creditCount: c.creditCount, have, credits: Math.floor(have / c.itemCount) * c.creditCount, perCredit: (value * c.itemCount) / c.creditCount });
+                entry.held.push({ hrid: item.hrid, itemCount: c.itemCount, creditCount: c.creditCount, have, credits: Math.floor(have / c.itemCount) * c.creditCount, perCredit: per(value) });
             }
         }
     }
     for (const entry of Object.values(out)) {
-        entry.buy = entry.buy.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep);
+        entry.get = entry.get.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep);
         entry.held = entry.held.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep);
     }
     return out;
@@ -177,7 +195,7 @@ export function nextBuffCosts(buffs, mine, shrines, cheapest, heldCredits = new 
         let coins = 0;
         const credits = (cost.creditCosts || []).map((c) => {
             const missing = Math.max(0, c.count - (heldCredits.get(c.itemHrid) || 0));
-            const rate = cheapest[c.itemHrid]?.buy?.[0]?.perCredit ?? null;
+            const rate = cheapest[c.itemHrid]?.get?.[0]?.perCredit ?? null;
             if (rate !== null) coins += missing * rate;
             return { ...c, missing, rate };
         });

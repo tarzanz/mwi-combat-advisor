@@ -706,6 +706,13 @@ export function startMake(deps) {
     );
 }
 
+// Another panel's 🔨 (the guild credits box): count of the item into the tab, and the tab opened.
+export function planMake(hrid, count = null) {
+    if (!M.deps) return;
+    addTarget("item", hrid, count > 0 ? count : null);
+    M.deps.show();
+}
+
 // The tab opened: your time worked out afresh when it is old.
 export function makeOpened() {
     if (M.deps && ready()) timeValue();

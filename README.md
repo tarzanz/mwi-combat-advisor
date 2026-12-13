@@ -586,15 +586,18 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
   - *While a trial runs* (Trials and In Progress tabs): the tier's progress, when it ends at the pace seen (the last
     2 minutes), your share of the pace, and how far the time left gets (the model scaled to the pace seen).
-  - *Shop tab – Cheapest guild credits*: per colour, the three cheapest items to exchange (coins a credit at the
-    ask; equipment converts at +0) and the best from your inventory (at what selling it brings), and the next level
+  - *In the game's exchange window for a credit*: 💡 the cheapest item for that colour (and 🔨 Make when making it
+    is cheaper), the next ones and your own on a tap.
+  - *Shop tab – Cheapest credits*: one line a colour, the cheapest item to exchange (coins a credit at the
+    ask, or 🔨 made by you when that is cheaper – the 🔨 Make tab's sums: materials and teas, less what else the job
+    drops, plus your time at the Skilling list's top job; its 🔨 Make puts the item into that tab, as many as the
+    next shrine buff needs; equipment converts at +0) and the best from your inventory (at what selling it brings), and the next level
     of each shrine buff your guild's shrines allow: its tokens and the credits you lack at the cheapest rate.
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the
   skilling pool (every 5 s and on every new tier), each combat tier's start and end with everyone's HP every 5 s (and
-  when someone falls), and the stats afterwards. A line under the Guild panel's Trials text says what it has kept and
-  sent. Kept in memory only: keep the game open while the trials run.
+  when someone falls), and the stats afterwards. A short line under the Guild panel's Trials text says what it has sent. Kept in memory only: keep the game open while the trials run.
 - **Labyrinth** – the Labyrinth's combat rooms, simulated as the game fights them: 1 against 1 with one monster scaled
   to the room level (its stats are built for level 100 and grow in proportion), from full HP and mana, no food or
   drinks – only the coffee and food crate opened on entry (*As chosen in the game*, none, or a tier) – and 2 minutes to

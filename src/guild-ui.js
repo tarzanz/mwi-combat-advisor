@@ -8,8 +8,9 @@
 // Everything is read from the game's own messages; nothing is sent.
 
 import { onRawMessage, state } from "./game-state.js";
-import { askPrice, getClientData, itemName, loadClientData, loadPrices, sellValue } from "./game-data.js";
+import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesStamp, sellValue } from "./game-data.js";
 import { inventoryCounts } from "./plan-train.js";
+import { planMake, quoteFor } from "./make-ui.js";
 import { esc, shortCoins } from "./format.js";
 import { TRIAL_SECONDS, cheapestCredits, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
 
@@ -138,11 +139,10 @@ function adviceHtml() {
             return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note)}</td></tr>`;
         })
         .join("");
-    const bestText = best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: the guild gets about <b>+${pts(best.gain)}</b> points from you there${best.mine ? " (you are already in it)" : ""}.` : "No skilling trial to advise.";
-    return `<details class="mwia-guild-box" open style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      <summary style="cursor:pointer">🏰 <b>Where to sign up</b> – ${bestText}</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points without you → with you</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table>
-      <div style="opacity:.7;margin-top:4px">From the sign-ups now: the others at their sign-up level, at the median pace for it (or their own, from a past trial's Stats – open Stats after a trial). One more member in a big trial moves its end a little; a small one gains a lot from a second member. Combat trials barely score until a party can clear tier 1 (0.66 % of it on 2026-12-13).</div></details>`;
+    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
+    return `<details class="mwia-guild-box" style="${BOX}">
+      <summary style="cursor:pointer" title="${esc(why)}">🏰 ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " ✓" : ""}` : "No skilling trial to advise"}</summary>
+      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table></details>`;
 }
 
 function secondsLeft(trialHrid) {
@@ -174,38 +174,74 @@ function liveHtml() {
       ⏱ <b>${esc(cap1(skillOf(m.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n))})${est.eta ? ` · next tier in <b>${clock(est.eta)}</b>` : " · measuring the pace…"}${share}${end}</div>`;
 }
 
-function creditsHtml() {
+const COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c) => `/items/${c}_guild_credit`);
+const BOX = "margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px";
+
+// The credits worked out at most every minute (the make side runs the 🔨 Make tab's sums over every
+// item that converts): per colour the cheapest ways, and the next shrine buff levels.
+function credits() {
     const data = getClientData();
-    if (!data) return "";
+    if (!data) return null;
     if (!G.pricesAsked) {
         G.pricesAsked = true;
         loadPrices().catch(() => {});
     }
+    const key = [pricesStamp(), Object.keys(G.buffs || {}).length, JSON.stringify(G.buildings || {})].join("|");
+    if (G.credits && G.credits.key === key && Date.now() - G.credits.at < 60000) return G.credits;
     const held = inventoryCounts(state.items || new Map());
-    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h) => askPrice(h, 0), sell: (h) => sellValue(h) }, held);
-    const colours = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c) => `/items/${c}_guild_credit`);
-    const rows = colours
-        .map((hrid) => {
-            const c = cheap[hrid];
-            if (!c) return "";
-            const buy = c.buy.map((o) => `${esc(itemName(o.hrid))} <span style="opacity:.7">(${o.itemCount} → ${o.creditCount})</span> <b>${shortCoins(o.perCredit)}</b>`).join(" · ");
-            const own = c.held[0] ? `<br><span style="opacity:.85">From your inventory: ${esc(itemName(c.held[0].hrid))} – ${c.held[0].have.toLocaleString("en-US")} held → ${c.held[0].credits.toLocaleString("en-US")} credits, worth ${shortCoins(c.held[0].perCredit)} a credit sold</span>` : "";
-            return `<tr><td style="vertical-align:top;white-space:nowrap">${esc(itemName(hrid))}<br><span style="opacity:.7">${(held.get(hrid) || 0).toLocaleString("en-US")} held</span></td><td>${buy || "–"}${own}</td></tr>`;
-        })
-        .join("");
+    const make = (h) => {
+        const q = quoteFor(h);
+        return q?.make ? { unitCost: q.make.unitCost, cash: q.make.cash, hours: q.make.hours } : null;
+    };
+    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h) => askPrice(h, 0), sell: (h) => sellValue(h), make }, held);
     const next = nextBuffCosts(data.guildBuffDetailMap || {}, Object.fromEntries(Object.entries(G.buffs || {}).map(([h, b]) => [h, b?.level || 0])), G.buildings || {}, cheap, held);
-    const buffRows = next
+    // Per colour, what the cheapest next buff that needs it still lacks (what 🔨 Make plans for).
+    const need = new Map();
+    for (const b of next) for (const c of b.credits) if (c.missing > 0 && !need.has(c.itemHrid)) need.set(c.itemHrid, c.missing);
+    G.credits = { key, at: Date.now(), cheap, next, need, held, data };
+    return G.credits;
+}
+
+// "Emp Tea Leaf 182" – with 🔨 Make when making it is cheaper.
+function wayHtml(o, colour, need) {
+    const count = o.itemCount * Math.max(1, Math.ceil((need.get(colour) || o.creditCount) / o.creditCount));
+    const make = o.route === "make" ? ` <button class="mwia-guild-make" data-hrid="${esc(o.hrid)}" data-count="${count}" title="Cheaper made than bought (${o.buyPerCredit === null ? "not for sale" : `buy ${shortCoins(o.buyPerCredit)}`}): into the 🔨 Make tab" style="font-size:11px;padding:0 4px">🔨 Make</button>` : "";
+    return `<b>${esc(itemName(o.hrid))}</b> ${shortCoins(o.perCredit)}${make}`;
+}
+const shortName = (hrid) => esc(itemName(hrid).replace(" Guild Credit", ""));
+
+// The Shop tab: one line a colour – the cheapest way – and the next buff levels; the rest on a tap.
+function creditsHtml() {
+    const c = credits();
+    if (!c) return "";
+    const rows = COLOURS.filter((h) => c.cheap[h]?.get[0])
+        .map((h) => `<div>${shortName(h)}: ${wayHtml(c.cheap[h].get[0], h, c.need)}</div>`)
+        .join("");
+    const buffs = c.next
         .map((b) => {
-            const name = data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop();
-            const lack = b.credits.filter((c) => c.missing > 0).map((c) => `${c.missing.toLocaleString("en-US")} ${esc(itemName(c.itemHrid).replace(" Guild Credit", ""))}`).join(", ");
-            return `<li>${esc(name)} (${b.isCombat ? "combat" : "skilling"}) Lv.${b.level}: ${b.tokens} tokens${lack ? ` + ${lack} credits ≈ <b>${shortCoins(b.coins)}</b>` : " (credits held)"}</li>`;
+            const name = (c.data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop()).replace("Shrine of ", "");
+            return `<div>${esc(name)} ${b.isCombat ? "combat" : "skilling"} Lv.${b.level}: ${b.tokens} tokens${b.coins > 0 ? ` + ≈${shortCoins(b.coins)}` : ""}</div>`;
         })
         .join("");
-    return `<details class="mwia-guild-box" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      <summary style="cursor:pointer">💱 <b>Cheapest guild credits</b> – coins a credit, buying at the ask</summary>
-      <table style="width:100%;border-collapse:collapse;margin-top:4px">${rows}</table>
-      ${buffRows ? `<div style="margin-top:6px"><b>Next shrine buff levels your guild allows</b><ul style="margin:2px 0 0 16px;padding:0">${buffRows}</ul></div>` : `<div style="margin-top:6px;opacity:.75">Your guild's shrines allow no further buff levels yet.</div>`}
-      <div style="opacity:.7;margin-top:4px">Equipment converts at its base, so only +0 is counted. Prices from the market file (refreshed now and then).</div></details>`;
+    return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer" title="Coins a credit: bought at the ask, or 🔨 made by you (materials, teas and your time, as the 🔨 Make tab counts) when that is cheaper. Equipment converts at +0.">💱 <b>Cheapest credits</b></summary>
+      ${rows}${buffs ? `<div style="margin-top:6px;opacity:.85"><b>Next buff levels</b>${buffs}</div>` : ""}</details>`;
+}
+
+// The game's exchange window for one colour: the cheapest way first, the rest (and your own) on a tap.
+function exchangeHtml(content) {
+    const c = credits();
+    // The colour is in the window's title, a little above the content: the nearest ancestor naming one.
+    let colour = null;
+    // (one that names exactly one: higher up, the Shop tab's tiles name them all).
+    for (let node = content, up = 0; node && !colour && up < 6; node = node.parentElement, up++) {
+        const named = COLOURS.filter((h) => node.textContent.includes(itemName(h)));
+        if (named.length === 1) colour = named[0];
+        else if (named.length > 1) break;
+    }
+    const ways = colour && c?.cheap[colour];
+    if (!ways?.get[0]) return "";
+    const more = [...ways.get.slice(1).map((o) => wayHtml(o, colour, c.need)), ...ways.held.slice(0, 2).map((o) => `yours: ${esc(itemName(o.hrid))} ×${o.have.toLocaleString("en-US")} → ${o.credits.toLocaleString("en-US")} (${shortCoins(o.perCredit)} sold)`)];
+    return `<div style="${BOX};text-align:left">💡 Cheapest: ${wayHtml(ways.get[0], colour, c.need)} <span style="opacity:.7">coins a credit</span>${more.length ? `<details><summary style="cursor:pointer;opacity:.8">more</summary>${more.map((m) => `<div>${m}</div>`).join("")}</details>` : ""}</div>`;
 }
 
 // One box per place, rewritten only when its text changes.
@@ -239,6 +275,8 @@ function render() {
         if (progress) place(progress, "mwia-guild-progress", liveHtml(), "afterbegin");
         const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
         if (shop) place(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+        const exchange = document.querySelector('[class*="GuildPanel_exchangeModalContent"]');
+        if (exchange) place(exchange, "mwia-guild-exchange", exchangeHtml(exchange), "afterbegin");
     } catch (error) {
         console.warn("[MWI Advisor] guild", error);
     }
@@ -248,5 +286,17 @@ function render() {
 export function startGuildTrials(win) {
     G.win = win;
     onRawMessage(onMessage);
+    // 🔨 Make: the item into the Make tab. In capture, before the game's panel sees the click.
+    document.addEventListener(
+        "click",
+        (event) => {
+            const button = event.target.closest?.(".mwia-guild-make");
+            if (!button) return;
+            event.preventDefault();
+            event.stopPropagation();
+            planMake(button.dataset.hrid, Number(button.dataset.count) || null);
+        },
+        true,
+    );
     setInterval(render, 2000);
 }

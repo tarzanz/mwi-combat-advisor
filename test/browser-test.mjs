@@ -388,18 +388,34 @@ try {
     gameSocket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 2: member(2, "/guild_skilling/foraging"), 3: member(3, "/guild_skilling/foraging"), 4: member(4, "/guild_skilling/milking") },
         guildSharableCharacterMap: { 2: { name: "A" }, 3: { name: "B" }, 4: { name: "C" } }, guildTrialSignupLevelMap: { 2: { skillingTrialLevel: 30 }, 3: { skillingTrialLevel: 30 }, 4: { skillingTrialLevel: 30 } } }));
     await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="guildpanel"><div class="GuildPanel_trialsTab__a"><div class="GuildPanel_trialsInfo__b">Each character can sign up…</div></div><div class="GuildPanel_shopTab__c"></div></div>'));
-    await page.waitForFunction(() => /Where to sign up/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
+    await page.waitForFunction(() => /Sign up for/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
+    const guildShort = await page.$eval(".mwia-guild-trials", (n) => n.innerText);
+    await page.evaluate(() => (document.querySelector(".mwia-guild-trials details").open = true));
     const guildText = await page.$eval(".mwia-guild-trials", (n) => n.innerText);
-    check("guild: where to sign up, both trials with the guild's points without and with you", /Sign up for (Foraging|Milking)/.test(guildText) && /Foraging/.test(guildText) && /Milking/.test(guildText) && /\+\d+/.test(guildText), guildText.slice(0, 400));
+    check("guild: one line with where to sign up, both trials' points without and with you on a tap", /Sign up for (Foraging|Milking): \+\d+ points/.test(guildShort) && !/Others/.test(guildShort) && /Foraging/.test(guildText) && /Milking/.test(guildText) && /Others/.test(guildText), guildText.slice(0, 400));
     gameSocket.send(JSON.stringify({ type: "new_guild_skilling", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 0, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
     await new Promise((r) => setTimeout(r, 1500));
     gameSocket.send(JSON.stringify({ type: "guild_skilling_updated", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 3000, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
     await page.waitForFunction(() => /next tier in/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
     check("guild: the running tier with its end at the pace seen", /Foraging tier 1/.test(await page.$eval(".mwia-guild-trials", (n) => n.innerText)));
-    await page.waitForFunction(() => /Cheapest guild credits/.test(document.querySelector(".mwia-guild-shop")?.textContent || ""), { timeout: 15000 });
+    await page.waitForFunction(() => /Cheapest credits/.test(document.querySelector(".mwia-guild-shop")?.textContent || ""), { timeout: 15000 });
     await page.evaluate(() => (document.querySelector(".mwia-guild-shop details").open = true));
     const shopText = await page.$eval(".mwia-guild-shop", (n) => n.innerText);
-    check("guild shop: the cheapest items to exchange per credit colour", /Green Guild Credit/.test(shopText) && /\(\d+ → \d+\)/.test(shopText), shopText.slice(0, 400));
+    check("guild shop: one line a colour – the cheapest item and its coins a credit", /Green: \S.* [\d.,]+k?/.test(shopText) && /White: /.test(shopText), shopText.slice(0, 400));
+    // The game's exchange window for a colour: the cheapest way at its top.
+    await page.evaluate(() => document.getElementById("guildpanel").insertAdjacentHTML("beforeend", '<div class="Modal_modal__x"><div>Green Guild Credit</div><div class="GuildPanel_exchangeModalContent__y">Guild currency…</div></div>'));
+    await page.waitForFunction(() => /Cheapest:/.test(document.querySelector(".mwia-guild-exchange")?.textContent || ""), { timeout: 10000 });
+    const exchangeText = await page.$eval(".mwia-guild-exchange", (n) => n.innerText);
+    check("guild exchange window: the cheapest item for that colour, the rest on a tap", exchangeText.split("\n")[0].includes("Cheapest:") && exchangeText.split("\n")[0].includes(shopText.split("Green: ")[1].split(/ [\d.,]+k?/)[0]), exchangeText);
+    // Made by you where that is cheaper (the 🔨 Make tab's sums): its 🔨 Make puts the item into that tab.
+    const makeButton = await page.$(".mwia-guild-make");
+    console.log(`   guild credits: ${makeButton ? "a credit is cheapest made" : "every credit cheapest bought"} for the test mage`);
+    if (makeButton) {
+        const madeName = await page.evaluate((b) => b.closest("td").innerText.split(" (")[0].split(" · ").pop(), makeButton);
+        await makeButton.click();
+        await page.waitForFunction(() => document.querySelector(".mwia-tab.mwia-active")?.dataset.tab === "make", { timeout: 5000 });
+        check("guild shop: 🔨 Make opens the Make tab with the item", (await page.$eval(".mwia-body", (n) => n.innerText)).length > 0, madeName);
+    }
     await page.screenshot({ path: path.join(shotDir, "10-guild.png") });
     await page.evaluate(() => document.getElementById("guildpanel").remove());
     check("no page errors", errors.length === 0, errors.join(" | "));

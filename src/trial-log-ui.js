@@ -35,8 +35,10 @@ function send() {
 
 function statusText() {
     const waiting = T.log.entries.length;
-    const pi = !piConfig() ? "no Pi linked – nothing is saved" : !piStatus().trials ? "the Pi doesn't take it yet" : T.error ? `Pi: ${T.error}` : T.sentAt ? `${T.sent} sent to the Pi` : "nothing sent yet";
-    return `📼 Trial log: ${T.kept} kept this page, ${waiting} waiting · ${pi}. Keep the game open while the trials run.`;
+    if (!piConfig()) return "📼 Trial log: no Pi linked";
+    if (!piStatus().trials) return "📼 Trial log: the Pi doesn't take it yet";
+    if (T.error) return `📼 Trial log: ${waiting} waiting (${T.error})`;
+    return `📼 Trial log: ${T.sent} sent${waiting ? `, ${waiting} waiting` : ""}`;
 }
 
 function showStatus() {
@@ -51,6 +53,7 @@ function showStatus() {
     }
     const text = statusText();
     if (line.textContent !== text) line.textContent = text;
+    line.title = `${T.kept} kept on this page. Keep the game open while the trials run: only what this tab sees is logged.`;
 }
 
 // Called at document-start, so the first init_character_data (with the guild) is seen.

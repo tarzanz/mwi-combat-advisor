@@ -64,7 +64,13 @@ const items = {
 };
 const prices = { ask: (h) => ({ "/items/a": 100, "/items/b": 300, "/items/c": 50 })[h], sell: (h) => ({ "/items/a": 80, "/items/b": 250, "/items/c": 40 })[h] };
 const cheap = cheapestCredits(items, prices, new Map([["/items/b", 3]]));
-check("credits: cheapest to buy first (a: 200 a credit, b: 150)", cheap["/items/green_guild_credit"].buy.map((o) => o.hrid).join() === "/items/b,/items/a" && cheap["/items/green_guild_credit"].buy[0].perCredit === 150);
+check("credits: cheapest to buy first (a: 200 a credit, b: 150)", cheap["/items/green_guild_credit"].get.map((o) => o.hrid).join() === "/items/b,/items/a" && cheap["/items/green_guild_credit"].get[0].perCredit === 150 && cheap["/items/green_guild_credit"].get[0].route === "buy");
+// Made by you when that is cheaper (time counted): a at 60 a unit → 120 a credit beats b's 150; c's making dearer than its ask.
+const made = cheapestCredits(items, { ...prices, make: (h) => ({ "/items/a": { unitCost: 60, cash: 20, hours: 0.01 }, "/items/c": { unitCost: 70, cash: 70, hours: 0 } })[h] || null }, new Map());
+const green = made["/items/green_guild_credit"].get;
+check("credits: make or buy, whichever is cheaper", green[0].hrid === "/items/a" && green[0].route === "make" && green[0].perCredit === 120 && green[0].buyPerCredit === 200 && green[0].make.cashPerCredit === 40 && made["/items/blue_guild_credit"].get[0].route === "buy", JSON.stringify(green));
+const onlyMade = cheapestCredits({ x: { hrid: "/items/x", guildCreditConversions: [{ creditItemHrid: "/items/red_guild_credit", itemCount: 1, creditCount: 1 }] } }, { ask: () => null, sell: () => 0, make: () => ({ unitCost: 5, cash: 5, hours: 0 }) });
+check("credits: an item nobody sells but you can make", onlyMade["/items/red_guild_credit"].get[0]?.route === "make");
 check("credits: what you hold, at what selling it would bring", cheap["/items/green_guild_credit"].held[0].hrid === "/items/b" && cheap["/items/green_guild_credit"].held[0].credits === 6 && cheap["/items/green_guild_credit"].held[0].perCredit === 125);
 const buffs = { "/guild_buffs/x": { hrid: "/guild_buffs/x", shrineHrid: "/guild_shrines/s", levelCosts: { 1: { guildTokenCost: 400, creditCosts: [{ itemHrid: "/items/green_guild_credit", count: 100 }, { itemHrid: "/items/blue_guild_credit", count: 10 }] } } }, "/guild_buffs/y": { hrid: "/guild_buffs/y", shrineHrid: "/guild_shrines/none", levelCosts: { 1: { guildTokenCost: 1, creditCosts: [] } } } };
 const next = nextBuffCosts(buffs, {}, { "/guild_shrines/s": 1 }, cheap, new Map([["/items/green_guild_credit", 40]]));
