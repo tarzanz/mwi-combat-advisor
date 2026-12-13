@@ -63,6 +63,8 @@ import { skipRule } from "./labyrinth-skip.js";
 import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, startLabyrinthLog } from "./labyrinth-log.js";
 import { startEnhancePlan } from "./enhance-plan-ui.js";
 import { guildCombatTrials } from "./guild-ui.js";
+import { allyByName, alliesList } from "./allies-ui.js";
+import { allyProfile, classLabel } from "./allies.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
@@ -86,7 +88,7 @@ import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
-const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto" };
+const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none" };
 
 const SKILL_NAMES = {
     stamina: "Stamina",
@@ -1163,25 +1165,54 @@ function calibrationBuffs(cal) {
     return [buff("damage", (cal.damage || 1) - 1, 0), buff("damage_taken", 0, (cal.taken || 1) - 1)];
 }
 
-function trialZone(trial, size, mates, cal) {
+// The party: each signed-up member from the 📚 library when seen (their gear, abilities, triggers),
+// else a copy of you in the teammates' loadout with the fit; you not counted twice; an extra tank
+// (what if) on top. Returns the zone with its mates and what the party is made of.
+function trialParty(trial, size, cal) {
     const data = getClientData();
-    const player = toDTO(mates, data);
-    const extra = [...(mates.extraBuffs || []), ...calibrationBuffs(cal)];
-    return { name: trial.name, trial: { monsters: trial.monsters, participants: size }, mates: Array.from({ length: Math.max(0, size - 1) }, () => ({ player, extraBuffs: extra })) };
+    const you = loadoutProfileFor(ui.settings.trialGear);
+    const fallback = loadoutProfileFor(ui.settings.trialMatesGear);
+    const fbPlayer = toDTO(fallback, data);
+    const fbBuffs = [...(fallback.extraBuffs || []), ...calibrationBuffs(cal)];
+    const others = (trial.members || []).filter((m) => !m.me);
+    const mates = [];
+    const known = [];
+    for (const m of others.slice(0, Math.max(0, size - 1))) {
+        const ally = m.name ? allyByName(m.name) : null;
+        const p = ally ? allyProfile(ally, fallback) : null;
+        if (p) {
+            mates.push({ player: toDTO(p, data), extraBuffs: [] });
+            known.push(ally);
+        } else mates.push({ player: fbPlayer, extraBuffs: fbBuffs });
+    }
+    while (mates.length < size - 1) mates.push({ player: fbPlayer, extraBuffs: fbBuffs });
+    // What if a tank joined: one of the library's tanks by name, or one of your loadouts.
+    let tank = null;
+    const choice = ui.settings.trialTank || "none";
+    if (choice !== "none") {
+        const ally = choice.startsWith("ally:") ? allyByName(choice.slice(5)) : null;
+        const p = ally ? allyProfile(ally, fallback) : loadoutProfileFor(choice);
+        if (p) {
+            mates.push({ player: toDTO(p, data), extraBuffs: [] });
+            tank = ally ? ally.name : combatLoadouts(state.character).find((l) => l.id === choice)?.name || "your loadout";
+        }
+    }
+    const participants = 1 + mates.length;
+    return { you, zone: { name: trial.name, trial: { monsters: trial.monsters, participants }, mates }, known, copies: participants - 1 - known.length - (tank ? 1 : 0), tank };
 }
 
-// Runs a trial for a setup a few times: { score, seconds } on average.
+// Runs a trial for a setup a few times: { score, seconds, hps } on average.
 async function trialMean(profile, zone, seeds) {
     const data = getClientData();
     const player = toDTO(profile, data);
     const jobs = Array.from({ length: seeds }, (_, i) => ({ player, extraBuffs: profile.extraBuffs, mates: zone.mates, trial: zone.trial, seed: 9001 + 7919 * i }));
     const results = await ui.pool.runAll(jobs);
     const mean = (f) => results.reduce((a, r) => a + f(r), 0) / results.length;
-    return { score: mean((r) => r.trial.score), seconds: mean((r) => r.trial.seconds) };
+    return { score: mean((r) => r.trial.score), seconds: mean((r) => r.trial.seconds), hps: mean((r) => r.trial.hps) };
 }
 
-// Fits the teammates to the last trial seen this week: damage taken × so the party falls in the
-// seconds it did, then damage × so it gets as far. force: fit again even when it is the same trial.
+// Fits the copies in the party (the members not in the 📚 library) to the last trial seen this week:
+// damage taken × so the party falls in the seconds it did, then damage × so it gets as far.
 async function doCalibrate(force = false) {
     const { trials } = trialChoice();
     const done = trials.filter((t) => t.result && t.result.seconds > 0).sort((a, b) => b.roster - a.roster);
@@ -1189,48 +1220,51 @@ async function doCalibrate(force = false) {
     if (!last) throw new Error("No combat trial of this week has finished yet to fit the team to.");
     const old = readCalibration();
     const target = { score: last.result.cleared + last.result.progress, seconds: last.result.seconds };
-    if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear) return old;
+    const knownNow = (last.members || []).filter((m) => !m.me && m.name && allyByName(m.name)).length;
+    if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear && old.known === knownNow) return old;
     await ensureReady();
-    const you = loadoutProfileFor(ui.settings.trialGear);
-    const mates = loadoutProfileFor(ui.settings.trialMatesGear);
     const size = Math.max(1, last.roster);
+    const tankSetting = ui.settings.trialTank;
+    ui.settings.trialTank = "none"; // the real party had none added
     const step = progress("Fitting your teammates to the last trial");
     let n = 0;
     const total = 18;
     const run = async (damage, taken) => {
         step(++n, total);
-        return trialMean(you, trialZone(last, size, mates, { damage, taken }), 3);
+        const party = trialParty(last, size, { damage, taken });
+        return trialMean(party.you, party.zone, 3);
     };
-    // How tough: bisect damage taken (×0.02 … ×20) on the seconds the party lasted.
-    let lo = 0.02;
-    let hi = 20;
-    let taken = 1;
-    for (let i = 0; i < 9; i++) {
-        taken = Math.sqrt(lo * hi);
-        const r = await run(1, taken);
-        if (r.seconds > target.seconds) lo = taken;
-        else hi = taken;
-    }
-    // How hard they hit: progress scales with damage while the fight lasts as long; a team that does
-    // nothing at all is given more until it does (×2 at a time), then scaled to what the guild got.
-    let damage = 1;
-    let got = await run(damage, taken);
-    for (let i = 0; i < 6 && got.score <= 0 && target.score > 0; i++) {
-        damage *= 3;
-        got = await run(damage, taken);
-    }
-    if (got.score > 0) {
-        damage = Math.max(0.02, Math.min(500, damage * (target.score / got.score)));
-        got = await run(damage, taken);
-    }
-    const cal = { trialHrid: last.hrid, name: last.name, participants: size, target, got, damage, taken, at: Date.now(), mates: ui.settings.trialMatesGear };
     try {
-        localStorage.setItem(CALIBRATION_KEY, JSON.stringify(cal));
-    } catch {
-        // for this page
+        let lo = 0.02;
+        let hi = 20;
+        let taken = 1;
+        for (let i = 0; i < 9; i++) {
+            taken = Math.sqrt(lo * hi);
+            const r = await run(1, taken);
+            if (r.seconds > target.seconds) lo = taken;
+            else hi = taken;
+        }
+        let damage = 1;
+        let got = await run(damage, taken);
+        for (let i = 0; i < 6 && got.score <= 0 && target.score > 0; i++) {
+            damage *= 3;
+            got = await run(damage, taken);
+        }
+        if (got.score > 0) {
+            damage = Math.max(0.02, Math.min(500, damage * (target.score / got.score)));
+            got = await run(damage, taken);
+        }
+        const cal = { trialHrid: last.hrid, name: last.name, participants: size, known: knownNow, target, got, damage, taken, at: Date.now(), mates: ui.settings.trialMatesGear };
+        try {
+            localStorage.setItem(CALIBRATION_KEY, JSON.stringify(cal));
+        } catch {
+            // for this page
+        }
+        prefsChanged();
+        return cal;
+    } finally {
+        ui.settings.trialTank = tankSetting;
     }
-    prefsChanged();
-    return cal;
 }
 
 async function doTrial(scope = "all") {
@@ -1238,7 +1272,6 @@ async function doTrial(scope = "all") {
     const { picked, size } = trialChoice();
     if (!picked) throw new Error("No combat trial found – open the game's Guild panel once.");
     let cal = readCalibration();
-    // A newer finished trial than the fit: fitted again first.
     if (guildCombatTrials().some((t) => t.result && (!cal || t.hrid !== cal.trialHrid || Math.abs(t.result.seconds - cal.target.seconds) >= 0.5))) {
         try {
             cal = await doCalibrate(false);
@@ -1246,13 +1279,27 @@ async function doTrial(scope = "all") {
             // the old fit, or none
         }
     }
-    const profile = loadoutProfileFor(ui.settings.trialGear);
-    const zone = trialZone(picked, size, loadoutProfileFor(ui.settings.trialMatesGear), cal);
+    const party = trialParty(picked, size, cal);
     const run = runSettings();
     const settings = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
-    ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
+    ui.upgradeRaw = await analyzeUpgrades(ui.pool, party.you, party.zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
+    ui.upgradeRaw.party = { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank };
     rerateUpgrades();
-    if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings, progress("Checking the shopping list"));
+    if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, party.you, ui.plan, party.zone, settings, progress("Checking the shopping list"));
+}
+
+// "7 from 📚 (3 magic, 2 ranged · tank, …), 12 copies of Magic"
+function partyLine(picked, size) {
+    if (!picked) return "";
+    const others = (picked.members || []).filter((m) => !m.me).slice(0, Math.max(0, size - 1));
+    const known = others.map((m) => (m.name ? allyByName(m.name) : null)).filter(Boolean);
+    const counts = {};
+    for (const a of known) counts[classLabel(a)] = (counts[classLabel(a)] || 0) + 1;
+    const kinds = Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ");
+    const copies = size - 1 - known.length;
+    const mates = chooseLoadout(state.character, ui.settings.trialMatesGear)?.name || "your loadout";
+    const unknown = others.filter((m) => !(m.name && allyByName(m.name))).map((m) => m.name).filter(Boolean);
+    return `<span title="${esc(unknown.length ? `Not in the 📚 library yet: ${unknown.join(", ")} – open their profile, or View Loadout in the trial's sign-ups, and they are kept.` : "Everyone signed up is in the 📚 library.")}">Party ${size}: you${known.length ? `, ${known.length} from 📚 (${esc(kinds)})` : ""}${copies > 0 ? `, ${copies} copies of ${esc(mates)}` : ""}</span>`;
 }
 
 function renderTrialHealer() {
@@ -1261,19 +1308,26 @@ function renderTrialHealer() {
     const loadouts = combatLoadouts(state.character);
     const auto = chooseLoadout(state.character, "auto");
     const options = (key) => [["auto", `Default (${auto?.name || "Loadout"})`], ["equipped", "Equipped now"], ...loadouts.map((l) => [l.id, l.name || "Loadout"])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings[key] || "auto") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
+    const tanks = alliesList().filter((a) => a.class?.roles?.includes("tank"));
+    const tankOptions = [["none", "None"], ...tanks.map((a) => [`ally:${a.name}`, `📚 ${a.name}`]), ...loadouts.map((l) => [l.id, `Your ${l.name || "loadout"}`])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings.trialTank || "none") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
     const trialOptions = trials.map((t) => `<option value="${esc(t.hrid)}" ${picked?.hrid === t.hrid ? "selected" : ""}>${esc(t.name)}${t.mine ? " ✓" : ""} (${t.roster})</option>`).join("");
     const sizes = [["auto", `As signed up (${size})`], ...[5, 10, 15, 20, 25, 30, 40].map((n) => [String(n), String(n)])].map(([k, v]) => `<option value="${k}" ${String(ui.settings.trialSize || "auto") === k ? "selected" : ""}>${v}</option>`).join("");
     const fit = cal
-        ? `<span title="Your teammates are copies of you in their loadout, made to do what the guild's party did in ${esc(cal.name)} (${cal.participants} people) – damage ×${dec(cal.damage, 2)}, damage taken ×${dec(cal.taken, 2)}.">Team fitted to ${esc(cal.name)}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s${cal.got ? ` <span class="mwia-dim">(simulated ${trialReach({ score: cal.got.score })} in ${Math.round(cal.got.seconds)} s)</span>` : ""}</span> <button class="mwia-link" data-action="trial-calibrate" ${ui.busy ? "disabled" : ""}>fit again</button>`
-        : `<span class="mwia-dim">Team not fitted yet: fitted to the first finished combat trial of the week.</span>`;
-    let html = `<p>You as the party's healer in a guild combat trial; every change ranked by how far the party gets (the points).</p>
+        ? `<span title="The copies are made to do what the guild's party did in ${esc(cal.name)} (${cal.participants} people) – damage ×${dec(cal.damage, 2)}, damage taken ×${dec(cal.taken, 2)}.">Copies fitted to ${esc(cal.name)}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s${cal.got ? ` <span class="mwia-dim">(simulated ${trialReach({ score: cal.got.score })} in ${Math.round(cal.got.seconds)} s)</span>` : ""}</span> <button class="mwia-link" data-action="trial-calibrate" ${ui.busy ? "disabled" : ""}>fit again</button>`
+        : `<span class="mwia-dim">Copies not fitted yet: fitted to the first finished combat trial of the week.</span>`;
+    const library = alliesList();
+    const libraryHtml = library.length
+        ? `<details style="margin:4px 0"><summary style="cursor:pointer">📚 ${library.length} player${library.length === 1 ? "" : "s"} in the library</summary>${library.map((a) => `<div>${esc(a.name)} <span class="mwia-dim">· ${esc(classLabel(a))}${a.combatLevel ? ` · combat ${a.combatLevel}` : ""}${a.loadout ? " · trial loadout" : ""}</span></div>`).join("")}</details>`
+        : `<p class="mwia-dim">📚 Open guild members' profiles (or View Loadout in a trial's sign-ups) and they are kept as your real teammates here.</p>`;
+    let html = `<p>You as the party's healer in a guild combat trial; every change ranked by your <b>healing a second</b> into the others.</p>
       <div class="mwia-settings">
         <label>Your loadout <select data-setting="trialGear">${options("trialGear")}</select></label>
-        <label title="The rest of the party: copies of you in this loadout, fitted to the last trial.">Teammates <select data-setting="trialMatesGear">${options("trialMatesGear")}</select></label>
+        <label title="For members not in the 📚 library: copies of you in this loadout, fitted to the last trial.">Others <select data-setting="trialMatesGear">${options("trialMatesGear")}</select></label>
         <label>Trial <select data-setting="trialHrid">${trialOptions}</select></label>
         <label>Party <select data-setting="trialSize">${sizes}</select></label>
+        <label title="What if a tank joined: one more in the party.">+ Tank <select data-setting="trialTank">${tankOptions}</select></label>
       </div>${settingsHtml(["budget", "spending", "accuracy"])}
-      <p style="margin:4px 0">${fit}</p>
+      <p style="margin:4px 0">${partyLine(picked, size)}<br>${fit}</p>${libraryHtml}
       <button class="mwia-btn" data-action="trial-analyze" ${ui.busy || !picked ? "disabled" : ""}>Analyze</button>
       <button class="mwia-btn" data-action="trial-abilities" ${ui.busy || !picked ? "disabled" : ""} title="Only abilities, their levels and order, and their triggers – quicker">Abilities &amp; triggers only</button>`;
     if (!picked) html += `<p class="mwia-warn">No combat trial known yet – open the game's Guild panel once.</p>`;
@@ -1290,7 +1344,7 @@ function upgradeResultsHtml() {
     const label = xpLabel();
     if (result.role === "trial") {
         const t = base.trial || {};
-        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: now the party gets <b>${trialReach(t)}</b> in ${Math.round(t.seconds || 0)} s ≈ <b>${Math.floor(t.points || 0)} points</b>; you heal ${Math.round(t.healing || 0).toLocaleString("en-US")} HP into the others${t.youDied ? ` and fall in ${Math.round(100 * t.youDied)} % of fights` : ""}.</p>`;
+        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${dec(t.hps || 0, 1)} HP/s</b> into the others (${Math.round(t.healing || 0).toLocaleString("en-US")} HP in ${Math.round(t.seconds || 0)} s)${t.youDied ? `, falling in ${Math.round(100 * t.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t)} ≈ ${Math.floor(t.points || 0)} points.</span></p>`;
     } else if (result.role === "healer") {
         const mates = result.zone.mates?.length || 0;
         html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
@@ -1376,7 +1430,7 @@ function upgradeResultsHtml() {
           ${cartButton([...starterCart(plan.starter), ...plan.picks.flatMap(cartItems)], "🛒 Add all purchases to cart")}</p>`;
         if (ui.verified && result.role === "trial") {
             const v = ui.verified;
-            html += `<div class="mwia-reco">Everything combined (simulated): the party gets <b>${trialReach(v.base.trial || {})} → ${trialReach(v.planned.trial || {})}</b>, ≈ ${Math.floor(v.base.trial?.points || 0)} → ${Math.floor(v.planned.trial?.points || 0)} points.</div>`;
+            html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${dec(v.base.trial?.hps || 0, 1)} → ${dec(v.planned.trial?.hps || 0, 1)} HP/s</b>; the party gets ${trialReach(v.base.trial || {})} → ${trialReach(v.planned.trial || {})}.</div>`;
         } else if (ui.verified && result.role === "healer") {
             const v = ui.verified;
             html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} → ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
@@ -1457,7 +1511,7 @@ function trialReach(t) {
 
 // "+4.2% Combat XP/h", "+120k profit/day" or both, depending on the focus.
 function gainText(c) {
-    if (ui.upgradeResult.goal.trial) return `${pct(c.deltaPct)} further`;
+    if (ui.upgradeResult.goal.trial) return `${pct(c.deltaPct)} healing/s`;
     if (ui.upgradeResult.goal.healer) {
         const hp = Number.isFinite(c.healingDelta) ? `${c.healingDelta >= 0 ? "+" : "−"}${Math.round(Math.abs(c.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
         return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct(c.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct(c.deltaPct)} healing`;

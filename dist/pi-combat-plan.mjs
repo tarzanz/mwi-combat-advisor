@@ -707,7 +707,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.129.1" : "dev";
+    VERSION = true ? "0.130.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -908,7 +908,7 @@ function makeGoal(settings, reference) {
 }
 function score(result, goal) {
   if (goal.healer) return (result.healing || 0) / goal.healRef;
-  if (goal.trial) return (result.trial?.score || 0) / goal.trialRef;
+  if (goal.trial) return (result.trial?.hps || 0) / goal.trialRef;
   return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
 }
 function zoneGoal(zoneResults, settings) {
@@ -1375,12 +1375,12 @@ function withTriggers(profile, change) {
   return variant;
 }
 function screenGoals(base, settings) {
-  if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score })];
+  if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps })];
   const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
   if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
   return ends.map((end) => {
     const s = { ...settings, ...end };
-    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.score });
+    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
   });
 }
 function ruledOut(run, baseRuns, goals) {
@@ -1525,7 +1525,7 @@ async function refineUncertain(pool, raw, settings, onProgress) {
 function rateUpgrades(raw, settings) {
   settings = forRole(raw, settings);
   const { base } = raw;
-  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.score });
+  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
   const baseScore = score(base, goal);
   const baseScores = raw.baseRuns.map((r) => score(r, goal));
   const used = (c) => c.remove || !["food", "drinks"].includes(c.kind) || (c.result.consumables[c.hrid] || 0) > 0.01;
@@ -1760,7 +1760,7 @@ var init_analysis = __esm({
     MIN_GOLD_REF = 1e3;
     isHealer = (settings) => settings?.role === "healer";
     isTrial = (settings) => settings?.role === "trial";
-    MIN_TRIAL_REF = 1e-3;
+    MIN_TRIAL_REF = 0.1;
     MIN_HEAL_REF = 100;
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;

@@ -715,13 +715,16 @@ export function guildCombatTrials() {
     return weekly
         .filter((hrid) => detail[hrid])
         .map((hrid) => {
-            const roster = Object.values(G.characters).filter((c) => c.status === "joined" && c.signedUpCombatTrialHrid === hrid && sameWeek(c.signupWeekStartAt, week)).length;
+            const signed = Object.values(G.characters).filter((c) => c.status === "joined" && c.signedUpCombatTrialHrid === hrid && sameWeek(c.signupWeekStartAt, week));
+            const roster = signed.length;
+            const members = signed.map((c) => ({ id: c.characterID, name: G.names[c.characterID] || null, role: String(c.signedUpCombatRoleHrid || "").split("/").pop() || null, me: String(c.characterID) === String(myId()) }));
             const run = runs[hrid];
             return {
                 hrid,
                 name: detail[hrid].name,
                 monsters: detail[hrid].monsterHrids || [],
                 roster,
+                members,
                 mine: !!me && me.signedUpCombatTrialHrid === hrid && sameWeek(me.signupWeekStartAt, week),
                 result: run?.done ? { cleared: run.highestTier || 0, progress: run.nextTierProgress || 0, seconds: Math.max(0, (TRIAL_SECONDS * 1000 - (run.budgetRemainingMs ?? TRIAL_SECONDS * 1000)) / 1000) } : null,
             };

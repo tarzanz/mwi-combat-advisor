@@ -1,0 +1,66 @@
+// The 📚 library of players: what a profile or a trial loadout gives, the classes, merging, the
+// record as a fighter, and the Pi's store.
+// Usage: node test/allies-test.mjs
+
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { allyFromLoadout, allyFromProfile, allyProfile, classLabel, mergeAllies } from "../src/allies.js";
+import { openAlliesStore } from "../pi/allies-store.mjs";
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    if (!ok) failures++;
+    console.log(`${ok ? "PASS" : "FAIL"} ${name}${!ok && detail ? " — " + detail : ""}`);
+};
+const read = (f) => JSON.parse(readFileSync(new URL(`../engine/data/${f}.json`, import.meta.url), "utf8"));
+const data = { itemDetailMap: read("itemDetailMap"), abilityDetailMap: read("abilityDetailMap") };
+const at = (slot) => `/item_locations/${slot}`;
+const wear = (map) => Object.fromEntries(Object.entries(map).map(([slot, [hrid, enh]]) => [slot, { itemLocationHrid: at(slot), itemHrid: hrid, enhancementLevel: enh, count: 1 }]));
+const skills = (levels) => Object.entries(levels).map(([s, level]) => ({ skillHrid: "/skills/" + s, level }));
+
+const healer = allyFromProfile({
+    sharableCharacter: { name: "Healy" },
+    characterSkills: skills({ stamina: 60, intelligence: 70, attack: 40, defense: 50, melee: 10, ranged: 10, magic: 80, foraging: 90 }),
+    wearableItemMap: wear({ main_hand: ["/items/birch_water_staff", 5], off_hand: ["/items/tome_of_healing", 3] }),
+    equippedAbilities: [{ abilityHrid: "/abilities/quick_aid", level: 10, slotNumber: 1 }, { abilityHrid: "/abilities/revive", level: 1, slotNumber: 0 }],
+    characterHouseRoomMap: { a: { houseRoomHrid: "/house_rooms/library", level: 3 } },
+    characterAchievements: [{ achievementHrid: "/achievements/x", isCompleted: true }],
+}, data, 1000);
+check("profile: name, combat levels, worn gear with +levels, abilities in their slots (special in 0)", healer.name === "Healy" && healer.levels.magic === 80 && !("foraging" in healer.levels) && healer.worn.equipment.main_hand.enhancementLevel === 5 && healer.worn.abilities[0].hrid === "/abilities/revive" && healer.worn.abilities[1].hrid === "/abilities/quick_aid" && healer.house["/house_rooms/library"] === 3, JSON.stringify(healer).slice(0, 300));
+check("class: a staff and heals – magic · support", classLabel(healer) === "magic · support" && healer.combatLevel > 0, classLabel(healer));
+
+const tank = allyFromLoadout({
+    sharableCharacter: { name: "Tanky" },
+    hasLoadout: true,
+    actionTypeHrid: "/action_types/combat",
+    wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 8], off_hand: ["/items/cheese_buckler", 12] }),
+    equippedAbilities: [{ abilityHrid: "/abilities/provoke", level: 20, slotNumber: 1 }],
+    abilityCombatTriggersMap: { "/abilities/provoke": [{ dependencyHrid: "/combat_trigger_dependencies/self", conditionHrid: "/combat_trigger_conditions/current_hp", comparatorHrid: "/combat_trigger_comparators/greater_than_equal", value: 1 }] },
+}, data, 2000);
+check("trial loadout: its gear, abilities and triggers; a sword and a buckler – melee · tank", tank.loadout.equipment.off_hand.enhancementLevel === 12 && tank.loadout.abilityTriggers["/abilities/provoke"].length === 1 && classLabel(tank) === "melee · tank" && tank.levels === undefined, classLabel(tank));
+check("a non-combat loadout or none: nothing kept", allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: false }, data) === null && allyFromLoadout({ sharableCharacter: { name: "X" }, hasLoadout: true, actionTypeHrid: "/action_types/foraging" }, data) === null);
+const skiller = allyFromProfile({ sharableCharacter: { name: "Picker" }, characterSkills: skills({ foraging: 100 }), wearableItemMap: wear({ foraging_tool: ["/items/cheese_sword", 0] }), equippedAbilities: [] }, data);
+check("no combat weapon on: skilling", classLabel(skiller) === "skilling", classLabel(skiller));
+
+// The same player seen twice: the profile's levels and the loadout's gear together.
+const tankProfile = allyFromProfile({ sharableCharacter: { name: "Tanky" }, characterSkills: skills({ stamina: 90, defense: 95, melee: 85 }), wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 1] }), equippedAbilities: [] }, data, 3000);
+const merged = mergeAllies([tank], [tankProfile], data);
+const t = merged.find((a) => a.name === "Tanky");
+check("merged: the profile's levels with the trial loadout's gear, the loadout used to fight", merged.length === 1 && t.levels.defense === 95 && t.loadout.equipment.off_hand.enhancementLevel === 12 && t.worn.equipment.main_hand.enhancementLevel === 1 && classLabel(t) === "melee · tank" && t.at === 3000, JSON.stringify(t).slice(0, 300));
+
+// As a fighter: the record's levels and set on a base for what it lacks; no food or drinks.
+const base = { levels: { stamina: 10, intelligence: 10, attack: 10, melee: 10, defense: 10, ranged: 10, magic: 10 }, equipment: { body: { hrid: "/items/x", enhancementLevel: 0 } }, abilities: [null, null, null, null, null], abilityTriggers: {}, consumableTriggers: {}, food: ["/items/donut"], drinks: [], houseRooms: {}, achievements: {}, extraBuffs: [{}], learnedAbilities: {} };
+const fighter = allyProfile(t, base);
+check("as a fighter: its levels, its set only, no food", fighter.levels.defense === 95 && fighter.levels.magic === 10 && !fighter.equipment.body && fighter.equipment.off_hand.hrid === "/items/cheese_buckler" && fighter.food.length === 0 && fighter.abilityTriggers["/abilities/provoke"] && fighter.extraBuffs.length === 0);
+
+const dir = mkdtempSync(path.join(tmpdir(), "allies-"));
+const store = openAlliesStore(dir);
+store.add("713560", [healer, tank]);
+store.add("713560", [{ ...tank, at: 1500, levels: { stamina: 1 } }]); // older: not taken
+const back = store.get("713560").allies;
+check("store: a record a name, the newer kept, newest first", back.length === 2 && back[0].name === "Tanky" && !back[0].levels, JSON.stringify(back.map((a) => [a.name, a.at])));
+check("store: bad character refused", !store.add("../x", []).ok && store.get("../x").allies.length === 0);
+
+console.log(failures ? `${failures} FAILED` : "allies: all passed");
+process.exit(failures ? 1 : 0);

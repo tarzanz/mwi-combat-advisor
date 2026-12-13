@@ -516,16 +516,23 @@ try {
     const combatMember = (id) => ({ characterID: id, status: "joined", signedUpCombatTrialHrid: "/guild_combat/swarm", signupWeekStartAt: trialWeek });
     gameSocket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: JSON.stringify({ combat: { status: "completed", parties: { "/guild_combat/swarm": { highestTier: 0, nextTierProgress: 0.02, budgetRemainingMs: 3600000 - 30000, done: true } } } }) }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
     gameSocket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 1: combatMember(1), 2: combatMember(2), 3: combatMember(3) }, guildSharableCharacterMap: { 1: { name: "TestMage" }, 2: { name: "A" }, 3: { name: "B" } }, guildTrialSignupLevelMap: {} }));
+    // 📚 A member's profile opened in the game: kept, classed, said so in the game's window.
+    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="profilewin"><div class="SharableProfile_header__h">A</div></div>'));
+    gameSocket.send(JSON.stringify({ type: "profile_shared", profile: { sharableCharacter: { name: "A" }, characterSkills: [{ skillHrid: "/skills/magic", level: 30 }, { skillHrid: "/skills/stamina", level: 25 }, { skillHrid: "/skills/intelligence", level: 25 }, { skillHrid: "/skills/defense", level: 20 }, { skillHrid: "/skills/attack", level: 15 }], wearableItemMap: { a: { itemLocationHrid: "/item_locations/main_hand", itemHrid: "/items/birch_water_staff", enhancementLevel: 2 } }, equippedAbilities: [{ abilityHrid: "/abilities/water_strike", level: 5, slotNumber: 1 }] } }));
+    await page.waitForFunction(() => /📚 Saved: magic/.test(document.querySelector(".mwia-ally-saved")?.textContent || ""), { timeout: 10000 });
+    check("📚 a profile opened is kept and classed – said in the game's window", true);
+    await page.evaluate(() => document.getElementById("profilewin").remove());
     await page.click('[data-tab="trial"]');
     await page.waitForFunction(() => /Trial Swarm/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 10000 });
+    check("trial healer: the party – you, A from the 📚 library, the rest copies", /Party 3: you, 1 from 📚 \(1 magic\), 1 copies of/.test(await page.$eval(".mwia-body", (n) => n.innerText)), (await page.$eval(".mwia-body", (n) => n.innerText)).slice(0, 700));
     await page.select('[data-setting="accuracy"]', "fast");
     const tTrial = Date.now();
     await page.click('[data-action="trial-abilities"]');
-    await page.waitForFunction(() => /now the party gets/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 900000 });
+    await page.waitForFunction(() => /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 900000 });
     const trialText = await page.$eval(".mwia-body", (n) => n.innerText);
     console.log(`   trial healer analysis took ${((Date.now() - tTrial) / 1000).toFixed(1)} s`);
-    check("trial healer: the team fitted to the week's finished trial, with what the fit simulates", /Team fitted to Trial Swarm: 2\.00 % of tier 1 in 30 s \(simulated .+ in \d+ s\)/.test(trialText), trialText.slice(0, 600));
-    check("trial healer: how far the party gets now, in points, and your heals into the others", /Trial Swarm with 3: now the party gets .+ in \d+ s ≈ \d+ points; you heal [\d,]+ HP into the others/.test(trialText), trialText.slice(trialText.indexOf("Trial Swarm with"), trialText.indexOf("Trial Swarm with") + 300));
+    check("trial healer: the copies fitted to the week's finished trial, with what the fit simulates", /Copies fitted to Trial Swarm: 2\.00 % of tier 1 in 30 s \(simulated .+ in \d+ s\)/.test(trialText), trialText.slice(0, 800));
+    check("trial healer: your healing a second into the others, and how far the party gets", /Trial Swarm with 3: you heal [\d.,]+ HP\/s into the others \([\d,]+ HP in \d+ s\)/.test(trialText) && /The party gets .+ ≈ \d+ points/.test(trialText), trialText.slice(trialText.indexOf("Trial Swarm with"), trialText.indexOf("Trial Swarm with") + 300));
     const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
     check("trial healer: the fit kept (and shared through the Pi), the party lasting about as long as the real one", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0 && Math.abs(fit.got.seconds - 30) < 12, JSON.stringify(fit));
     await page.screenshot({ path: path.join(shotDir, "11-trial-healer.png") });

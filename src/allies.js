@@ -1,0 +1,147 @@
+// A library of other players (pure): what the game shows of them when you open a profile
+// (profile_shared: levels, worn gear, abilities, house, achievements, shrine buffs) or a trial
+// sign-up's loadout (loadout_shared: that loadout's gear, abilities, triggers, food), kept per name
+// and classed by what they fight with – magic, ranged, melee – and as what – support (heals), tank
+// (a shield, threat abilities) – or as skilling (no combat weapon on). Used as real teammates in the
+// 🩹 Trial healer instead of copies of you.
+
+import { cloneProfile, combatLevel, styleOfItem } from "./profile.js";
+
+const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
+const SUPPORT_ABILITIES = new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
+const TANK_ABILITIES = new Set(["/abilities/provoke", "/abilities/taunt", "/abilities/toughness", "/abilities/invincible", "/abilities/guardian_aura"]);
+export const ALLIES_KEPT = 300;
+
+const slotOf = (location) => String(location || "").split("/").pop();
+
+function equipmentOf(wearableItemMap) {
+    const out = {};
+    for (const item of Object.values(wearableItemMap || {})) {
+        const slot = slotOf(item?.itemLocationHrid);
+        if (!slot || !item.itemHrid) continue;
+        out[slot] = { hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+    }
+    return out;
+}
+
+function abilitiesOf(equipped, data) {
+    const list = [...(equipped || [])].filter((a) => a?.abilityHrid).sort((a, b) => (a.slotNumber ?? 0) - (b.slotNumber ?? 0));
+    const out = [null, null, null, null, null];
+    let next = 1;
+    for (const a of list) {
+        const entry = { hrid: a.abilityHrid, level: a.level || 1 };
+        if (data?.abilityDetailMap?.[a.abilityHrid]?.isSpecialAbility) out[0] = entry;
+        else if (next <= 4) out[next++] = entry;
+    }
+    return out;
+}
+
+// From the game's profile_shared message's profile.
+export function allyFromProfile(profile, data, at = Date.now()) {
+    const name = profile?.sharableCharacter?.name;
+    if (!name) return null;
+    const levels = {};
+    for (const s of profile.characterSkills || []) {
+        const skill = String(s.skillHrid || "").split("/").pop();
+        if (COMBAT_SKILLS.includes(skill)) levels[skill] = s.level || 1;
+    }
+    const achievements = {};
+    for (const a of profile.characterAchievements || []) if (a?.isCompleted) achievements[a.achievementHrid] = true;
+    const house = {};
+    for (const r of Object.values(profile.characterHouseRoomMap || {})) if (r?.houseRoomHrid) house[r.houseRoomHrid] = r.level || 0;
+    return classify(
+        {
+            name,
+            at,
+            levels: Object.keys(levels).length ? levels : null,
+            worn: profile.wearableItemMap ? { equipment: equipmentOf(profile.wearableItemMap), abilities: abilitiesOf(profile.equippedAbilities, data) } : null,
+            house,
+            achievements,
+            guildBuffs: profile.guildBuffLevelMap || {},
+        },
+        data,
+    );
+}
+
+// From the game's loadout_shared message's loadout (a trial sign-up's View Loadout): a combat loadout.
+export function allyFromLoadout(loadout, data, at = Date.now()) {
+    const name = loadout?.sharableCharacter?.name;
+    if (!name || !loadout.hasLoadout || loadout.actionTypeHrid !== "/action_types/combat") return null;
+    return classify(
+        {
+            name,
+            at,
+            loadout: {
+                at,
+                equipment: equipmentOf(loadout.wearableItemMap),
+                abilities: abilitiesOf(loadout.equippedAbilities, data),
+                abilityTriggers: loadout.abilityCombatTriggersMap || {},
+                consumableTriggers: loadout.consumableCombatTriggersMap || {},
+            },
+        },
+        data,
+    );
+}
+
+// A newer sighting over an older record: each part from whichever saw it last.
+export function mergeAlly(old, fresh, data) {
+    if (!old) return fresh;
+    if (!fresh) return old;
+    const pick = (key) => (fresh[key] !== undefined && fresh[key] !== null ? fresh[key] : old[key]);
+    return classify({ ...old, ...fresh, at: Math.max(old.at || 0, fresh.at || 0), levels: pick("levels"), worn: pick("worn"), loadout: pick("loadout"), house: pick("house"), achievements: pick("achievements"), guildBuffs: pick("guildBuffs") }, data);
+}
+
+export function mergeAllies(list, fresh, data) {
+    const byName = new Map((list || []).map((a) => [a.name, a]));
+    for (const a of fresh || []) if (a?.name) byName.set(a.name, mergeAlly(byName.get(a.name), a, data));
+    return [...byName.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, ALLIES_KEPT);
+}
+
+// The gear and abilities the record fights with: the trial loadout when seen, else what they wore.
+export const fightingSet = (ally) => ally?.loadout || ally?.worn || null;
+
+// What they fight with and as what. style: magic / ranged / melee / null; roles: support, tank, skilling.
+export function classify(ally, data) {
+    const set = fightingSet(ally);
+    const items = data?.itemDetailMap || {};
+    const eq = set?.equipment || {};
+    const weapon = eq.main_hand || eq.two_hand || null;
+    const style = weapon ? styleOfItem(items[weapon.hrid]) : null;
+    const roles = [];
+    const abilities = (set?.abilities || []).filter(Boolean).map((a) => a.hrid);
+    let healingAmp = 0;
+    for (const g of Object.values(eq)) healingAmp += items[g.hrid]?.equipmentDetail?.combatStats?.healingAmplify || 0;
+    if (abilities.some((h) => SUPPORT_ABILITIES.has(h)) || healingAmp >= 0.1) roles.push("support");
+    const offHand = eq.off_hand ? items[eq.off_hand.hrid] : null;
+    const shield = /shield|buckler|bulwark/i.test(offHand?.name || "") || /bulwark/i.test(items[eq.two_hand?.hrid]?.name || "");
+    if (shield || abilities.some((h) => TANK_ABILITIES.has(h))) roles.push("tank");
+    if (set && !weapon) roles.push("skilling");
+    const level = ally.levels ? combatLevel({ stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1, ...ally.levels }) : null;
+    return { ...ally, class: { style, roles }, combatLevel: level === null ? null : Math.floor(level) };
+}
+
+export function classLabel(ally) {
+    const c = ally?.class || {};
+    const parts = [c.style || (c.roles?.includes("skilling") ? null : "?"), ...(c.roles || [])].filter(Boolean);
+    return parts.join(" · ") || "?";
+}
+
+// The record as a fighter for the simulation (profile.js's shape), on a base profile for what the
+// record lacks (levels when only a loadout was seen: the base's). null when it has nothing to fight with.
+export function allyProfile(ally, base) {
+    const set = fightingSet(ally);
+    if (!set || !base) return null;
+    const p = cloneProfile(base);
+    p.levels = { ...p.levels, ...(ally.levels || {}) };
+    p.equipment = { ...set.equipment };
+    p.abilities = set.abilities.map((a) => (a ? { ...a } : null));
+    p.abilityTriggers = { ...(set.abilityTriggers || {}) };
+    p.consumableTriggers = { ...(set.consumableTriggers || {}) };
+    p.food = [];
+    p.drinks = [];
+    p.houseRooms = ally.house || {};
+    p.achievements = ally.achievements || {};
+    p.extraBuffs = [];
+    p.name = ally.name;
+    return p;
+}

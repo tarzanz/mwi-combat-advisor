@@ -607,16 +607,24 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     drops, plus your time at the Skilling list's top job; its 🔨 Make puts the item into that tab, as many as the
     next shrine buff needs; equipment converts at +0) and the best from your inventory (at what selling it brings), and the next level
     of each shrine buff your guild's shrines allow: its tokens and the credits you lack at the cheapest rate.
-- **🩹 Trial healer** (tab) – you as the healer of a guild combat trial. The week's trial (its monsters scaled to each
-  tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast speed, +2 haste a member; no food
-  or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick), your teammates as copies of you in another
-  loadout – fitted to how the guild's party really did in the week's finished combat trial: damage taken × so it falls
-  as fast, damage × so it gets as far (the fit is kept and shared through the Pi). Every change – gear, heal abilities
-  and their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive
-  held until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – is ranked by how far the
-  party gets: tiers cleared plus the last one's progress, which is the points. Checked against the trial of
-  2026-12-13 (Chameleon, 19 people, unfitted): 0.46–0.78 % of tier 1 in 62–80 s, healing 0.3–3k, against 0.66 % in
-  73 s and 2.3k healed.
+- **🩹 Trial healer** (tab) – you as the healer of a guild combat trial, every change – gear, heal abilities and
+  their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive held
+  until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – ranked by your **healing a
+  second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
+  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). The week's trial
+  (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
+  speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
+  member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,
+  fitted to how the guild's party really did in the week's finished combat trial (damage taken × so it falls as fast,
+  damage × so it gets as far; kept and shared through the Pi); **+ Tank** adds one (a 📚 tank or one of your
+  loadouts) to see what a tank would do. Checked against 2026-12-13 (Chameleon, 19, unfitted): 0.46–0.78 % of tier 1
+  in 62–80 s, healing 0.3–3k, against 0.66 % in 73 s and 2.3k healed.
+- **📚 Library of players** – every profile you open in the game (its levels, worn gear with +levels, abilities,
+  house, achievements) and every trial sign-up's **View Loadout** (that loadout's gear, abilities and triggers) is
+  kept per name and sent to the Pi (`POST/GET /allies`, `data/allies/<character>.json`, up to 300), classed by its
+  weapon – magic, ranged, melee – and as support (heal abilities or healing gear), tank (a shield or bulwark, threat
+  abilities) or skilling (no combat weapon on); "📚 Saved: magic · support" shows in the game's window. The newest
+  sighting of each part wins (a profile's levels with a trial loadout's gear).
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the
@@ -1096,6 +1104,7 @@ node test/party-finder-test.mjs                           # 🔍 group finder: c
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
 node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
 node test/guild-trials-test.mjs                           # 🏰 guild trials: the work model against 2026-12-13, where to sign up, live estimate, cheapest credits
+node test/allies-test.mjs                                 # 📚 library of players: profiles and trial loadouts kept, classed, merged, as fighters, the Pi's store
 node test/healer-test.mjs                                 # 🩹 healer role and guild trial runs: a party fights along, your heals counted, the goals, party zones, party-heal and Revive triggers
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store

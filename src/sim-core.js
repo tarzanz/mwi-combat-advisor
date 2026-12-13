@@ -311,7 +311,7 @@ export async function runTrialSim(job) {
         const points = (cleared > 0 ? 400 + 200 * (cleared - 1) : 0) + 0.5 * progress * (cleared > 0 ? 200 : 400);
         const seconds = (job.trial.seconds || TRIAL_SECONDS) - left / 1e9;
         return {
-            trial: { cleared, progress, score: cleared + progress, points, seconds, fights, healing, deaths, youDied: youDied / Math.max(1, fights) },
+            trial: { cleared, progress, score: cleared + progress, points, seconds, fights, healing, hps: seconds > 0 ? healing / seconds : 0, deaths, youDied: youDied / Math.max(1, fights) },
             // As a zone run for the advisor's other sums: per fight, no XP or loot.
             hours: seconds / 3600,
             xp: {},

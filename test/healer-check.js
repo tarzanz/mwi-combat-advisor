@@ -79,8 +79,8 @@ const trialJob = (profile, seed = 3) => ({ player: toDTO(profile, data), extraBu
 const t1 = await runTrialSim(trialJob(healer));
 check("trial: a run – tiers, the last one's progress, points, fights", t1.trial && t1.trial.fights >= 1 && t1.trial.score === t1.trial.cleared + t1.trial.progress && t1.trial.progress >= 0 && t1.trial.progress <= 1 && t1.trial.seconds > 0 && t1.xpTotal === 0, JSON.stringify(t1.trial));
 check("trial: the healer's heals into the others counted", t1.trial.healing > 0 && t1.healing === t1.trial.healing, String(t1.trial.healing));
-const tGoal = makeGoal({ role: "trial" }, { trial: t1.trial.score });
-check("trial goal: how far the party gets, as a part of the reference's", Math.abs(score(t1, tGoal) - (t1.trial.score > 0.001 ? 1 : t1.trial.score / 0.001)) < 1e-9 && score({ ...t1, trial: { score: 2 * Math.max(0.001, t1.trial.score) } }, tGoal) > 1.9);
+const tGoal = makeGoal({ role: "trial" }, { trial: t1.trial.hps });
+check("trial goal: your healing a second into the others, as a part of the reference's", t1.trial.hps > 0 && Math.abs(t1.trial.hps - t1.trial.healing / t1.trial.seconds) < 1e-9 && Math.abs(score(t1, tGoal) - (t1.trial.hps > 0.1 ? 1 : t1.trial.hps / 0.1)) < 1e-9 && score({ ...t1, trial: { hps: 2 * Math.max(0.1, t1.trial.hps) } }, tGoal) > 1.9, JSON.stringify(t1.trial));
 const measuredTrial = await runTrialSim({ ...trialJob(healer), telemetry: true });
 check("trial: measured for the trigger advice", measuredTrial.telemetry && measuredTrial.telemetry.hours > 0 && Object.keys(measuredTrial.telemetry.abilities).length > 0);
 // Revive: when, not whom – held until more are down.
