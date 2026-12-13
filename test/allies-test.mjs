@@ -52,7 +52,10 @@ const archer = allyFromLoadout({ sharableCharacter: { name: "Archer" }, hasLoado
 check("Toughness alone makes no tank: ranged", classLabel(archer) === "ranged", classLabel(archer));
 const bulwarkHrid = Object.keys(data.itemDetailMap).find((h) => /bulwark/.test(h) && data.itemDetailMap[h].equipmentDetail?.combatStats?.threat > 0);
 const wall = allyFromLoadout({ sharableCharacter: { name: "Wall" }, hasLoadout: true, actionTypeHrid: "/action_types/combat", wearableItemMap: wear({ two_hand: [bulwarkHrid, 0] }), equippedAbilities: [] }, data);
-check("gear with threat (a bulwark): tank", wall.class.roles.includes("tank") && wall.class.v === 2, classLabel(wall) + " " + bulwarkHrid);
+check("gear with threat (a bulwark): tank", wall.class.roles.includes("tank") && wall.class.v === 3, classLabel(wall) + " " + bulwarkHrid);
+// Heal and Minor Heal heal only yourself: no support (2026-12-13: five members classed support for them).
+const selfHealer = allyFromLoadout({ sharableCharacter: { name: "Selfie" }, hasLoadout: true, actionTypeHrid: "/action_types/combat", wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 0] }), equippedAbilities: [{ abilityHrid: "/abilities/heal", level: 20, slotNumber: 1 }, { abilityHrid: "/abilities/minor_heal", level: 9, slotNumber: 2 }] }, data);
+check("Heal and Minor Heal (self) make no support", classLabel(selfHealer) === "melee", classLabel(selfHealer));
 
 // The same player seen twice: the profile's levels and the loadout's gear together.
 const tankProfile = allyFromProfile({ sharableCharacter: { name: "Tanky" }, characterSkills: skills({ stamina: 90, defense: 95, melee: 85 }), wearableItemMap: wear({ main_hand: ["/items/cheese_sword", 1] }), equippedAbilities: [] }, data, 3000);

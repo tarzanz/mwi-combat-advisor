@@ -623,7 +623,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   house, achievements) and every trial sign-up's **View Loadout** (that loadout's gear, abilities and triggers) is
   kept per name and sent to the Pi (`POST/GET /allies`: `data/allies/<character>/` – an index of name, class and
   combat level, and a gzipped file a player of ~1–2 kB; up to 5 000), classed by its weapon – magic, ranged, melee –
-  and as support (heal abilities or healing gear), tank (threat: Provoke or Taunt, or gear with threat – the
+  and as support (Quick Aid, Rejuvenate or Revive – heals on others – or healing gear), tank (threat: Provoke or Taunt, or gear with threat – the
   bulwarks, Anchorbound plate; Toughness and the like don't make one) or skilling (two or
   more of head, body, legs, feet are skilling gear – a weapon often stays on while skilling; such a profile isn't
   used to fight, its trial loadout is); "📚 Saved: magic · support" shows in the game's window. The newest sighting

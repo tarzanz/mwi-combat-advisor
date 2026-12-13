@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.131.0
+// @version      0.131.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6710,7 +6710,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.131.0" : "dev";
+  var VERSION = true ? "0.131.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16235,9 +16235,9 @@ i.mwia-history-bid { background: #7ee2b0; }
 
   // src/allies.js
   var COMBAT_SKILLS2 = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
-  var SUPPORT_ABILITIES = /* @__PURE__ */ new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
+  var SUPPORT_ABILITIES = /* @__PURE__ */ new Set(["/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive"]);
   var TANK_ABILITIES = /* @__PURE__ */ new Set(["/abilities/provoke", "/abilities/taunt"]);
-  var CLASS_VERSION = 2;
+  var CLASS_VERSION = 3;
   var ARMOUR = ["head", "body", "legs", "feet"];
   var slotOf = (location2) => String(location2 || "").split("/").pop();
   function equipmentOf(wearableItemMap) {
@@ -21604,7 +21604,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.131.0" : "dev";
+  var VERSION4 = true ? "0.131.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

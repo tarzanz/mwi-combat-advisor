@@ -8,13 +8,14 @@
 import { cloneProfile, combatLevel, styleOfItem } from "./profile.js";
 
 const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
-const SUPPORT_ABILITIES = new Set(["/abilities/heal", "/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive", "/abilities/minor_heal"]);
+// Support heals others: Quick Aid, Rejuvenate, Revive (Heal and Minor Heal only heal yourself).
+const SUPPORT_ABILITIES = new Set(["/abilities/quick_aid", "/abilities/rejuvenate", "/abilities/revive"]);
 // A tank draws the monsters' attacks: threat – from Provoke or Taunt, or from gear with threat (the
 // bulwarks, Anchorbound plate). Toughness, Invincible and the like only make you hard to kill, and
 // any style uses them – and a name with "shield" says nothing (Arcane Shield is a ranged off-hand).
 const TANK_ABILITIES = new Set(["/abilities/provoke", "/abilities/taunt"]);
 // Bumped when the classes change: older records are classed again.
-export const CLASS_VERSION = 2;
+export const CLASS_VERSION = 3;
 export const ALLIES_KEPT = 5000;
 // Skilling gear is told by the armour, not the weapon (a weapon often stays on while skilling): two or
 // more of these with skilling stats and no combat stats.
