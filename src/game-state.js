@@ -387,6 +387,13 @@ function keepLabyrinth(raw) {
     while (log.length > LAB_KEEP) log.shift();
 }
 
+// Every message as it came (the guild trial log listens for its own few types).
+const rawListeners = new Set();
+export function onRawMessage(listener) {
+    rawListeners.add(listener);
+    return () => rawListeners.delete(listener);
+}
+
 function onMessage(event) {
     const raw = event.data;
     if (typeof raw === "string") {
@@ -394,6 +401,13 @@ function onMessage(event) {
             keepLabyrinth(raw);
         } catch {
             /* never in the way of the rest */
+        }
+        for (const listener of rawListeners) {
+            try {
+                listener(raw);
+            } catch (error) {
+                console.error("[MWI Advisor]", error);
+            }
         }
     }
     if (typeof raw !== "string" || !INTERESTING.test(raw)) return;

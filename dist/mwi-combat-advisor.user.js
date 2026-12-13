@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.119.0
+// @version      0.120.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -356,12 +356,24 @@
     log2.push({ at: Date.now(), type, size: raw.length, raw: raw.slice(0, LAB_MAX) });
     while (log2.length > LAB_KEEP) log2.shift();
   }
+  var rawListeners = /* @__PURE__ */ new Set();
+  function onRawMessage(listener) {
+    rawListeners.add(listener);
+    return () => rawListeners.delete(listener);
+  }
   function onMessage(event) {
     const raw = event.data;
     if (typeof raw === "string") {
       try {
         keepLabyrinth(raw);
       } catch {
+      }
+      for (const listener of rawListeners) {
+        try {
+          listener(raw);
+        } catch (error) {
+          console.error("[MWI Advisor]", error);
+        }
       }
     }
     if (typeof raw !== "string" || !INTERESTING.test(raw)) return;
@@ -898,13 +910,13 @@
     const xp = [0];
     let visits = 0;
     let gained = 0;
-    for (let T2 = 1; T2 <= MAX_TARGET; T2++) {
-      const L3 = T2 - 1;
+    for (let T3 = 1; T3 <= MAX_TARGET; T3++) {
+      const L3 = T3 - 1;
       visits += reach[L3];
       gained += reach[L3] * (p2[L3] + FAIL_XP2 * (1 - p2[L3])) * xpAt[L3];
       const done2 = reach[L3] * p2[L3] + (L3 >= 1 ? reach[L3 - 1] * p2[L3 - 1] * blessed : 0);
-      attempts[T2] = done2 > 0 ? visits / done2 : Infinity;
-      xp[T2] = done2 > 0 ? gained / done2 : Infinity;
+      attempts[T3] = done2 > 0 ? visits / done2 : Infinity;
+      xp[T3] = done2 > 0 ? gained / done2 : Infinity;
     }
     return { attempts, xp, reach };
   }
@@ -2171,7 +2183,7 @@
         const inner = materials2(r2, /* @__PURE__ */ new Set([...seen, itemHrid]));
         if (!inner) continue;
         const ownHours = 1 / (r2.actionsPerHour * out.count);
-        const unit = {
+        const unit2 = {
           itemHrid,
           action,
           cost: (inner.cost + r2.teaPerHour / r2.actionsPerHour - (r2.revenuePerAction - out.value)) / out.count,
@@ -2179,7 +2191,7 @@
           hours: ownHours + inner.hours / out.count,
           steps: inner.steps.map((step2) => ({ ...step2, count: step2.count / out.count }))
         };
-        if (!best || unit.hours < best.hours) best = unit;
+        if (!best || unit2.hours < best.hours) best = unit2;
       }
       units.set(itemHrid, best);
       return best;
@@ -2483,13 +2495,13 @@
   }
   function tinyCoins(n8) {
     const abs = Math.abs(n8);
-    const unit = (value, suffix) => {
+    const unit2 = (value, suffix) => {
       const text = value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value));
       return (n8 < 0 ? "-" : "") + text + suffix;
     };
-    if (abs >= 9995e5) return unit(abs / 1e9, "B");
-    if (abs >= 999500) return unit(abs / 1e6, "M");
-    if (abs >= 1e3) return unit(abs / 1e3, "k");
+    if (abs >= 9995e5) return unit2(abs / 1e9, "B");
+    if (abs >= 999500) return unit2(abs / 1e6, "M");
+    if (abs >= 1e3) return unit2(abs / 1e3, "k");
     return String(Math.round(n8));
   }
   var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
@@ -3553,9 +3565,9 @@
     const planned = (!leveling2 || isAlchemy(entry)) && !upcoming && entry.suggestion?.count && Number.isFinite(entry.plannedGoldPerDay);
     const fill = planned && entry.fill < 1 ? entry.fill : 1;
     const shownDay = planned ? entry.plannedGoldPerDay : day2;
-    const cut = planned && coins(shownDay) !== coins(day2);
+    const cut2 = planned && coins(shownDay) !== coins(day2);
     const gold = entry.valid ? `<span class="${shownDay < 0 && !leveling2 ? "mwia-bad" : shownDay > 0 && (best || leveling2) ? "mwia-ok" : ""}">${coins(shownDay)}/day</span>` : `<span class="mwia-dim">\u2013</span>`;
-    const full = cut ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day2)}/day</span>` : "";
+    const full = cut2 ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day2)}/day</span>` : "";
     const chainHint = !upcoming && entry.chain && entry.chain.goldPerDay > entry.goldPerDay + 1 ? `<span class="mwia-skill-hint">\u26D3 ${coins(entry.chain.goldPerDay)}/day making the materials yourself</span>` : !upcoming && entry.decomposeCraft ? `<span class="mwia-skill-hint">\u{1F9EA} decompose them: ${esc(names(entry.decomposeCraft.reused.map((x) => x.itemHrid).filter((h3) => h3 !== COIN4)) || "materials")} back</span>` : !upcoming && entry.alchemyChain ? `<span class="mwia-skill-hint">\u26D3 then ${esc(entry.alchemyChain.further.slice(0, 2).map((f) => f.name).join(", "))}${entry.alchemyChain.further.length > 2 ? ` +${entry.alchemyChain.further.length - 2} more` : ""}</span>` : "";
     const waiting = !upcoming ? decomposeHeld(entry) : null;
     const heldHint = waiting?.held ? `<span class="mwia-skill-hint">\u{1F9EA} ${waiting.held.toLocaleString("en-US")}${waiting.level ? ` \xD7 +${waiting.level}` : ""} in your inventory to decompose</span>` : "";
@@ -4386,7 +4398,7 @@
   }
   var ENHANCING_PANEL = '[class*="SkillActionDetail_enhancingComponent"]';
   var ALCHEMY_PANEL = '[class*="SkillActionDetail_alchemyComponent"]';
-  var inventoryItemHash = (characterId11, itemHrid, level = 0) => `${characterId11}::/item_locations/inventory::${itemHrid}::${level}`;
+  var inventoryItemHash = (characterId12, itemHrid, level = 0) => `${characterId12}::/item_locations/inventory::${itemHrid}::${level}`;
   function componentWith(element, method) {
     const nodes = element ? [element, ...element.querySelectorAll("input, button, select")].map(pageView) : [];
     const upFrom = (start2) => {
@@ -4602,14 +4614,14 @@
       const qty2 = Number(n8) || 0;
       if (!qty2) continue;
       const { itemHrid, level } = splitKey(key3);
-      const unit = itemHrid === COIN5 ? 1 : prices3.value(itemHrid, level) || 0;
-      loot.push({ itemHrid, level, qty: qty2, unit, total: qty2 * unit });
+      const unit2 = itemHrid === COIN5 ? 1 : prices3.value(itemHrid, level) || 0;
+      loot.push({ itemHrid, level, qty: qty2, unit: unit2, total: qty2 * unit2 });
     }
     loot.sort((a, b) => b.total - a.total);
     const used = perHour2 ? Object.entries(perHour2).filter(([, n8]) => n8 > 0).map(([itemHrid, n8]) => {
       const qty2 = n8 * hours2;
-      const unit = prices3.cost(itemHrid) || 0;
-      return { itemHrid, qty: qty2, unit, total: qty2 * unit };
+      const unit2 = prices3.cost(itemHrid) || 0;
+      return { itemHrid, qty: qty2, unit: unit2, total: qty2 * unit2 };
     }).sort((a, b) => b.total - a.total) : null;
     const xp = {};
     for (const [skill, n8] of Object.entries(e2.xpGains || {})) if (Number(n8) > 0) xp[String(skill).split("/").pop()] = Number(n8);
@@ -6130,8 +6142,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (Math.abs(d) < 1e-9) continue;
       const { itemHrid, level } = splitKey2(key3);
       if (d > 0) {
-        const unit = itemHrid === COIN7 ? 1 : prices3.value(itemHrid, level) ?? 0;
-        made.push({ itemHrid, level, qty: d, unit, total: d * unit });
+        const unit2 = itemHrid === COIN7 ? 1 : prices3.value(itemHrid, level) ?? 0;
+        made.push({ itemHrid, level, qty: d, unit: unit2, total: d * unit2 });
       } else {
         const qty2 = -d;
         const fromLots = itemHrid === COIN7 ? { qty: 0, cost: 0, estimate: false } : takeLots(lots, key3, qty2, job.endedAt);
@@ -6668,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.119.0" : "dev";
+  var VERSION = true ? "0.120.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10381,7 +10393,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var STATES_AFTER_MS = 5 * 1e3;
   var CART_AFTER_MS = 4 * 1e3;
   var CART_FRESH_MS = 5 * 1e3;
-  var NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null, progress: null, prefs: null, fights: false };
+  var NO_STATUS = { ok: null, at: null, error: "", newest: null, piError: null, orders: null, jobs: null, labyrinth: null, plan: false, combatPlan: false, cart: null, progress: null, prefs: null, fights: false, trials: false };
   var p = { running: null, sending: null, jobSync: null, labSync: null, labTimer: null, statesTimer: null, cartTimer: null, cartSync: null, prefsTimer: null, prefsSync: null, progressTimer: null, progressSync: null, ordersTimer: null, jobsTimer: null, tried: 0, status: { ...NO_STATUS }, listeners: /* @__PURE__ */ new Set() };
   function readPairing(win2) {
     const match = /(?:^#|&)mwia-pi=([A-Za-z0-9_-]+)/.exec(win2.location.hash);
@@ -10483,7 +10495,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const takesJobs = !!wire.status?.jobs;
         const takesLabyrinth = !!wire.status?.labyrinth;
         const makesPlans = !!wire.status?.plan;
-        p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...p.status.labyrinth || { at: null, error: "" }, states: wire.status.labyrinth.states !== void 0, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null, prefs: wire.status?.prefs ? p.status.prefs || { at: null, error: "" } : null, fights: !!wire.status?.fights };
+        p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...p.status.labyrinth || { at: null, error: "" }, states: wire.status.labyrinth.states !== void 0, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null, prefs: wire.status?.prefs ? p.status.prefs || { at: null, error: "" } : null, fights: !!wire.status?.fights, trials: !!wire.status?.trials };
         if (takesOrders) await sendOrders();
         if (takesJobs) await syncJobs();
         if (takesLabyrinth) await syncLabyrinth();
@@ -14274,9 +14286,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function setTarget(button3, id) {
     const target = Number(button3.dataset.planSet);
     const where2 = e.panels.get(id);
-    const characterId11 = state.character?.character?.id;
+    const characterId12 = state.character?.character?.id;
     const protectHrid = button3.dataset.protect;
-    const protect = protectHrid && characterId11 ? { hash: inventoryItemHash(characterId11, protectHrid), from: Number(button3.dataset.from) } : null;
+    const protect = protectHrid && characterId12 ? { hash: inventoryItemHash(characterId12, protectHrid), from: Number(button3.dataset.from) } : null;
     const result = where2 ? await setEnhancing(where2.panel, target, protect) : false;
     e.statuses.set(
       id,
@@ -19945,8 +19957,8 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num">Extra cost/day</th><th class="mwia-num">+${xpLabel()}</th><th class="mwia-num" title="Includes the extra food/drink cost">+Profit/day</th>
       <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num">Deaths/h</th><th class="mwia-num" title="${countingLevels() ? "Extra cost per extra level" : "Extra cost per 1000 extra XP"}">${countingLevels() ? "Cost per level" : "Cost per 1000 XP"}</th><th></th></tr></thead><tbody>`;
     for (const c4 of shown) {
-      const unit = countingLevels() ? 1 : 1e3;
-      const per1000 = c4.xpDelta > 0 ? coins12(c4.costPerHourDelta / c4.xpDelta * unit) : c4.remove && c4.xpDelta < 0 ? `saves ${coins12(c4.costPerHourDelta / c4.xpDelta * unit)}` : "\u2013";
+      const unit2 = countingLevels() ? 1 : 1e3;
+      const per1000 = c4.xpDelta > 0 ? coins12(c4.costPerHourDelta / c4.xpDelta * unit2) : c4.remove && c4.xpDelta < 0 ? `saves ${coins12(c4.costPerHourDelta / c4.xpDelta * unit2)}` : "\u2013";
       const name = (c4.remove ? `<i>Stop using</i> ${esc(itemName(c4.hrid))}` : esc(itemName(c4.hrid))) + (dropsHpFood(c4) ? ' <span class="mwia-warn" title="Leaves you without HP food \u2013 fine in this zone, risky in harder ones">\u26A0 no HP food</span>' : "");
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${name}</td><td>${c4.replaces ? esc(itemName(c4.replaces)) : "\u2013"}</td>
           <td class="mwia-num">${c4.remove ? "\u2013" : coins12(askPrice(c4.hrid))}</td><td class="mwia-num">${coins12(perDay2(c4.costPerHourDelta))}</td><td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td>
@@ -20079,10 +20091,10 @@ ${triggerWindowReport()}`, false);
     const steps = [`${kind} ${item}${level ? ` +${level}` : ""} ${kind === "enhance" ? `\u2192 +${value}` : `${label3} \xD7${value}`}`];
     steps.push(stacks.length ? `inventory: ${stacks.map((i) => `${i.count} at +${i.enhancementLevel || 0}`).join(", ")}` : "not in the inventory");
     const owned = held2 > 0;
-    const characterId11 = state.character?.character?.id;
-    if (owned && !characterId11) steps.push("no character id");
-    const hash3 = owned && characterId11 ? inventoryItemHash(characterId11, item, level) : null;
-    const ownHash = (hrid) => hrid && characterId11 && [...state.items.values()].some((i) => i.itemHrid === hrid && i.itemLocationHrid === "/item_locations/inventory" && !i.enhancementLevel && i.count > 0) ? inventoryItemHash(characterId11, hrid) : null;
+    const characterId12 = state.character?.character?.id;
+    if (owned && !characterId12) steps.push("no character id");
+    const hash3 = owned && characterId12 ? inventoryItemHash(characterId12, item, level) : null;
+    const ownHash = (hrid) => hrid && characterId12 && [...state.items.values()].some((i) => i.itemHrid === hrid && i.itemLocationHrid === "/item_locations/inventory" && !i.enhancementLevel && i.count > 0) ? inventoryItemHash(characterId12, hrid) : null;
     const protect = dataset.protect ? { hash: ownHash(dataset.protect), from: Number(dataset.protectFrom) } : null;
     const catalyst = dataset.catalyst ? { hash: ownHash(dataset.catalyst) } : null;
     clearNotice();
@@ -20101,7 +20113,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.119.0" : "dev";
+  var VERSION4 = true ? "0.120.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -21606,9 +21618,182 @@ ${triggerWindowReport()}`, false);
     schedule6();
   }
 
+  // src/trial-log.js
+  var TRIAL_TYPES = /* @__PURE__ */ new Set([
+    "new_guild_skilling",
+    "guild_skilling_updated",
+    "end_guild_skilling",
+    "new_guild_battle",
+    "guild_battle_updated",
+    "end_guild_battle",
+    "guild_trial_stats_updated",
+    "guild_trial_signup_updated",
+    "guild_updated",
+    "guild_characters_updated",
+    "guild_buffs_updated"
+  ]);
+  var SKILLING_EVERY_MS = 5e3;
+  var BATTLE_EVERY_MS = 5e3;
+  var RAW_MAX = 300 * 1024;
+  var KEEP_MAX = 5e3;
+  var TYPE_IN_RAW = /^\{"type":"([a-z_]+)"/;
+  function makeTrialLog() {
+    return { entries: [], skilling: null, battle: null };
+  }
+  function trialType(raw) {
+    if (typeof raw !== "string") return null;
+    const type = TYPE_IN_RAW.exec(raw.slice(0, 80))?.[1] || /"type":"([a-z_]+)"/.exec(raw.slice(0, 200))?.[1];
+    if (type === "init_character_data") return type;
+    return type && TRIAL_TYPES.has(type) ? type : null;
+  }
+  function push(log2, entry) {
+    log2.entries.push(entry);
+    if (log2.entries.length > KEEP_MAX) log2.entries.splice(0, log2.entries.length - KEEP_MAX);
+  }
+  var cut = (raw) => raw.length > RAW_MAX ? raw.slice(0, RAW_MAX) : raw;
+  function guildPart(init) {
+    const out = { character: init.character ? { id: init.character.id, name: init.character.name } : null };
+    for (const [key3, value] of Object.entries(init)) if (/^guild/.test(key3) && key3 !== "guildChatHistory") out[key3] = value;
+    const me = init.guildCharacterMap?.[init.character?.id];
+    const ids = [me?.signedUpSkillingLoadoutID, me?.signedUpCombatLoadoutID].filter((id) => id);
+    if (ids.length) out.signedUpLoadouts = Object.fromEntries(ids.map((id) => [id, init.characterLoadoutMap?.[id] ?? null]));
+    return out;
+  }
+  var unit = (u) => [u.cHP, u.mHP, u.cMP, u.mMP];
+  function noteTrialMessage(log2, raw, now2 = Date.now(), data = null) {
+    const type = trialType(raw);
+    if (!type) return false;
+    const parsed = () => data || (data = JSON.parse(raw));
+    if (type === "init_character_data") {
+      const init = parsed();
+      if (!init.guild && !init.guildCharacterMap) return false;
+      push(log2, { at: now2, type: "guild_init", data: guildPart(init) });
+      return true;
+    }
+    if (type === "guild_skilling_updated") {
+      const msg = parsed();
+      const last = log2.skilling;
+      const newTier = !last || msg.tier !== last.tier || msg.trialHrid !== last.trialHrid;
+      if (!newTier && now2 - last.at < SKILLING_EVERY_MS) {
+        log2.skilling = { ...last, pending: raw };
+        return false;
+      }
+      log2.skilling = { at: now2, tier: msg.tier, trialHrid: msg.trialHrid, pending: null };
+      push(log2, { at: now2, type, raw: cut(raw) });
+      return true;
+    }
+    if (type === "end_guild_skilling" && log2.skilling?.pending) {
+      push(log2, { at: now2, type: "guild_skilling_updated", raw: cut(log2.skilling.pending), last: true });
+      log2.skilling = null;
+    }
+    if (type === "new_guild_battle") {
+      const msg = parsed();
+      log2.battle = {
+        at: now2,
+        tier: msg.tier,
+        p: Object.fromEntries((msg.players || []).map((u, i) => [i, [u.currentHitpoints, u.maxHitpoints, u.currentManapoints, u.maxManapoints]])),
+        m: Object.fromEntries((msg.monsters || []).map((u, i) => [i, [u.currentHitpoints, u.maxHitpoints, u.currentManapoints, u.maxManapoints]])),
+        dirty: false
+      };
+    }
+    if (type === "guild_battle_updated") {
+      const msg = parsed();
+      const b = log2.battle || (log2.battle = { at: 0, tier: msg.tier, p: {}, m: {}, dirty: false });
+      let fell = false;
+      const tierChanged = msg.tier != null && msg.tier !== b.tier;
+      if (tierChanged) Object.assign(b, { tier: msg.tier, p: {}, m: {} });
+      for (const [side, map] of [["p", msg.pMap], ["m", msg.mMap]]) {
+        for (const [i, u] of Object.entries(map || {})) {
+          const before = b[side][i];
+          b[side][i] = unit(u);
+          if (before && before[0] > 0 && u.cHP <= 0) fell = true;
+        }
+      }
+      b.dirty = true;
+      if (!tierChanged && !fell && now2 - b.at < BATTLE_EVERY_MS) return false;
+      b.at = now2;
+      b.dirty = false;
+      push(log2, { at: now2, type: "guild_battle_hp", data: { tier: b.tier, battleId: msg.battleId ?? null, p: { ...b.p }, m: { ...b.m }, ...fell ? { fell: true } : {} } });
+      return true;
+    }
+    if (type === "end_guild_battle" && log2.battle?.dirty) {
+      push(log2, { at: now2, type: "guild_battle_hp", data: { tier: log2.battle.tier, p: { ...log2.battle.p }, m: { ...log2.battle.m }, last: true } });
+      log2.battle.dirty = false;
+    }
+    push(log2, { at: now2, type, raw: cut(raw) });
+    return true;
+  }
+  function takeBatch(log2, count4 = 300, maxBytes = 1.5 * 1024 * 1024) {
+    let bytes = 0, n8 = 0;
+    while (n8 < log2.entries.length && n8 < count4) {
+      const size = (log2.entries[n8].raw?.length || 0) + (log2.entries[n8].data ? JSON.stringify(log2.entries[n8].data).length : 0) + 60;
+      if (n8 > 0 && bytes + size > maxBytes) break;
+      bytes += size;
+      n8++;
+    }
+    return log2.entries.slice(0, n8);
+  }
+  function dropSent(log2, sent) {
+    const gone = new Set(sent);
+    log2.entries = log2.entries.filter((e2) => !gone.has(e2));
+  }
+
+  // src/trial-log-ui.js
+  var SEND_EVERY_MS2 = 15e3;
+  var T2 = { log: makeTrialLog(), kept: 0, sent: 0, sentAt: null, error: "", sending: null };
+  var characterId11 = () => state.character?.character?.id ?? null;
+  function send() {
+    const config = piConfig();
+    if (!config || !piStatus().trials || T2.sending || !T2.log.entries.length || characterId11() === null) return;
+    T2.sending = (async () => {
+      await null;
+      try {
+        const batch = takeBatch(T2.log);
+        const response = await fetch(`${config.url}/trials`, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify({ character: String(characterId11()), entries: batch }), cache: "no-store", signal: AbortSignal.timeout?.(3e4) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        dropSent(T2.log, batch);
+        T2.sent += batch.length;
+        T2.sentAt = Date.now();
+        T2.error = "";
+      } catch (error) {
+        T2.error = String(error?.message || error);
+        console.warn("[MWI Advisor] trial log to the Pi", error);
+      } finally {
+        T2.sending = null;
+      }
+    })();
+  }
+  function statusText2() {
+    const waiting = T2.log.entries.length;
+    const pi = !piConfig() ? "no Pi linked \u2013 nothing is saved" : !piStatus().trials ? "the Pi doesn't take it yet" : T2.error ? `Pi: ${T2.error}` : T2.sentAt ? `${T2.sent} sent to the Pi` : "nothing sent yet";
+    return `\u{1F4FC} Trial log: ${T2.kept} kept this page, ${waiting} waiting \xB7 ${pi}. Keep the game open while the trials run.`;
+  }
+  function showStatus() {
+    const info = document.querySelector('[class*="GuildPanel_trialsInfo"]');
+    if (!info) return;
+    let line = info.parentElement?.querySelector(":scope > .mwia-trial-log");
+    if (!line) {
+      line = document.createElement("div");
+      line.className = "mwia-trial-log";
+      line.style.cssText = "font-size:12px;opacity:.8;margin:4px 0 6px;";
+      info.insertAdjacentElement("afterend", line);
+    }
+    const text = statusText2();
+    if (line.textContent !== text) line.textContent = text;
+  }
+  function startTrialLog() {
+    onRawMessage((raw) => {
+      if (noteTrialMessage(T2.log, raw)) T2.kept++;
+    });
+    setInterval(send, SEND_EVERY_MS2);
+    setInterval(showStatus, 2e3);
+    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && send());
+  }
+
   // src/main.js
   var win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   installSocketHook(win);
+  startTrialLog();
   usePageWindow(win);
   startOrderLog();
   readPairing(win);

@@ -567,6 +567,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     than a day of sales, or some are already listed. Teas, food and drinks in any slot, materials for your queued
     actions (and the item being enhanced and its materials) or a running train, coins, untradable items and what
     you pin with 📌 are never offered; amounts under 10k wait behind *Show all*.
+- **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
+  and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
+  later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the
+  skilling pool (every 5 s and on every new tier), each combat tier's start and end with everyone's HP every 5 s (and
+  when someone falls), and the stats afterwards. A line under the Guild panel's Trials text says what it has kept and
+  sent. Kept in memory only: keep the game open while the trials run.
 - **Labyrinth** – the Labyrinth's combat rooms, simulated as the game fights them: 1 against 1 with one monster scaled
   to the room level (its stats are built for level 100 and grow in proportion), from full HP and mana, no food or
   drinks – only the coffee and food crate opened on entry (*As chosen in the game*, none, or a tier) – and 2 minutes to
@@ -1038,6 +1044,7 @@ node test/prefs-test.mjs                                  # shared settings: mer
 node test/prefs-browser-test.mjs /tmp                     # shared settings between two devices through a real Pi: focus slider, items kept, inventory sort
 node test/party-finder-test.mjs                           # 🔍 group finder: combat level, group zones, party lists, where to look first
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
+node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)

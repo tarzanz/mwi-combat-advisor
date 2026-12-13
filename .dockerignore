@@ -33,3 +33,5 @@
 !pi/progress-store.mjs
 !src/fights.js
 !pi/fights-store.mjs
+!src/trial-log.js
+!pi/trials-store.mjs

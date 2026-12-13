@@ -36,6 +36,7 @@ import { MAX_CART_BYTES, openCartStore } from "./cart-store.mjs";
 import { MAX_PREFS_BYTES, openPrefsStore } from "./prefs-store.mjs";
 import { MAX_PROGRESS_BYTES, openProgressStore } from "./progress-store.mjs";
 import { MAX_FIGHTS_BYTES, openFightsStore } from "./fights-store.mjs";
+import { MAX_TRIALS_BYTES, openTrialsStore } from "./trials-store.mjs";
 import { MAX_COMBAT_PLAN_BYTES, openCombatPlan } from "./combat-plan-store.mjs";
 
 const DATA = process.env.MWIA_DATA || "/data";
@@ -107,6 +108,7 @@ function serve() {
     const prefs = ORDERS ? openPrefsStore(DATA) : null;
     const progress = ORDERS ? openProgressStore(DATA) : null;
     const fights = ORDERS ? openFightsStore(DATA) : null;
+    const trials = ORDERS ? openTrialsStore(DATA) : null;
     // The heavy jobs (the plan, the Labyrinth runs) go one at a time.
     const plans = ORDERS ? openPlanStore(DATA, { typical: store.typical, log, gate: oneAtATime }) : null;
     const labyrinthSim = ORDERS ? openLabyrinthSim(DATA, { log, gate: oneAtATime }) : null;
@@ -302,6 +304,15 @@ function serve() {
                 res.mwiaEvents = result.ok ? `${result.accepted} fights` : "bad";
                 return send(result.ok ? 200 : 400, result);
             }
+            // Guild trials as the game told them, kept for later (switched on with the orders).
+            if (req.method === "POST" && url.pathname === "/trials" && trials) {
+                if (!authorized(req)) return send(401, { error: "wrong or missing key" });
+                const body = await readJson(req, MAX_TRIALS_BYTES);
+                if (!body) return send(413, { error: "too big" });
+                const result = trials.add(body.character, body.entries);
+                res.mwiaEvents = result.ok ? `${result.accepted} trial entries` : "bad";
+                return send(result.ok ? 200 : 400, result);
+            }
             // What a device sees of your character, for the 📈 plan (switched on with the orders).
             if (req.method === "POST" && url.pathname === "/snapshot" && plans) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
@@ -311,7 +322,7 @@ function serve() {
                 res.mwiaEvents = result.ok ? `snapshot${body.data ? "+data" : ""}${body.run ? "+run" : ""}` : "bad";
                 return send(result.ok ? 200 : 400, result);
             }
-            if (req.method !== "GET") return send(405, { error: ORDERS ? "GET, or POST to /orders, /jobs, /labyrinth, /labyrinth/states, /labyrinth/sim, /labyrinth/combat, /labyrinth/combat/data, /combat-plan, /cart, /prefs, /progress, /fights or /snapshot" : "GET only" });
+            if (req.method !== "GET") return send(405, { error: ORDERS ? "GET, or POST to /orders, /jobs, /labyrinth, /labyrinth/states, /labyrinth/sim, /labyrinth/combat, /labyrinth/combat/data, /combat-plan, /cart, /prefs, /progress, /fights, /trials or /snapshot" : "GET only" });
             if (url.pathname === "/plan" && plans) {
                 if (!authorized(req)) return send(401, { error: "wrong or missing key" });
                 return send(200, plans.get(url.searchParams.get("character")));
@@ -356,7 +367,7 @@ function serve() {
             if (url.pathname === "/status") return send(200, { ok: true, newest: store.status().newest, lastError: health.lastError });
             if (url.pathname !== "/history") return send(404, { error: "not found" });
             if (!authorized(req)) return send(401, { error: "wrong or missing key" });
-            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, cart: !!carts, prefs: !!prefs, progress: !!progress, fights: !!fights, plan: plans ? plans.status() : null } });
+            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, cart: !!carts, prefs: !!prefs, progress: !!progress, fights: !!fights, trials: !!trials, plan: plans ? plans.status() : null } });
         } catch (error) {
             if (error.status === 400) return send(400, { error: "not JSON" });
             log("request failed:", error);
