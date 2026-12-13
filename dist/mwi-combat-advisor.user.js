@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.123.0
+// @version      0.124.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5311,7 +5311,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function makeDraggable(button3, key3 = POSITION_KEY) {
     let start2 = null;
     let moved = false;
-    const place2 = (x, y) => {
+    const place3 = (x, y) => {
       button3.style.left = `${Math.min(Math.max(4, x), innerWidth - button3.offsetWidth - 4)}px`;
       button3.style.top = `${Math.min(Math.max(4, y), innerHeight - button3.offsetHeight - 4)}px`;
       button3.style.right = "auto";
@@ -5320,7 +5320,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const placeSaved = () => {
       try {
         const saved = JSON.parse(localStorage.getItem(key3) || "null");
-        if (saved) place2(saved.x * innerWidth, saved.y * innerHeight);
+        if (saved) place3(saved.x * innerWidth, saved.y * innerHeight);
       } catch {
       }
     };
@@ -5344,7 +5344,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const dy = event.clientY - start2.y;
       if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       moved = true;
-      place2(start2.left + dx, start2.top + dy);
+      place3(start2.left + dx, start2.top + dy);
     });
     const end = () => {
       if (start2 && moved) save10();
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.123.0" : "dev";
+  var VERSION = true ? "0.124.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -13563,9 +13563,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return best;
   }
-  function skipValue(highest, myLevel2) {
-    if (highest === null) return Math.min(SKIP_NEVER, 1 - myLevel2);
-    return Math.min(SKIP_NEVER, highest + 1 - myLevel2);
+  function skipValue(highest, myLevel3) {
+    if (highest === null) return Math.min(SKIP_NEVER, 1 - myLevel3);
+    return Math.min(SKIP_NEVER, highest + 1 - myLevel3);
   }
   function combatLevelOf(character) {
     const level = (skill) => (character?.characterSkills || []).find((s4) => s4.skillHrid === `/skills/${skill}`)?.level || 1;
@@ -13578,9 +13578,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (const skill of SKILLS2) {
         const w = who(skill);
         if (!w) continue;
-        const myLevel2 = w.level;
-        const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel2 + SKIP_NEVER);
-        rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel: myLevel2, highest, value: skipValue(highest, myLevel2), loadout: w.loadoutName || null });
+        const myLevel3 = w.level;
+        const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel3 + SKIP_NEVER);
+        rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel: myLevel3, highest, value: skipValue(highest, myLevel3), loadout: w.loadoutName || null });
       }
     }
     if (check?.monsters?.length && Number.isFinite(combatLevel2)) {
@@ -20236,7 +20236,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.123.0" : "dev";
+  var VERSION4 = true ? "0.124.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -21913,10 +21913,358 @@ ${triggerWindowReport()}`, false);
     document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && send());
   }
 
+  // src/guild-trials.js
+  var TRIAL_SECONDS = 3600;
+  var BASE_WORK = 4e4;
+  var MAX_TIER = 21;
+  var tierLevel = (tier) => 100 + 10 * (tier - 1);
+  var tierWork = (tier, participants) => BASE_WORK * (1 + 0.1 * (tier - 1)) * (1 + 0.01 * participants);
+  function successChance(memberLevel, level) {
+    const above2 = level - memberLevel;
+    const chance = above2 >= 0 ? 0.8 - 8e-3 * above2 : 0.8 + 4e-3 * -above2;
+    return Math.max(0, Math.min(0.95, chance));
+  }
+  var medianRate = (level) => 27 * Math.pow(Math.max(1, level) / 102, 1.6);
+  function skillingPoints(cleared, progress2 = 0) {
+    const whole4 = cleared > 0 ? 200 + 100 * (cleared - 1) : 0;
+    const next = cleared > 0 ? 100 : 200;
+    return whole4 + (cleared < MAX_TIER ? 0.5 * Math.max(0, Math.min(1, progress2)) * next : 0);
+  }
+  function runTrial(members, { seconds = TRIAL_SECONDS, tier = 1, work = 0, step: step2 = 5, participants = members.length } = {}) {
+    let t5 = 0;
+    const tierEnds = [];
+    while (t5 < seconds && tier <= MAX_TIER) {
+      const level = tierLevel(tier);
+      const pace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, level), 0);
+      const need = tierWork(tier, participants) - work;
+      if (pace <= 0) break;
+      const dt = Math.min(step2, seconds - t5);
+      if (pace * dt >= need) {
+        t5 += need / pace;
+        tierEnds.push(t5);
+        tier += 1;
+        work = 0;
+      } else {
+        work += pace * dt;
+        t5 += dt;
+      }
+    }
+    const cleared = tier - 1;
+    const progress2 = tier <= MAX_TIER ? work / tierWork(tier, participants) : 0;
+    return { cleared, progress: progress2, points: skillingPoints(cleared, progress2), tierEnds };
+  }
+  function memberRate(level, factor = 1) {
+    return medianRate(level) * (factor > 0 ? factor : 1);
+  }
+  function signupAdvice(trials, you) {
+    const others = (t5) => t5.members.filter((m2) => String(m2.id) !== String(you.id));
+    const base = new Map(trials.map((t5) => [t5.hrid, runTrial(others(t5)).points]));
+    const totalBase = [...base.values()].reduce((a, b) => a + b, 0);
+    return trials.map((t5) => {
+      const me = you.rates[t5.skill];
+      const mine2 = t5.members.some((m2) => String(m2.id) === String(you.id));
+      const full = !mine2 && t5.cap > 0 && t5.members.length >= t5.cap;
+      if (!me) return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: null, gain: null, full, mine: mine2, members: others(t5).length };
+      const run = runTrial([...others(t5), { id: you.id, level: me.level, rate: me.rate }]);
+      return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: run.points, gain: run.points - base.get(t5.hrid), cleared: run.cleared, progress: run.progress, full, mine: mine2, members: others(t5).length, total: totalBase + run.points - base.get(t5.hrid), level: me.level, measured: !!me.measured };
+    }).sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
+  }
+  function memberFactors(stats, levels2) {
+    const byTrial = /* @__PURE__ */ new Map();
+    for (const s4 of stats) {
+      if (!(s4.workDone > 0) || !levels2[s4.characterId]) continue;
+      if (!byTrial.has(s4.trialHrid)) byTrial.set(s4.trialHrid, []);
+      byTrial.get(s4.trialHrid).push({ id: s4.characterId, level: levels2[s4.characterId], work: s4.workDone });
+    }
+    const out = {};
+    for (const [trial, members] of byTrial) {
+      const median3 = members.map((m2) => ({ level: m2.level, rate: medianRate(m2.level) }));
+      const run = runTrial(median3);
+      const timeline = [0, ...run.tierEnds, TRIAL_SECONDS];
+      const expected = members.map((m2) => {
+        let sum = 0;
+        for (let i = 0; i + 1 < timeline.length; i++) sum += medianRate(m2.level) * successChance(m2.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
+        return sum;
+      });
+      members.forEach((m2, i) => {
+        var _a;
+        if (expected[i] > 0) (out[_a = m2.id] || (out[_a] = {}))[trial] = m2.work / expected[i];
+      });
+    }
+    return out;
+  }
+  function liveRate(update2) {
+    if (!(update2?.progressPerAction > 0) || !(update2.actionTimeMs > 0)) return null;
+    return update2.progressPerAction * (1 + (update2.doubleProgressChance || 0)) / (update2.actionTimeMs / 1e3);
+  }
+  function liveEstimate(samples, members, secondsLeft2, participants = members.length) {
+    const last = samples[samples.length - 1];
+    if (!last) return null;
+    const same3 = samples.filter((s4) => s4.tier === last.tier && last.at - s4.at <= 12e4);
+    const first = same3[0];
+    const pace = first && last.at > first.at ? (last.work - first.work) / ((last.at - first.at) / 1e3) : null;
+    const need = tierWork(last.tier, participants) - last.work;
+    const eta = pace > 0 ? need / pace : null;
+    const modelPace = members.reduce((sum, m2) => sum + m2.rate * successChance(m2.level, tierLevel(last.tier)), 0);
+    const scale = pace > 0 && modelPace > 0 ? pace / modelPace : 1;
+    const scaled = members.map((m2) => ({ ...m2, rate: m2.rate * scale }));
+    const run = secondsLeft2 > 0 ? runTrial(scaled, { seconds: secondsLeft2, tier: last.tier, work: last.work, participants }) : null;
+    return { tier: last.tier, progress: last.work / tierWork(last.tier, participants), pace, eta, end: run };
+  }
+  function cheapestCredits(itemDetailMap, prices3, held2 = /* @__PURE__ */ new Map(), keep4 = 3) {
+    var _a;
+    const out = {};
+    for (const item of Object.values(itemDetailMap)) {
+      for (const c4 of item.guildCreditConversions || []) {
+        if (!(c4.creditCount > 0) || !(c4.itemCount > 0)) continue;
+        const entry = out[_a = c4.creditItemHrid] || (out[_a] = { buy: [], held: [] });
+        const ask = prices3.ask(item.hrid);
+        if (ask > 0) entry.buy.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, perCredit: ask * c4.itemCount / c4.creditCount });
+        const have6 = held2.get(item.hrid) || 0;
+        if (have6 >= c4.itemCount) {
+          const value = prices3.sell(item.hrid);
+          entry.held.push({ hrid: item.hrid, itemCount: c4.itemCount, creditCount: c4.creditCount, have: have6, credits: Math.floor(have6 / c4.itemCount) * c4.creditCount, perCredit: value * c4.itemCount / c4.creditCount });
+        }
+      }
+    }
+    for (const entry of Object.values(out)) {
+      entry.buy = entry.buy.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
+      entry.held = entry.held.sort((a, b) => a.perCredit - b.perCredit).slice(0, keep4);
+    }
+    return out;
+  }
+  function nextBuffCosts(buffs, mine2, shrines, cheapest, heldCredits = /* @__PURE__ */ new Map()) {
+    const out = [];
+    for (const buff of Object.values(buffs)) {
+      const level = mine2[buff.hrid] || 0;
+      const cap7 = shrines[buff.shrineHrid] || 0;
+      const cost = buff.levelCosts?.[String(level + 1)];
+      if (!cost || level >= cap7) continue;
+      let coins13 = 0;
+      const credits = (cost.creditCosts || []).map((c4) => {
+        const missing = Math.max(0, c4.count - (heldCredits.get(c4.itemHrid) || 0));
+        const rate3 = cheapest[c4.itemHrid]?.buy?.[0]?.perCredit ?? null;
+        if (rate3 !== null) coins13 += missing * rate3;
+        return { ...c4, missing, rate: rate3 };
+      });
+      out.push({ hrid: buff.hrid, shrineHrid: buff.shrineHrid, isCombat: !!buff.isCombat, level: level + 1, tokens: cost.guildTokenCost || 0, credits, coins: coins13 });
+    }
+    return out.sort((a, b) => a.coins - b.coins);
+  }
+
+  // src/guild-ui.js
+  var FACTORS_KEY = "mwia-trial-factors";
+  var RATES_KEY = "mwia-trial-rates";
+  var G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: /* @__PURE__ */ new WeakMap(), win: null };
+  var readJson6 = (key3, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  var writeJson5 = (key3, value) => {
+    try {
+      localStorage.setItem(key3, JSON.stringify(value));
+    } catch {
+    }
+  };
+  var TYPES2 = /^\{"type":"(init_character_data|guild_updated|guild_characters_updated|guild_trial_signup_updated|guild_trial_stats_updated|guild_buffs_updated|new_guild_skilling|guild_skilling_updated|end_guild_skilling)"/;
+  function onMessage3(raw) {
+    const type = TYPES2.exec(raw.slice(0, 60))?.[1];
+    if (!type) return;
+    const m2 = JSON.parse(raw);
+    if (type === "init_character_data" || type === "guild_updated") {
+      if (m2.guild !== void 0) G.guild = m2.guild;
+      if (m2.guildWeeklyTrialSet) G.weekly = m2.guildWeeklyTrialSet;
+      if (m2.guildBuildingLevelMap) G.buildings = m2.guildBuildingLevelMap;
+    }
+    if (m2.guildCharacterMap) G.characters = m2.guildCharacterMap;
+    if (m2.guildSharableCharacterMap) G.names = Object.fromEntries(Object.entries(m2.guildSharableCharacterMap).map(([id, c4]) => [id, c4.name]));
+    if (m2.guildTrialSignupLevelMap) G.levels = m2.guildTrialSignupLevelMap;
+    if (m2.characterGuildBuffMap) G.buffs = m2.characterGuildBuffMap;
+    if (type === "guild_trial_signup_updated" && G.characters[m2.characterId]) G.characters[m2.characterId] = { ...G.characters[m2.characterId], ...m2 };
+    if (type === "guild_trial_stats_updated") learnFactors(m2.guildTrialStatList || []);
+    if (type === "new_guild_skilling" || type === "guild_skilling_updated") {
+      if (G.live?.trialHrid !== m2.trialHrid) G.samples = [];
+      G.live = m2;
+      G.samples.push({ at: Date.now(), tier: m2.tier, work: m2.currentWorkValue || 0 });
+      if (G.samples.length > 200) G.samples.splice(0, G.samples.length - 200);
+      noteOwnRate(m2);
+    }
+    if (type === "end_guild_skilling") G.live = null;
+  }
+  function learnFactors(stats) {
+    const levels2 = {};
+    for (const [id, l2] of Object.entries(G.levels)) if (l2.skillingTrialLevel) levels2[id] = l2.skillingTrialLevel;
+    const found = memberFactors(stats.filter((s4) => s4.workDone > 0), levels2);
+    if (!Object.keys(found).length) return;
+    const all = readJson6(FACTORS_KEY, {});
+    for (const [id, byTrial] of Object.entries(found)) all[id] = { ...all[id] || {}, ...byTrial };
+    writeJson5(FACTORS_KEY, all);
+  }
+  var skillOf3 = (trialHrid) => getClientData()?.guildTrialDetailMap?.[trialHrid]?.skillHrid?.split("/").pop() || trialHrid.split("/").pop();
+  var myId = () => state.character?.character?.id ?? null;
+  function myLevel2(skill) {
+    return (state.character?.characterSkills || []).find((s4) => s4.skillHrid === "/skills/" + skill)?.level || 0;
+  }
+  function noteOwnRate(update2) {
+    const rate3 = liveRate(update2);
+    if (!rate3) return;
+    const skill = skillOf3(update2.trialHrid);
+    const rates = readJson6(RATES_KEY, {});
+    rates[skill] = { rate: rate3, level: myLevel2(skill), at: Date.now() };
+    writeJson5(RATES_KEY, rates);
+  }
+  function weekTrials() {
+    const data = getClientData();
+    const week = G.guild?.currentWeekStartAt;
+    const hrids = G.weekly?.skillHrids || [];
+    if (!data || !week || !hrids.length) return [];
+    const factors = readJson6(FACTORS_KEY, {});
+    const slots = data.guildBuildingDetailMap?.["/guild_buildings/skilling_encampment"]?.skillingTrialSlotsPerLevel || 0;
+    const cap7 = 20 + slots * (G.buildings["/guild_buildings/skilling_encampment"] || 0);
+    return hrids.map((hrid) => {
+      const members = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpSkillingTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week)).map((c4) => {
+        const level = G.levels[c4.characterID]?.skillingTrialLevel || 0;
+        return { id: c4.characterID, level, rate: memberRate(level, factors[c4.characterID]?.[hrid]), known: !!factors[c4.characterID]?.[hrid] };
+      });
+      return { hrid, skill: skillOf3(hrid), cap: cap7, members };
+    });
+  }
+  var sameWeek = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
+  function myRates(trials) {
+    const rates = readJson6(RATES_KEY, {});
+    const factors = readJson6(FACTORS_KEY, {})[myId()] || {};
+    const out = {};
+    for (const t5 of trials) {
+      const level = myLevel2(t5.skill);
+      if (!level) continue;
+      const seen = rates[t5.skill];
+      if (seen?.rate > 0 && seen.level > 0) out[t5.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), measured: true };
+      else out[t5.skill] = { level, rate: memberRate(level, factors[t5.hrid]), measured: !!factors[t5.hrid] };
+    }
+    return out;
+  }
+  var cap1 = (s4) => s4.charAt(0).toUpperCase() + s4.slice(1);
+  var pts = (n8) => Math.floor(n8).toLocaleString("en-US");
+  function adviceHtml2() {
+    const trials = weekTrials();
+    if (!trials.length) return "";
+    const advice = signupAdvice(trials, { id: myId(), rates: myRates(trials) });
+    const best = advice.find((a) => a.gain !== null && !a.full);
+    const rows = advice.map((a) => {
+      const gain = a.gain === null ? "\u2013" : `<b>+${pts(a.gain)}</b>`;
+      const where2 = a.with === null ? "" : ` \u2192 ${pts(a.with)} (tier ${a.cleared}${a.progress > 0.05 ? ` +${Math.round(a.progress * 100)} %` : ""})`;
+      const note2 = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : ", pace guessed"}` : "no level"].filter(Boolean).join(" \xB7 ");
+      return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where2}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note2)}</td></tr>`;
+    }).join("");
+    const bestText = best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: the guild gets about <b>+${pts(best.gain)}</b> points from you there${best.mine ? " (you are already in it)" : ""}.` : "No skilling trial to advise.";
+    return `<details class="mwia-guild-box" open style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
+      <summary style="cursor:pointer">\u{1F3F0} <b>Where to sign up</b> \u2013 ${bestText}</summary>
+      <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points without you \u2192 with you</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table>
+      <div style="opacity:.7;margin-top:4px">From the sign-ups now: the others at their sign-up level, at the median pace for it (or their own, from a past trial's Stats \u2013 open Stats after a trial). One more member in a big trial moves its end a little; a small one gains a lot from a second member. Combat trials barely score until a party can clear tier 1 (0.66 % of it on 2026-12-13).</div></details>`;
+  }
+  function secondsLeft(trialHrid) {
+    try {
+      const party = JSON.parse(G.guild?.currentTrialsData || "{}")?.skilling?.parties?.[trialHrid];
+      if (party?.budgetRemainingMs >= 0 && party.tierStartedAtMs > 0) return Math.max(0, (party.tierStartedAtMs + party.budgetRemainingMs - Date.now()) / 1e3);
+    } catch {
+    }
+    const first = G.samples.find((s4) => s4.tier === 1);
+    return first ? Math.max(0, TRIAL_SECONDS - (Date.now() - first.at) / 1e3) : null;
+  }
+  var clock2 = (s4) => s4 >= 3600 ? `${Math.floor(s4 / 3600)} h ${Math.round(s4 % 3600 / 60)} min` : s4 >= 60 ? `${Math.floor(s4 / 60)} min ${Math.round(s4 % 60)} s` : `${Math.round(s4)} s`;
+  function liveHtml() {
+    const m2 = G.live;
+    if (!m2 || !G.samples.length) return "";
+    const trial = weekTrials().find((t5) => t5.hrid === m2.trialHrid);
+    const members = trial?.members?.length ? trial.members : (m2.participantIds || []).map(() => ({ level: 100, rate: medianRate(100) }));
+    const left = secondsLeft(m2.trialHrid);
+    const n8 = (m2.participantIds || []).length || members.length;
+    const est = liveEstimate(G.samples, members, left ?? 0, n8);
+    if (!est) return "";
+    const mine2 = liveRate(m2) * (m2.successRate ?? 1);
+    const share2 = est.pace > 0 && mine2 > 0 ? ` \xB7 you \u2248 ${Math.round(100 * mine2 / est.pace)} % of the pace` : "";
+    const end = est.end ? ` \xB7 by the end (${clock2(left)} left): <b>tier ${est.end.cleared}${est.end.progress > 0.05 ? ` +${Math.round(est.end.progress * 100)} %` : ""}</b> \u2248 ${pts(est.end.points)} points` : "";
+    return `<div class="mwia-guild-live" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
+      \u23F1 <b>${esc(cap1(skillOf3(m2.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m2.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n8))})${est.eta ? ` \xB7 next tier in <b>${clock2(est.eta)}</b>` : " \xB7 measuring the pace\u2026"}${share2}${end}</div>`;
+  }
+  function creditsHtml() {
+    const data = getClientData();
+    if (!data) return "";
+    if (!G.pricesAsked) {
+      G.pricesAsked = true;
+      loadPrices().catch(() => {
+      });
+    }
+    const held2 = inventoryCounts(state.items || /* @__PURE__ */ new Map());
+    const cheap = cheapestCredits(data.itemDetailMap, { ask: (h3) => askPrice(h3, 0), sell: (h3) => sellValue(h3) }, held2);
+    const colours = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c4) => `/items/${c4}_guild_credit`);
+    const rows = colours.map((hrid) => {
+      const c4 = cheap[hrid];
+      if (!c4) return "";
+      const buy = c4.buy.map((o2) => `${esc(itemName(o2.hrid))} <span style="opacity:.7">(${o2.itemCount} \u2192 ${o2.creditCount})</span> <b>${shortCoins(o2.perCredit)}</b>`).join(" \xB7 ");
+      const own = c4.held[0] ? `<br><span style="opacity:.85">From your inventory: ${esc(itemName(c4.held[0].hrid))} \u2013 ${c4.held[0].have.toLocaleString("en-US")} held \u2192 ${c4.held[0].credits.toLocaleString("en-US")} credits, worth ${shortCoins(c4.held[0].perCredit)} a credit sold</span>` : "";
+      return `<tr><td style="vertical-align:top;white-space:nowrap">${esc(itemName(hrid))}<br><span style="opacity:.7">${(held2.get(hrid) || 0).toLocaleString("en-US")} held</span></td><td>${buy || "\u2013"}${own}</td></tr>`;
+    }).join("");
+    const next = nextBuffCosts(data.guildBuffDetailMap || {}, Object.fromEntries(Object.entries(G.buffs || {}).map(([h3, b]) => [h3, b?.level || 0])), G.buildings || {}, cheap, held2);
+    const buffRows = next.map((b) => {
+      const name = data.guildShrineDetailMap?.[b.shrineHrid]?.name || b.shrineHrid.split("/").pop();
+      const lack = b.credits.filter((c4) => c4.missing > 0).map((c4) => `${c4.missing.toLocaleString("en-US")} ${esc(itemName(c4.itemHrid).replace(" Guild Credit", ""))}`).join(", ");
+      return `<li>${esc(name)} (${b.isCombat ? "combat" : "skilling"}) Lv.${b.level}: ${b.tokens} tokens${lack ? ` + ${lack} credits \u2248 <b>${shortCoins(b.coins)}</b>` : " (credits held)"}</li>`;
+    }).join("");
+    return `<details class="mwia-guild-box" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
+      <summary style="cursor:pointer">\u{1F4B1} <b>Cheapest guild credits</b> \u2013 coins a credit, buying at the ask</summary>
+      <table style="width:100%;border-collapse:collapse;margin-top:4px">${rows}</table>
+      ${buffRows ? `<div style="margin-top:6px"><b>Next shrine buff levels your guild allows</b><ul style="margin:2px 0 0 16px;padding:0">${buffRows}</ul></div>` : `<div style="margin-top:6px;opacity:.75">Your guild's shrines allow no further buff levels yet.</div>`}
+      <div style="opacity:.7;margin-top:4px">Equipment converts at its base, so only +0 is counted. Prices from the market file (refreshed now and then).</div></details>`;
+  }
+  function place2(anchor, cls, html, where2 = "afterend") {
+    if (!anchor) return;
+    const parent = where2 === "afterbegin" ? anchor : anchor.parentElement;
+    let box = parent?.querySelector(`:scope > .${cls}`);
+    if (!html) {
+      box?.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.className = cls;
+      anchor.insertAdjacentElement(where2, box);
+    }
+    if (G.html.get(box) !== html) {
+      const open3 = box.querySelector("details")?.open;
+      box.innerHTML = html;
+      if (open3 !== void 0 && box.querySelector("details")) box.querySelector("details").open = open3;
+      G.html.set(box, html);
+    }
+  }
+  function render6() {
+    if (!getClientData() && G.win) loadClientData(G.win).catch(() => {
+    });
+    try {
+      const info = document.querySelector('[class*="GuildPanel_trialsInfo"]');
+      if (info) place2(info, "mwia-guild-trials", liveHtml() + adviceHtml2());
+      const progress2 = document.querySelector('[class*="GuildPanel_inProgressTab"]');
+      if (progress2) place2(progress2, "mwia-guild-progress", liveHtml(), "afterbegin");
+      const shop = document.querySelector('[class*="GuildPanel_shopTab"]');
+      if (shop) place2(shop, "mwia-guild-shop", creditsHtml(), "afterbegin");
+    } catch (error) {
+      console.warn("[MWI Advisor] guild", error);
+    }
+  }
+  function startGuildTrials(win2) {
+    G.win = win2;
+    onRawMessage(onMessage3);
+    setInterval(render6, 2e3);
+  }
+
   // src/main.js
   var win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   installSocketHook(win);
   startTrialLog();
+  startGuildTrials(win);
   usePageWindow(win);
   startOrderLog();
   readPairing(win);

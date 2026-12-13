@@ -576,6 +576,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     than a day of sales, or some are already listed. Teas, food and drinks in any slot, materials for your queued
     actions (and the item being enhanced and its materials) or a running train, coins, untradable items and what
     you pin with 📌 are never offered; amounts under 10k wait behind *Show all*.
+- **🏰 Guild trials** – boxes in the game's Guild panel, from the game's own messages:
+  - *Trials tab – Where to sign up*: for each skilling trial this week, the guild's points with the sign-ups as they
+    are and with you in it (out of the one you are in), the best one marked. The model was fitted on the first trial
+    seen (2026-12-13): a tier needs 40 000 × (1 + 10 % a tier) × (1 + 1 % a participant) work (exact for all four
+    trials); a member's chance an action counts falls 0.8 points a level the tier is above them; their work a second
+    at full success grows with level (~27 × (level/102)^1.6, the median member) – or is their own, learnt from a past
+    trial's Stats (each member's work against the median of their level), and yours is measured live in a trial.
+    One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
+  - *While a trial runs* (Trials and In Progress tabs): the tier's progress, when it ends at the pace seen (the last
+    2 minutes), your share of the pace, and how far the time left gets (the model scaled to the pace seen).
+  - *Shop tab – Cheapest guild credits*: per colour, the three cheapest items to exchange (coins a credit at the
+    ask; equipment converts at +0) and the best from your inventory (at what selling it brings), and the next level
+    of each shrine buff your guild's shrines allow: its tokens and the credits you lack at the cheapest rate.
 - **📼 Guild trial log** – from the page's start, everything the game says about the weekly guild trials is kept
   and sent to the Pi every 15 s (`POST /trials`, `data/trials/<character>/<day>.jsonl`), to build a trial feature on
   later: the guild's part of the character data (the trials, sign-ups, buildings, the signed-up loadouts), the
@@ -1054,6 +1067,7 @@ node test/prefs-browser-test.mjs /tmp                     # shared settings betw
 node test/party-finder-test.mjs                           # 🔍 group finder: combat level, group zones, party lists, where to look first
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
 node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
+node test/guild-trials-test.mjs                           # 🏰 guild trials: the work model against 2026-12-13, where to sign up, live estimate, cheapest credits
 node test/healer-test.mjs                                 # 🩹 healer role: a party fights along, your heals counted, the healer goal, party zones, party-heal triggers
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store

@@ -1,0 +1,74 @@
+// Guild trials: the work model against the first trial seen (2026-12-13), where to sign up, the
+// live estimate, and the cheapest guild credits.
+// Usage: node test/guild-trials-test.mjs
+
+import { cheapestCredits, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    if (!ok) failures++;
+    console.log(`${ok ? "PASS" : "FAIL"} ${name}${!ok && detail ? " — " + detail : ""}`);
+};
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// The four skilling trials of 2026-12-13: sign-up levels, work done, and how far each got.
+const DAY = {
+    foraging: { levels: [110, 105, 104, 104, 102, 102, 102, 96, 92, 84, 83, 76, 63, 62, 62], work: [77724, 73457, 44298, 50460, 39474, 41004, 40392, 30720, 36040, 19572, 22092, 13629, 6363, 5766, 4340], cleared: 8, progress: 0.0927, points: 904 },
+    woodcutting: { levels: [88, 86, 80, 77, 77, 77, 76, 67, 50, 40], cleared: 4, progress: 0.6665, points: 533 },
+    alchemy: { levels: [129, 84], cleared: 3, progress: 0.8442, points: 442 },
+    crafting: { levels: [81, 68, 50, 50], cleared: 1, progress: 0.9735, points: 248 },
+};
+
+check("work a tier: 46 000 / 50 600 / 55 200 with 15", tierWork(1, 15) === 46000 && near(tierWork(2, 15), 50600, 1e-6) && near(tierWork(3, 15), 55200, 1e-6));
+check("success: 82/76/68/…/20 % for Foraging 105 at Lv.100–180", [100, 110, 120, 130, 180].map((l) => Math.round(successChance(105, l) * 100)).join() === "82,76,68,60,20");
+check("points as the guild got them", [[8, 0.0927, 904], [4, 0.6665, 533], [3, 0.8442, 442], [1, 0.9735, 248]].every(([c, p, pts]) => Math.floor(skillingPoints(c, p)) === pts));
+for (const [name, t] of Object.entries(DAY)) {
+    const run = runTrial(t.levels.map((level) => ({ level, rate: medianRate(level) })));
+    check(`median members: ${name} within ~1 tier of what it got`, Math.abs(run.cleared + run.progress - (t.cleared + t.progress)) <= 1.05 && Math.abs(run.points - t.points) <= 110, `${run.cleared}+${run.progress.toFixed(2)} (${Math.round(run.points)}) vs ${t.cleared}+${t.progress} (${t.points})`);
+}
+const ids = DAY.foraging.levels.map((_, i) => "m" + i);
+const levels = Object.fromEntries(ids.map((id, i) => [id, DAY.foraging.levels[i]]));
+const stats = ids.map((id, i) => ({ characterId: id, trialHrid: "/guild_skilling/foraging", workDone: DAY.foraging.work[i] }));
+const factors = memberFactors(stats, levels);
+const f = (i) => factors["m" + i]["/guild_skilling/foraging"];
+check("factors: the two well-geared ones well above the median, the low ones about it", f(0) > 1.3 && f(1) > 1.4 && f(4) > 0.8 && f(4) < 1.3, ids.map((_, i) => f(i).toFixed(2)).join(" "));
+const withFactors = runTrial(ids.map((id, i) => ({ level: DAY.foraging.levels[i], rate: memberRate(DAY.foraging.levels[i], f(i)) })));
+check("with their factors: Foraging close to what it got", Math.abs(withFactors.cleared + withFactors.progress - 8.09) <= 0.6, `${withFactors.cleared}+${withFactors.progress.toFixed(2)}`);
+
+// Where to sign up: a strong forager adds most where few are, as long as the tiers suit their level.
+const trials = [
+    { hrid: "/guild_skilling/foraging", skill: "foraging", cap: 20, members: DAY.foraging.levels.slice(2).map((level, i) => ({ id: "f" + i, level, rate: medianRate(level) })) },
+    { hrid: "/guild_skilling/alchemy", skill: "alchemy", cap: 20, members: [{ id: "a1", level: 129, rate: medianRate(129) }] },
+    { hrid: "/guild_skilling/crafting", skill: "crafting", cap: 4, members: [50, 50, 68, 81].map((level, i) => ({ id: "c" + i, level, rate: medianRate(level) })) },
+];
+const advice = signupAdvice(trials, { id: "me", rates: { foraging: { level: 105, rate: 45.7 }, alchemy: { level: 72, rate: medianRate(72) } } });
+check("advice: sorted by gain, no rate means no number, a full trial is flagged", advice[0].gain >= advice[1].gain && advice.find((a) => a.skill === "crafting").gain === null && advice.find((a) => a.skill === "crafting").full === true, JSON.stringify(advice.map((a) => [a.skill, a.gain && Math.round(a.gain)])));
+// A big trial's last tiers are hard for everyone: one more member moves its end a little; a trial of one
+// gets a lot more from a second member, even a lower one.
+const gainOf = (skill) => advice.find((a) => a.skill === skill).gain;
+check("advice: one more in a big trial adds little, a second member in a trial of one a lot", gainOf("foraging") > 10 && gainOf("alchemy") > gainOf("foraging"), JSON.stringify(advice.map((a) => [a.skill, a.gain && Math.round(a.gain)])));
+const inIt = signupAdvice([{ ...trials[0], members: [...trials[0].members, { id: "me", level: 105, rate: 45.7 }] }], { id: "me", rates: { foraging: { level: 105, rate: 45.7 } } });
+check("advice: the trial you are in counts you once", inIt[0].mine && Math.round(inIt[0].gain) === Math.round(gainOf("foraging")));
+
+check("live rate: your work a second (149, 37 % double, 4.54 s)", near(liveRate({ progressPerAction: 149, doubleProgressChance: 0.3682, actionTimeMs: 4543 }), 44.87, 0.05));
+const members = DAY.foraging.levels.map((level) => ({ level, rate: medianRate(level) }));
+const samples = [{ at: 0, tier: 3, work: 10000 }, { at: 60000, tier: 3, work: 25000 }];
+const live = liveEstimate(samples, members, 2000, 15);
+check("live: the tier's end at the pace seen, and where the time left gets to", near(live.pace, 250, 1e-6) && near(live.eta, (55200 - 25000) / 250, 1e-6) && live.end.cleared >= 3, JSON.stringify({ eta: live.eta, end: live.end }));
+
+// Credits: per colour, the cheapest to buy and from what you hold.
+const items = {
+    "/items/a": { hrid: "/items/a", guildCreditConversions: [{ creditItemHrid: "/items/green_guild_credit", itemCount: 10, creditCount: 5 }] },
+    "/items/b": { hrid: "/items/b", guildCreditConversions: [{ creditItemHrid: "/items/green_guild_credit", itemCount: 1, creditCount: 2 }] },
+    "/items/c": { hrid: "/items/c", guildCreditConversions: [{ creditItemHrid: "/items/blue_guild_credit", itemCount: 1, creditCount: 1 }] },
+};
+const prices = { ask: (h) => ({ "/items/a": 100, "/items/b": 300, "/items/c": 50 })[h], sell: (h) => ({ "/items/a": 80, "/items/b": 250, "/items/c": 40 })[h] };
+const cheap = cheapestCredits(items, prices, new Map([["/items/b", 3]]));
+check("credits: cheapest to buy first (a: 200 a credit, b: 150)", cheap["/items/green_guild_credit"].buy.map((o) => o.hrid).join() === "/items/b,/items/a" && cheap["/items/green_guild_credit"].buy[0].perCredit === 150);
+check("credits: what you hold, at what selling it would bring", cheap["/items/green_guild_credit"].held[0].hrid === "/items/b" && cheap["/items/green_guild_credit"].held[0].credits === 6 && cheap["/items/green_guild_credit"].held[0].perCredit === 125);
+const buffs = { "/guild_buffs/x": { hrid: "/guild_buffs/x", shrineHrid: "/guild_shrines/s", levelCosts: { 1: { guildTokenCost: 400, creditCosts: [{ itemHrid: "/items/green_guild_credit", count: 100 }, { itemHrid: "/items/blue_guild_credit", count: 10 }] } } }, "/guild_buffs/y": { hrid: "/guild_buffs/y", shrineHrid: "/guild_shrines/none", levelCosts: { 1: { guildTokenCost: 1, creditCosts: [] } } } };
+const next = nextBuffCosts(buffs, {}, { "/guild_shrines/s": 1 }, cheap, new Map([["/items/green_guild_credit", 40]]));
+check("buffs: only what the guild's shrines allow; credits you lack at the cheapest rate", next.length === 1 && next[0].tokens === 400 && next[0].coins === 60 * 150 + 10 * 50, JSON.stringify(next));
+
+console.log(failures ? `${failures} FAILED` : "guild trials: all passed");
+process.exit(failures ? 1 : 0);

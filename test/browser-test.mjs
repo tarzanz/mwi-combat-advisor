@@ -381,6 +381,27 @@ try {
     await page.screenshot({ path: path.join(shotDir, "9-healer.png") });
     await page.select('[data-setting="role"]', "damage");
     check("healer: back to damage, the focus returns", !!(await page.$('[data-setting="goldWeight"]')) && !(await page.$('[data-setting="healerMates"]')));
+    // 🏰 Guild trials: where to sign up (from the sign-ups the game sent), the running tier, the cheapest credits.
+    const week = "2026-12-11T00:00:00Z";
+    const member = (id, trial) => ({ characterID: id, status: "joined", signedUpSkillingTrialHrid: trial, signupWeekStartAt: week });
+    gameSocket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: week, currentTrialsData: "{}" }, guildWeeklyTrialSet: { skillHrids: ["/guild_skilling/foraging", "/guild_skilling/milking"], combatHrids: [] }, guildBuildingLevelMap: {} }));
+    gameSocket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 2: member(2, "/guild_skilling/foraging"), 3: member(3, "/guild_skilling/foraging"), 4: member(4, "/guild_skilling/milking") },
+        guildSharableCharacterMap: { 2: { name: "A" }, 3: { name: "B" }, 4: { name: "C" } }, guildTrialSignupLevelMap: { 2: { skillingTrialLevel: 30 }, 3: { skillingTrialLevel: 30 }, 4: { skillingTrialLevel: 30 } } }));
+    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="guildpanel"><div class="GuildPanel_trialsTab__a"><div class="GuildPanel_trialsInfo__b">Each character can sign up…</div></div><div class="GuildPanel_shopTab__c"></div></div>'));
+    await page.waitForFunction(() => /Where to sign up/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
+    const guildText = await page.$eval(".mwia-guild-trials", (n) => n.innerText);
+    check("guild: where to sign up, both trials with the guild's points without and with you", /Sign up for (Foraging|Milking)/.test(guildText) && /Foraging/.test(guildText) && /Milking/.test(guildText) && /\+\d+/.test(guildText), guildText.slice(0, 400));
+    gameSocket.send(JSON.stringify({ type: "new_guild_skilling", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 0, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
+    await new Promise((r) => setTimeout(r, 1500));
+    gameSocket.send(JSON.stringify({ type: "guild_skilling_updated", trialHrid: "/guild_skilling/foraging", tier: 1, currentWorkValue: 3000, participantIds: [2, 3], successRate: 0.5, progressPerAction: 50, doubleProgressChance: 0, actionTimeMs: 5000 }));
+    await page.waitForFunction(() => /next tier in/.test(document.querySelector(".mwia-guild-trials")?.textContent || ""), { timeout: 10000 });
+    check("guild: the running tier with its end at the pace seen", /Foraging tier 1/.test(await page.$eval(".mwia-guild-trials", (n) => n.innerText)));
+    await page.waitForFunction(() => /Cheapest guild credits/.test(document.querySelector(".mwia-guild-shop")?.textContent || ""), { timeout: 15000 });
+    await page.evaluate(() => (document.querySelector(".mwia-guild-shop details").open = true));
+    const shopText = await page.$eval(".mwia-guild-shop", (n) => n.innerText);
+    check("guild shop: the cheapest items to exchange per credit colour", /Green Guild Credit/.test(shopText) && /\(\d+ → \d+\)/.test(shopText), shopText.slice(0, 400));
+    await page.screenshot({ path: path.join(shotDir, "10-guild.png") });
+    await page.evaluate(() => document.getElementById("guildpanel").remove());
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

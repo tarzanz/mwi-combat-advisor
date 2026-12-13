@@ -18,6 +18,7 @@ import { startVersionTag } from "./version-tag.js";
 import { startExportButton } from "./export.js";
 import { startPartyFinder } from "./party-finder-ui.js";
 import { startTrialLog } from "./trial-log-ui.js";
+import { startGuildTrials } from "./guild-ui.js";
 import { usePageWindow } from "./game-nav.js";
 
 const win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
@@ -25,6 +26,8 @@ const win = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
 installSocketHook(win);
 // Guild trials as the game tells them, for the Pi (from the start: the guild comes with the first message).
 startTrialLog();
+// Guild trials: where to sign up, the running trial, the cheapest guild credits (boxes in the Guild panel).
+startGuildTrials(win);
 // The game's React is seen from the page's side, also from a sandbox.
 usePageWindow(win);
 // Your market orders, for the Pi: listening from the start, so the first full list isn't missed.
