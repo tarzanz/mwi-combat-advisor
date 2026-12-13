@@ -345,7 +345,8 @@ async function fillExchange(content, hrid, units) {
             if (document.querySelector(MENU)) selector.click(); // closes the list again
             return `${itemName(hrid)} isn't in the window's list`;
         }
-        (entry.querySelector('[class*="Item_clickable"], [class*="Item_item"]') || entry.firstElementChild || entry).click();
+        // The game's item takes the tap on its inner "Item_item Item_clickable", not on the "Item_itemContainer" around it.
+        (entry.querySelector('[class*="Item_clickable"]') || entry.querySelector('[class*="Item_item__"]') || entry).click();
         if (!(await until(() => iconItem(selector) === hrid))) return `couldn't pick ${itemName(hrid)}`;
     }
     const input = await until(() => content.querySelector('[class*="GuildPanel_inputContainer"] input'));

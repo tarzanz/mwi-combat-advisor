@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.128.1
+// @version      0.128.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.128.1" : "dev";
+  var VERSION = true ? "0.128.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -20243,7 +20243,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.128.1" : "dev";
+  var VERSION4 = true ? "0.128.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22394,7 +22394,7 @@ ${triggerWindowReport()}`, false);
         if (document.querySelector(MENU6)) selector.click();
         return `${itemName(hrid)} isn't in the window's list`;
       }
-      (entry.querySelector('[class*="Item_clickable"], [class*="Item_item"]') || entry.firstElementChild || entry).click();
+      (entry.querySelector('[class*="Item_clickable"]') || entry.querySelector('[class*="Item_item__"]') || entry).click();
       if (!await until(() => iconItem4(selector) === hrid)) return `couldn't pick ${itemName(hrid)}`;
     }
     const input = await until(() => content.querySelector('[class*="GuildPanel_inputContainer"] input'));

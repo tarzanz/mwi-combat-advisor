@@ -466,7 +466,9 @@ try {
                 const sel = document.getElementById("gxsel");
                 sel.addEventListener("click", () => {
                     if (document.getElementById("gxmenu")) return document.getElementById("gxmenu").remove();
-                    document.body.insertAdjacentHTML("beforeend", `<div class="ItemSelector_menu__m" id="gxmenu"><div class="ItemSelector_itemContainer__c"><div class="Item_item__i Item_clickable__k" id="gxother"><svg><use href="#cheese"></use></svg></div></div><div class="ItemSelector_itemContainer__c"><div class="Item_item__i Item_clickable__k" id="gxpick"><svg><use href="#${id}"></use></svg></div></div></div>`);
+                    document.body.insertAdjacentHTML("beforeend", `<div class="ItemSelector_menu__m" id="gxmenu"><div class="ItemSelector_itemContainer__c"><div class="Item_itemContainer__o"><div><div class="Item_item__i Item_clickable__k" id="gxother"><svg><use href="#cheese"></use></svg></div></div></div></div><div class="ItemSelector_itemContainer__c"><div class="Item_itemContainer__o" id="gxouter"><div><div class="Item_item__i Item_clickable__k" id="gxpick"><svg><use href="#${id}"></use></svg></div></div></div></div></div>`);
+                    // As in the game: the outer container takes no tap, only the inner clickable item.
+                    document.getElementById("gxouter").addEventListener("click", (e) => e.target.id === "gxouter" && (window.__gxOuterOnly = true));
                     document.getElementById("gxpick").addEventListener("click", () => {
                         sel.innerHTML = `<svg><use href="#${id}"></use></svg>`;
                         document.getElementById("gxmenu").remove();
