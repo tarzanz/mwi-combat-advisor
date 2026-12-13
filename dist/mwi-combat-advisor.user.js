@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.122.0
+// @version      0.123.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6680,7 +6680,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.122.0" : "dev";
+  var VERSION = true ? "0.123.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7471,6 +7471,25 @@ i.mwia-history-bid { background: #7ee2b0; }
           replaces: profile.abilities[index]?.hrid || null,
           profile: variant
         });
+      }
+    }
+    if (slots.special) {
+      const now2 = profile.abilities[0]?.hrid || null;
+      for (const ability of Object.values(data.abilityDetailMap)) {
+        if (!ability.isSpecialAbility || ability.hrid === now2) continue;
+        let level = profile.learnedAbilities[ability.hrid];
+        let cost = 0;
+        const book = books[ability.hrid];
+        if (!level) {
+          if (!book || !meetsRequirements(profile, book.abilityBookDetail.levelRequirements)) continue;
+          const price = askPrice(book.hrid, 0);
+          if (price === null || price > budget) continue;
+          level = 1;
+          cost = price;
+        }
+        const variant = cloneProfile(profile);
+        variant.abilities[0] = { hrid: ability.hrid, level };
+        candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now2, profile: variant });
       }
     }
     return [...candidates, ...abilityLevelCandidates(profile, budget, books)];
@@ -19926,7 +19945,7 @@ ${triggerWindowReport()}`, false);
       "Abilities",
       result.abilities,
       base,
-      (c4) => `Slot ${c4.slot.replace("ability", "")}`,
+      (c4) => c4.slot === "ability0" ? "Special" : `Slot ${c4.slot.replace("ability", "")}`,
       (c4) => esc(abilityName(c4.hrid)) + (c4.kind === "abilityLevel" ? ` <span class="mwia-dim">lvl ${c4.fromLevel} \u2192 ${c4.level} (${c4.books} books)</span>` : ` <span class="mwia-dim">lvl ${c4.level}</span>`) + (c4.triggers ? `<br><span class="mwia-dim">triggers: ${esc(describeTriggers(c4.triggers, getClientData()))}</span>` : ""),
       (c4) => c4.kind === "abilityLevel" ? '<span class="mwia-dim">level up</span>' : c4.replaces ? esc(abilityName(c4.replaces)) : "\u2013",
       "Ability"
@@ -20217,7 +20236,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.122.0" : "dev";
+  var VERSION4 = true ? "0.123.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

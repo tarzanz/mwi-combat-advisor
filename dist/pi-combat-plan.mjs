@@ -515,7 +515,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.122.0" : "dev";
+    VERSION = true ? "0.123.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1173,6 +1173,25 @@ function abilityCandidates(profile, budget, replace = null) {
         replaces: profile.abilities[index]?.hrid || null,
         profile: variant
       });
+    }
+  }
+  if (slots.special) {
+    const now2 = profile.abilities[0]?.hrid || null;
+    for (const ability of Object.values(data.abilityDetailMap)) {
+      if (!ability.isSpecialAbility || ability.hrid === now2) continue;
+      let level = profile.learnedAbilities[ability.hrid];
+      let cost = 0;
+      const book = books[ability.hrid];
+      if (!level) {
+        if (!book || !meetsRequirements(profile, book.abilityBookDetail.levelRequirements)) continue;
+        const price = askPrice(book.hrid, 0);
+        if (price === null || price > budget) continue;
+        level = 1;
+        cost = price;
+      }
+      const variant = cloneProfile(profile);
+      variant.abilities[0] = { hrid: ability.hrid, level };
+      candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now2, profile: variant });
     }
   }
   return [...candidates, ...abilityLevelCandidates(profile, budget, books)];

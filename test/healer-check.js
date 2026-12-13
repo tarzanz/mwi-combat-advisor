@@ -5,7 +5,7 @@ import { fill } from "../src/data-shim.js";
 import { runSim } from "../src/sim-core.js";
 import { engineTables, loadClientData } from "../src/game-data.js";
 import { buildProfile, cloneProfile, toDTO } from "../src/profile.js";
-import { analyzeHealerZones, makeGoal, partyMates, pickHealerZone, score } from "../src/analysis.js";
+import { abilityCandidates, analyzeHealerZones, makeGoal, partyMates, pickHealerZone, score } from "../src/analysis.js";
 import { triggerChanges } from "../src/triggers.js";
 import { fixtureCharacter } from "./fixture-character.js";
 
@@ -63,6 +63,16 @@ const qa = changes.filter((c) => c.hrid === "/abilities/quick_aid").map((c) => c
 const rj = changes.filter((c) => c.hrid === "/abilities/rejuvenate").map((c) => c.triggers.find((t) => t.dependencyHrid.endsWith("all_allies") && t.conditionHrid.endsWith("missing_hp"))?.value);
 check("Quick Aid: the lowest ally's HP % (not its default 75)", qa.join() === "50,60,90", qa.join());
 check("Rejuvenate: the party's missing HP, a heal per member", rj.join() === "50,100,150,250", rj.join());
+
+// The special slot: a special ability you know is offered there (it was never tried before v0.123.0).
+const special = cloneProfile(healer);
+special.learnedAbilities = { ...special.learnedAbilities, "/abilities/mystic_aura": 3, "/abilities/revive": 2 };
+const inSpecial = abilityCandidates(special, 0).filter((c) => c.slot === "ability0");
+check("special slot: the special abilities you know, in slot 0", inSpecial.map((c) => c.hrid).sort().join() === "/abilities/mystic_aura,/abilities/revive" && inSpecial.every((c) => c.profile.abilities[0]?.hrid === c.hrid && c.replaces === null && c.cost === 0), inSpecial.map((c) => c.hrid).join());
+special.abilities[0] = { hrid: "/abilities/revive", level: 2 };
+const swap = abilityCandidates(special, 0).filter((c) => c.slot === "ability0");
+check("special slot: not the one already there; the other replaces it", swap.length === 1 && swap[0].hrid === "/abilities/mystic_aura" && swap[0].replaces === "/abilities/revive");
+check("normal slots never get a special ability", abilityCandidates(special, 0).every((c) => c.slot === "ability0" || !clientData.abilityDetailMap[c.hrid]?.isSpecialAbility));
 
 globalThis.__log(failures ? `${failures} FAILED` : "healer: all passed");
 process.exit(failures ? 1 : 0);

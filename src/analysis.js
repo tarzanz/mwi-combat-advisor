@@ -501,6 +501,26 @@ export function abilityCandidates(profile, budget, replace = null) {
             });
         }
     }
+    // The special slot (index 0): auras, Revive, Invincible… – one of those in place of what is there.
+    if (slots.special) {
+        const now = profile.abilities[0]?.hrid || null;
+        for (const ability of Object.values(data.abilityDetailMap)) {
+            if (!ability.isSpecialAbility || ability.hrid === now) continue;
+            let level = profile.learnedAbilities[ability.hrid];
+            let cost = 0;
+            const book = books[ability.hrid];
+            if (!level) {
+                if (!book || !meetsRequirements(profile, book.abilityBookDetail.levelRequirements)) continue;
+                const price = askPrice(book.hrid, 0);
+                if (price === null || price > budget) continue;
+                level = 1;
+                cost = price;
+            }
+            const variant = cloneProfile(profile);
+            variant.abilities[0] = { hrid: ability.hrid, level };
+            candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now, profile: variant });
+        }
+    }
     return [...candidates, ...abilityLevelCandidates(profile, budget, books)];
 }
 

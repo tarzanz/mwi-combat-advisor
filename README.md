@@ -34,7 +34,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Where to fight** – simulates your current setup in every combat zone (tier 0 up to the chosen max tier) and
   recommends the zone with the most XP/h where you never die. Also shows estimated profit/day.
 - **Upgrades** – tries one change at a time (every magic weapon, armour piece, jewellery, pouch, charm – including
-  enhanced +N copies for sale – new abilities, levelling equipped abilities with extra books, drinks and food you can
+  enhanced +N copies for sale – new abilities (in the special slot too: auras, Revive, Invincible, Insanity – since
+  v0.123.0), levelling equipped abilities with extra books, drinks and food you can
   use and afford), ranks them by XP/h gained per coin, builds a shopping list within your budget (type e.g. `500k`
   or `2M`) and simulates the whole list together. *Spending* (Frugal / Balanced / All in) sets how much XP a purchase
   must give per coin; pricier +N versions are only bought when they are clearly better. Changes that make you die

@@ -1229,7 +1229,7 @@ function renderUpgrades() {
         "Abilities",
         result.abilities,
         base,
-        (c) => `Slot ${c.slot.replace("ability", "")}`,
+        (c) => (c.slot === "ability0" ? "Special" : `Slot ${c.slot.replace("ability", "")}`),
         (c) =>
             esc(abilityName(c.hrid)) +
             (c.kind === "abilityLevel"
