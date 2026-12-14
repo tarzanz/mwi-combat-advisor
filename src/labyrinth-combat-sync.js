@@ -177,7 +177,8 @@ export function sendRequest(now, force = false) {
             const answer = await response.json();
             markSent(id, built.sig, built.setup);
             c.error = "";
-            if (now || answer.started || answer.due) {
+            // A run later (Auto's, settled and 6 h after the last) is no reason to wait here: ▶ stays free.
+            if (now || answer.started) {
                 c.asked = at;
                 c.polls = 0;
                 setTimeout(poll, POLL_MS);
@@ -245,5 +246,5 @@ export function readCombat() {
 
 // What the tab shows.
 export function combatState() {
-    return { linked: !!piConfig(), works: !!piStatus().labyrinth?.combat, result: c.result, status: c.status, error: c.error, waiting: c.asked > 0 || !!c.status?.running || !!c.status?.queued, sending: !!c.dataSending };
+    return { linked: !!piConfig(), works: !!piStatus().labyrinth?.combat, result: c.result, status: c.status, error: c.error, waiting: c.asked > 0 || !!c.status?.running || (!!c.status?.queued && !c.status.startsAt), sending: !!c.dataSending };
 }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.138.0
+// @version      0.138.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6811,7 +6811,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.138.0" : "dev";
+  var VERSION = true ? "0.138.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -19067,9 +19067,9 @@ ${triggerWindowReport()}`, false);
     if (status3?.running) {
       const p2 = status3.progress;
       line = `\u23F3 ${p2 ? `${esc(STAGES[p2.stage] || p2.stage)} ${Math.round(100 * p2.done / Math.max(1, p2.total))}%` : "\u2026"}`;
-    } else if (status3?.startsAt) line = `\u23F3 ${new Date(status3.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    else if (status3?.queued) line = "\u23F3 queued";
-    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " \u2013 worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " \u2013 Auto is off: \u25B6 runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.`;
+    } else if (status3?.startsAt) line += ` \xB7 next ${new Date(status3.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    else if (status3?.queued) line += " \xB7 \u23F3 queued";
+    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " \u2013 worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " \u2013 Auto is off: \u25B6 runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.${status3?.startsAt && !status3.running ? ` Next run at ${new Date(status3.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (6 h after the last) \u2013 \u25B6 runs it now.` : ""}`;
     const failed = status3?.error && !status3.running || combat.error;
     return `<p class="mwia-reco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0">
       <span class="${failed ? "mwia-bad" : "mwia-dim"}" title="${esc(failed ? status3?.error || combat.error : why)}">${failed ? "\u26A0 " : ""}${line}</span>
@@ -19763,7 +19763,7 @@ ${triggerWindowReport()}`, false);
         const answer = await response.json();
         markSent2(id, built.sig, built.setup);
         c2.error = "";
-        if (now2 || answer.started || answer.due) {
+        if (now2 || answer.started) {
           c2.asked = at2;
           c2.polls = 0;
           setTimeout(poll2, POLL_MS3);
@@ -19824,7 +19824,7 @@ ${triggerWindowReport()}`, false);
     return c2.reading;
   }
   function combatState() {
-    return { linked: !!piConfig(), works: !!piStatus().labyrinth?.combat, result: c2.result, status: c2.status, error: c2.error, waiting: c2.asked > 0 || !!c2.status?.running || !!c2.status?.queued, sending: !!c2.dataSending };
+    return { linked: !!piConfig(), works: !!piStatus().labyrinth?.combat, result: c2.result, status: c2.status, error: c2.error, waiting: c2.asked > 0 || !!c2.status?.running || !!c2.status?.queued && !c2.status.startsAt, sending: !!c2.dataSending };
   }
 
   // src/horizon.js
@@ -21730,7 +21730,7 @@ ${triggerWindowReport()}`, false);
     const why = [r2 ? `Worked out on the Pi ${ago3(r2.finishedAt || r2.at)}: ${r2.tested ?? "?"} changes tried, ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min${r2.skipped ? `; ${r2.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
     let text = r2 ? `\u{1F967} ${ago3(r2.finishedAt || r2.at)}` : "\u2013";
     if (s4.running) text = `\u23F3 ${s4.progress ? `${s4.progress.done}/${s4.progress.total}` : "\u2026"}`;
-    else if (s4.queued) text = `\u23F3 ${s4.startsAt ? inTime2(s4.startsAt) : "queued"}`;
+    else if (s4.queued) text += s4.startsAt ? ` \xB7 next ${inTime2(s4.startsAt)}` : " \xB7 \u23F3 queued";
     else if (r2 && !pi.current) text += " \xB7 changed";
     if (s4.error || pi.error) return `<span class="mwia-bad" title="${esc(s4.error || pi.error)}">\u26A0 ${esc(text)}</span>`;
     return `<span class="mwia-dim" title="${esc(why)}">${esc(text)}</span>`;
@@ -22187,7 +22187,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.138.0" : "dev";
+  var VERSION4 = true ? "0.138.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

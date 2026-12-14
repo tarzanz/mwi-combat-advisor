@@ -288,9 +288,9 @@ export function piCombatHtml(combat, busy, auto = true) {
     if (status?.running) {
         const p = status.progress;
         line = `⏳ ${p ? `${esc(STAGES[p.stage] || p.stage)} ${Math.round((100 * p.done) / Math.max(1, p.total))}%` : "…"}`;
-    } else if (status?.startsAt) line = `⏳ ${new Date(status.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    else if (status?.queued) line = "⏳ queued";
-    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " – worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " – Auto is off: ▶ runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.`;
+    } else if (status?.startsAt) line += ` · next ${new Date(status.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    else if (status?.queued) line += " · ⏳ queued";
+    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " – worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " – Auto is off: ▶ runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.${status?.startsAt && !status.running ? ` Next run at ${new Date(status.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (6 h after the last) – ▶ runs it now.` : ""}`;
     const failed = (status?.error && !status.running) || combat.error;
     return `<p class="mwia-reco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0">
       <span class="${failed ? "mwia-bad" : "mwia-dim"}" title="${esc(failed ? status?.error || combat.error : why)}">${failed ? "⚠ " : ""}${line}</span>

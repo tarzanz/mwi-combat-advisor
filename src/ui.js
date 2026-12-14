@@ -1394,7 +1394,7 @@ function piTrialStatus() {
     const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.tested ?? "?"} changes tried, ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min${r.skipped ? `; ${r.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
     let text = r ? `🥧 ${ago(r.finishedAt || r.at)}` : "–";
     if (s.running) text = `⏳ ${s.progress ? `${s.progress.done}/${s.progress.total}` : "…"}`;
-    else if (s.queued) text = `⏳ ${s.startsAt ? inTime(s.startsAt) : "queued"}`;
+    else if (s.queued) text += s.startsAt ? ` · next ${inTime(s.startsAt)}` : " · ⏳ queued";
     else if (r && !pi.current) text += " · changed";
     if (s.error || pi.error) return `<span class="mwia-bad" title="${esc(s.error || pi.error)}">⚠ ${esc(text)}</span>`;
     return `<span class="mwia-dim" title="${esc(why)}">${esc(text)}</span>`;
