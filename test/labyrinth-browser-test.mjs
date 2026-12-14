@@ -193,7 +193,7 @@ try {
     {
         // The same check again: every room run comes from the runs kept in the browser.
         const firstTook = Date.now() - t0;
-        const tableOf = () => page.$$eval(".mwia-laby-rooms tbody tr", (trs) => trs.map((tr) => tr.innerText).join("\n"));
+        const tableOf = () => page.$$eval(".mwia-laby-rooms .mwia-row", (trs) => trs.map((tr) => tr.innerText).join("\n"));
         const before = await tableOf();
         await page.$eval(".mwia-laby-rooms", (n) => (n.dataset.old = "1"));
         const tAgain = Date.now();
@@ -202,7 +202,10 @@ try {
         const againTook = Date.now() - tAgain;
         check("checking the rooms again is quick and gives the same table", againTook < firstTook / 3 && (await tableOf()) === before, `${(firstTook / 1000).toFixed(1)} s, then ${(againTook / 1000).toFixed(1)} s`);
     }
-    const rows = await page.$$eval(".mwia-laby-rooms tbody tr", (trs) => trs.map((tr) => [...tr.cells].map((c) => c.innerText.trim())));
+    // Each row's parts, in the old table's order: name, attacks, weak to, loadout, your hit, safe, 50%, verdict, win time, better with.
+    const COLS = ["name", "attacks", "weak", "loadout", "hit", "safe", "half", "verdict", "time", "better"];
+    const rows = await page.$$eval(".mwia-laby-rooms .mwia-row", (trs, cols) => trs.map((tr) => cols.map((c) => tr.querySelector(`[data-col="${c}"]`)?.innerText.trim() ?? "")), COLS);
+    await (await page.$(".mwia-laby-rooms"))?.screenshot({ path: path.join(shotDir, "laby-rooms-list.png") });
     check("one row per Labyrinth monster", rows.length === 10 && rows.some((r) => r[0] === "Cyclops") && rows.some((r) => r[0] === "Mimic"), rows.map((r) => r[0]).join(", "));
     const row = (name) => rows.find((r) => r[0] === name) || [];
     check("Cyclops: weak to fire and water magic (as the wiki says), fought with the Magic loadout", /Magic \(fire, water\)/.test(row("Cyclops")[2]) && row("Cyclops")[3] === "Magic" && /Magic · fire ✓/.test(row("Cyclops")[4]), row("Cyclops").join(" | "));
@@ -316,7 +319,7 @@ try {
     check("floor 2 means room level 50", /At room level 50 \(floor 2, roughly\)/.test(shown) && (await page.$eval('[data-setting="labyLevel"]', (n) => n.value)) === "50");
     await page.$eval('[data-setting="labyLevel"]', (n) => { n.value = "5"; n.dispatchEvent(new Event("change", { bubbles: true })); });
     shown = await domText(page);
-    check("room level 5 re-reads without simulating", /At room level 5/.test(shown) && !/Simulating/.test(shown) && /At level 5/.test(shown));
+    check("room level 5 re-reads without simulating", /At room level 5/.test(shown) && !/Simulating/.test(shown) && /at level 5:/i.test(shown));
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings")).labyLevel);
     check("room level is kept", String(saved) === "5", saved);
 
@@ -327,8 +330,8 @@ try {
     text = await body(page);
     check("improvements listed or none found", /Work on/.test(await domText(page)) || /None of the crates/.test(text), text.slice(text.indexOf("What should I improve?"), text.indexOf("What should I improve?") + 600));
     check("the next coffee crate helps", /Advanced Coffee crate|Expert Coffee crate/.test(text));
-    const better = await page.$$eval(".mwia-laby-rooms tbody tr", (trs) => trs.map((tr) => [tr.cells[0].innerText, tr.cells[tr.cells.length - 1].innerText]));
-    check("a 'better with' column per monster", better.length === 10, JSON.stringify(better));
+    const better = await page.$$eval(".mwia-laby-rooms .mwia-row", (trs) => trs.map((tr) => [tr.querySelector('[data-col="name"]').innerText, tr.querySelector('[data-col="better"]')?.innerText || "–"]));
+    check("a row per monster, with 'better with' where a swap helps", better.length === 10, JSON.stringify(better));
     writeFileSync(path.join(shotDir, "laby.txt"), text);
     await page.screenshot({ path: path.join(shotDir, "laby-2-improve.png"), fullPage: !MOBILE });
 

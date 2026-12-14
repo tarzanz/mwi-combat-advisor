@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.138.2
+// @version      0.139.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2506,7 +2506,7 @@
   }
   var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
   function listRow(name, numbers, line2, buttons2, cls = "") {
-    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div>${buttons2 ? `<div class="mwia-row-btns">${buttons2}</div>` : ""}</div>`;
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${[].concat(line2 || []).filter(Boolean).map((l2) => `<div class="mwia-row-l2">${l2}</div>`).join("")}</div>${buttons2 ? `<div class="mwia-row-btns">${buttons2}</div>` : ""}</div>`;
   }
 
   // src/skilling-upgrades.js
@@ -6814,7 +6814,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.138.2" : "dev";
+  var VERSION = true ? "0.139.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -18863,12 +18863,12 @@ ${triggerWindowReport()}`, false);
   var floorText = (level) => level === null ? "" : floorAt(level) ? ` <span class="mwia-dim">(fl. ${floorAt(level)})</span>` : ` <span class="mwia-dim">(below fl. 1)</span>`;
   function verdict2(win2, point) {
     if (win2 === null) return "\u2013";
-    if (win2 >= SAFE_WIN) return `<span class="mwia-ok" title="You win ${pctText(win2)} of these rooms">\u2705 fight \xB7 ${pctText(win2)}</span>`;
+    if (win2 >= SAFE_WIN) return `<span class="mwia-ok" title="You win ${pctText(win2)} of these rooms">\u2705 fight ${pctText(win2)}</span>`;
     const dies = point && point.deaths >= point.timeouts;
     const why = point ? dies ? " \xB7 you die" : " \xB7 too slow" : "";
     const title = point ? dies ? "Most lost rooms end with you dead" : "Most lost rooms end when the 2 minutes run out: more damage needed" : "";
-    if (win2 >= RISKY_WIN) return `<span class="mwia-warn" title="${title}">\u26A0 risky \xB7 ${pctText(win2)}${why}</span>`;
-    return `<span class="mwia-bad" title="${title}">\u2716 shroud or go around \xB7 ${pctText(win2)}${why}</span>`;
+    if (win2 >= RISKY_WIN) return `<span class="mwia-warn" title="${title}">\u26A0 risky ${pctText(win2)}${why}</span>`;
+    return `<span class="mwia-bad" title="Shroud it or go around. ${title}">\u2716 shroud ${pctText(win2)}${why}</span>`;
   }
   function weakText(data, hrid) {
     const weak = weakTo(data, hrid);
@@ -18911,26 +18911,23 @@ ${triggerWindowReport()}`, false);
   function monsterTable(lab, profileOf, data, level, improve) {
     const swaps = improve ? bestSwaps(improve) : /* @__PURE__ */ new Map();
     const several = lab.setups.length > 1;
-    let html = `<table class="mwia-table mwia-wide mwia-laby-rooms"><thead><tr><th>Monster</th><th title="Its attack style and damage type">Attacks with</th>
-      <th title="The attack styles (and damage types) that hurt it most: the styles it hardly dodges and what its resistances let through">Weak to</th>
-      ${several ? `<th title="Your saved loadout that goes furthest against it \u2013 set it for this room type in the game's Labyrinth automation">Loadout</th>` : ""}
-      <th title="That loadout's best way of hitting it: \u2713 when it is (close to) its weakness">Your hit</th>
-      <th class="mwia-num" title="Highest room level where you win at least ${pctText(SAFE_WIN)} of the rooms (the floor is rough)">Safe up to</th>
-      <th class="mwia-num" title="Room level where you win half the rooms">50% at</th>
-      <th>At level ${level}</th><th class="mwia-num" title="Typical time to win a room at this level (the limit is 2 minutes)">Win time</th>
-      ${improve ? "<th>Better with</th>" : ""}</tr></thead><tbody>`;
+    let html = `<p class="mwia-dim" style="margin-bottom:0"><span title="Highest room level where you win at least ${pctText(SAFE_WIN)} of the rooms (the floor is rough)">safe</span> \xB7
+      <span title="Room level where you win half the rooms">50%</span> \xB7 at level ${level}: you, the <span title="Typical time to win a room at this level (the limit is 2 minutes)">win time</span>${several ? ", the loadout that goes furthest" : ""} and
+      <span title="That loadout's best way of hitting it: \u2713 when it is (close to) its weakness">your hit</span> \xB7 what it attacks with and is weak to</p><div class="mwia-rows mwia-laby-rooms">`;
     for (const m2 of lab.monsters) {
       const attack = monsterAttack(data, m2.hrid);
       const point = nearestPoint(m2.curve, level);
       const time2 = point?.medianWinSeconds;
-      html += `<tr><td>${esc(monsterName(m2.hrid))}</td><td>${cap4(attack.style)} \xB7 ${attack.type}</td><td><span>${weakText(data, m2.hrid)}</span></td>
-          ${several ? `<td>${esc(m2.setupName)}</td>` : ""}<td>${matchHtml(profileOf(m2.setupId), data, m2.hrid)}</td>
-          <td class="mwia-num">${m2.safe === null ? '<span class="mwia-bad">below 5</span>' : `<span>${lvl(m2.safe)}${floorText(m2.safe)}</span>`}</td>
-          <td class="mwia-num">${m2.half === null ? '<span class="mwia-bad">below 5</span>' : lvl(m2.half)}</td>
-          <td>${verdict2(winAt(m2.curve, level), point)}</td><td class="mwia-num">${time2 ? `${Math.round(time2)} s` : "\u2013"}</td>
-          ${improve ? `<td><span>${swaps.get(m2.hrid) || '<span class="mwia-dim">\u2013</span>'}</span></td>` : ""}</tr>`;
+      const col = (name, inner) => `<span data-col="${name}">${inner}</span>`;
+      const safe = m2.safe === null ? '<span class="mwia-bad">below 5</span>' : `<b>${lvl(m2.safe)}</b>${floorText(m2.safe)}`;
+      const half = m2.half === null ? '<span class="mwia-bad">below 5</span>' : `<b>${lvl(m2.half)}</b>`;
+      const numbers = `<span class="mwia-dim">safe</span> ${col("safe", safe)} <span class="mwia-dim">\xB7 50%</span> ${col("half", half)}`;
+      const now2 = [col("verdict", verdict2(winAt(m2.curve, level), point)), time2 ? col("time", `${Math.round(time2)} s`) : "", `${several ? `${col("loadout", esc(m2.setupName))} \u2192 ` : ""}${col("hit", matchHtml(profileOf(m2.setupId), data, m2.hrid))}`].filter(Boolean).join(" \xB7 ");
+      const about = `<span class="mwia-dim">attacks ${col("attacks", `${cap4(attack.style)} \xB7 ${attack.type}`)} \xB7 weak to</span> ${col("weak", weakText(data, m2.hrid))}`;
+      const better2 = swaps.get(m2.hrid);
+      html += listRow(col("name", esc(monsterName(m2.hrid))), numbers, [now2, about, better2 ? `\u{1F4A1} ${col("better", better2)}` : ""]);
     }
-    return html + `</tbody></table>`;
+    return html + `</div>`;
   }
   function loadoutMatrix(lab) {
     if (lab.setups.length < 2) return "";
@@ -18971,7 +18968,7 @@ ${triggerWindowReport()}`, false);
     let html = labyInfo("improve", `Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
       all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
-      <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
+      \u{1F4A1} in the room list: an ability you know in place of one that monster's loadout uses.`);
     if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
       html += `<p class="mwia-dim" style="margin-bottom:0">Work on \u2013 \u2248 room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;
@@ -22187,7 +22184,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.138.2" : "dev";
+  var VERSION4 = true ? "0.139.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

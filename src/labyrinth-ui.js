@@ -53,12 +53,12 @@ const floorText = (level) => (level === null ? "" : floorAt(level) ? ` <span cla
 
 function verdict(win, point) {
     if (win === null) return "–";
-    if (win >= SAFE_WIN) return `<span class="mwia-ok" title="You win ${pctText(win)} of these rooms">✅ fight · ${pctText(win)}</span>`;
+    if (win >= SAFE_WIN) return `<span class="mwia-ok" title="You win ${pctText(win)} of these rooms">✅ fight ${pctText(win)}</span>`;
     const dies = point && point.deaths >= point.timeouts;
     const why = point ? (dies ? " · you die" : " · too slow") : "";
     const title = point ? (dies ? "Most lost rooms end with you dead" : "Most lost rooms end when the 2 minutes run out: more damage needed") : "";
-    if (win >= RISKY_WIN) return `<span class="mwia-warn" title="${title}">⚠ risky · ${pctText(win)}${why}</span>`;
-    return `<span class="mwia-bad" title="${title}">✖ shroud or go around · ${pctText(win)}${why}</span>`;
+    if (win >= RISKY_WIN) return `<span class="mwia-warn" title="${title}">⚠ risky ${pctText(win)}${why}</span>`;
+    return `<span class="mwia-bad" title="Shroud it or go around. ${title}">✖ shroud ${pctText(win)}${why}</span>`;
 }
 
 export function weakText(data, hrid) {
@@ -107,26 +107,24 @@ function summaryHtml(lab, level) {
 function monsterTable(lab, profileOf, data, level, improve) {
     const swaps = improve ? bestSwaps(improve) : new Map();
     const several = lab.setups.length > 1;
-    let html = `<table class="mwia-table mwia-wide mwia-laby-rooms"><thead><tr><th>Monster</th><th title="Its attack style and damage type">Attacks with</th>
-      <th title="The attack styles (and damage types) that hurt it most: the styles it hardly dodges and what its resistances let through">Weak to</th>
-      ${several ? `<th title="Your saved loadout that goes furthest against it – set it for this room type in the game's Labyrinth automation">Loadout</th>` : ""}
-      <th title="That loadout's best way of hitting it: ✓ when it is (close to) its weakness">Your hit</th>
-      <th class="mwia-num" title="Highest room level where you win at least ${pctText(SAFE_WIN)} of the rooms (the floor is rough)">Safe up to</th>
-      <th class="mwia-num" title="Room level where you win half the rooms">50% at</th>
-      <th>At level ${level}</th><th class="mwia-num" title="Typical time to win a room at this level (the limit is 2 minutes)">Win time</th>
-      ${improve ? "<th>Better with</th>" : ""}</tr></thead><tbody>`;
+    // One row each, as the market's: name · safe and 50% levels; at the level, win time, loadout → your hit; what it attacks with and is weak to.
+    let html = `<p class="mwia-dim" style="margin-bottom:0"><span title="Highest room level where you win at least ${pctText(SAFE_WIN)} of the rooms (the floor is rough)">safe</span> ·
+      <span title="Room level where you win half the rooms">50%</span> · at level ${level}: you, the <span title="Typical time to win a room at this level (the limit is 2 minutes)">win time</span>${several ? ", the loadout that goes furthest" : ""} and
+      <span title="That loadout's best way of hitting it: ✓ when it is (close to) its weakness">your hit</span> · what it attacks with and is weak to</p><div class="mwia-rows mwia-laby-rooms">`;
     for (const m of lab.monsters) {
         const attack = monsterAttack(data, m.hrid);
         const point = nearestPoint(m.curve, level);
         const time = point?.medianWinSeconds;
-        html += `<tr><td>${esc(monsterName(m.hrid))}</td><td>${cap(attack.style)} · ${attack.type}</td><td><span>${weakText(data, m.hrid)}</span></td>
-          ${several ? `<td>${esc(m.setupName)}</td>` : ""}<td>${matchHtml(profileOf(m.setupId), data, m.hrid)}</td>
-          <td class="mwia-num">${m.safe === null ? '<span class="mwia-bad">below 5</span>' : `<span>${lvl(m.safe)}${floorText(m.safe)}</span>`}</td>
-          <td class="mwia-num">${m.half === null ? '<span class="mwia-bad">below 5</span>' : lvl(m.half)}</td>
-          <td>${verdict(winAt(m.curve, level), point)}</td><td class="mwia-num">${time ? `${Math.round(time)} s` : "–"}</td>
-          ${improve ? `<td><span>${swaps.get(m.hrid) || '<span class="mwia-dim">–</span>'}</span></td>` : ""}</tr>`;
+        const col = (name, inner) => `<span data-col="${name}">${inner}</span>`;
+        const safe = m.safe === null ? '<span class="mwia-bad">below 5</span>' : `<b>${lvl(m.safe)}</b>${floorText(m.safe)}`;
+        const half = m.half === null ? '<span class="mwia-bad">below 5</span>' : `<b>${lvl(m.half)}</b>`;
+        const numbers = `<span class="mwia-dim">safe</span> ${col("safe", safe)} <span class="mwia-dim">· 50%</span> ${col("half", half)}`;
+        const now = [col("verdict", verdict(winAt(m.curve, level), point)), time ? col("time", `${Math.round(time)} s`) : "", `${several ? `${col("loadout", esc(m.setupName))} → ` : ""}${col("hit", matchHtml(profileOf(m.setupId), data, m.hrid))}`].filter(Boolean).join(" · ");
+        const about = `<span class="mwia-dim">attacks ${col("attacks", `${cap(attack.style)} · ${attack.type}`)} · weak to</span> ${col("weak", weakText(data, m.hrid))}`;
+        const better = swaps.get(m.hrid);
+        html += listRow(col("name", esc(monsterName(m.hrid))), numbers, [now, about, better ? `💡 ${col("better", better)}` : ""]);
     }
-    return html + `</tbody></table>`;
+    return html + `</div>`;
 }
 
 // Every loadout against every monster: where each wins half the rooms.
@@ -177,7 +175,7 @@ function improveHtml(improve) {
     let html = labyInfo("improve", `Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
       all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
-      <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
+      💡 in the room list: an ability you know in place of one that monster's loadout uses.`);
     if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
         html += `<p class="mwia-dim" style="margin-bottom:0">Work on – ≈ room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;

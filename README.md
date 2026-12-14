@@ -675,7 +675,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     against all ten monsters at room levels 5, 10, 20 … 200, then every 2 levels where you go from winning safely to
     hardly ever. Per monster: its attack, what it is weak to as the wiki puts it (the attack styles it hardly dodges
     and the damage types its resistances let through – Cyclops: magic with fire or water, Dryad: ranged, Pyre
-    Hunter: slash or smash, Mimic: Thorns / Retaliation), the **loadout** that goes furthest against it (set that one
+    Hunter: slash or smash, Mimic: Thorns / Retaliation) – a compact row each (name, safe and 50% levels; the verdict,
+    win time, loadout and your hit; its attack and weakness; 💡 a better ability where one helps) –, the **loadout** that goes furthest against it (set that one
     for the room type in the automation), how that loadout hits it, *Safe up to* (≥ 90% of the rooms won), *50% at*,
     and at a **floor** or **room level** (re-read without simulating again): ✅ fight, ⚠ risky or ✖ shroud or go
     around, with why rooms are lost (*you die* or *too slow*) and the typical time to win. *All your loadouts* shows
@@ -739,7 +740,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     there, until nothing takes you half a level further. Nothing is sold: what the loadout replaces is still worn in
     your other loadouts. Shows the list with 🛒, the safe and 50% levels before and after, and the closest changes
     that didn't make it. Ranked for winning 2-minute duels, not for XP or loot. An ability in place of another only
-    counts when it beats simply taking the other off (here and under *Better with*): the gain of, say, Scratch in
+    counts when it beats simply taking the other off (here and under 💡 in the room list): the gain of, say, Scratch in
     place of Fireball in a crossbow loadout is all Fireball gone.
   - **Marks in the game's Labyrinth automation** – on the game's Labyrinth → Automation tab (Per-Room Settings, which
     works without Full Automation), each monster's loadout chooser gets a line: ✅ when the loadout chosen is the one
