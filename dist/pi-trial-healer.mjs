@@ -2661,7 +2661,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.135.0" : "dev";
+    VERSION = true ? "0.136.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3594,13 +3594,13 @@ function uncertainCandidates(raw, settings) {
   settings = forRole(raw, settings);
   const rated = rateUpgrades(raw, settings);
   const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
-  return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c) => c.delta > 0 && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
+  return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c) => c.delta > minRefineGain(raw) && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
 }
 async function refineUncertain(pool, raw, settings, onProgress) {
   const rated = rateUpgrades(raw, settings);
   const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
   const rows = uncertainCandidates(raw, settings);
-  const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > 0 && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
+  const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > minRefineGain(raw) && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
   const targets = [...rows, ...siblings].map((c) => raw.candidates.find((x) => x.id === c.id));
   if (!targets.length) return 0;
   const items = targets.map((c) => {
@@ -3890,7 +3890,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
   await refineUncertain(pool, raw, settings, (done, total) => onProgress?.(planned + done, planned + total));
   return raw;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, AUTO_REFINE_ROUNDS, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, STYLE_HRIDS, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE, LOADOUT_ROUNDS;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, AUTO_REFINE_ROUNDS, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, MIN_REFINE_GAIN, minRefineGain, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, STYLE_HRIDS, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE, LOADOUT_ROUNDS;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_market_filter();
@@ -3913,6 +3913,8 @@ var init_analysis = __esm({
     BASE_SEED_FACTOR = 3;
     MAX_REFINED = 40;
     REFINE_BELOW = 0.99;
+    MIN_REFINE_GAIN = 0.02;
+    minRefineGain = (raw) => raw.role === "trial" || raw.role === "healer" ? MIN_REFINE_GAIN : 0;
     seedFor = (index) => Math.imul(index + 1, 2654435761) >>> 1 || 1;
     SPENDING = {
       frugal: { label: "Frugal", minPctPerMillion: 10 },
@@ -3954,7 +3956,7 @@ var init_analysis = __esm({
 
 // pi/trial-healer-entry.js
 import os from "node:os";
-import { readFileSync as readFileSync2, renameSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync2, renameSync, writeFileSync } from "node:fs";
 import path2 from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 
@@ -9756,6 +9758,27 @@ function serveWorker(parentPort2, workerData2, run) {
   parentPort2.postMessage({ ready: true });
 }
 
+// pi/trial-memory.mjs
+var WAIT_DAYS = [[0.02, 0], [0, 1], [-0.02, 2], [-0.04, 3], [-0.08, 5], [-0.15, 8]];
+var waitDays = (gain) => (WAIT_DAYS.find(([from]) => gain >= from) || [0, 14])[1];
+var changeKey = (c) => [c.kind, c.slot, c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.replaces?.hrid ?? c.replaces ?? "", c.extraFood?.hrid ?? ""].join("|");
+var DAY_MS = 24 * 3600 * 1e3;
+var SLACK_MS = 2 * 3600 * 1e3;
+function dueNow(entry, now2) {
+  return !entry || now2 - entry.at >= waitDays(entry.gain) * DAY_MS - SLACK_MS;
+}
+function remember(memory2, raw, now2) {
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+  const base = mean((raw.baseRuns || []).map((r) => r.trial?.hps || 0));
+  const out = { ...memory2 };
+  if (!(base > 0)) return out;
+  for (const c of raw.candidates || []) {
+    if (c.kind === "trigger" || !c.runs?.length) continue;
+    out[changeKey(c)] = { at: now2, gain: mean(c.runs.map((r) => r.trial?.hps || 0)) / base - 1 };
+  }
+  return out;
+}
+
 // pi/trial-healer-entry.js
 var PI_TRIAL_REPEATS = Number(process.env.MWIA_TRIAL_HEALER_REPEATS) || 8;
 var PI_TRIAL_SEEDS = Number(process.env.MWIA_TRIAL_HEALER_SEEDS) || 6;
@@ -9800,14 +9823,27 @@ async function main() {
     shown = Date.now();
     write("progress.json", { stage, done, total, at: shown });
   };
+  const memoryFile = path2.join(charDir, "memory.json");
+  const memories = existsSync2(memoryFile) ? JSON.parse(readFileSync2(memoryFile, "utf8")) : {};
+  const memoryKey = `${input.trial?.hrid || "trial"}|${input.you?.equipment?.main_hand?.hrid || input.you?.equipment?.two_hand?.hrid || ""}`;
+  const memory2 = memories[memoryKey] || {};
+  let skipped = 0;
+  const due = (c) => {
+    if (c.kind === "trigger" || dueNow(memory2[changeKey(c)], started)) return true;
+    skipped++;
+    return false;
+  };
   const zone = { ...input.zone, trial: { ...input.zone.trial, repeats: PI_TRIAL_REPEATS } };
-  const settings = { ...input.settings, seeds: process.env.MWIA_TRIAL_HEALER_SEEDS ? PI_TRIAL_SEEDS : Math.max(PI_TRIAL_SEEDS, Number(input.settings?.seeds) || 0), role: "trial", keepOld: true, enhanceCost, ...process.env.MWIA_TRIAL_HEALER_SCOPE ? { scope: process.env.MWIA_TRIAL_HEALER_SCOPE } : {} };
+  const settings = { ...input.settings, seeds: process.env.MWIA_TRIAL_HEALER_SEEDS ? PI_TRIAL_SEEDS : Math.max(PI_TRIAL_SEEDS, Number(input.settings?.seeds) || 0), role: "trial", keepOld: true, enhanceCost, keep: due, ...process.env.MWIA_TRIAL_HEALER_SCOPE ? { scope: process.env.MWIA_TRIAL_HEALER_SCOPE } : {} };
   const workers = Math.max(1, Math.min(4, Number(process.env.MWIA_TRIAL_HEALER_WORKERS) || 2));
   const pool = new ThreadPool(workers, dataFile, import.meta.url);
   await pool.start();
   try {
     const raw = await analyzeUpgrades2(pool, input.you, zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
     raw.party = input.party || null;
+    memories[memoryKey] = remember(memory2, raw, started);
+    writeFileSync(memoryFile + ".tmp", JSON.stringify(memories));
+    renameSync(memoryFile + ".tmp", memoryFile);
     write("result.json", {
       at: started,
       finishedAt: Date.now(),
@@ -9818,6 +9854,8 @@ async function main() {
       dataHash: hash2,
       pricesAt: market.timestamp ? market.timestamp * 1e3 : null,
       repeats: PI_TRIAL_REPEATS,
+      tested: raw.candidates.length,
+      skipped,
       seeds: settings.seeds,
       version: sent.version || null,
       raw: slimRaw(raw)

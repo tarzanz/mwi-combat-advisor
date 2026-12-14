@@ -5,7 +5,8 @@
 // to win. The game's Labyrinth automation can put on a loadout of your choice for each
 // room type, so every monster is judged with the loadout that does best against it.
 
-import { abilityCandidates, abilityOrderCandidates, gearCandidates } from "./analysis.js";
+import { itemRoles } from "./market-filter.js";
+import { abilityCandidates, abilityOrderCandidates, gearCandidates, offStyleAbility } from "./analysis.js";
 import { askPrice } from "./game-data.js";
 import { battleAbilityOrder, cloneProfile, combatLoadouts, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
 import { runCached } from "./sim-cache.js";
@@ -413,9 +414,12 @@ export function improvementCandidates(profile, data, crates) {
         list.push({ id: `drop:${entry.hrid}`, kind: "swap", hrid: null, replaces: entry.hrid, slot, label: `Without ${data.abilityDetailMap[entry.hrid]?.name || entry.hrid}`, crates, profile: changed });
     });
     const using = new Set(profile.abilities.filter(Boolean).map((a) => a.hrid));
+    const own = yourStyle(profile, data);
+    const role = ["stab", "slash", "smash"].includes(own) ? "melee" : own;
     for (const [hrid, level] of Object.entries(profile.learnedAbilities || {})) {
         const detail = data.abilityDetailMap[hrid];
-        if (!detail || detail.isSpecialAbility || using.has(hrid)) continue;
+        // Another style's damage ability in place of one of yours: not tried (taking yours off is).
+        if (!detail || detail.isSpecialAbility || using.has(hrid) || offStyleAbility(hrid, role, data)) continue;
         for (let slot = 1; slot <= slotCounts(profile, data).abilities; slot++) {
             const old = profile.abilities[slot];
             const changed = cloneProfile(profile);
@@ -616,13 +620,17 @@ export async function buildLoadout(pool, profile, data, settings, opts, onProgre
     const edges = before.map((m, i) => edgeOf(m, 2000 + i));
 
     const subStyle = (c) => c.kind !== "gear" || !["main_hand", "two_hand"].includes(c.slot) || data.itemDetailMap[c.hrid]?.equipmentDetail?.combatStats?.combatStyleHrids?.[0] === "/combat_styles/" + style;
+    // Only gear and damage abilities of the build's own style (a mage build no plate or Cleave): the
+    // rest can't win rooms for it, and trying them took the Pi most of the night.
+    const role = ["stab", "slash", "smash"].includes(style) ? "melee" : style;
+    const ownGear = (c) => c.kind !== "gear" || !!itemRoles(data.itemDetailMap[c.hrid])?.has(role);
     const candidates = [
         // A loadout of its own sells nothing: what it replaces is still worn in your other loadouts.
         ...gearCandidates(start, { budget, starter, enhanceCost: opts.enhanceCost })
-            .filter((c) => c.slot !== "pouch" && !c.extraFood && subStyle(c))
+            .filter((c) => c.slot !== "pouch" && !c.extraFood && subStyle(c) && ownGear(c))
             .map((c) => ({ ...c, cost: c.price ?? c.cost, resale: 0, sold: [] }))
             .filter((c) => c.cost <= budget),
-        ...abilityCandidates(start, budget),
+        ...abilityCandidates(start, budget).filter((c) => !(c.kind === "ability" && offStyleAbility(c.hrid, role, data))),
     ];
     // Taking abilities off: spells of another style can cost more than they give.
     start.abilities.forEach((entry, index) => {

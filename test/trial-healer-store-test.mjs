@@ -24,7 +24,7 @@ const sent = JSON.parse(readFileSync(charDir + "/input.json", "utf8"));
 writeFileSync(charDir + "/result.json", JSON.stringify({ at: Date.now(), sig: sent.sig, raw: { role: "trial" } }));`);
 let clock = 1_000_000;
 let runs = 0;
-const store = openTrialHealer(dir, { runner, now: () => clock, settleMs: 120000, checkMs: 0, memory: () => null, log: (m) => /done/.test(m) && runs++ });
+const store = openTrialHealer(dir, { runner, now: () => clock, settleMs: 120000, minGapMs: 3600000, checkMs: 0, memory: () => null, log: (m) => /done/.test(m) && runs++ });
 const body = (sig, now = false) => ({ character: { id: 7 }, input: { you: { levels: {} }, zone: { trial: {} } }, sig, now });
 
 check("a bad body is refused", !store.put({ character: { id: 7 } }).ok);
@@ -44,7 +44,7 @@ await store.idle();
 check("the same input again: no run", !r.changed && runs === 1);
 check("since: the result left out when the device has it", store.get(7, g.result.at).result === null && store.get(7, g.result.at - 1).result?.sig === "a");
 store.put(body("b"));
-check("a changed input: not current any more", store.get(7).status.current === false && store.get(7).status.startsAt === clock + 120000);
+check("a changed input: not current any more, and not within an hour of the last run", store.get(7).status.current === false && store.get(7).status.startsAt === clock + 3600000, JSON.stringify(store.get(7).status));
 store.put(body("b", true));
 await store.idle();
 g = store.get(7);

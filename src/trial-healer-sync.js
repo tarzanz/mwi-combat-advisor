@@ -42,11 +42,33 @@ function hash(text) {
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// The input's signature: what changes the analysis – not the enhancing skills (who) or how many of
-// a piece of gear you hold, which change all the time and hardly matter.
-// …and without your levels: the loadout, the party, the trial, the settings.
-export const setupSig = (input) => inputSig({ ...input, you: { ...input.you, levels: null } });
-export const inputSig = (input) => hash(JSON.stringify({ ...input, who: null, you: { ...input.you, inventory: (input.you?.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } }));
+// What changes the analysis, for the signatures: not the experience (skills' and abilities' – it
+// grows with every fight and every cast, and had the Pi start over all day), the skilling levels, how
+// many of a piece you hold, buff timers, or the enhancing skills (who).
+function stable(input) {
+    const you = input.you || {};
+    return {
+        ...input,
+        who: null,
+        you: {
+            ...you,
+            allLevels: null,
+            allExperience: null,
+            totalLevel: null,
+            abilityExperience: null,
+            inventory: (you.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`),
+            extraBuffs: (you.extraBuffs || []).map((b) => [b.uniqueHrid, b.typeHrid, b.ratioBoost, b.flatBoost].join("|")),
+        },
+    };
+}
+// Everything that changes the analysis: sent at most every 6 h when only levels differ.
+export const inputSig = (input) => hash(JSON.stringify(stable(input)));
+// …and without your levels and ability levels (they rise as you fight): the loadout, the party, the
+// trial, the settings – sent within minutes.
+export const setupSig = (input) => {
+    const x = stable(input);
+    return hash(JSON.stringify({ ...x, you: { ...x.you, levels: null, learnedAbilities: null, abilities: (x.you.abilities || []).map((a) => a?.hrid || null) } }));
+};
 
 // deps: input() -> Promise<input | null> (null: no trial or not ready); auto() -> whether a change is sent on
 // its own (else only ▶); onResult(result) when a newer one came.

@@ -2578,7 +2578,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.135.0" : "dev";
+    VERSION = true ? "0.136.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2865,6 +2865,12 @@ function gearCandidates(profile, settings) {
   }
   return withoutDominated(candidates, profile, style, data);
 }
+function offStyleAbility(hrid, style, data) {
+  const styles = (data.abilityDetailMap?.[hrid]?.abilityEffects || []).map((e) => e.combatStyleHrid).filter(Boolean);
+  if (!styles.length) return false;
+  const own = STYLE_HRIDS[style] || [];
+  return !styles.some((h) => own.includes(h));
+}
 function gearStats(gear, data) {
   const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
   const multiplier = (data.enhancementLevelTotalBonusMultiplierTable || [])[gear.enhancementLevel || 0] || 0;
@@ -3077,7 +3083,7 @@ function permutations(list) {
   if (list.length <= 1) return [list];
   return list.flatMap((item, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [item, ...rest]));
 }
-var STYLE_STATS, PHYSICAL_STATS, isHealer, isTrial, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS;
+var STYLE_STATS, PHYSICAL_STATS, isHealer, isTrial, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, STYLE_HRIDS, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_market_filter();
@@ -3099,6 +3105,7 @@ var init_analysis = __esm({
     isTrial = (settings) => settings?.role === "trial";
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
+    STYLE_HRIDS = { melee: ["/combat_styles/stab", "/combat_styles/slash", "/combat_styles/smash"], ranged: ["/combat_styles/ranged"], magic: ["/combat_styles/magic"] };
     SAME_STATS = /* @__PURE__ */ new Set(["threat", "damageType", "combatStyleHrids", "primaryTraining", "focusTraining"]);
     LOWER_IS_BETTER = /* @__PURE__ */ new Set(["attackInterval"]);
     isEmpty = (v) => v === void 0 || v === null || v === 0 || Array.isArray(v) && !v.length;
@@ -3336,9 +3343,11 @@ function improvementCandidates(profile, data, crates) {
     list.push({ id: `drop:${entry.hrid}`, kind: "swap", hrid: null, replaces: entry.hrid, slot: slot2, label: `Without ${data.abilityDetailMap[entry.hrid]?.name || entry.hrid}`, crates, profile: changed });
   });
   const using = new Set(profile.abilities.filter(Boolean).map((a) => a.hrid));
+  const own = yourStyle(profile, data);
+  const role = ["stab", "slash", "smash"].includes(own) ? "melee" : own;
   for (const [hrid, level] of Object.entries(profile.learnedAbilities || {})) {
     const detail = data.abilityDetailMap[hrid];
-    if (!detail || detail.isSpecialAbility || using.has(hrid)) continue;
+    if (!detail || detail.isSpecialAbility || using.has(hrid) || offStyleAbility(hrid, role, data)) continue;
     for (let slot2 = 1; slot2 <= slotCounts(profile, data).abilities; slot2++) {
       const old = profile.abilities[slot2];
       const changed = cloneProfile(profile);
@@ -3469,10 +3478,12 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
   const before = await simulateCurves(pool, roomFighter(start, data, crates), targets, accuracy.rooms, part(0, 3));
   const edges = before.map((m, i) => edgeOf(m, 2e3 + i));
   const subStyle = (c) => c.kind !== "gear" || !["main_hand", "two_hand"].includes(c.slot) || data.itemDetailMap[c.hrid]?.equipmentDetail?.combatStats?.combatStyleHrids?.[0] === "/combat_styles/" + style;
+  const role = ["stab", "slash", "smash"].includes(style) ? "melee" : style;
+  const ownGear = (c) => c.kind !== "gear" || !!itemRoles(data.itemDetailMap[c.hrid])?.has(role);
   const candidates = [
     // A loadout of its own sells nothing: what it replaces is still worn in your other loadouts.
-    ...gearCandidates(start, { budget, starter, enhanceCost: opts.enhanceCost }).filter((c) => c.slot !== "pouch" && !c.extraFood && subStyle(c)).map((c) => ({ ...c, cost: c.price ?? c.cost, resale: 0, sold: [] })).filter((c) => c.cost <= budget),
-    ...abilityCandidates(start, budget)
+    ...gearCandidates(start, { budget, starter, enhanceCost: opts.enhanceCost }).filter((c) => c.slot !== "pouch" && !c.extraFood && subStyle(c) && ownGear(c)).map((c) => ({ ...c, cost: c.price ?? c.cost, resale: 0, sold: [] })).filter((c) => c.cost <= budget),
+    ...abilityCandidates(start, budget).filter((c) => !(c.kind === "ability" && offStyleAbility(c.hrid, role, data)))
   ];
   start.abilities.forEach((entry, index) => {
     if (!entry || index === 0) return;
@@ -3595,6 +3606,7 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
 var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, SHOP_COMBAT, SHOP_COMBAT_MAX, SHOP_COMBAT_TOKENS, SHOP_STEP, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
 var init_labyrinth = __esm({
   "src/labyrinth.js"() {
+    init_market_filter();
     init_analysis();
     init_game_data();
     init_profile();

@@ -274,33 +274,28 @@ function builtHtml(build, title, cartButton, coins, key) {
     return html + labySection("built-" + key, "Room levels per monster", half.length ? `50% at ${half.join(", ")}` : "", rooms);
 }
 
-// ---------- worked out on your Pi every night ----------
+// ---------- worked out on your Pi ----------
 
 const whenText = (at) => (at ? new Date(at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "–");
 const STAGES = { check: "checking the rooms", improve: "testing improvements", build: "building loadouts" };
 
-// The line at the top of the tab: when the Pi worked it out, and a run now.
-export function piCombatHtml(combat, busy) {
-    if (!combat.linked) return `<p class="mwia-dim">With your own Pi (<code>MWIA_ORDERS=1</code>, see pi/README.md) all of this is worked out there every night, ready when you look.</p>`;
-    if (!combat.works) return `<p class="mwia-dim">🥧 Your Pi can work all of this out every night – update it (git pull, docker compose up -d --build).</p>`;
+// The line at the top of the tab: when the Pi worked it out, Auto, and a run now – the rest on a hold.
+export function piCombatHtml(combat, busy, auto = true) {
+    if (!combat.linked) return `<p class="mwia-dim">With your own Pi (<code>MWIA_ORDERS=1</code>, see pi/README.md) all of this is worked out there, ready when you look.</p>`;
+    if (!combat.works) return `<p class="mwia-dim">🥧 Your Pi can work all of this out – update it (git pull, docker compose up -d --build).</p>`;
     const { result, status } = combat;
-    const nightly = status?.hour !== null && status?.hour !== undefined ? new Date(Date.UTC(2026, 0, 1, status.hour)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "night";
-    let html = `<div class="mwia-reco">🥧 <b>Your Pi</b>`;
-    if (result) {
-        const partial = !result.done ? ` <span class="mwia-warn">(not finished: ${esc(STAGES[result.stage] ? `done up to ${result.stage}` : result.stage)})</span>` : "";
-        html += `: worked out ${whenText(result.at)}${result.finishedAt ? `–${new Date(result.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}, loadouts as of ${whenText(result.requestAt)}${partial}.`;
-    } else html += `: nothing worked out yet.`;
+    let line = result ? `🥧 ${whenText(result.finishedAt || result.at)}${!result.done ? " (part)" : ""}` : "🥧 –";
     if (status?.running) {
         const p = status.progress;
-        html += `<br><span class="mwia-dim">Working on it now${p ? `: ${esc(STAGES[p.stage] || p.stage)} ${Math.round((100 * p.done) / Math.max(1, p.total))}%` : ""} (started ${whenText(status.running)}).</span>`;
-    } else if (status?.queued) html += `<br><span class="mwia-dim">Waiting for the Pi's other work to finish.</span>`;
-    else if (status?.next) html += `<br><span class="mwia-dim">Next: ${whenText(status.next)}.</span>`;
-    if (status?.error && !status.running) html += `<br><span class="mwia-bad">Last run failed: ${esc(status.error)}</span>`;
-    if (combat.error) html += `<br><span class="mwia-bad">${esc(combat.error)}</span>`;
-    html += `<br><button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy ? "disabled" : ""}>▶ Work it out on the Pi now</button>
-      ${labyInfo("pi", `Your Pi works out <b>Check the rooms</b>, <b>What should I improve?</b> and a <b>loadout build for each loadout in use</b> every night at ${nightly}, from your loadouts as they were last sent (they go when they change).
-      Tap ▶ after changing gear or loadouts (it takes a while; you can close the game meanwhile).`, "What the Pi does")}</div>`;
-    return html;
+        line = `⏳ ${p ? `${esc(STAGES[p.stage] || p.stage)} ${Math.round((100 * p.done) / Math.max(1, p.total))}%` : "…"}`;
+    } else if (status?.startsAt) line = `⏳ ${new Date(status.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    else if (status?.queued) line = "⏳ queued";
+    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " – worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " – Auto is off: ▶ runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.`;
+    const failed = (status?.error && !status.running) || combat.error;
+    return `<p class="mwia-reco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0">
+      <span class="${failed ? "mwia-bad" : "mwia-dim"}" title="${esc(failed ? status?.error || combat.error : why)}">${failed ? "⚠ " : ""}${line}</span>
+      <label title="Work it out again when a loadout changes or your combat levels rise – at most every 6 h."><input type="checkbox" data-setting="labyAuto" ${auto ? "checked" : ""}> Auto</label>
+      <button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy || status?.running ? "disabled" : ""}>▶ Run on the Pi</button></p>`;
 }
 
 // The Pi's build for each loadout in use, in that loadout's attack style.

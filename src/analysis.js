@@ -30,6 +30,11 @@ const MAX_REFINED = 40;
 // With many suggestions tested at once, some useless ones pass 90% by luck. Everything
 // promising below 99% gets fresh runs, so lucky ones fall back before they are trusted.
 const REFINE_BELOW = 0.99;
+// A healer's (and a trial's) changes get more runs only when they look like at least this much: the
+// ones around ±0 – most of them – were run up to 18 times to tell +0.5 % from −0.5 %, which is
+// worth nothing (60 % of a trial analysis's time on the Pi).
+const MIN_REFINE_GAIN = 0.02;
+const minRefineGain = (raw) => (raw.role === "trial" || raw.role === "healer" ? MIN_REFINE_GAIN : 0);
 
 const seedFor = (index) => (Math.imul(index + 1, 2654435761) >>> 1) || 1;
 
@@ -988,7 +993,7 @@ export function uncertainCandidates(raw, settings) {
     const rated = rateUpgrades(raw, settings);
     const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
     return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food]
-        .filter((c) => c.delta > 0 && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns)
+        .filter((c) => c.delta > minRefineGain(raw) && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns)
         .sort((a, b) => b.delta - a.delta)
         .slice(0, MAX_REFINED);
 }
@@ -1000,7 +1005,7 @@ export async function refineUncertain(pool, raw, settings, onProgress) {
     const rated = rateUpgrades(raw, settings);
     const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
     const rows = uncertainCandidates(raw, settings);
-    const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > 0 && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
+    const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > minRefineGain(raw) && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
     const targets = [...rows, ...siblings].map((c) => raw.candidates.find((x) => x.id === c.id));
     if (!targets.length) return 0;
     const items = targets.map((c) => {

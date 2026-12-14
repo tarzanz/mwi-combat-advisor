@@ -51,7 +51,16 @@ export function lastDue(now, hour) {
 
 // hour: when the nightly run starts (UTC); gate(job): runs the job when the Pi's other heavy jobs are done;
 // busy(): true while the Pi is loaded (the run waits); runner/args for the tests.
-export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => job(), hour = 3, checkMs = 10 * 60 * 1000, busy = () => os.loadavg()[0] > os.cpus().length, now = () => Date.now(), runner = RUNNER, rawDir = path.join(dataDir, "raw"), workers = null } = {}) {
+// A loadout changed or the combat levels rose (run: the device's Auto): worked out once the changes
+// have been still this long – and at most every MIN_GAP_MS on its own (a run takes the Pi an hour or
+// two); ▶ (now) runs at once. No nightly run any more (nightly: true brings it back).
+const SETTLE_MS = 3 * 60 * 1000;
+const MIN_GAP_MS = 6 * 3600 * 1000;
+// What changes without you: the prices (what the upgrades cost) – a run at night when the last is a
+// week old – and the game's data (a patch) – a run as Auto's, once it is sent.
+const REFRESH_DAYS = 7;
+
+export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => job(), hour = 3, checkMs = 10 * 60 * 1000, settleMs = SETTLE_MS, minGapMs = MIN_GAP_MS, nightly = false, dueMs = 30 * 1000, busy = () => os.loadavg()[0] > os.cpus().length, now = () => Date.now(), runner = RUNNER, rawDir = path.join(dataDir, "raw"), workers = null } = {}) {
     const dir = path.join(dataDir, "labyrinth", "combat");
     mkdirSync(dir, { recursive: true });
     const dataFile = path.join(dir, "game-data.json.gz");
@@ -108,14 +117,27 @@ export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => j
     // Every few minutes: a character whose nightly run is due (and the Pi not loaded) is started.
     function tick() {
         if (busy()) return;
-        const due = lastDue(now(), hour);
+        const night = lastDue(now(), hour);
+        const due = nightly ? night : night - (REFRESH_DAYS - 1) * DAY_MS;
         for (const key of readdirSync(dir)) {
             if (!existsSync(path.join(charDir(key), "request.json"))) continue;
-            if ((status(key).started || 0) < due) start(key);
+            // At the night's hour only (not any time of day once a week has passed).
+            if ((status(key).started || 0) < due && now() - night < 3 * 3600 * 1000) start(key);
         }
     }
     const timer = checkMs ? setInterval(tick, checkMs) : null;
     timer?.unref?.();
+    // Runs asked for by a changed loadout, once settled.
+    const due = new Map();
+    function tickDue() {
+        for (const [key, at] of due) {
+            if (now() < at) continue;
+            due.delete(key);
+            start(key);
+        }
+    }
+    const dueTimer = dueMs ? setInterval(tickDue, dueMs) : null;
+    dueTimer?.unref?.();
 
     // The game's data from a device: the gzipped bytes of { hash, data }.
     function putData(bytes) {
@@ -130,9 +152,15 @@ export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => j
         writeFileSync(dataFile + ".tmp", bytes);
         renameSync(dataFile + ".tmp", dataFile);
         writeAtomic(hashFile, parsed.hash);
+        const patched = !!dataHash && dataHash !== parsed.hash;
         dataHash = parsed.hash;
-        // A character that has never been worked out goes now that there is data.
-        for (const key of readdirSync(dir)) if (existsSync(path.join(charDir(key), "request.json")) && !existsSync(path.join(charDir(key), "result.json"))) start(key);
+        // A character that has never been worked out goes now that there is data; after a patch
+        // the others go too, as Auto's would (settled, not within 6 h of their last run).
+        for (const key of readdirSync(dir)) {
+            if (!existsSync(path.join(charDir(key), "request.json"))) continue;
+            if (!existsSync(path.join(charDir(key), "result.json"))) start(key);
+            else if (patched && !due.has(key)) due.set(key, Math.max(now() + settleMs, (status(key).started || 0) + minGapMs));
+        }
         return { ok: true, dataHash };
     }
 
@@ -145,8 +173,11 @@ export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => j
         mkdirSync(charDir(key), { recursive: true });
         writeAtomic(path.join(charDir(key), "request.json"), JSON.stringify({ ...request, received: now() }));
         const first = !existsSync(path.join(charDir(key), "result.json")) && !running.has(key) && !waiting.has(key);
-        if (body.now || first) start(key);
-        return { ok: true, character: key, dataHash, started: (body.now || first) && !!dataHash };
+        if (body.now || first) {
+            due.delete(key);
+            start(key);
+        } else if (body.run) due.set(key, Math.max(now() + settleMs, (status(key).started || 0) + minGapMs));
+        return { ok: true, character: key, dataHash, started: (body.now || first) && !!dataHash, due: due.get(key) ?? null };
     }
 
     // The newest result of a character, and how its run stands.
@@ -165,13 +196,17 @@ export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => j
                 ms: s.ms ?? null,
                 error: s.error ?? null,
                 running: isRunning ? s.running : null,
-                queued: waiting.has(key) || again.has(key),
+                queued: waiting.has(key) || again.has(key) || due.has(key),
+                startsAt: due.get(key) ?? null,
                 progress: isRunning ? readJson(path.join(charDir(key), "progress.json")) : null,
                 requestAt: request?.at ?? null,
-                next: lastDue(now(), hour) + DAY_MS,
+                next: nightly ? lastDue(now(), hour) + DAY_MS : null,
             },
         };
     }
 
-    return { put, putData, get, tick, dataHash: () => dataHash, idle: () => Promise.all([...jobs]), stop: () => timer && clearInterval(timer) };
+    return { tickDue, put, putData, get, tick, dataHash: () => dataHash, idle: () => Promise.all([...jobs]), stop: () => {
+            if (timer) clearInterval(timer);
+            if (dueTimer) clearInterval(dueTimer);
+        } };
 }

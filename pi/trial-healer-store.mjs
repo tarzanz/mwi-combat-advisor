@@ -28,6 +28,9 @@ const STOP_AVAILABLE_MB = 150;
 const GUARD_MS = 5000;
 // Changes come in bursts (a loadout edited slot by slot): a run starts when the input has been still this long.
 const SETTLE_MS = 2 * 60 * 1000;
+// A safety net: a run on its own (not ▶) at most this often – a page that sends too often (its
+// signature caught the experience, once) can't keep the Pi busy all day.
+const MIN_GAP_MS = 60 * 60 * 1000;
 
 const writeAtomic = (file, text) => {
     writeFileSync(file + ".tmp", text);
@@ -42,7 +45,7 @@ const readJson = (file) => {
 };
 const validBody = (b) => b && typeof b === "object" && characterKey(b.character?.id) && b.input && typeof b.input === "object" && b.input.you && b.input.zone && typeof b.sig === "string";
 
-export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job(), memory = memoryNow, now = () => Date.now(), runner = RUNNER, settleMs = SETTLE_MS, checkMs = 30 * 1000, workers = null } = {}) {
+export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job(), memory = memoryNow, now = () => Date.now(), runner = RUNNER, settleMs = SETTLE_MS, minGapMs = MIN_GAP_MS, checkMs = 30 * 1000, workers = null } = {}) {
     const dir = path.join(dataDir, "trial-healer");
     mkdirSync(dir, { recursive: true });
     const dataFile = path.join(dataDir, "labyrinth", "combat", "game-data.json.gz");
@@ -136,7 +139,7 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
         if (body.now && !fresh) {
             due.delete(key);
             start(key);
-        } else if (changed) due.set(key, now() + settleMs);
+        } else if (changed) due.set(key, Math.max(now() + settleMs, status(key).started ? status(key).started + minGapMs : 0));
         return { ok: true, character: key, changed, queued: waiting.has(key) || running.has(key) || due.has(key) };
     }
 

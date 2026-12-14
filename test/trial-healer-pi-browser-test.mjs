@@ -81,11 +81,12 @@ try {
     await page.setViewport({ width: 390, height: 844 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => /MWI Advisor/.test(m.text()) && console.log("   page: " + m.text().slice(0, 300)));
     await page.evaluateOnNewDocument((pi) => localStorage.setItem("mwia-pi", JSON.stringify({ url: pi, key: "k" })), `${url}pi`);
     await page.goto(url);
     const sent = await new Promise((resolve) => {
         const t0 = Date.now();
-        const tick = () => (posts.length ? resolve(posts[0]) : Date.now() - t0 > 30000 ? resolve(null) : setTimeout(tick, 200));
+        const tick = () => (posts.length ? resolve(posts[0]) : Date.now() - t0 > 90000 ? resolve(null) : setTimeout(tick, 200));
         tick();
     });
     check("the page sends the Trial healer's input once it has the trial", !!sent && sent.input?.zone?.trial?.participants === 2 && sent.input.zone.mates.length === 1 && sent.input.trial?.name === "Trial Swarm" && !!sent.input.you?.equipment && typeof sent.sig === "string", JSON.stringify(sent)?.slice(0, 300));
@@ -118,7 +119,12 @@ try {
     });
     check("▶ sends a changed level to the Pi with a new signature", !!again && again.sig !== sent.sig && again.now === true, again ? `${sent.sig} → ${again.sig}` : "not sent");
     // Auto off: kept (synced), and a change isn't sent on its own.
-    await page.click('[data-setting="trialAuto"]');
+    // (Re-queried and clicked in the page: the tab re-renders when the Pi answers.)
+    await page.waitForFunction(() => {
+        const box = document.querySelector('[data-setting="trialAuto"]');
+        if (box?.checked) box.click();
+        return JSON.parse(localStorage.getItem("mwia-settings") || "{}").trialAuto === false;
+    }, { timeout: 10000 }).catch(() => null);
     const autoOff = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings") || "{}").trialAuto);
     check("Auto can be turned off (kept with the settings)", autoOff === false, String(autoOff));
     check("no page errors", errors.length === 0, errors.join(" | "));

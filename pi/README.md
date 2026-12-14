@@ -25,7 +25,7 @@ N-day plan for your character (see *The 📈 plan*).
   most 20 a request of 64 kB each) and `POST /labyrinth/sim` (what whole
   Labyrinth runs are simulated from; `GET /labyrinth/sim` reads the result), and
   `POST /labyrinth/combat` and `/labyrinth/combat/data` (the loadouts and the game's
-  data the nightly Labyrinth combat run works from; `GET /labyrinth/combat` reads it),
+  data the Labyrinth combat run works from; `GET /labyrinth/combat` reads it),
   and `POST /combat-plan` (the ⚔ combat plan's settings; `GET /combat-plan` reads the plan),
   and `POST /trial-healer` (what the 🩹 Trial healer's analysis starts from; `GET /trial-healer` reads it).
 - **Secrets** stay on the Pi: the key in `pi/.env` (not in git). Each browser gets
@@ -231,7 +231,7 @@ newest result and how the job stands (`running`, `queued`, `error`, `ms`).
     data/labyrinth/sim/<character>/result.json    the newest result
     data/labyrinth/sim/<character>/status.json    { at, ms, error, running }
 
-### The combat rooms, every night
+### The combat rooms, when your loadouts or combat levels change
 
 `POST /labyrinth/combat` with `{ request, now }` (what the userscript sends when
 your loadouts change: the character's id and name, every combat and Labyrinth
@@ -239,8 +239,13 @@ loadout as the advisor builds it – gear, abilities, levels, buffs, the gear in
 inventory – the crates, the accuracy, budget and spending, and the character's
 skilling levels and buffs for enhancing costs; at most 3 MB) keeps the request.
 `POST /labyrinth/combat/data` takes the game's data, gzipped `{ hash, data }` (at
-most 8 MB; sent once a game patch). Every night at `MWIA_LAB_COMBAT_HOUR` (UTC,
-default 3) – or at once with `now`, or when a character has no result yet –
+most 8 MB; sent once a game patch). With the page's **Auto** on, a request whose loadouts,
+crates, settings or combat levels changed (not the experience, skilling levels, buff timers or
+how many of a piece you hold) comes with `run`: it is worked out once it has been still for 3
+minutes and not within 6 hours of the last run. A game patch queues one the same way, and a run
+a week old is done again at night at `MWIA_LAB_COMBAT_HOUR` (UTC, default 3) for the prices; no
+other nightly run. At once with `now` (▶ Run on the Pi), or when a character has no result yet,
+
 `dist/pi-labyrinth-combat.mjs` (built from `pi/labyrinth-combat-entry.js` by
 `npm run build`: the advisor's code and the combat engine bundled for Node) works
 out *Check the rooms*, *What should I improve?* and a *Build a loadout* for each
@@ -250,7 +255,7 @@ else 2; 256 MB heap each; about 120 MB in all with 2, a thread more ~40 MB), nev
 and not while the Pi's load is above its cores. Prices are the newest market file
 the Pi fetched. `GET /labyrinth/combat?character=<id>` reads the newest result (written
 as each part is done) and how the run stands (`running` with `progress`, `queued`,
-`error`, `ms`, `requestAt`, `next`).
+`error`, `ms`, `requestAt`, `startsAt`).
 
     data/labyrinth/combat/game-data.json.gz        the game's data as a device sent it
     data/labyrinth/combat/sim-cache.json.gz        the rooms simulated so far (up to 60 000 runs, any character),

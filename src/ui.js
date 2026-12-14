@@ -89,7 +89,7 @@ import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
-const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true };
+const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
 
 const SKILL_NAMES = {
     stamina: "Stamina",
@@ -482,7 +482,7 @@ function renderLabyrinthTab() {
         coins,
         attempts: attemptsHtml(attemptSummary(), labyrinthAttempts().slice(-15).reverse()),
         runs: runsHtml({ run: runsState(), setup: labyrinthRunSetup(ui.settings) }),
-        pi: piCombatHtml(combatState(), ui.busy),
+        pi: piCombatHtml(combatState(), ui.busy, ui.settings.labyAuto !== false),
         piBuilds: piBuildsHtml(combatState().result, data, cartButton, coins),
         skip: skipHtml(skipAdviceNow(), ui.settings, labyrinthRunSetup(ui.settings).maxAttempts),
     });
@@ -1317,7 +1317,7 @@ function piTrialStatus() {
     const pi = trialHealerState();
     const s = pi.status || {};
     const r = pi.result;
-    const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.tested ?? "?"} changes tried, ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min${r.skipped ? `; ${r.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
     let text = r ? `🥧 ${ago(r.finishedAt || r.at)}` : "–";
     if (s.running) text = `⏳ ${s.progress ? `${s.progress.done}/${s.progress.total}` : "…"}`;
     else if (s.queued) text = `⏳ ${s.startsAt ? inTime(s.startsAt) : "queued"}`;
@@ -2099,7 +2099,7 @@ function onChange(event) {
         if (value === null) return;
         ui.settings.budget = value;
         event.target.value = coinsInput(value);
-    } else if (key === "countLevels" || key === "cplanCharms" || key === "skillingFocusPerSkill" || key === "trialAuto") {
+    } else if (key === "countLevels" || key === "cplanCharms" || key === "skillingFocusPerSkill" || key === "trialAuto" || key === "labyAuto") {
         ui.settings[key] = event.target.checked;
     } else if (key === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
         // Focus per skill: the slider sets the shown skill's own focus.

@@ -400,11 +400,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   works it out anew. Nothing is changed in the game: you set the slots and save the loadout.
   - **⚔ Fights or 🌀 Labyrinth** – at the top of the box, for every combat loadout open in the panel (with a fight
     queued or not): what the loadout is built for, kept in the browser per loadout. *⚔ Fights* is all of the above
-    (the ⚔ plan's loadout, else the next fight simulated). *🌀 Labyrinth* shows the Pi's nightly Labyrinth build for
+    (the ⚔ plan's loadout, else the next fight simulated). *🌀 Labyrinth* shows the Pi's Labyrinth build for
     it instead – the abilities to put in and take out (slots green or red), their order, the triggers to set (the
     trigger window's ▶ Fill in fills in the build's), the gear to wear and 🛒 for what to buy – compared with the
     loadout as it is now, so it turns green as you change it; drinks and food aren't used there (only the crates).
-    The Pi builds every loadout marked 🌀 every night, whatever room types the check picks it for; the box says which
+    The Pi builds every loadout marked 🌀, whatever room types the check picks it for; the box says which
     those are, to set in the game's Labyrinth automation. A loadout marked 🌀 is *the* Labyrinth loadout of its attack
     style: another loadout of that style the check picks isn't built (mark the old one ⚔ Fights and only the new one is
     worked out). A loadout the Pi hasn't built yet (one just made) shows the build of a loadout of its style – the one
@@ -614,7 +614,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive held
   until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – ranked by your **healing a
   second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
-  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h); **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
+  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h); **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Changes that look like less than +2 % get no extra runs (most of them sit around ±0 and were run up to 18 times), and each change's last gain is kept: one far from helping waits before it is tried again – a day around ±0, up to two weeks at −15 % and worse – so the long tail is spread over a fortnight. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
   (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
   speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
   member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,
@@ -644,19 +644,21 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   to the room level (its stats are built for level 100 and grow in proportion), from full HP and mana, no food or
   drinks – only the coffee and food crate opened on entry (*As chosen in the game*, none, or a tier) – and 2 minutes to
   win. The game's Labyrinth automation can put on a loadout for each room type, so the tab works per room type.
-  - **Worked out on your Pi every night** – with a Pi linked (`MWIA_ORDERS=1`), *Check the rooms*, *What should I
+  - **Worked out on your Pi** – with a Pi linked (`MWIA_ORDERS=1`), *Check the rooms*, *What should I
     improve?* and a *Build a loadout* for **each loadout in use** (every loadout the check picks for a room type, in its
-    own attack style, from what it wears, with your budget and spending) are worked out there every night at 04:00
-    (03:00 UTC), so the tab shows a fairly fresh result at once instead of the phone simulating for a long time. The
-    page sends your loadouts as they are (gear, abilities, levels, buffs; of the inventory only the gear), the crates
-    and the settings when they change (at most every 10 minutes), and the game's data gzipped once a game patch; at
-    least the *normal* accuracy is used. The Pi keeps the rooms it has simulated (the same seeds give the same rooms),
-    so a night after nothing changed takes minutes, and only a changed loadout is simulated again; a new version
-    or game patch starts afresh. It uses 3 threads while 500 MB of swap is free, else 2. The first time, the Pi works it out at once; **▶ Work it out on the Pi now**
-    asks for a run after changing gear or loadouts. The tab says when it was worked out, from loadouts of when, what
-    the Pi is doing now and when the next run is. The Pi's check is used like your own: for the room guide, the
+    own attack style, from what it wears, with your budget and spending) are worked out there, so the tab shows a
+    result at once. With **☑ Auto** (synced) the Pi works it out again when a loadout, crate or setting changes or your
+    combat levels rise – at most every 6 hours –, after a game patch, and at night once a week for the prices; no other
+    nightly run. **▶ Run on the Pi** runs it at once. The page sends your loadouts as they are (gear, abilities,
+    levels, buffs; of the inventory only the gear), the crates and the settings when they change (at most every 10
+    minutes), and the game's data gzipped once a game patch; at least the *normal* accuracy is used. A build tries only
+    gear and damage abilities of its own style (a mage build no plate, leather or Cleave). The Pi keeps the rooms it has
+    simulated (the same seeds give the same rooms), so a run after little changed takes minutes, and only a changed
+    loadout is simulated again; a new version or game patch starts afresh. It uses 3 threads while 500 MB of swap is
+    free, else 2. The tab's line is short – *🥧 Mon 04:55 · ☑ Auto · ▶ Run on the Pi*, *⏳ building loadouts 40 %* –
+    with the rest on a hold. The Pi's check is used like your own: for the room guide, the
     automation's marks, the skip levels and the map – unless you tap *Check the rooms* here afterwards, which is then
-    newer until the next night. Under *Upgrades for each loadout* every built loadout is shown as *Build a loadout*
+    newer until the Pi's next run. Under *Upgrades for each loadout* every built loadout is shown as *Build a loadout*
     shows one: what to buy or change, with 🛒, and the room levels before and after. Loadouts marked 🌀 Labyrinth in
     the game's Loadouts panel are built too, picked by the check or not (marking one sends the loadouts at once).
   - **Room guide** – one tile per room type: the loadout to put on (✅ / ⚠) or *Shroud or go around* (✖, with the
@@ -1107,6 +1109,8 @@ node test/make-cost-test.mjs                              # 🔨 make or buy: ti
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/trial-memory-test.mjs                          # the Pi's 🩹 memory: far-off changes wait up to 2 weeks
+node test/gear-prune-test.mjs                            # gear no better than what you wear, other styles' abilities
 node test/trial-healer-store-test.mjs                    # the Pi's 🩹 store: settle, run once, since
 BROWSER_PATH=<chromium> node test/trial-healer-pi-browser-test.mjs <marketplace.json>  # page → Pi runner → tab
 node test/market-filter-test.mjs                         # which role the market's gear and books are for
@@ -1130,8 +1134,8 @@ node test/progress-test.mjs                               # 📊 progress points
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings
 node test/pi-server-test.mjs                              # the Pi's history, server, key and CORS in Node
-node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the nightly combat rooms and simulated runs, Pi down, unlink
-node test/labyrinth-combat-test.mjs                        # the Pi's nightly Labyrinth combat run (dist/pi-labyrinth-combat.mjs, after npm run build) and its store
+node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the Pi's combat rooms and simulated runs, Pi down, unlink
+node test/labyrinth-combat-test.mjs                        # the Pi's Labyrinth combat run (dist/pi-labyrinth-combat.mjs, after npm run build) and its store (Auto, 6 h, weekly prices)
 node test/triggers-test.mjs                               # the trigger advice's rules (an area spell set for more monsters than ever come at once)
 node test/combat-plan-test.mjs                             # the ⚔ combat plan on the Pi (dist/pi-combat-plan.mjs, after npm run build) and its store
 node test/horizon-test.mjs                                # the 📈 plan in Node: blocks, the market's share, coins, tools, clothes, +levels, house, training, cautious prices, no community buffs

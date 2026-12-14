@@ -753,7 +753,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.135.0" : "dev";
+    VERSION = true ? "0.136.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1600,13 +1600,13 @@ function uncertainCandidates(raw, settings) {
   settings = forRole(raw, settings);
   const rated = rateUpgrades(raw, settings);
   const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
-  return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c) => c.delta > 0 && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
+  return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c) => c.delta > minRefineGain(raw) && c.safe && c.confidence < REFINE_BELOW && c.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
 }
 async function refineUncertain(pool, raw, settings, onProgress) {
   const rated = rateUpgrades(raw, settings);
   const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
   const rows = uncertainCandidates(raw, settings);
-  const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > 0 && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
+  const siblings = rated.triggerVariants.filter((v) => rows.some((r) => r.kind === "trigger" && r.hrid === v.hrid && r.id !== v.id) && v.delta > minRefineGain(raw) && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
   const targets = [...rows, ...siblings].map((c) => raw.candidates.find((x) => x.id === c.id));
   if (!targets.length) return 0;
   const items = targets.map((c) => {
@@ -1822,7 +1822,7 @@ function applyPlan(profile, plan) {
   }
   return result;
 }
-var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, AUTO_REFINE_ROUNDS, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, STYLE_HRIDS, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
+var ACCURACY, CONFIDENCE_LEVEL, MAX_SEED_FACTOR, AUTO_REFINE_ROUNDS, BASE_SEED_FACTOR, MAX_REFINED, REFINE_BELOW, MIN_REFINE_GAIN, minRefineGain, seedFor, SPENDING, STYLE_STATS, PHYSICAL_STATS, MIN_GOLD_REF, isHealer, isTrial, MIN_TRIAL_REF, MIN_HEAL_REF, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, summarize, STYLE_HRIDS, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS, SKILL_STEPS, SCREEN_MARGIN, SCREEN_BELOW, NOT_SCREENED, TUNED_ABILITIES, TUNED_CONFIDENCE, forRole, outlayOf, STOP_TOLERANCE;
 var init_analysis = __esm({
   "src/analysis.js"() {
     init_market_filter();
@@ -1845,6 +1845,8 @@ var init_analysis = __esm({
     BASE_SEED_FACTOR = 3;
     MAX_REFINED = 40;
     REFINE_BELOW = 0.99;
+    MIN_REFINE_GAIN = 0.02;
+    minRefineGain = (raw) => raw.role === "trial" || raw.role === "healer" ? MIN_REFINE_GAIN : 0;
     seedFor = (index) => Math.imul(index + 1, 2654435761) >>> 1 || 1;
     SPENDING = {
       frugal: { label: "Frugal", minPctPerMillion: 10 },

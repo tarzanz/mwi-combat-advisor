@@ -1,4 +1,4 @@
-// The Labyrinth's combat analyses worked out on your Pi every night (pi/labyrinth-combat-store.mjs
+// The Labyrinth's combat analyses worked out on your Pi when your loadouts or combat levels change (pi/labyrinth-combat-store.mjs
 // runs src/labyrinth-combat.js): this sends what they start from – your loadouts as they are
 // (gear, abilities, levels, buffs), the crates, the accuracy, budget and spending – whenever it
 // changes, and the game's data once a game patch (gzipped), and reads the newest result back:
@@ -45,9 +45,9 @@ function sentLog() {
         return {};
     }
 }
-function markSent(id, sig) {
+function markSent(id, sig, setup) {
     try {
-        localStorage.setItem(SENT_KEY, JSON.stringify({ ...sentLog(), [id]: { sig, at: Date.now() } }));
+        localStorage.setItem(SENT_KEY, JSON.stringify({ ...sentLog(), [id]: { sig, setup, at: Date.now() } }));
     } catch {
         // not kept: sent again after a reload
     }
@@ -143,7 +143,11 @@ export function labyrinthCombatRequest() {
         buildFor: (c.deps.buildFor?.() || []).map(String).filter((id) => setups.some((s) => String(s.id) === id)).sort(),
         who: skillingCharacter(character, state.items, data),
     };
-    return { request: { character: { id: characterId(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash(JSON.stringify(body)) };
+    // …and of what makes the fights go otherwise – a loadout, crate or setting, or stronger combat
+    // levels (not the skilling ones, the experience – it grows with every fight –, buff timers, nor how many of a piece you hold): what Auto has the Pi work out
+    // again (at most every 6 h; pi/labyrinth-combat-store.mjs).
+    const setup = hash(JSON.stringify({ ...body, who: null, setups: body.setups.map((s) => ({ ...s, profile: { ...s.profile, allLevels: null, allExperience: null, totalLevel: null, abilityExperience: null, extraBuffs: (s.profile.extraBuffs || []).map((b) => [b.uniqueHrid, b.typeHrid, b.ratioBoost, b.flatBoost].join("|")), inventory: (s.profile.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } })) }));
+    return { request: { character: { id: characterId(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash(JSON.stringify(body)), setup };
 }
 
 // Sends the request when it changed (at most every 10 minutes; at once with force), or at once with now:
@@ -164,16 +168,16 @@ export function sendRequest(now, force = false) {
             const response = await fetch(`${config.url}/labyrinth/combat`, {
                 method: "POST",
                 headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ request: { ...built.request, at }, now: !!now }),
+                body: JSON.stringify({ request: { ...built.request, at }, now: !!now, run: !now && c.deps.settings().labyAuto !== false && !!last && last.setup !== built.setup }),
                 cache: "no-store",
                 signal: AbortSignal.timeout?.(60000),
             });
             if (response.status === 404 || response.status === 405) throw new Error("your Pi doesn't work out the Labyrinth yet – update it (git pull, docker compose up -d --build)");
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const answer = await response.json();
-            markSent(id, built.sig);
+            markSent(id, built.sig, built.setup);
             c.error = "";
-            if (now || answer.started) {
+            if (now || answer.started || answer.due) {
                 c.asked = at;
                 c.polls = 0;
                 setTimeout(poll, POLL_MS);

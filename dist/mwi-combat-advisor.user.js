@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.135.0
+// @version      0.136.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6776,7 +6776,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.135.0" : "dev";
+  var VERSION = true ? "0.136.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7234,6 +7234,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   var BASE_SEED_FACTOR = 3;
   var MAX_REFINED = 40;
   var REFINE_BELOW = 0.99;
+  var MIN_REFINE_GAIN = 0.02;
+  var minRefineGain = (raw) => raw.role === "trial" || raw.role === "healer" ? MIN_REFINE_GAIN : 0;
   var seedFor = (index) => Math.imul(index + 1, 2654435761) >>> 1 || 1;
   var SPENDING = {
     frugal: { label: "Frugal", minPctPerMillion: 10 },
@@ -7962,13 +7964,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     settings2 = forRole(raw, settings2);
     const rated = rateUpgrades(raw, settings2);
     const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
-    return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c4) => c4.delta > 0 && c4.safe && c4.confidence < REFINE_BELOW && c4.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
+    return [...rated.gear, ...rated.abilities, ...rated.house, ...rated.orders, ...rated.triggers, ...rated.drinks, ...rated.food].filter((c4) => c4.delta > minRefineGain(raw) && c4.safe && c4.confidence < REFINE_BELOW && c4.runs.length < maxRuns).sort((a, b) => b.delta - a.delta).slice(0, MAX_REFINED);
   }
   async function refineUncertain(pool, raw, settings2, onProgress) {
     const rated = rateUpgrades(raw, settings2);
     const maxRuns = raw.seedsPerRound * MAX_SEED_FACTOR;
     const rows = uncertainCandidates(raw, settings2);
-    const siblings = rated.triggerVariants.filter((v) => rows.some((r2) => r2.kind === "trigger" && r2.hrid === v.hrid && r2.id !== v.id) && v.delta > 0 && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
+    const siblings = rated.triggerVariants.filter((v) => rows.some((r2) => r2.kind === "trigger" && r2.hrid === v.hrid && r2.id !== v.id) && v.delta > minRefineGain(raw) && v.safe && v.confidence < REFINE_BELOW && v.runs.length < maxRuns);
     const targets = [...rows, ...siblings].map((c4) => raw.candidates.find((x) => x.id === c4.id));
     if (!targets.length) return 0;
     const items = targets.map((c4) => {
@@ -10790,8 +10792,27 @@ i.mwia-history-bid { background: #7ee2b0; }
     h22 = Math.imul(h22 ^ h22 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
     return (4294967296 * (2097151 & h22) + (h1 >>> 0)).toString(36);
   }
-  var setupSig = (input) => inputSig({ ...input, you: { ...input.you, levels: null } });
-  var inputSig = (input) => hash2(JSON.stringify({ ...input, who: null, you: { ...input.you, inventory: (input.you?.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } }));
+  function stable(input) {
+    const you = input.you || {};
+    return {
+      ...input,
+      who: null,
+      you: {
+        ...you,
+        allLevels: null,
+        allExperience: null,
+        totalLevel: null,
+        abilityExperience: null,
+        inventory: (you.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`),
+        extraBuffs: (you.extraBuffs || []).map((b) => [b.uniqueHrid, b.typeHrid, b.ratioBoost, b.flatBoost].join("|"))
+      }
+    };
+  }
+  var inputSig = (input) => hash2(JSON.stringify(stable(input)));
+  var setupSig = (input) => {
+    const x = stable(input);
+    return hash2(JSON.stringify({ ...x, you: { ...x.you, levels: null, learnedAbilities: null, abilities: (x.you.abilities || []).map((a) => a?.hrid || null) } }));
+  };
   function startTrialHealerSync(deps) {
     h.deps = deps;
     onPiSync(() => check(false));
@@ -12786,9 +12807,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       list.push({ id: `drop:${entry.hrid}`, kind: "swap", hrid: null, replaces: entry.hrid, slot, label: `Without ${data.abilityDetailMap[entry.hrid]?.name || entry.hrid}`, crates, profile: changed3 });
     });
     const using = new Set(profile.abilities.filter(Boolean).map((a) => a.hrid));
+    const own = yourStyle(profile, data);
+    const role = ["stab", "slash", "smash"].includes(own) ? "melee" : own;
     for (const [hrid, level] of Object.entries(profile.learnedAbilities || {})) {
       const detail = data.abilityDetailMap[hrid];
-      if (!detail || detail.isSpecialAbility || using.has(hrid)) continue;
+      if (!detail || detail.isSpecialAbility || using.has(hrid) || offStyleAbility(hrid, role, data)) continue;
       for (let slot = 1; slot <= slotCounts(profile, data).abilities; slot++) {
         const old = profile.abilities[slot];
         const changed3 = cloneProfile(profile);
@@ -12942,10 +12965,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     const before = await simulateCurves(pool, roomFighter(start2, data, crates), targets, accuracy.rooms, part2(0, 3));
     const edges = before.map((m2, i) => edgeOf(m2, 2e3 + i));
     const subStyle = (c4) => c4.kind !== "gear" || !["main_hand", "two_hand"].includes(c4.slot) || data.itemDetailMap[c4.hrid]?.equipmentDetail?.combatStats?.combatStyleHrids?.[0] === "/combat_styles/" + style;
+    const role = ["stab", "slash", "smash"].includes(style) ? "melee" : style;
+    const ownGear = (c4) => c4.kind !== "gear" || !!itemRoles(data.itemDetailMap[c4.hrid])?.has(role);
     const candidates = [
       // A loadout of its own sells nothing: what it replaces is still worn in your other loadouts.
-      ...gearCandidates(start2, { budget, starter, enhanceCost: opts.enhanceCost }).filter((c4) => c4.slot !== "pouch" && !c4.extraFood && subStyle(c4)).map((c4) => ({ ...c4, cost: c4.price ?? c4.cost, resale: 0, sold: [] })).filter((c4) => c4.cost <= budget),
-      ...abilityCandidates(start2, budget)
+      ...gearCandidates(start2, { budget, starter, enhanceCost: opts.enhanceCost }).filter((c4) => c4.slot !== "pouch" && !c4.extraFood && subStyle(c4) && ownGear(c4)).map((c4) => ({ ...c4, cost: c4.price ?? c4.cost, resale: 0, sold: [] })).filter((c4) => c4.cost <= budget),
+      ...abilityCandidates(start2, budget).filter((c4) => !(c4.kind === "ability" && offStyleAbility(c4.hrid, role, data)))
     ];
     start2.abilities.forEach((entry, index) => {
       if (!entry || index === 0) return;
@@ -18901,27 +18926,22 @@ ${triggerWindowReport()}`, false);
   }
   var whenText = (at2) => at2 ? new Date(at2).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "\u2013";
   var STAGES = { check: "checking the rooms", improve: "testing improvements", build: "building loadouts" };
-  function piCombatHtml(combat, busy) {
-    if (!combat.linked) return `<p class="mwia-dim">With your own Pi (<code>MWIA_ORDERS=1</code>, see pi/README.md) all of this is worked out there every night, ready when you look.</p>`;
-    if (!combat.works) return `<p class="mwia-dim">\u{1F967} Your Pi can work all of this out every night \u2013 update it (git pull, docker compose up -d --build).</p>`;
+  function piCombatHtml(combat, busy, auto = true) {
+    if (!combat.linked) return `<p class="mwia-dim">With your own Pi (<code>MWIA_ORDERS=1</code>, see pi/README.md) all of this is worked out there, ready when you look.</p>`;
+    if (!combat.works) return `<p class="mwia-dim">\u{1F967} Your Pi can work all of this out \u2013 update it (git pull, docker compose up -d --build).</p>`;
     const { result, status: status3 } = combat;
-    const nightly = status3?.hour !== null && status3?.hour !== void 0 ? new Date(Date.UTC(2026, 0, 1, status3.hour)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "night";
-    let html = `<div class="mwia-reco">\u{1F967} <b>Your Pi</b>`;
-    if (result) {
-      const partial = !result.done ? ` <span class="mwia-warn">(not finished: ${esc(STAGES[result.stage] ? `done up to ${result.stage}` : result.stage)})</span>` : "";
-      html += `: worked out ${whenText(result.at)}${result.finishedAt ? `\u2013${new Date(result.finishedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}, loadouts as of ${whenText(result.requestAt)}${partial}.`;
-    } else html += `: nothing worked out yet.`;
+    let line = result ? `\u{1F967} ${whenText(result.finishedAt || result.at)}${!result.done ? " (part)" : ""}` : "\u{1F967} \u2013";
     if (status3?.running) {
       const p2 = status3.progress;
-      html += `<br><span class="mwia-dim">Working on it now${p2 ? `: ${esc(STAGES[p2.stage] || p2.stage)} ${Math.round(100 * p2.done / Math.max(1, p2.total))}%` : ""} (started ${whenText(status3.running)}).</span>`;
-    } else if (status3?.queued) html += `<br><span class="mwia-dim">Waiting for the Pi's other work to finish.</span>`;
-    else if (status3?.next) html += `<br><span class="mwia-dim">Next: ${whenText(status3.next)}.</span>`;
-    if (status3?.error && !status3.running) html += `<br><span class="mwia-bad">Last run failed: ${esc(status3.error)}</span>`;
-    if (combat.error) html += `<br><span class="mwia-bad">${esc(combat.error)}</span>`;
-    html += `<br><button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy ? "disabled" : ""}>\u25B6 Work it out on the Pi now</button>
-      ${labyInfo("pi", `Your Pi works out <b>Check the rooms</b>, <b>What should I improve?</b> and a <b>loadout build for each loadout in use</b> every night at ${nightly}, from your loadouts as they were last sent (they go when they change).
-      Tap \u25B6 after changing gear or loadouts (it takes a while; you can close the game meanwhile).`, "What the Pi does")}</div>`;
-    return html;
+      line = `\u23F3 ${p2 ? `${esc(STAGES[p2.stage] || p2.stage)} ${Math.round(100 * p2.done / Math.max(1, p2.total))}%` : "\u2026"}`;
+    } else if (status3?.startsAt) line = `\u23F3 ${new Date(status3.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    else if (status3?.queued) line = "\u23F3 queued";
+    const why = `Check the rooms, What should I improve? and a build for each loadout in use${auto ? " \u2013 worked out again when a loadout, crate or setting changes or your combat levels rise (at most every 6 h), after a game patch, and at night once a week for the prices" : " \u2013 Auto is off: \u25B6 runs it (and at night once a week for the prices)"}. Loadouts as of ${whenText(result?.requestAt)}.`;
+    const failed = status3?.error && !status3.running || combat.error;
+    return `<p class="mwia-reco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0">
+      <span class="${failed ? "mwia-bad" : "mwia-dim"}" title="${esc(failed ? status3?.error || combat.error : why)}">${failed ? "\u26A0 " : ""}${line}</span>
+      <label title="Work it out again when a loadout changes or your combat levels rise \u2013 at most every 6 h."><input type="checkbox" data-setting="labyAuto" ${auto ? "checked" : ""}> Auto</label>
+      <button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy || status3?.running ? "disabled" : ""}>\u25B6 Run on the Pi</button></p>`;
   }
   function piBuildsHtml(result, data, cartButton5, coins13 = shortCoins) {
     if (!result?.builds?.length) return "";
@@ -19499,9 +19519,9 @@ ${triggerWindowReport()}`, false);
       return {};
     }
   }
-  function markSent2(id, sig) {
+  function markSent2(id, sig, setup) {
     try {
-      localStorage.setItem(SENT_KEY2, JSON.stringify({ ...sentLog2(), [id]: { sig, at: Date.now() } }));
+      localStorage.setItem(SENT_KEY2, JSON.stringify({ ...sentLog2(), [id]: { sig, setup, at: Date.now() } }));
     } catch {
     }
   }
@@ -19582,7 +19602,8 @@ ${triggerWindowReport()}`, false);
       buildFor: (c2.deps.buildFor?.() || []).map(String).filter((id) => setups.some((s4) => String(s4.id) === id)).sort(),
       who: skillingCharacter(character, state.items, data)
     };
-    return { request: { character: { id: characterId9(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash3(JSON.stringify(body)) };
+    const setup = hash3(JSON.stringify({ ...body, who: null, setups: body.setups.map((s4) => ({ ...s4, profile: { ...s4.profile, allLevels: null, allExperience: null, totalLevel: null, abilityExperience: null, extraBuffs: (s4.profile.extraBuffs || []).map((b) => [b.uniqueHrid, b.typeHrid, b.ratioBoost, b.flatBoost].join("|")), inventory: (s4.profile.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } })) }));
+    return { request: { character: { id: characterId9(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash3(JSON.stringify(body)), setup };
   }
   function sendRequest(now2, force = false) {
     const config = piConfig();
@@ -19600,16 +19621,16 @@ ${triggerWindowReport()}`, false);
         const response = await fetch(`${config.url}/labyrinth/combat`, {
           method: "POST",
           headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ request: { ...built.request, at: at2 }, now: !!now2 }),
+          body: JSON.stringify({ request: { ...built.request, at: at2 }, now: !!now2, run: !now2 && c2.deps.settings().labyAuto !== false && !!last && last.setup !== built.setup }),
           cache: "no-store",
           signal: AbortSignal.timeout?.(6e4)
         });
         if (response.status === 404 || response.status === 405) throw new Error("your Pi doesn't work out the Labyrinth yet \u2013 update it (git pull, docker compose up -d --build)");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const answer = await response.json();
-        markSent2(id, built.sig);
+        markSent2(id, built.sig, built.setup);
         c2.error = "";
-        if (now2 || answer.started) {
+        if (now2 || answer.started || answer.due) {
           c2.asked = at2;
           c2.polls = 0;
           setTimeout(poll2, POLL_MS3);
@@ -20466,7 +20487,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -20817,7 +20838,7 @@ ${triggerWindowReport()}`, false);
       coins: coins12,
       attempts: attemptsHtml(attemptSummary(), labyrinthAttempts().slice(-15).reverse()),
       runs: runsHtml({ run: runsState(), setup: runSetup(ui.settings) }),
-      pi: piCombatHtml(combatState(), ui.busy),
+      pi: piCombatHtml(combatState(), ui.busy, ui.settings.labyAuto !== false),
       piBuilds: piBuildsHtml(combatState().result, data, cartButton4, coins12),
       skip: skipHtml(skipAdviceNow(), ui.settings, runSetup(ui.settings).maxAttempts)
     });
@@ -21515,7 +21536,7 @@ ${triggerWindowReport()}`, false);
     const pi = trialHealerState();
     const s4 = pi.status || {};
     const r2 = pi.result;
-    const why = [r2 ? `Worked out on the Pi ${ago3(r2.finishedAt || r2.at)}: ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    const why = [r2 ? `Worked out on the Pi ${ago3(r2.finishedAt || r2.at)}: ${r2.tested ?? "?"} changes tried, ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min${r2.skipped ? `; ${r2.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
     let text = r2 ? `\u{1F967} ${ago3(r2.finishedAt || r2.at)}` : "\u2013";
     if (s4.running) text = `\u23F3 ${s4.progress ? `${s4.progress.done}/${s4.progress.total}` : "\u2026"}`;
     else if (s4.queued) text = `\u23F3 ${s4.startsAt ? inTime2(s4.startsAt) : "queued"}`;
@@ -21975,7 +21996,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.135.0" : "dev";
+  var VERSION4 = true ? "0.136.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22208,7 +22229,7 @@ ${triggerWindowReport()}`, false);
       if (value === null) return;
       ui.settings.budget = value;
       event.target.value = coinsInput(value);
-    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill" || key3 === "trialAuto") {
+    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill" || key3 === "trialAuto" || key3 === "labyAuto") {
       ui.settings[key3] = event.target.checked;
     } else if (key3 === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
       ui.settings.skillingGoldBySkill = { ...ui.settings.skillingGoldBySkill || {}, [ui.settings.skillingSkill]: Number(event.target.value) };

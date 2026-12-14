@@ -127,7 +127,7 @@ check("the run says its threads and saved its simulated rooms beside the charact
     writeFileSync(path.join(piDir, "raw", "2026-11-15", "1794776760.json.gz"), gzipSync(JSON.stringify(market)));
     let clock = Date.UTC(2026, 10, 15, 14, 0);
     const logs = [];
-    const store = openLabyrinthCombat(piDir, { log: (line) => logs.push(line), hour: 3, checkMs: 0, busy: () => false, now: () => clock, runner: path.join(root, "dist/pi-labyrinth-combat.mjs"), workers: 2 });
+    const store = openLabyrinthCombat(piDir, { log: (line) => logs.push(line), hour: 3, checkMs: 0, busy: () => false, now: () => clock, runner: path.join(root, "dist/pi-labyrinth-combat.mjs"), workers: 2, dueMs: 0, settleMs: 60000 });
     check("store: a request needs loadouts with profiles", !store.put({ request: { character: { id: 9 }, setups: [] } }).ok && !store.put({ request: { character: { id: "../x" }, setups: request.setups } }).ok);
     check("store: data that isn't the game's is refused", !store.putData(gzipSync(JSON.stringify({ hash: "x", data: {} }))).ok && !store.putData(Buffer.from("nope")).ok);
     const before = store.put({ request: { ...request, character: { id: 9, name: "Nine" }, at: 555 } });
@@ -139,20 +139,44 @@ check("the run says its threads and saved its simulated rooms beside the charact
     check("store: worked out in a process of its own, read back", got.result?.done === true && got.result.requestAt === 555 && got.result.lab.monsters.length === 10 && got.status.error === null && got.status.ms === 0 && got.dataHash === "h1", JSON.stringify(got.status) + logs.join(" | "));
     // A new request is kept for the night; the next due time is 03:00 UTC.
     const later = store.put({ request: { ...request, character: { id: 9, name: "Nine" }, at: 666 } });
-    check("store: a new request waits for the night", later.ok && later.started === false && store.get(9).status.requestAt === 666 && store.get(9).status.next === Date.UTC(2026, 10, 16, 3), JSON.stringify(store.get(9).status));
-    store.tick();
-    check("store: not due before 03:00", !store.get(9).status.queued && !store.get(9).status.running);
+    check("store: a new request without Auto's run waits (no nightly run any more)", later.ok && later.started === false && store.get(9).status.requestAt === 666 && store.get(9).status.next === null, JSON.stringify(store.get(9).status));
     clock = Date.UTC(2026, 10, 16, 3, 5);
     store.tick();
+    store.tickDue();
+    check("store: nothing at night", !store.get(9).status.queued && !store.get(9).status.running && store.get(9).result.requestAt === 555);
+    clock = Date.UTC(2026, 10, 22, 14, 0);
+    store.tick();
+    check("store: a week on, not in the daytime", !store.get(9).status.queued && store.get(9).result.requestAt === 555);
+    clock = Date.UTC(2026, 10, 15, 14, 0) + 3600 * 1000; // back: the rest of the test as it was
+    // Auto: a changed loadout runs once settled – but not within 6 h of the last run.
+    const ran = store.get(9).status.at;
+    const auto = store.put({ request: { ...request, character: { id: 9, name: "Nine" }, at: 666 }, run: true });
+    check("store: Auto's run waits for 6 h after the last one", auto.due >= Date.UTC(2026, 10, 15, 14, 0) + 6 * 3600 * 1000 - 60000 && store.get(9).status.startsAt === auto.due, JSON.stringify({ due: auto.due, ran }));
+    store.tickDue();
+    check("store: …not before", !store.get(9).status.running && store.get(9).result.requestAt === 555);
+    clock = auto.due + 1000;
+    store.tickDue();
     await store.idle();
     got = store.get(9);
-    check("store: due after 03:00, run with the newest request", got.result?.requestAt === 666 && got.result.done, JSON.stringify(got.status));
-    clock = Date.UTC(2026, 10, 16, 9);
-    store.tick();
-    check("store: once a night", !store.get(9).status.queued && !store.get(9).status.running);
+    check("store: …then run with the newest request", got.result?.requestAt === 666 && got.result.done && !got.status.queued, JSON.stringify(got.status));
     const asked = store.put({ request: { ...request, character: { id: 9, name: "Nine" }, at: 777 }, now: true });
     await store.idle();
     check("store: asked for now, it runs now", asked.started === true && store.get(9).result?.requestAt === 777);
+    // A week after the last run, at night: worked out again (the prices have moved).
+    const last = store.get(9).status.at;
+    clock = Date.UTC(2026, 10, 23, 3, 10);
+    store.tick();
+    await store.idle();
+    check("store: a week on, at night: again for the prices", store.get(9).status.at > last, JSON.stringify(store.get(9).status));
+    // A game patch: worked out again, settled and not within 6 h of the last run.
+    const patchedAt = store.get(9).status.at;
+    store.putData(gzipSync(JSON.stringify({ hash: "h2", data })));
+    const startsAt = store.get(9).status.startsAt;
+    check("store: a patch queues a run, 6 h after the last", startsAt >= clock + 6 * 3600 * 1000 - 120000, JSON.stringify(store.get(9).status));
+    clock = startsAt + 1000;
+    store.tickDue();
+    await store.idle();
+    check("store: …and runs it", store.get(9).status.at > patchedAt);
     check("lastDue: today's hour once passed, else yesterday's", lastDue(Date.UTC(2026, 0, 2, 2), 3) === Date.UTC(2026, 0, 1, 3) && lastDue(Date.UTC(2026, 0, 2, 3), 3) === Date.UTC(2026, 0, 2, 3));
 }
 

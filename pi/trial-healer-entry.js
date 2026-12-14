@@ -6,11 +6,12 @@
 // MWIA_TRIAL_HEALER_WORKERS: threads (2).
 
 import os from "node:os";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { runSim, runTrialSim } from "../src/sim-core.js";
 import { ThreadPool, loadAdvisor, serveWorker } from "./node-pool.js";
+import { changeKey, dueNow, remember } from "./trial-memory.mjs";
 
 // On the Pi: each run the mean of 8 attempts (the browser 4), and at least 6 runs of yours.
 // (MWIA_TRIAL_HEALER_REPEATS / _SEEDS / _SCOPE: fewer for the tests.)
@@ -64,14 +65,28 @@ async function main() {
         write("progress.json", { stage, done, total, at: shown });
     };
 
+    // The memory of earlier runs, for this trial and the style you heal in.
+    const memoryFile = path.join(charDir, "memory.json");
+    const memories = existsSync(memoryFile) ? JSON.parse(readFileSync(memoryFile, "utf8")) : {};
+    const memoryKey = `${input.trial?.hrid || "trial"}|${input.you?.equipment?.main_hand?.hrid || input.you?.equipment?.two_hand?.hrid || ""}`;
+    const memory = memories[memoryKey] || {};
+    let skipped = 0;
+    const due = (c) => {
+        if (c.kind === "trigger" || dueNow(memory[changeKey(c)], started)) return true;
+        skipped++;
+        return false;
+    };
     const zone = { ...input.zone, trial: { ...input.zone.trial, repeats: PI_TRIAL_REPEATS } };
-    const settings = { ...input.settings, seeds: process.env.MWIA_TRIAL_HEALER_SEEDS ? PI_TRIAL_SEEDS : Math.max(PI_TRIAL_SEEDS, Number(input.settings?.seeds) || 0), role: "trial", keepOld: true, enhanceCost, ...(process.env.MWIA_TRIAL_HEALER_SCOPE ? { scope: process.env.MWIA_TRIAL_HEALER_SCOPE } : {}) };
+    const settings = { ...input.settings, seeds: process.env.MWIA_TRIAL_HEALER_SEEDS ? PI_TRIAL_SEEDS : Math.max(PI_TRIAL_SEEDS, Number(input.settings?.seeds) || 0), role: "trial", keepOld: true, enhanceCost, keep: due, ...(process.env.MWIA_TRIAL_HEALER_SCOPE ? { scope: process.env.MWIA_TRIAL_HEALER_SCOPE } : {}) };
     const workers = Math.max(1, Math.min(4, Number(process.env.MWIA_TRIAL_HEALER_WORKERS) || 2));
     const pool = new ThreadPool(workers, dataFile, import.meta.url);
     await pool.start();
     try {
         const raw = await analyzeUpgrades(pool, input.you, zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
         raw.party = input.party || null;
+        memories[memoryKey] = remember(memory, raw, started);
+        writeFileSync(memoryFile + ".tmp", JSON.stringify(memories));
+        renameSync(memoryFile + ".tmp", memoryFile);
         write("result.json", {
             at: started,
             finishedAt: Date.now(),
@@ -82,6 +97,8 @@ async function main() {
             dataHash: hash,
             pricesAt: market.timestamp ? market.timestamp * 1000 : null,
             repeats: PI_TRIAL_REPEATS,
+            tested: raw.candidates.length,
+            skipped,
             seeds: settings.seeds,
             version: sent.version || null,
             raw: slimRaw(raw),
