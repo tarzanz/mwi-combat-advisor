@@ -15,7 +15,7 @@ import { emptyPrefs, notePrefs, prefsToApply } from "./prefs.js";
 const SHADOW_KEY = "mwia-prefs-synced"; // the document as last synced
 // Settings that stay on the device.
 const LOCAL_SETTINGS = new Set(["skillingSkill", "accuracy", "labyFloor"]);
-const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration" };
+const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter" };
 
 const s = { settings: null, listeners: new Set(), applied: new Set(), status: { linked: false, at: null, error: "" } };
 
@@ -76,6 +76,9 @@ export function currentPrefs() {
     // The 🩹 Trial healer's fit of the team to the last trial (a few numbers; the week's data is gone after the reset).
     const fit = readJson(STORED.trialCalibration);
     out.trialCalibration = fit && typeof fit === "object" ? fit : null;
+    // The Marketplace's role / level filter.
+    const market = readJson(STORED.marketFilter);
+    out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
     return out;
 }
 

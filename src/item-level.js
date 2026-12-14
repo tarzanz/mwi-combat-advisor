@@ -11,6 +11,9 @@ import { getClientData, loadClientData } from "./game-data.js";
 import { menuItem } from "./quick-sell.js";
 import { onStateChange, state } from "./game-state.js";
 import { tileItem } from "./item-dots.js";
+import { itemNeeds } from "./market-filter.js";
+
+export { itemNeeds };
 
 const TILE = '[class*="Item_itemContainer"] [class*="Item_item__"]';
 const BADGES = '[class*="Item_markBadges"]';
@@ -18,13 +21,6 @@ const MENU = '[class*="Item_actionMenu"]';
 const SCAN_MS = 300;
 
 const L = { win: null, timer: null, needs: new Map(), levels: null, loading: null };
-
-// What an item needs: [{ skillHrid, level }] (gear: all of them; a book: its one), or null.
-export function itemNeeds(detail) {
-    const list = detail?.equipmentDetail?.levelRequirements || detail?.abilityBookDetail?.levelRequirements || null;
-    const needs = (list || []).filter((r) => r && Number(r.level) > 0).map((r) => ({ skillHrid: r.skillHrid, level: Number(r.level) }));
-    return needs.length ? needs : null;
-}
 
 // The badge: the highest level needed, and whether every requirement is met (levels: skillHrid -> level).
 export function levelBadge(needs, levels) {

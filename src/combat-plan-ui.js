@@ -275,15 +275,27 @@ function summaryHtml(r) {
     return `<p><b>In ${days} days: +${r.gained.toFixed(1)} levels</b> (${levels}).${vs}${skilling} Spends ${coins(r.stats.spent)}; combat ${r.stats.combatProfit >= 0 ? "earns" : "costs"} ${coins(Math.abs(r.stats.combatProfit))}; coins at the end ${coins(r.end.coins)}. Skilling in the combat time would have earned ${coins(r.skillingForgone)}.</p>`;
 }
 
+// "Att Def Int Sta +2.0 · Mag +1.7": skills with the same gain together.
+function gainedText(gained) {
+    const by = new Map();
+    for (const [s, v] of Object.entries(gained || {})) {
+        if (!(v >= 0.05)) continue;
+        const key = v.toFixed(1);
+        by.set(key, [...(by.get(key) || []), cap(s).slice(0, 3)]);
+    }
+    return [...by].sort((a, b) => b[0] - a[0]).map(([v, names]) => `${names.join(" ")} +${v}`).join(" · ");
+}
+
 function phasesHtml(r) {
     const rows = (r.phases || []).map((p) => {
-        const when = `day ${dayText(p.from)}–${dayText(p.to)}`;
-        if (p.kind === "skilling") return `<tr><td>${when}</td><td>🌿 Skilling${p.job ? `: ${esc(p.job)}` : ""}<br><span class="mwia-dim">until ${coins(p.coins)}</span></td><td>+${coins(p.gold)}</td><td></td><td>${coins(p.coins)}</td></tr>`;
+        const when = `<td style="white-space:nowrap">${dayText(p.from)}–${dayText(p.to)}</td>`;
+        if (p.kind === "skilling") return `<tr>${when}<td>🌿 Skilling${p.job ? `: ${esc(p.job)}` : ""}<br><span class="mwia-dim">+${coins(p.gold)}, until ${coins(p.coins)}</span></td><td class="mwia-dim">–</td><td>${coins(p.coins)}</td></tr>`;
         const buys = (p.buys || []).map((b) => (b.kind === "gear" ? plus(b.hrid, b.enhancementLevel) : b.kind === "house" ? esc(cap(b.hrid.split("/").pop().replace(/_/g, " "))) + ` ${b.level}` : `${esc(abilityName(b.hrid))} ${b.level}`)).join(", ");
-        const gained = Object.entries(p.gained || {}).filter(([, v]) => v >= 0.05).map(([s, v]) => `${cap(s).slice(0, 3)} +${v.toFixed(1)}`).join(", ");
-        return `<tr><td>${when}</td><td>⚔ ${zoneText(p.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}</td><td>${p.rates.levelsPerDay.toFixed(2)}/day</td><td>${gained}</td><td>${coins(p.coins)}</td></tr>`;
+        const total = Object.values(p.gained || {}).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
+        const each = gainedText(p.gained);
+        return `<tr>${when}<td>⚔ ${zoneText(p.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}${each ? `<br><small class="mwia-dim">${each}</small>` : ""}</td><td style="white-space:nowrap"><b>+${total.toFixed(1)}</b><br><small class="mwia-dim">${p.rates.levelsPerDay.toFixed(2)}/day</small></td><td>${coins(p.coins)}</td></tr>`;
     });
-    return `<details><summary>Every phase</summary><table class="mwia-table"><tr><th>When</th><th>What</th><th>Rate</th><th>Levels</th><th>Coins after</th></tr>${rows.join("")}</table></details>`;
+    return `<details><summary>Every phase</summary><table class="mwia-table"><tr><th>Day</th><th>What</th><th>Levels</th><th>Coins after</th></tr>${rows.join("")}</table></details>`;
 }
 
 export function renderCombatPlan(settings, setups) {

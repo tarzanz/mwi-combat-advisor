@@ -9,6 +9,7 @@ import { startItemDots } from "./item-dots.js";
 import { startInventorySort } from "./inventory-sort.js";
 import { startActionTimes } from "./action-time-ui.js";
 import { startItemLevels } from "./item-level.js";
+import { startMarketFilter } from "./market-filter-ui.js";
 import { startPriceHistory } from "./price-history-ui.js";
 import { startListingPrices } from "./listing-price-ui.js";
 import { startQuickSell } from "./quick-sell.js";
@@ -57,6 +58,7 @@ function mount() {
     startInventorySort(win);
     startActionTimes();
     startItemLevels(win);
+    startMarketFilter();
     startVersionTag();
     startExportButton(win);
     startPartyFinder();

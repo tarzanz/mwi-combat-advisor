@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.132.0
+// @version      0.133.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -94,20 +94,20 @@
       asks: (book?.asks || []).map(normalizeOrder).filter((o2) => o2.quantity > 0),
       bids: (book?.bids || []).map(normalizeOrder).filter((o2) => o2.quantity > 0)
     });
-    const levels2 = {};
+    const levels3 = {};
     const seen = [];
     for (const [level, book] of Object.entries(payload.orderBooks)) {
       if (!book) continue;
       seen.push(Number(level));
       const both = sides(book);
-      if (Number(level) > 0 && (both.asks.length || both.bids.length)) levels2[Number(level)] = both;
+      if (Number(level) > 0 && (both.asks.length || both.bids.length)) levels3[Number(level)] = both;
     }
     const bands = {};
     for (const level of /* @__PURE__ */ new Set([...Object.keys(payload.priceBandMins || {}), ...Object.keys(payload.priceBandMaxs || {})])) {
       const max = Number(payload.priceBandMaxs?.[level]) || 0;
       bands[Number(level)] = { min: Number(payload.priceBandMins?.[level]) || 0, max: max > 0 ? max : null };
     }
-    state.orderBooks.set(payload.itemHrid, { at: Date.now(), ...sides(payload.orderBooks[0] ?? payload.orderBooks["0"]), levels: levels2, seen, bands });
+    state.orderBooks.set(payload.itemHrid, { at: Date.now(), ...sides(payload.orderBooks[0] ?? payload.orderBooks["0"]), levels: levels3, seen, bands });
     saveOrderBooks();
   }
   function orderBookAt(itemHrid, level = 0) {
@@ -593,14 +593,14 @@
     return fractionalLevel(table, xpNow + xpPerDay2) - fractionalLevel(table, xpNow);
   }
   function levelsPerHour(table, skills, xpPerHour, hours2 = LEVEL_HORIZON_HOURS) {
-    let levels2 = 0;
+    let levels3 = 0;
     for (const [key3, rate3] of Object.entries(xpPerHour || {})) {
       const skill = skills[key3];
       if (!skill || !(rate3 > 0)) continue;
       const now2 = experienceOf(table, skill.xp, skill.level);
-      levels2 += fractionalLevel(table, now2 + rate3 * hours2) - fractionalLevel(table, now2);
+      levels3 += fractionalLevel(table, now2 + rate3 * hours2) - fractionalLevel(table, now2);
     }
-    return levels2 / hours2;
+    return levels3 / hours2;
   }
   function xpToNextLevel(table, xpNow, level) {
     return table[level + 1] === void 0 ? null : Math.max(0, table[level + 1] - xpNow);
@@ -1506,13 +1506,13 @@
   var skillName = (skillHrid) => skillHrid.split("/").pop();
   var skillType = (skill) => "/action_types/" + skill;
   function skillingCharacter(character, items, data) {
-    const levels2 = {};
+    const levels3 = {};
     const experience = {};
     for (const skill of character.characterSkills || []) {
-      levels2[skill.skillHrid] = skill.level;
+      levels3[skill.skillHrid] = skill.level;
       experience[skill.skillHrid] = skill.experience ?? null;
     }
-    levels2[TOTAL_LEVEL] ?? (levels2[TOTAL_LEVEL] = Object.values(levels2).reduce((sum, level) => sum + (Number(level) || 0), 0));
+    levels3[TOTAL_LEVEL] ?? (levels3[TOTAL_LEVEL] = Object.values(levels3).reduce((sum, level) => sum + (Number(level) || 0), 0));
     const known = BUFF_SOURCES.filter((key3) => character[key3]);
     let buffs = null;
     if (known.length) {
@@ -1536,7 +1536,7 @@
     const equipped = [...items.values()].filter((item) => item.itemHrid && item.itemLocationHrid !== INVENTORY).map((item) => ({ itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 }));
     const houseLevels2 = {};
     for (const [hrid, room] of Object.entries(character.characterHouseRoomMap || {})) houseLevels2[hrid] = room?.level || 0;
-    return { levels: levels2, experience, buffs, drinks, slots, pouch, concentration: drinkConcentration(character, items, data), sources, equipped, houseLevels: houseLevels2 };
+    return { levels: levels3, experience, buffs, drinks, slots, pouch, concentration: drinkConcentration(character, items, data), sources, equipped, houseLevels: houseLevels2 };
   }
   function drinkSlots(pouchHrid, data) {
     return 1 + (data.itemDetailMap[pouchHrid]?.equipmentDetail?.combatStats?.drinkSlots || 0);
@@ -2822,8 +2822,8 @@
   }
   function snapshotRecord(marketData, hour, items, index) {
     const entries = [];
-    for (const [hrid, levels2] of Object.entries(marketData)) {
-      for (const [level, entry] of Object.entries(levels2 || {})) {
+    for (const [hrid, levels3] of Object.entries(marketData)) {
+      for (const [level, entry] of Object.entries(levels3 || {})) {
         if (!(entry?.a > 0) && !(entry?.b > 0) && !(entry?.v > 0) && level !== "0") continue;
         const key3 = historyKey(hrid, Number(level));
         if (!index.has(key3)) {
@@ -3931,9 +3931,9 @@
   var have = (hrid, level = 0) => level > 0 ? heldAt(hrid, level) : heldStock(state.character, state.items, hrid).inventory;
   var heldAt = (hrid, level) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
   function heldLevels(hrid) {
-    const levels2 = [];
-    for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && i.enhancementLevel > 0 && i.count > 0) levels2.push(i.enhancementLevel);
-    return levels2;
+    const levels3 = [];
+    for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && i.enhancementLevel > 0 && i.count > 0) levels3.push(i.enhancementLevel);
+    return levels3;
   }
   function poolText(i) {
     const buys = (i.buys || []).map((b) => `${b.quantity.toLocaleString("en-US")} ${esc(itemName(b.itemHrid))}${b.unread ? " (book not read)" : ""}`);
@@ -4945,6 +4945,13 @@
 .mwia-lvl { position: absolute; left: 2px; bottom: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #8fd3ff; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; }
 .mwia-lvl.mwia-lvl-short { color: #f47067; }
 .mwia-lvl-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #f47067; max-width: 240px; }
+.mwia-mkt-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 6px; color: #cfd5ee; font: inherit; font-size: 13px; }
+.mwia-mkt-filter .mwia-mkt-roles { display: flex; flex-wrap: wrap; gap: 4px; }
+.mwia-mkt-filter button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; touch-action: manipulation; }
+.mwia-mkt-filter button.mwia-on { background: #2f3d74; border-color: #7d8fe0; color: #fff; }
+.mwia-mkt-filter input { width: 3.2em; background: #1b2140; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 16px; -moz-appearance: textfield; }
+.mwia-mkt-filter input::-webkit-inner-spin-button, .mwia-mkt-filter input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mwia-mkt-filter .mwia-mkt-count { color: #f2c25b; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
 .mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
@@ -5354,7 +5361,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       } catch {
       }
     };
-    const save10 = () => {
+    const save11 = () => {
       const box = button3.getBoundingClientRect();
       try {
         localStorage.setItem(key3, JSON.stringify({ x: box.left / innerWidth, y: box.top / innerHeight }));
@@ -5377,7 +5384,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       place3(start2.left + dx, start2.top + dy);
     });
     const end = () => {
-      if (start2 && moved) save10();
+      if (start2 && moved) save11();
       start2 = null;
     };
     button3.addEventListener("pointerup", end);
@@ -5457,8 +5464,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const map = data.combatStyleDetailMap?.[STYLES[style][0]]?.skillExpMap;
     return map ? Object.keys(map).map((hrid) => hrid.split("/").pop()) : ["stamina", "intelligence", "attack", "defense", style];
   }
-  function combatLevel(levels2) {
-    const { stamina, intelligence, attack, melee, defense, ranged, magic } = levels2;
+  function combatLevel(levels3) {
+    const { stamina, intelligence, attack, melee, defense, ranged, magic } = levels3;
     return 0.1 * (stamina + intelligence + attack + defense + Math.max(melee, ranged, magic)) + 0.5 * Math.max(attack, defense, melee, ranged, magic);
   }
   function buildProfile(character, items, data) {
@@ -5468,8 +5475,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       allLevels[skill.skillHrid] = skill.level;
       allExperience[skill.skillHrid] = skill.experience ?? null;
     }
-    const levels2 = {};
-    for (const skill of COMBAT_SKILLS) levels2[skill] = allLevels["/skills/" + skill] ?? 1;
+    const levels3 = {};
+    for (const skill of COMBAT_SKILLS) levels3[skill] = allLevels["/skills/" + skill] ?? 1;
     const totalLevel2 = allLevels["/skills/total_level"] ?? Object.entries(allLevels).filter(([hrid]) => hrid !== "/skills/total_level").reduce((sum, [, level]) => sum + level, 0);
     const equipment = {};
     const inventory = [];
@@ -5526,7 +5533,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const combatAction = (character.characterActions || []).find((a) => a.actionHrid?.startsWith("/actions/combat/"));
     return {
       name: character.character?.name || "",
-      levels: levels2,
+      levels: levels3,
       allLevels,
       allExperience,
       totalLevel: totalLevel2,
@@ -6710,7 +6717,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.132.0" : "dev";
+  var VERSION = true ? "0.133.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -8466,24 +8473,24 @@ i.mwia-history-bid { background: #7ee2b0; }
 
   // src/listing-price.js
   var WALL_SHARE = 0.2;
-  function otherLevels(levels2, own = [], range = null, side = "sell") {
+  function otherLevels(levels3, own = [], range = null, side = "sell") {
     const mine2 = /* @__PURE__ */ new Map();
     for (const listing of own) mine2.set(listing.price, (mine2.get(listing.price) || 0) + listing.quantity);
-    return levels2.map((level) => ({ price: level.price, quantity: level.quantity - (mine2.get(level.price) || 0) })).filter((level) => level.quantity > 0 && (!range || level.price >= range.min && level.price <= range.max)).sort((a, b) => side === "sell" ? a.price - b.price : b.price - a.price);
+    return levels3.map((level) => ({ price: level.price, quantity: level.quantity - (mine2.get(level.price) || 0) })).filter((level) => level.quantity > 0 && (!range || level.price >= range.min && level.price <= range.max)).sort((a, b) => side === "sell" ? a.price - b.price : b.price - a.price);
   }
-  function findWall(levels2) {
-    const total = levels2.reduce((sum, level) => sum + level.quantity, 0);
+  function findWall(levels3) {
+    const total = levels3.reduce((sum, level) => sum + level.quantity, 0);
     let ahead = 0;
-    for (const level of levels2) {
+    for (const level of levels3) {
       if (total > 0 && level.quantity >= WALL_SHARE * total) return { price: level.price, quantity: level.quantity, ahead, total };
       ahead += level.quantity;
     }
     return null;
   }
-  function standing(price, levels2, side = "sell") {
+  function standing(price, levels3, side = "sell") {
     let better2 = 0;
     let same3 = 0;
-    for (const level of levels2) {
+    for (const level of levels3) {
       if (level.price === price) same3 += level.quantity;
       else if (side === "sell" ? level.price < price : level.price > price) better2 += level.quantity;
     }
@@ -8529,7 +8536,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const scale = perHour2 > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour2)) : 1;
     return { hours: sold.length, perHour: perHour2, recent, scale };
   }
-  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels: levels2 = [], range = null, taken = null, cross = null, crossLevels = [] }) {
+  function horizonPrice({ side, hours: hours2, horizon, quantity = 1, best = null, levels: levels3 = [], range = null, taken = null, cross = null, crossLevels = [] }) {
     const sell = side === "sell";
     const key3 = sell ? "a" : "b";
     const better2 = (x, y) => sell ? x < y : x > y;
@@ -8578,7 +8585,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const inRange = (price) => !range || price >= range.min && price <= range.max;
     const crossing = (price) => cross > 0 && (sell ? price <= cross : price >= cross);
     const allowed = (price) => price > 0 && inRange(price) && !(cross > 0 && (sell ? price < cross : price > cross));
-    const known = [...new Set([...hours2.map((r2) => r2[key3]), ...levels2.map((level) => level.price), anchor].filter((p2) => p2 > 0))].sort((x, y) => x - y);
+    const known = [...new Set([...hours2.map((r2) => r2[key3]), ...levels3.map((level) => level.price), anchor].filter((p2) => p2 > 0))].sort((x, y) => x - y);
     const gap = Math.min(...known.slice(1).map((price, i) => price - known[i]));
     const past = Number.isFinite(gap) ? sell ? anchor - gap : anchor + gap : anchor;
     const prices3 = new Set(known);
@@ -8600,7 +8607,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const price = value(c4);
       const firstNow = crossing(price) || better2(price, anchor) && usual(price);
       const instant2 = Math.min(quantity, instantAt(price));
-      const ahead = levels2.reduce((sum, level) => sum + (better2(level.price, price) ? level.quantity : level.price === price ? level.quantity / 2 : 0), 0);
+      const ahead = levels3.reduce((sum, level) => sum + (better2(level.price, price) ? level.quantity : level.price === price ? level.quantity / 2 : 0), 0);
       let ok2 = 0;
       for (const x of windows) {
         let sold = 0;
@@ -8637,7 +8644,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function listingPrices({ side, book = null, own = [], ownOther = [], best = null, range = null, summary: summary2 = null, hours: hours2 = [], quantity = 1 }) {
     const sell = side === "sell";
-    const levels2 = otherLevels(book ? sell ? book.asks : book.bids : [], own, range, side);
+    const levels3 = otherLevels(book ? sell ? book.asks : book.bids : [], own, range, side);
     const clamp = (price) => {
       if (range && price > range.max) return { price: range.max, capped: "max" };
       if (range && price < range.min) return { price: range.min, capped: "min" };
@@ -8645,19 +8652,19 @@ i.mwia-history-bid { background: #7ee2b0; }
     };
     const out = [];
     if (best > 0) out.push({ kind: "match", ...clamp(best), step: 0 });
-    const wall = findWall(levels2);
+    const wall = findWall(levels3);
     if (wall) out.push({ kind: "wall", price: wall.price, capped: null, step: sell ? -1 : 1, wall });
-    const othersBest = book ? levels2[0]?.price ?? null : best;
+    const othersBest = book ? levels3[0]?.price ?? null : best;
     const taken = takenPerHour(hours2, side);
     const crossLevels = book ? otherLevels(sell ? book.bids : book.asks, ownOther, range, sell ? "buy" : "sell") : [];
     const lastHour = [...hours2].reverse().find((r2) => r2[sell ? "b" : "a"] > 0);
     const cross = book ? crossLevels[0]?.price ?? null : lastHour?.[sell ? "b" : "a"] ?? null;
     for (const horizon of HORIZONS) {
-      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels: levels2, range, taken, cross, crossLevels });
+      const h3 = horizonPrice({ side, hours: hours2, horizon, quantity, best: othersBest, levels: levels3, range, taken, cross, crossLevels });
       out.push({ kind: "horizon", horizon, ...h3, capped: null, step: h3.under ? sell ? -1 : 1 : 0 });
     }
     const history = summary2 && summary2.hours7 >= MIN_HOURS ? summary2[sell ? "a" : "b"] : null;
-    return { levels: levels2, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours2, side) };
+    return { levels: levels3, suggestions: out, usual: history?.med7 ?? null, hours: summary2?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours2, side) };
   }
 
   // src/listing-price-ui.js
@@ -9571,10 +9578,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   function stateContext(character) {
-    const levels2 = {};
+    const levels3 = {};
     const xp = {};
     for (const skill of character?.characterSkills || []) {
-      levels2[skill.skillHrid.split("/").pop()] = skill.level;
+      levels3[skill.skillHrid.split("/").pop()] = skill.level;
       if (Number.isFinite(skill.experience)) xp[skill.skillHrid.split("/").pop()] = skill.experience;
     }
     const shop = {};
@@ -9586,7 +9593,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const name = String(item.itemHrid || "").split("/").pop();
       if (SUPPLY.test(name) && item.itemLocationHrid === "/item_locations/inventory") supplies[name] = (supplies[name] || 0) + (item.count || 0);
     }
-    return { levels: levels2, xp, shop, setting, supplies };
+    return { levels: levels3, xp, shop, setting, supplies };
   }
   function recordState(labyrinth, character, late = false, now2 = Date.now()) {
     if (!labyrinth || typeof labyrinth !== "object") return false;
@@ -9683,8 +9690,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     return gear;
   }
   function snapshot(labyrinth, character) {
-    const levels2 = {};
-    for (const s4 of character?.characterSkills || []) levels2[s4.skillHrid.split("/").pop()] = s4.level;
+    const levels3 = {};
+    for (const s4 of character?.characterSkills || []) levels3[s4.skillHrid.split("/").pop()] = s4.level;
     const info = character?.characterInfo || {};
     const shop = {};
     for (const [k, v] of Object.entries(info)) if (/^labyrinth/.test(k) && Number.isFinite(v)) shop[k.slice(9)] = v;
@@ -9702,7 +9709,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     return {
       at: Date.now(),
       labyrinth,
-      levels: levels2,
+      levels: levels3,
       worn: worn(character),
       setting: character?.characterSetting || null,
       loadouts: character?.characterLoadoutMap || null,
@@ -9714,8 +9721,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const lab = snap.labyrinth;
     const skilling = x.room.roomType === SKILLING || !!x.room.skillHrid;
     const skill = skilling ? x.room.skillHrid.split("/").pop() : null;
-    const levels2 = {};
-    for (const s4 of skilling ? [skill] : COMBAT_SKILLS) if (snap.levels[s4] !== void 0) levels2[s4] = snap.levels[s4];
+    const levels3 = {};
+    for (const s4 of skilling ? [skill] : COMBAT_SKILLS) if (snap.levels[s4] !== void 0) levels3[s4] = snap.levels[s4];
     const loadoutId = roomLoadoutId(snap.setting, x.room);
     const predicted = snap.predictions[`${x.row},${x.col}`] || null;
     return {
@@ -9730,7 +9737,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       level: x.room.recommendedLevel,
       outcome: x.outcome,
       fails: x.fails,
-      levels: levels2,
+      levels: levels3,
       loadout: loadoutId ? loadoutOf({ characterLoadoutMap: snap.loadouts }, loadoutId) || { id: String(loadoutId) } : null,
       worn: snap.worn,
       crates: { tea: lab.teaCrateItemHrid || null, coffee: lab.coffeeCrateItemHrid || null, food: lab.foodCrateItemHrid || null },
@@ -10024,7 +10031,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/synced-prefs.js
   var SHADOW_KEY = "mwia-prefs-synced";
   var LOCAL_SETTINGS = /* @__PURE__ */ new Set(["skillingSkill", "accuracy", "labyFloor"]);
-  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration" };
+  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter" };
   var s3 = { settings: null, listeners: /* @__PURE__ */ new Set(), applied: /* @__PURE__ */ new Set(), status: { linked: false, at: null, error: "" } };
   var readJson3 = (key3) => {
     try {
@@ -10073,6 +10080,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     out.shrinePlan = shrines && typeof shrines === "object" && !Array.isArray(shrines) ? shrines : {};
     const fit = readJson3(STORED.trialCalibration);
     out.trialCalibration = fit && typeof fit === "object" ? fit : null;
+    const market = readJson3(STORED.marketFilter);
+    out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
     return out;
   }
   var shadow = () => {
@@ -12463,11 +12472,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       const lastSafe = [...curve].reverse().find((p2) => rate(p2) >= SAFE_WIN)?.level ?? 0;
       const firstLost = curve.find((p2) => p2.level > lastSafe && rate(p2) <= 0.1)?.level ?? MAX_LEVEL;
       const have6 = new Set(curve.map((p2) => p2.level));
-      const levels2 = [];
-      for (let level = Math.max(MIN_LEVEL, lastSafe) + FINE_STEP; level < firstLost && levels2.length < MAX_FINE; level += FINE_STEP) {
-        if (!have6.has(level)) levels2.push(level);
+      const levels3 = [];
+      for (let level = Math.max(MIN_LEVEL, lastSafe) + FINE_STEP; level < firstLost && levels3.length < MAX_FINE; level += FINE_STEP) {
+        if (!have6.has(level)) levels3.push(level);
       }
-      fine.push(...levels2.map((level) => ({ monster, level, seed: 100 + level })));
+      fine.push(...levels3.map((level) => ({ monster, level, seed: 100 + level })));
     }
     const fineResults = await run(fine);
     fine.forEach((p2, i) => curves.get(p2.monster).push({ level: p2.level, ...fineResults[i] }));
@@ -13739,8 +13748,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     return rooms;
   }
   function automationLevel() {
-    const levels2 = runRooms().filter((x) => x.hrid).map((x) => x.level).sort((a, b) => a - b);
-    if (levels2.length) return { level: levels2[Math.floor(levels2.length / 2)], run: true };
+    const levels3 = runRooms().filter((x) => x.hrid).map((x) => x.level).sort((a, b) => a - b);
+    if (levels3.length) return { level: levels3[Math.floor(levels3.length / 2)], run: true };
     return { level: m.deps.level(), run: false };
   }
   function scan10() {
@@ -13812,9 +13821,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const { rule, teaCrate } = m.deps.skip();
     const check = lastCheck();
     const penalty = m.deps.penalty?.();
-    const levels2 = (character.characterSkills || []).map((x) => x.level).join(",");
+    const levels3 = (character.characterSkills || []).map((x) => x.level).join(",");
     const loadouts = SKILLS2.map((skill) => chosenSkillLoadout(character, skill)).join(",");
-    const key3 = [rule.tries, rule.target, rule.slack, teaCrate, check?.at, penalty, levels2, loadouts, Object.keys(character.characterLoadoutMap || {}).length, !!data].join("|");
+    const key3 = [rule.tries, rule.target, rule.slack, teaCrate, check?.at, penalty, levels3, loadouts, Object.keys(character.characterLoadoutMap || {}).length, !!data].join("|");
     if (m.advice?.key === key3 && Date.now() - m.advice.at < SKIP_CACHE_MS) return m.advice;
     const teaHrid = teaCrate ? `/items/${teaCrate}_tea_crate` : null;
     const picks = {};
@@ -14482,11 +14491,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   function allyFromProfile(profile, data, at2 = Date.now()) {
     const name = profile?.sharableCharacter?.name;
     if (!name) return null;
-    const levels2 = {};
+    const levels3 = {};
     const skills = {};
     for (const s4 of profile.characterSkills || []) {
       const skill = String(s4.skillHrid || "").split("/").pop();
-      if (COMBAT_SKILLS2.includes(skill)) levels2[skill] = s4.level || 1;
+      if (COMBAT_SKILLS2.includes(skill)) levels3[skill] = s4.level || 1;
       else if (skill && skill !== "total_level") skills[skill] = s4.level || 1;
     }
     const achievements = {};
@@ -14497,7 +14506,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       {
         name,
         at: at2,
-        levels: Object.keys(levels2).length ? levels2 : null,
+        levels: Object.keys(levels3).length ? levels3 : null,
         skills: Object.keys(skills).length ? skills : null,
         worn: profile.wearableItemMap ? { equipment: equipmentOf(profile.wearableItemMap), abilities: abilitiesOf(profile.equippedAbilities, data) } : null,
         house,
@@ -14815,10 +14824,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       const have6 = levelOf2(action);
       const own = teas(action);
       if (unlockLevel(action, who, data, own) <= have6) return { option: makeOption(action, itemHrid, own, have6) };
-      const levels2 = setupsFor(action).map((teaList) => [teaList, unlockLevel(action, who, data, teaList)]);
-      const at2 = Math.max(have6, Math.min(...levels2.map(([, l2]) => l2)));
+      const levels3 = setupsFor(action).map((teaList) => [teaList, unlockLevel(action, who, data, teaList)]);
+      const at2 = Math.max(have6, Math.min(...levels3.map(([, l2]) => l2)));
       let option = null;
-      for (const [teaList, l2] of levels2) {
+      for (const [teaList, l2] of levels3) {
         if (l2 > at2) continue;
         const o2 = makeOption(action, itemHrid, teaList, at2);
         if (o2 && (!option || o2.unitCost < option.unitCost)) option = o2;
@@ -15436,9 +15445,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   var houseLevel = (hrid) => state.character?.characterHouseRoomMap?.[hrid]?.level || 0;
   var maxHouse = (hrid) => Math.max(0, ...Object.keys(getClientData()?.houseRoomDetailMap?.[hrid]?.upgradeCostsMap || {}).map(Number).filter(Number.isFinite));
   function houseLevels() {
-    const levels2 = {};
-    for (const room of Object.values(state.character?.characterHouseRoomMap || {})) levels2[room.houseRoomHrid] = room.level;
-    return levels2;
+    const levels3 = {};
+    for (const room of Object.values(state.character?.characterHouseRoomMap || {})) levels3[room.houseRoomHrid] = room.level;
+    return levels3;
   }
   function heldAt2(hrid, level) {
     let n8 = 0;
@@ -15813,12 +15822,12 @@ i.mwia-history-bid { background: #7ee2b0; }
       return { hrid: t5.hrid, skill: t5.skill, without: base.get(t5.hrid), with: run.points, gain: run.points - base.get(t5.hrid), cleared: run.cleared, progress: run.progress, full, mine: mine2, members: others(t5).length, total: totalBase + run.points - base.get(t5.hrid), level: me.level, measured: !!me.measured };
     }).sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
   }
-  function memberFactors(stats, levels2) {
+  function memberFactors(stats, levels3) {
     const byTrial = /* @__PURE__ */ new Map();
     for (const s4 of stats) {
-      if (!(s4.workDone > 0) || !levels2[s4.characterId]) continue;
+      if (!(s4.workDone > 0) || !levels3[s4.characterId]) continue;
       if (!byTrial.has(s4.trialHrid)) byTrial.set(s4.trialHrid, []);
-      byTrial.get(s4.trialHrid).push({ id: s4.characterId, level: levels2[s4.characterId], work: s4.workDone });
+      byTrial.get(s4.trialHrid).push({ id: s4.characterId, level: levels3[s4.characterId], work: s4.workDone });
     }
     const out = {};
     for (const [trial, members] of byTrial) {
@@ -15921,12 +15930,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   function planBuffs(targets, buffs, mine2, cheapest, held2 = /* @__PURE__ */ new Map()) {
     const need = /* @__PURE__ */ new Map();
     let tokens = 0;
-    const levels2 = [];
+    const levels3 = [];
     for (const [hrid, to] of Object.entries(targets)) {
       const buff = buffs[hrid];
       const from = mine2[hrid] || 0;
       if (!buff || !(to > from)) continue;
-      levels2.push({ hrid, from, to });
+      levels3.push({ hrid, from, to });
       for (let level = from + 1; level <= to; level++) {
         const cost = buff.levelCosts?.[String(level)];
         if (!cost) continue;
@@ -15942,7 +15951,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (plan2) coins13 += plan2.coins;
       return { hrid, need: count4, have: have6, missing, plan: plan2 };
     });
-    return { tokens, tokensHeld: held2.get(GUILD_TOKEN) || 0, colours, coins: coins13, levels: levels2 };
+    return { tokens, tokensHeld: held2.get(GUILD_TOKEN) || 0, colours, coins: coins13, levels: levels3 };
   }
   function nextBuffCosts(buffs, mine2, shrines, cheapest, held2 = /* @__PURE__ */ new Map()) {
     const out = [];
@@ -16049,9 +16058,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (type === "end_guild_skilling") G.live = null;
   }
   function learnFactors(stats) {
-    const levels2 = {};
-    for (const [id, l2] of Object.entries(G.levels)) if (l2.skillingTrialLevel) levels2[id] = l2.skillingTrialLevel;
-    const found = memberFactors(stats.filter((s4) => s4.workDone > 0), levels2);
+    const levels3 = {};
+    for (const [id, l2] of Object.entries(G.levels)) if (l2.skillingTrialLevel) levels3[id] = l2.skillingTrialLevel;
+    const found = memberFactors(stats.filter((s4) => s4.workDone > 0), levels3);
     if (!Object.keys(found).length) return;
     const all = readJson4(FACTORS_KEY, {});
     for (const [id, byTrial] of Object.entries(found)) all[id] = { ...all[id] || {}, ...byTrial };
@@ -16410,8 +16419,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!rows.length) return `<details class="mwia-guild-box" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary><div style="opacity:.8">Your guild's shrines allow no higher levels yet.</div></details>`;
     const name = (b) => `${shrineName(c4.data, b.shrineHrid).replace("Shrine of ", "")} ${b.isCombat ? "combat" : "skilling"}`;
     const step2 = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "\u2212"}</button>`;
-    const levels2 = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets[r2.buff.hrid] < r2.cap)}</div>`).join("");
-    if (!plan2.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary>${levels2}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
+    const levels3 = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets[r2.buff.hrid] < r2.cap)}</div>`).join("");
+    if (!plan2.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary>${levels3}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
     const short5 = plan2.tokens > plan2.tokensHeld;
     const tokens = `<div style="margin-top:6px">${short5 ? "\u26A0" : "\u2713"} <b>${plan2.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span>${short5 ? ` <span style="color:#e66">${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} short \u2013 not all of this can be bought yet</span>` : ""}</div>`;
     const colourRows = plan2.colours.map((x) => {
@@ -16435,7 +16444,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return `<div>${creditsReady && !short5 ? "\u25B8" : "\xB7"} <b>${esc(name(buff))}</b> Lv.${l2.from} \u2192 ${l2.to}<button class="mwia-gp-open" data-buff="${esc(l2.hrid)}" style="${OPEN}">Open \u25B8</button></div>`;
     }).join("");
     return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">\u{1F3DB} <b>Shrine buff planner</b> \u2013 ${missing ? `\u2248${shortCoins(plan2.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short5 ? " \u26A0" : ""}</summary>
-      ${levels2}${tokens}
+      ${levels3}${tokens}
       <div style="margin-top:6px"><b>1. Credits</b></div>${colourRows}
       ${missing ? `<div style="text-align:center">${buttons2}</div>` : ""}
       <div style="margin-top:6px"><b>2. Buy the levels</b> <span style="opacity:.7">\u2013 Open \u25B8, then tap Upgrade</span></div>${upgrades}</details>`;
@@ -18047,7 +18056,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startTriggerWindow(deps) {
     let timer = null;
-    const scan18 = () => {
+    const scan19 = () => {
       timer = null;
       const { box } = triggerWindow();
       if (!box || box.querySelector(".mwia-trig-bar")) return;
@@ -18094,7 +18103,7 @@ ${triggerWindowReport()}`, false);
     };
     new MutationObserver((records) => {
       if (timer || records.every((r2) => r2.target.closest?.(".mwia-trig-bar"))) return;
-      timer = setTimeout(scan18, 200);
+      timer = setTimeout(scan19, 200);
     }).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -18144,10 +18153,10 @@ ${triggerWindowReport()}`, false);
     const out = { side, price, left: remaining(listing), kind: "unknown", alert: false, fromBook: false, better: null, total: null, share: null, daysAhead: null, gap: null, best: null, perDay: perDay3 };
     const better2 = (a, b) => sell ? a < b : a > b;
     if (book && now2 - book.at <= rules.bookHours * HOUR2) {
-      const levels2 = otherLevels(sell ? book.asks : book.bids, own, book.range, side);
-      const { better: ahead, same: same3 } = standing(price, levels2, side);
-      const total = levels2.reduce((sum, level) => sum + level.quantity, 0);
-      Object.assign(out, { fromBook: true, better: ahead, total, share: total ? ahead / total : 0, daysAhead: perDay3 ? ahead / perDay3 : null, best: levels2[0]?.price ?? null, bookAt: book.at });
+      const levels3 = otherLevels(sell ? book.asks : book.bids, own, book.range, side);
+      const { better: ahead, same: same3 } = standing(price, levels3, side);
+      const total = levels3.reduce((sum, level) => sum + level.quantity, 0);
+      Object.assign(out, { fromBook: true, better: ahead, total, share: total ? ahead / total : 0, daysAhead: perDay3 ? ahead / perDay3 : null, best: levels3[0]?.price ?? null, bookAt: book.at });
       if (ahead === 0) out.kind = same3 ? "tied" : "front";
       else {
         const wall = out.daysAhead !== null ? out.daysAhead > rules.daysAhead : out.share >= rules.wallShare;
@@ -18580,19 +18589,19 @@ ${triggerWindowReport()}`, false);
   var triggerText = (list) => getClientData() ? describeTriggers(list, getClientData()) : `${list.length} conditions`;
   function pickText(p2, coins13) {
     const gear = (hrid, level) => `${esc(itemName(hrid))}${level ? " +" + level : ""}`;
-    const levels2 = `<span class="mwia-dim">\u2248 +${p2.levels.toFixed(1)} room levels</span>`;
+    const levels3 = `<span class="mwia-dim">\u2248 +${p2.levels.toFixed(1)} room levels</span>`;
     const price = p2.cost ? coins13(p2.cost) : p2.owned ? '<span class="mwia-ok">you own it</span>' : "free";
     if (p2.kind === "gear") {
       const how = p2.enhance ? ` <span class="mwia-dim">(\u{1F528} enhance it yourself)</span>` : "";
-      return `${cap4(p2.slot.replace("_", " "))}: <b>${gear(p2.hrid, p2.enhancementLevel)}</b>${p2.replaces ? ` instead of ${gear(p2.replaces.hrid, p2.replaces.enhancementLevel)}` : ""}${how} \u2013 ${price} \xB7 ${levels2}`;
+      return `${cap4(p2.slot.replace("_", " "))}: <b>${gear(p2.hrid, p2.enhancementLevel)}</b>${p2.replaces ? ` instead of ${gear(p2.replaces.hrid, p2.replaces.enhancementLevel)}` : ""}${how} \u2013 ${price} \xB7 ${levels3}`;
     }
-    if (p2.kind === "ability") return `Ability: <b>${esc(abilityName(p2.hrid))}</b>${p2.replaces ? ` instead of ${esc(abilityName(p2.replaces))}` : " in an empty slot"}${p2.cost ? " (book)" : ""} \u2013 ${price} \xB7 ${levels2}`;
-    if (p2.kind === "abilityLevel") return `Level <b>${esc(abilityName(p2.hrid))}</b> ${p2.fromLevel} \u2192 ${p2.level} (${p2.books} book${p2.books === 1 ? "" : "s"}) \u2013 ${price} \xB7 ${levels2}`;
-    if (p2.kind === "triggers") return `Run your abilities <b>without triggers</b> (cast as soon as they're ready) \u2013 free \xB7 ${levels2}`;
-    if (p2.kind === "drop") return `Take <b>${esc(abilityName(p2.hrid))}</b> off \u2013 free \xB7 ${levels2}`;
-    if (p2.kind === "dropAll") return `Take <b>all abilities</b> off (auto attacks only) \u2013 free \xB7 ${levels2}`;
-    if (p2.kind === "abilityOrder") return `Abilities in this order: <b>${p2.order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b> \u2013 free \xB7 ${levels2}`;
-    if (p2.kind === "trigger") return `Triggers of <b>${esc(abilityName(p2.hrid))}</b>: ${esc(triggerText(p2.triggers))} <span class="mwia-dim">(was ${esc(triggerText(p2.was))})</span> \u2013 free \xB7 ${levels2}`;
+    if (p2.kind === "ability") return `Ability: <b>${esc(abilityName(p2.hrid))}</b>${p2.replaces ? ` instead of ${esc(abilityName(p2.replaces))}` : " in an empty slot"}${p2.cost ? " (book)" : ""} \u2013 ${price} \xB7 ${levels3}`;
+    if (p2.kind === "abilityLevel") return `Level <b>${esc(abilityName(p2.hrid))}</b> ${p2.fromLevel} \u2192 ${p2.level} (${p2.books} book${p2.books === 1 ? "" : "s"}) \u2013 ${price} \xB7 ${levels3}`;
+    if (p2.kind === "triggers") return `Run your abilities <b>without triggers</b> (cast as soon as they're ready) \u2013 free \xB7 ${levels3}`;
+    if (p2.kind === "drop") return `Take <b>${esc(abilityName(p2.hrid))}</b> off \u2013 free \xB7 ${levels3}`;
+    if (p2.kind === "dropAll") return `Take <b>all abilities</b> off (auto attacks only) \u2013 free \xB7 ${levels3}`;
+    if (p2.kind === "abilityOrder") return `Abilities in this order: <b>${p2.order.map((h3) => esc(abilityName(h3))).join(" \u2192 ")}</b> \u2013 free \xB7 ${levels3}`;
+    if (p2.kind === "trigger") return `Triggers of <b>${esc(abilityName(p2.hrid))}</b>: ${esc(triggerText(p2.triggers))} <span class="mwia-dim">(was ${esc(triggerText(p2.was))})</span> \u2013 free \xB7 ${levels3}`;
     return "";
   }
   function cartOf(build) {
@@ -18695,10 +18704,10 @@ ${triggerWindowReport()}`, false);
       return labySection("attempts", "Your attempts", "none logged yet", `<p class="mwia-dim">Each room you fight or skill in the Labyrinth is logged here from now on (and sent to your Pi when it takes them):
           won, lost or shrouded, at what room level, with your levels, the loadout chosen for it, crates and shop upgrades, and the chance the advisor gave it.</p>`);
     }
-    const levels2 = (s4) => s4.minLevel === null ? "\u2013" : s4.minLevel === s4.maxLevel ? String(s4.minLevel) : `${s4.minLevel}\u2013${s4.maxLevel}`;
+    const levels3 = (s4) => s4.minLevel === null ? "\u2013" : s4.minLevel === s4.maxLevel ? String(s4.minLevel) : `${s4.minLevel}\u2013${s4.maxLevel}`;
     html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Room levels tried">Level</th><th title="Fights or skilling tries (shrouds not counted)">Tries</th>
       <th title="Share of the tries won">Won</th><th title="The advisor's average chance for those tries (combat: with the loadout the last check found best)">Advisor said</th><th title="Rooms shrouded">\u{1F32B}</th><th title="XP a cleared room gave, on average (in its skill; a combat room's in all its combat skills) \u2013 logged since v0.114.0">XP</th></tr></thead><tbody>
-      ${summary2.map((s4) => `<tr><td>${esc(attemptName(s4))}</td><td>${levels2(s4)}</td><td>${s4.tries}</td><td>${s4.won === null ? "\u2013" : `${pctText(s4.won)} <span class="mwia-dim">(${s4.wins}/${s4.tries})</span>`}</td>
+      ${summary2.map((s4) => `<tr><td>${esc(attemptName(s4))}</td><td>${levels3(s4)}</td><td>${s4.tries}</td><td>${s4.won === null ? "\u2013" : `${pctText(s4.won)} <span class="mwia-dim">(${s4.wins}/${s4.tries})</span>`}</td>
         <td>${s4.predicted === null ? "\u2013" : pctText(s4.predicted)}</td><td>${s4.shrouds || ""}</td><td>${s4.xpPerWin === null ? "\u2013" : xpText2(s4.xpPerWin)}</td></tr>`).join("")}</tbody></table>`;
     html += `<details class="mwia-skill-sec"><summary>The latest ${recent.length}</summary><ol class="mwia-plan">${recent.map((a) => `<li>${new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} \xB7 floor ${a.floor} \xB7 Lv.${a.level} ${esc(attemptName(a))}: ${OUTCOME[a.outcome] || a.outcome}${a.xp ? ` \xB7 +${xpText2(Object.values(a.xp).reduce((sum, x) => sum + x, 0))} XP` : ""}${a.loadout?.name ? ` \xB7 ${esc(a.loadout.name)}` : ""}${a.predicted ? ` \xB7 advisor ${pctText(a.predicted.win)}${a.predicted.forChosen === false ? " (another loadout)" : ""}` : ""}${a.late ? ` <span class="mwia-dim" title="Found on login: it happened while the game was closed">(late)</span>` : ""}</li>`).join("")}</ol></details>`;
     const tries = summary2.reduce((sum, x) => sum + x.tries, 0);
@@ -19741,11 +19750,11 @@ ${triggerWindowReport()}`, false);
       return `<tr><td>Day ${dayText(s4.from)}\u2013${dayText(s4.to)}</td><td><b>${esc(s4.name)}</b>${s4.skill ? ` (${skillLabel5(s4.skill)})` : ""}${also}<br><span class="mwia-dim">${teaText(s4.teas)}${s4.tool ? ` \xB7 ${esc(itemName(s4.tool))}` : ""}</span>${gearText(s4.gear)}</td><td class="mwia-num">${coins10(s4.gold)}</td><td>${xp}</td></tr>`;
     }).join("");
     const buys = p2.purchases.map((x) => `<li>${purchaseText2(x, x.day)}</li>`).join("");
-    const levels2 = Object.entries(p2.levels).map(([skill, [from, to]]) => `${skillLabel5(skill)} ${from} \u2192 ${to}`).join(", ");
+    const levels3 = Object.entries(p2.levels).map(([skill, [from, to]]) => `${skillLabel5(skill)} ${from} \u2192 ${to}`).join(", ");
     const house = Object.entries(p2.house || {}).map(([room, [from, to]]) => `${esc(roomName3(room))} ${from} \u2192 ${to}`).join(", ");
     return `<table class="mwia-horizon-steps"><thead><tr><th>When</th><th>Job</th><th>Gold</th><th>XP</th></tr></thead><tbody>${segs}</tbody></table>
       ${buys ? `<p><b>Tools, clothes and house</b></p><ul>${buys}</ul>` : ""}
-      ${levels2 ? `<p><b>Levels</b>: ${levels2}</p>` : ""}
+      ${levels3 ? `<p><b>Levels</b>: ${levels3}</p>` : ""}
       ${house ? `<p><b>House</b>: ${house}</p>` : ""}
       <p class="mwia-dim">Worth day by day: ${sparkline(p2.worthByDay)}</p>`;
   }
@@ -20171,22 +20180,32 @@ ${triggerWindowReport()}`, false);
   }
   function summaryHtml4(r2) {
     const skills = r2.skills || [];
-    const levels2 = skills.map((s4) => `${cap6(s4)} ${Math.floor(r2.start.levels[s4])} \u2192 <b>${Math.floor(r2.end.levels[s4])}</b>`).join(", ");
+    const levels3 = skills.map((s4) => `${cap6(s4)} ${Math.floor(r2.start.levels[s4])} \u2192 <b>${Math.floor(r2.end.levels[s4])}</b>`).join(", ");
     const base = r2.baseline;
     const vs = base ? ` Fighting as you are (nothing bought): +${base.gained.toFixed(1)} levels, so the plan gives <b>${(r2.gained - base.gained >= 0 ? "+" : "\u2212") + Math.abs(r2.gained - base.gained).toFixed(1)}</b>.` : "";
     const days = r2.settings.days;
     const skilling = r2.stats.skillingBlocks ? ` ${dayText2(r2.stats.skillingBlocks / 3)} of the ${days} days go to skilling (${coins11(r2.stats.skillingGold)} for purchases).` : "";
-    return `<p><b>In ${days} days: +${r2.gained.toFixed(1)} levels</b> (${levels2}).${vs}${skilling} Spends ${coins11(r2.stats.spent)}; combat ${r2.stats.combatProfit >= 0 ? "earns" : "costs"} ${coins11(Math.abs(r2.stats.combatProfit))}; coins at the end ${coins11(r2.end.coins)}. Skilling in the combat time would have earned ${coins11(r2.skillingForgone)}.</p>`;
+    return `<p><b>In ${days} days: +${r2.gained.toFixed(1)} levels</b> (${levels3}).${vs}${skilling} Spends ${coins11(r2.stats.spent)}; combat ${r2.stats.combatProfit >= 0 ? "earns" : "costs"} ${coins11(Math.abs(r2.stats.combatProfit))}; coins at the end ${coins11(r2.end.coins)}. Skilling in the combat time would have earned ${coins11(r2.skillingForgone)}.</p>`;
+  }
+  function gainedText(gained) {
+    const by = /* @__PURE__ */ new Map();
+    for (const [s4, v] of Object.entries(gained || {})) {
+      if (!(v >= 0.05)) continue;
+      const key3 = v.toFixed(1);
+      by.set(key3, [...by.get(key3) || [], cap6(s4).slice(0, 3)]);
+    }
+    return [...by].sort((a, b) => b[0] - a[0]).map(([v, names2]) => `${names2.join(" ")} +${v}`).join(" \xB7 ");
   }
   function phasesHtml(r2) {
     const rows = (r2.phases || []).map((p2) => {
-      const when3 = `day ${dayText2(p2.from)}\u2013${dayText2(p2.to)}`;
-      if (p2.kind === "skilling") return `<tr><td>${when3}</td><td>\u{1F33F} Skilling${p2.job ? `: ${esc(p2.job)}` : ""}<br><span class="mwia-dim">until ${coins11(p2.coins)}</span></td><td>+${coins11(p2.gold)}</td><td></td><td>${coins11(p2.coins)}</td></tr>`;
+      const when3 = `<td style="white-space:nowrap">${dayText2(p2.from)}\u2013${dayText2(p2.to)}</td>`;
+      if (p2.kind === "skilling") return `<tr>${when3}<td>\u{1F33F} Skilling${p2.job ? `: ${esc(p2.job)}` : ""}<br><span class="mwia-dim">+${coins11(p2.gold)}, until ${coins11(p2.coins)}</span></td><td class="mwia-dim">\u2013</td><td>${coins11(p2.coins)}</td></tr>`;
       const buys = (p2.buys || []).map((b) => b.kind === "gear" ? plus(b.hrid, b.enhancementLevel) : b.kind === "house" ? esc(cap6(b.hrid.split("/").pop().replace(/_/g, " "))) + ` ${b.level}` : `${esc(abilityName(b.hrid))} ${b.level}`).join(", ");
-      const gained = Object.entries(p2.gained || {}).filter(([, v]) => v >= 0.05).map(([s4, v]) => `${cap6(s4).slice(0, 3)} +${v.toFixed(1)}`).join(", ");
-      return `<tr><td>${when3}</td><td>\u2694 ${zoneText(p2.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}</td><td>${p2.rates.levelsPerDay.toFixed(2)}/day</td><td>${gained}</td><td>${coins11(p2.coins)}</td></tr>`;
+      const total = Object.values(p2.gained || {}).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
+      const each = gainedText(p2.gained);
+      return `<tr>${when3}<td>\u2694 ${zoneText(p2.zone)}${buys ? `<br><span class="mwia-dim">buy ${buys}</span>` : ""}${each ? `<br><small class="mwia-dim">${each}</small>` : ""}</td><td style="white-space:nowrap"><b>+${total.toFixed(1)}</b><br><small class="mwia-dim">${p2.rates.levelsPerDay.toFixed(2)}/day</small></td><td>${coins11(p2.coins)}</td></tr>`;
     });
-    return `<details><summary>Every phase</summary><table class="mwia-table"><tr><th>When</th><th>What</th><th>Rate</th><th>Levels</th><th>Coins after</th></tr>${rows.join("")}</table></details>`;
+    return `<details><summary>Every phase</summary><table class="mwia-table"><tr><th>Day</th><th>What</th><th>Levels</th><th>Coins after</th></tr>${rows.join("")}</table></details>`;
   }
   function renderCombatPlan(settings2, setups) {
     const st = combatPlanState();
@@ -20836,9 +20855,9 @@ ${triggerWindowReport()}`, false);
     }
     const profile = currentProfile();
     const slots = slotCounts(profile, data);
-    const levels2 = profile.levels;
+    const levels3 = profile.levels;
     const tips = overviewTips(profile, slots, data);
-    const levelRows = COMBAT_SKILLS.map((s4) => `<tr><td>${SKILL_NAMES[s4]}</td><td class="mwia-num">${levels2[s4]}</td></tr>`).join("");
+    const levelRows = COMBAT_SKILLS.map((s4) => `<tr><td>${SKILL_NAMES[s4]}</td><td class="mwia-num">${levels3[s4]}</td></tr>`).join("");
     const gearRows = Object.keys(SLOT_NAMES).filter((t5) => t5 !== "two_hand" || profile.equipment.two_hand).filter((t5) => t5 !== "main_hand" || !profile.equipment.two_hand).map((t5) => `<tr><td>${SLOT_NAMES[t5]}</td><td>${gearLabel(profile.equipment[t5])}</td></tr>`).join("");
     const abilityRows = [];
     for (let i = 1; i <= Math.max(slots.abilities, 1); i++) {
@@ -20853,7 +20872,7 @@ ${triggerWindowReport()}`, false);
     <div class="mwia-grid">
       <section><h3>Levels</h3>
         <table class="mwia-table">${levelRows}
-        <tr class="mwia-sum"><td>Combat level</td><td class="mwia-num">${dec3(combatLevel(levels2), 1)}</td></tr></table></section>
+        <tr class="mwia-sum"><td>Combat level</td><td class="mwia-num">${dec3(combatLevel(levels3), 1)}</td></tr></table></section>
       <section><h3>Equipment</h3><table class="mwia-table">${gearRows}</table></section>
       <section><h3>Abilities (${slots.abilities} slot${slots.abilities === 1 ? "" : "s"})</h3><ol>${abilityRows.join("")}</ol>
         <h3>Food (${slots.food})</h3><ul>${consumableList(profile.food, slots.food)}</ul>
@@ -21690,7 +21709,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.132.0" : "dev";
+  var VERSION4 = true ? "0.133.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22623,21 +22642,75 @@ ${triggerWindowReport()}`, false);
     }, TICK_MS);
   }
 
+  // src/market-filter.js
+  var MARKET_ROLES = ["melee", "ranged", "magic", "tank", "skilling"];
+  var COMBAT3 = ["melee", "ranged", "magic", "tank"];
+  var STYLE_OF_SKILL = { magic: "magic", ranged: "ranged", attack: "melee", melee: "melee" };
+  var ALL_COMBAT = /* @__PURE__ */ new Set(["stamina", "intelligence", "total_level"]);
+  var NONCOMBAT = /* @__PURE__ */ new Set(["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"]);
+  function itemNeeds(detail) {
+    const list = detail?.equipmentDetail?.levelRequirements || detail?.abilityBookDetail?.levelRequirements || null;
+    const needs = (list || []).filter((r2) => r2 && Number(r2.level) > 0).map((r2) => ({ skillHrid: r2.skillHrid, level: Number(r2.level) }));
+    return needs.length ? needs : null;
+  }
+  var emptyMarketFilter = () => ({ role: "", min: null, max: null, wearable: false });
+  var positive = (stats) => Object.entries(stats || {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k]) => k);
+  function itemRoles(detail) {
+    const e2 = detail?.equipmentDetail;
+    const book = detail?.abilityBookDetail;
+    if (!e2?.type && !book) return null;
+    const needs = (e2?.levelRequirements || book?.levelRequirements || []).map((r2) => String(r2?.skillHrid || "").split("/").pop()).filter(Boolean);
+    const roles = /* @__PURE__ */ new Set();
+    const type = String(e2?.type || "").split("/").pop();
+    const threat = (e2?.combatStats?.threat || 0) > 0;
+    if (needs.length) {
+      for (const s4 of needs) if (STYLE_OF_SKILL[s4]) roles.add(STYLE_OF_SKILL[s4]);
+      if (!roles.size) {
+        for (const s4 of needs) {
+          if (NONCOMBAT.has(s4)) roles.add("skilling");
+          else if (ALL_COMBAT.has(s4) || s4 === "defense" && type === "charm") COMBAT3.forEach((r2) => roles.add(r2));
+          else if (s4 === "defense") {
+            roles.add("tank");
+            if (!threat) roles.add("melee");
+          }
+        }
+        if (needs.includes("total_level")) roles.add("skilling");
+      }
+      return roles;
+    }
+    const combat = positive(e2?.combatStats);
+    const skilling = positive(e2?.noncombatStats);
+    if (combat.some((k) => /^magic/.test(k))) roles.add("magic");
+    if (combat.some((k) => /^ranged(Accuracy|Damage)$/.test(k))) roles.add("ranged");
+    if (combat.some((k) => /^(stab|slash|smash)(Accuracy|Damage)$/.test(k))) roles.add("melee");
+    if (threat) roles.add("tank");
+    if (combat.length && !roles.size) COMBAT3.forEach((r2) => roles.add(r2));
+    if (skilling.length) roles.add("skilling");
+    if (!roles.size) [...COMBAT3, "skilling"].forEach((r2) => roles.add(r2));
+    return roles;
+  }
+  function marketShows(detail, filter, needs, levels3) {
+    const roles = itemRoles(detail);
+    if (!roles) return true;
+    if (filter?.role && !roles.has(filter.role)) return false;
+    const top = needs?.length ? Math.max(...needs.map((r2) => r2.level)) : 0;
+    if (filter?.min && top && top < filter.min) return false;
+    if (filter?.max && top > filter.max) return false;
+    if (filter?.wearable && needs && levels3 && !needs.every((r2) => (levels3[r2.skillHrid] ?? 0) >= r2.level)) return false;
+    return true;
+  }
+  var filterActive = (f) => !!(f && (f.role || f.min || f.max || f.wearable));
+
   // src/item-level.js
   var TILE4 = '[class*="Item_itemContainer"] [class*="Item_item__"]';
   var BADGES = '[class*="Item_markBadges"]';
   var MENU6 = '[class*="Item_actionMenu"]';
   var SCAN_MS16 = 300;
   var L2 = { win: null, timer: null, needs: /* @__PURE__ */ new Map(), levels: null, loading: null };
-  function itemNeeds(detail) {
-    const list = detail?.equipmentDetail?.levelRequirements || detail?.abilityBookDetail?.levelRequirements || null;
-    const needs = (list || []).filter((r2) => r2 && Number(r2.level) > 0).map((r2) => ({ skillHrid: r2.skillHrid, level: Number(r2.level) }));
-    return needs.length ? needs : null;
-  }
-  function levelBadge(needs, levels2) {
+  function levelBadge(needs, levels3) {
     if (!needs) return null;
     const top = Math.max(...needs.map((r2) => r2.level));
-    const met = levels2 ? needs.every((r2) => (levels2[r2.skillHrid] ?? 0) >= r2.level) : true;
+    const met = levels3 ? needs.every((r2) => (levels3[r2.skillHrid] ?? 0) >= r2.level) : true;
     return { text: String(top), met };
   }
   var skillName4 = (hrid) => {
@@ -22717,22 +22790,141 @@ ${triggerWindowReport()}`, false);
     schedule5();
   }
 
+  // src/market-filter-ui.js
+  var GRID4 = '[class*="MarketplacePanel_marketItems"]';
+  var KEY6 = "mwia-market-filter";
+  var SCAN_MS17 = 250;
+  var LABEL4 = { "": "All", melee: "Melee", ranged: "Ranged", magic: "Magic", tank: "Tank", skilling: "Skilling" };
+  var M2 = { timer: null, bar: null, levels: null };
+  function readMarketFilter() {
+    try {
+      const f = JSON.parse(localStorage.getItem(KEY6) || "null");
+      return f && typeof f === "object" ? { ...emptyMarketFilter(), ...f } : emptyMarketFilter();
+    } catch {
+      return emptyMarketFilter();
+    }
+  }
+  function save10(f) {
+    try {
+      if (filterActive(f)) localStorage.setItem(KEY6, JSON.stringify(f));
+      else localStorage.removeItem(KEY6);
+    } catch {
+    }
+    prefsChanged();
+    schedule6();
+  }
+  function levels2() {
+    if (M2.levels) return M2.levels;
+    const out = {};
+    for (const s4 of state.character?.characterSkills || []) out[s4.skillHrid] = Number(s4.level) || 0;
+    M2.levels = state.character ? out : null;
+    return M2.levels;
+  }
+  var visibleGrid = () => [...document.querySelectorAll(GRID4)].find((g4) => g4.offsetParent !== null) || null;
+  function makeBar() {
+    const bar = document.createElement("div");
+    bar.className = "mwia-mkt-filter";
+    bar.innerHTML = `<span class="mwia-mkt-roles">${["", ...MARKET_ROLES].map((r2) => `<button type="button" data-mkt-role="${r2}">${LABEL4[r2]}</button>`).join("")}</span><span class="mwia-mkt-lv">Lv <input type="number" inputmode="numeric" min="1" max="200" data-mkt="min" placeholder="1"> \u2013 <input type="number" inputmode="numeric" min="1" max="200" data-mkt="max" placeholder="200"></span><button type="button" data-mkt-wear title="Only what every level it needs is yours for">Can wear</button><span class="mwia-mkt-count"></span>`;
+    bar.addEventListener("click", (event) => {
+      const role = event.target.closest("[data-mkt-role]");
+      const wear = event.target.closest("[data-mkt-wear]");
+      if (!role && !wear) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const f = readMarketFilter();
+      if (role) f.role = role.dataset.mktRole;
+      if (wear) f.wearable = !f.wearable;
+      save10(f);
+    });
+    bar.addEventListener("input", (event) => {
+      const which = event.target.dataset?.mkt;
+      if (!which) return;
+      const n8 = Math.round(Number(event.target.value));
+      const f = readMarketFilter();
+      f[which] = event.target.value !== "" && n8 > 0 ? n8 : null;
+      save10(f);
+    });
+    for (const type of ["keydown", "keyup", "keypress"]) bar.addEventListener(type, (event) => event.stopPropagation());
+    return bar;
+  }
+  function showFilter(bar, f) {
+    for (const b of bar.querySelectorAll("[data-mkt-role]")) b.classList.toggle("mwia-on", b.dataset.mktRole === (f.role || ""));
+    bar.querySelector("[data-mkt-wear]").classList.toggle("mwia-on", !!f.wearable);
+    for (const input of bar.querySelectorAll("[data-mkt]")) {
+      if (document.activeElement === input) continue;
+      const v = f[input.dataset.mkt] ? String(f[input.dataset.mkt]) : "";
+      if (input.value !== v) input.value = v;
+    }
+  }
+  function scan17() {
+    M2.timer = null;
+    const grid = visibleGrid();
+    const data = getClientData();
+    if (!grid || !data) {
+      if (M2.bar && !M2.bar.isConnected) M2.bar = null;
+      return;
+    }
+    const f = readMarketFilter();
+    const lv = levels2();
+    let gear = 0;
+    let shown = 0;
+    for (const tile of grid.children) {
+      if (tile.classList.contains("mwia-mkt-filter")) continue;
+      const hrid = tileItem(tile);
+      const detail = hrid ? data.itemDetailMap?.[hrid] : null;
+      const filtered = !!itemRoles(detail);
+      const show = !filtered || marketShows(detail, f, itemNeeds(detail), lv);
+      if (filtered) {
+        gear++;
+        if (show) shown++;
+      }
+      const display = show ? "" : "none";
+      if (tile.style.display !== display) tile.style.display = display;
+    }
+    if (!gear) {
+      M2.bar?.remove();
+      return;
+    }
+    M2.bar || (M2.bar = makeBar());
+    if (M2.bar.nextElementSibling !== grid) grid.insertAdjacentElement("beforebegin", M2.bar);
+    showFilter(M2.bar, f);
+    const count4 = M2.bar.querySelector(".mwia-mkt-count");
+    const text = filterActive(f) ? `${shown}/${gear}` : "";
+    if (count4.textContent !== text) count4.textContent = text;
+  }
+  function schedule6() {
+    if (M2.timer) return;
+    M2.timer = setTimeout(scan17, SCAN_MS17);
+  }
+  function startMarketFilter() {
+    new MutationObserver((records) => {
+      if (records.every((r2) => r2.target.closest?.(".mwia-mkt-filter, .mwia-lvl"))) return;
+      schedule6();
+    }).observe(document.body, { childList: true, subtree: true });
+    onStateChange(() => {
+      M2.levels = null;
+      schedule6();
+    });
+    onPrefsApplied((what) => what.has("marketFilter") && schedule6());
+    schedule6();
+  }
+
   // src/party-finder.js
   var ROLE_NAMES = { any_role: "Any role", damage_dealer: "Damage", support: "Support", tank: "Tank" };
   var SEEN_MAX_AGE_MS = 12 * 3600 * 1e3;
   var SUGGESTED_MAX = 8;
   var zoneTierKey = (zoneHrid, tier) => `${zoneHrid}|${Number(tier) || 0}`;
-  function combatLevelFromSkills(levels2) {
-    const L3 = (s4) => Number(levels2[s4]) || 0;
+  function combatLevelFromSkills(levels3) {
+    const L3 = (s4) => Number(levels3[s4]) || 0;
     const style = Math.max(L3("melee"), L3("ranged"), L3("magic"));
     return Math.floor(0.1 * (L3("stamina") + L3("intelligence") + L3("attack") + L3("defense") + style) + 0.5 * Math.max(L3("attack"), L3("defense"), style));
   }
   function combatLevelOf2(character) {
     const sent = Number(character?.combatUnit?.combatDetails?.combatLevel);
     if (sent > 0) return Math.floor(sent);
-    const levels2 = {};
-    for (const s4 of character?.characterSkills || []) levels2[String(s4.skillHrid).split("/").pop()] = Number(s4.level) || 0;
-    return combatLevelFromSkills(levels2);
+    const levels3 = {};
+    for (const s4 of character?.characterSkills || []) levels3[String(s4.skillHrid).split("/").pop()] = Number(s4.level) || 0;
+    return combatLevelFromSkills(levels3);
   }
   function partyZones(data) {
     return Object.values(data?.actionDetailMap || {}).filter((a) => a.type === "/action_types/combat" && (a.maxPartySize || 0) > 1).sort((a, b) => (a.sortIndex || 0) - (b.sortIndex || 0)).map((a) => ({
@@ -22931,7 +23123,7 @@ ${triggerWindowReport()}`, false);
   var FIGHTS_IN_BROWSER = 80;
   var SEND_AFTER_MS = 4e3;
   var FIGHTS_SHOWN = 6;
-  var SCAN_MS17 = 150;
+  var SCAN_MS18 = 150;
   var TAP_COOLDOWN_MS = 5e3;
   var P2 = { timer: null, cooldownUntil: 0, note: "", open: false, sendTimer: null, sending: null, read: null };
   var readJson6 = (key3, fallback) => {
@@ -23008,7 +23200,7 @@ ${triggerWindowReport()}`, false);
         const kept4 = fightsKept();
         const theirs = answer.fights || [];
         keepFights({ fights: mergeFights(theirs, kept4.fights), sent: [.../* @__PURE__ */ new Set([...kept4.sent, ...theirs.map((f) => f.key)])] });
-        schedule6();
+        schedule7();
       } catch (error) {
         console.warn("[MWI Advisor] fights from the Pi", error);
       }
@@ -23134,13 +23326,13 @@ ${triggerWindowReport()}`, false);
     event.stopPropagation();
     if (Date.now() < P2.cooldownUntil) {
       P2.note = "Wait a few seconds between lists (as the game's Refresh does).";
-      schedule6();
+      schedule7();
       return;
     }
     P2.cooldownUntil = Date.now() + TAP_COOLDOWN_MS;
     const ok2 = openFindParty(button3.dataset.pfZone, Number(button3.dataset.pfTier) || 0);
     P2.note = ok2 ? "" : "Couldn't show it \u2013 pick the zone and tier in the game's Find Party.";
-    schedule6();
+    schedule7();
   }
   function markParties(find) {
     const list = state.partyList;
@@ -23171,12 +23363,12 @@ ${triggerWindowReport()}`, false);
       });
     }
   }
-  function scan17() {
+  function scan18() {
     P2.timer = null;
     const find = document.querySelector(FIND);
     if (!find) return;
     if (!state.character || !getClientData()) {
-      P2.timer = setTimeout(scan17, 1e3);
+      P2.timer = setTimeout(scan18, 1e3);
       return;
     }
     readFights();
@@ -23187,14 +23379,14 @@ ${triggerWindowReport()}`, false);
       console.warn("[MWI Advisor] group finder", error);
     }
   }
-  function schedule6() {
+  function schedule7() {
     if (P2.timer) return;
-    P2.timer = setTimeout(scan17, SCAN_MS17);
+    P2.timer = setTimeout(scan18, SCAN_MS18);
   }
   function startPartyFinder() {
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-pf-box, .mwia-pf-tag"))) return;
-      schedule6();
+      schedule7();
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange((type, data) => {
       try {
@@ -23204,10 +23396,10 @@ ${triggerWindowReport()}`, false);
         console.warn("[MWI Advisor] fights", error);
       }
       if (type === "party_list_updated") saveSeen(keepSeen(loadSeen(), summarizeList(data, myLevel2())));
-      if (type === "party_list_updated" || type === "party_updated" || type === "loot_log_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule6();
+      if (type === "party_list_updated" || type === "party_updated" || type === "loot_log_updated" || type === "init_character_data" || type === "skills_updated" || type === "character_stats_updated") schedule7();
     });
-    onCombatPlanChange(schedule6);
-    schedule6();
+    onCombatPlanChange(schedule7);
+    schedule7();
   }
 
   // src/trial-log.js
@@ -23412,6 +23604,7 @@ ${triggerWindowReport()}`, false);
     startInventorySort(win);
     startActionTimes();
     startItemLevels(win);
+    startMarketFilter();
     startVersionTag();
     startExportButton(win);
     startPartyFinder();

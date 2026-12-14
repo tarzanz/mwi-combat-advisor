@@ -199,6 +199,8 @@ try {
     check("gear worn at a higher +level than the plan's is green", rowOf(/head: Cheese Helmet/)?.green === true && /you wear Cheese Helmet \+3/.test(rowOf(/head: Cheese Helmet/)?.text || ""), JSON.stringify(rowOf(/head:/)));
     check("each change says first what it gives", /^✗ \+12% Buy Cheese Sword \+2/.test(rowOf(/Buy Cheese Sword/)?.text || "") && /^✗ \+3\.4% Ability 2: Fireball/.test(rowOf(/Ability 2: Fireball/)?.text || "") && /^. \+0\.6% Fireball:/.test(rowOf(/^. \+0\.6% Fireball:/)?.text || "") && !/%/.test(rowOf(/Ability 1: Water Strike/)?.text || "%"), JSON.stringify(rows));
     check("the queued fight is green", rowOf(/^✓ Fly/)?.green === true, JSON.stringify(rows));
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { if (/Every phase/.test(d.querySelector("summary")?.textContent)) d.open = true; }));
+    { const t = await page.$("details[open] table.mwia-table"); if (t && shotDir) { await t.scrollIntoView(); await t.screenshot({ path: path.join(shotDir, `combat-plan-phases${MOBILE ? "-mobile" : ""}.png`) }); } }
     await shot(page, `combat-plan${MOBILE ? "-mobile" : ""}.png`);
 
     await page.click('[data-action="cplan-cart"]');

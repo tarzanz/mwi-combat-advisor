@@ -172,6 +172,13 @@ export const CSS = `
 .mwia-lvl { position: absolute; left: 2px; bottom: 2px; z-index: 1; padding: 0 2px; border-radius: 3px; background: rgba(11, 14, 26, 0.72); color: #8fd3ff; font: 600 9px/1.15 sans-serif; -webkit-text-size-adjust: none; text-size-adjust: none; pointer-events: none; }
 .mwia-lvl.mwia-lvl-short { color: #f47067; }
 .mwia-lvl-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #f47067; max-width: 240px; }
+.mwia-mkt-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 6px; color: #cfd5ee; font: inherit; font-size: 13px; }
+.mwia-mkt-filter .mwia-mkt-roles { display: flex; flex-wrap: wrap; gap: 4px; }
+.mwia-mkt-filter button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; touch-action: manipulation; }
+.mwia-mkt-filter button.mwia-on { background: #2f3d74; border-color: #7d8fe0; color: #fff; }
+.mwia-mkt-filter input { width: 3.2em; background: #1b2140; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 16px; -moz-appearance: textfield; }
+.mwia-mkt-filter input::-webkit-inner-spin-button, .mwia-mkt-filter input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mwia-mkt-filter .mwia-mkt-count { color: #f2c25b; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
 .mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }

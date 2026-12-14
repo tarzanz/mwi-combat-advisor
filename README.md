@@ -940,6 +940,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   game's lock and favourite badges), as MWITools did: gear and tools their highest level requirement, ability books the
   level to learn them – red when you don't have it yet, and the item's menu then says which skill and how far you are
   (*🔒 Needs Melee 80 – you have 75*).
+- **Market filter by role and level**: a row over the Marketplace's grid of gear and books – *All · Melee · Ranged ·
+  Magic · Tank · Skilling*, *Lv from – to* and *Can wear* (every level it needs is yours), with how many it shows
+  (*12/87*). The role is the skill the item needs (healer gear such as Tome of Healing is Magic; plate and bucklers
+  Melee and Tank; bulwarks Tank; stamina/intelligence/defense charms and pouches every combat role); jewellery goes by
+  its stats. Only the tiles are hidden; the choice is kept and synced via the Pi.
 - **Inventory sorted by worth** (like MWITools' *Sort items by*): a row above the game's inventory – *Sort by worth:
   Bid · Ask · Off* and what all of it is worth. Each stack's worth (count × the best bid, or the lowest ask; the
   vendor's price where that is more; an enhanced item nobody bids on at its +level at the +0 bid) sits in its top
@@ -1102,6 +1107,8 @@ node test/make-cost-test.mjs                              # 🔨 make or buy: ti
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/market-filter-test.mjs                         # which role the market's gear and books are for
+node test/market-filter-browser-test.mjs /tmp            # the market's role / Lv / Can wear row
 node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon
 node test/combat-guide-browser-test.mjs /tmp              # the combat window's drinks-and-food box: its source (⚔ plan / Upgrades), a picked loadout compared
 node test/action-time-test.mjs                            # ⏱ job times: what is left, cycles with efficiency, the queue's clocks, the texts
