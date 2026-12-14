@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.134.0
+// @version      0.135.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6644,6 +6644,65 @@ i.mwia-history-bid { background: #7ee2b0; }
     return `<details><summary>${head4}</summary>${lines.map((l2) => `<p>${l2}</p>`).join("")}</details>`;
   }
 
+  // src/market-filter.js
+  var MARKET_ROLES = ["melee", "ranged", "magic", "tank", "skilling"];
+  var COMBAT3 = ["melee", "ranged", "magic", "tank"];
+  var STYLE_OF_SKILL = { magic: "magic", ranged: "ranged", attack: "melee", melee: "melee" };
+  var ALL_COMBAT = /* @__PURE__ */ new Set(["stamina", "intelligence", "total_level"]);
+  var NONCOMBAT = /* @__PURE__ */ new Set(["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"]);
+  function itemNeeds(detail) {
+    const list = detail?.equipmentDetail?.levelRequirements || detail?.abilityBookDetail?.levelRequirements || null;
+    const needs = (list || []).filter((r2) => r2 && Number(r2.level) > 0).map((r2) => ({ skillHrid: r2.skillHrid, level: Number(r2.level) }));
+    return needs.length ? needs : null;
+  }
+  var emptyMarketFilter = () => ({ role: "", min: null, max: null, wearable: false });
+  var positive = (stats) => Object.entries(stats || {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k]) => k);
+  function itemRoles(detail) {
+    const e2 = detail?.equipmentDetail;
+    const book = detail?.abilityBookDetail;
+    if (!e2?.type && !book) return null;
+    const needs = (e2?.levelRequirements || book?.levelRequirements || []).map((r2) => String(r2?.skillHrid || "").split("/").pop()).filter(Boolean);
+    const roles = /* @__PURE__ */ new Set();
+    const type = String(e2?.type || "").split("/").pop();
+    const threat = (e2?.combatStats?.threat || 0) > 0;
+    if (needs.length) {
+      for (const s4 of needs) if (STYLE_OF_SKILL[s4]) roles.add(STYLE_OF_SKILL[s4]);
+      if (!roles.size) {
+        for (const s4 of needs) {
+          if (NONCOMBAT.has(s4)) roles.add("skilling");
+          else if (ALL_COMBAT.has(s4) || s4 === "defense" && type === "charm") COMBAT3.forEach((r2) => roles.add(r2));
+          else if (s4 === "defense") {
+            roles.add("tank");
+            if (!threat) roles.add("melee");
+          }
+        }
+        if (needs.includes("total_level")) roles.add("skilling");
+      }
+      return roles;
+    }
+    const combat = positive(e2?.combatStats);
+    const skilling = positive(e2?.noncombatStats);
+    if (combat.some((k) => /^magic/.test(k))) roles.add("magic");
+    if (combat.some((k) => /^ranged(Accuracy|Damage)$/.test(k))) roles.add("ranged");
+    if (combat.some((k) => /^(stab|slash|smash)(Accuracy|Damage)$/.test(k))) roles.add("melee");
+    if (threat) roles.add("tank");
+    if (combat.length && !roles.size) COMBAT3.forEach((r2) => roles.add(r2));
+    if (skilling.length) roles.add("skilling");
+    if (!roles.size) [...COMBAT3, "skilling"].forEach((r2) => roles.add(r2));
+    return roles;
+  }
+  function marketShows(detail, filter, needs, levels3) {
+    const roles = itemRoles(detail);
+    if (!roles) return true;
+    if (filter?.role && !roles.has(filter.role)) return false;
+    const top = needs?.length ? Math.max(...needs.map((r2) => r2.level)) : 0;
+    if (filter?.min && top && top < filter.min) return false;
+    if (filter?.max && top > filter.max) return false;
+    if (filter?.wearable && needs && levels3 && !needs.every((r2) => (levels3[r2.skillHrid] ?? 0) >= r2.level)) return false;
+    return true;
+  }
+  var filterActive = (f) => !!(f && (f.role || f.min || f.max || f.wearable));
+
   // src/stats.js
   function logGamma(x) {
     const c4 = [76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -5395239384953e-18];
@@ -6717,7 +6776,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.134.0" : "dev";
+  var VERSION = true ? "0.135.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7378,6 +7437,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const { budget, starter = null, enhanceCost = null } = settings2;
     const data = getClientData();
     const style = weaponStyle(profile, data);
+    const supportOnly = isHealer(settings2) || isTrial(settings2);
     const candidates = [];
     for (const item of Object.values(data.itemDetailMap)) {
       const detail = item.equipmentDetail;
@@ -7385,6 +7445,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const type = detail.type?.split("/").pop();
       if (!GEAR_TYPES.includes(type)) continue;
       if (!meetsRequirements(profile, detail.levelRequirements)) continue;
+      if (supportOnly && !itemRoles(item)?.has(style)) continue;
       const stats = detail.combatStats || {};
       const weapon = type === "main_hand" || type === "two_hand";
       if (weapon) {
@@ -7436,7 +7497,60 @@ i.mwia-history-bid { background: #7ee2b0; }
         }
       }
     }
-    return candidates;
+    return withoutDominated(candidates, profile, style, data);
+  }
+  function offStyleAbility(hrid, style, data) {
+    const styles = (data.abilityDetailMap?.[hrid]?.abilityEffects || []).map((e2) => e2.combatStyleHrid).filter(Boolean);
+    if (!styles.length) return false;
+    const own = STYLE_HRIDS[style] || [];
+    return !styles.some((h4) => own.includes(h4));
+  }
+  var STYLE_HRIDS = { melee: ["/combat_styles/stab", "/combat_styles/slash", "/combat_styles/smash"], ranged: ["/combat_styles/ranged"], magic: ["/combat_styles/magic"] };
+  var SAME_STATS = /* @__PURE__ */ new Set(["threat", "damageType", "combatStyleHrids", "primaryTraining", "focusTraining"]);
+  var LOWER_IS_BETTER = /* @__PURE__ */ new Set(["attackInterval"]);
+  function gearStats(gear, data) {
+    const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
+    const multiplier = (data.enhancementLevelTotalBonusMultiplierTable || [])[gear.enhancementLevel || 0] || 0;
+    const out = {};
+    for (const [key3, value] of Object.entries(detail?.combatStats || {})) {
+      out[key3] = typeof value === "number" ? value + multiplier * (detail.combatEnhancementBonuses?.[key3] || 0) : value;
+    }
+    return out;
+  }
+  function atLeastAsGood(a, b, offStyle) {
+    for (const key3 of /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (offStyle.has(key3)) continue;
+      const x = a[key3];
+      const y = b[key3];
+      if (SAME_STATS.has(key3) || typeof x !== "number" && x !== void 0 || typeof y !== "number" && y !== void 0) {
+        if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null) && !(isEmpty(x) && isEmpty(y))) return false;
+        continue;
+      }
+      const nx = x || 0;
+      const ny = y || 0;
+      if (LOWER_IS_BETTER.has(key3) ? nx > ny : nx < ny) return false;
+    }
+    return true;
+  }
+  var isEmpty = (v) => v === void 0 || v === null || v === 0 || Array.isArray(v) && !v.length;
+  function withoutDominated(candidates, profile, style, data) {
+    const offStyle = offStyleStats(style);
+    const stats = /* @__PURE__ */ new Map();
+    const statsOf = (g4) => {
+      const key3 = `${g4.hrid}+${g4.enhancementLevel || 0}`;
+      if (!stats.has(key3)) stats.set(key3, gearStats(g4, data));
+      return stats.get(key3);
+    };
+    const open3 = (c4) => c4.slot === "pouch" || !!c4.extraFood || c4.slot === "two_hand";
+    const bySlot = /* @__PURE__ */ new Map();
+    for (const c4 of candidates) if (!open3(c4)) bySlot.set(c4.slot, [...bySlot.get(c4.slot) || [], c4]);
+    return candidates.filter((c4) => {
+      if (open3(c4)) return true;
+      const mine2 = statsOf(c4);
+      const worn2 = profile.equipment[c4.slot];
+      if (worn2 && atLeastAsGood(statsOf(worn2), mine2, offStyle)) return false;
+      return !(bySlot.get(c4.slot) || []).some((o2, i, list) => o2 !== c4 && o2.cost <= c4.cost && atLeastAsGood(statsOf(o2), mine2, offStyle) && !(o2.cost === c4.cost && atLeastAsGood(mine2, statsOf(o2), offStyle) && list.indexOf(c4) < i));
+    });
   }
   var MAX_LEVELS = 5;
   function gearOptions(profile, hrid, budget, { worn: worn2 = null, enhanceCost = null, resale = 0 } = {}) {
@@ -7758,7 +7872,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const budget = settings2.budget;
     const all = settings2.scope !== "abilities";
     const seeds = (n8) => Array.from({ length: n8 }, (_, i) => i);
-    const keep4 = isTrial(settings2) ? (c4) => !["food", "drinks"].includes(c4.kind) && (settings2.keep || (() => true))(c4) : settings2.keep || (() => true);
+    const keepBase = isTrial(settings2) ? (c4) => !["food", "drinks"].includes(c4.kind) && (settings2.keep || (() => true))(c4) : settings2.keep || (() => true);
+    const style = isHealer(settings2) || isTrial(settings2) ? weaponStyle(profile, getClientData()) : null;
+    const keep4 = style ? (c4) => keepBase(c4) && !(c4.kind === "ability" && offStyleAbility(c4.hrid, style, getClientData())) : keepBase;
     const candidates = [
       ...all ? gearCandidates(profile, settings2) : [],
       ...abilityCandidates(profile, budget),
@@ -10693,7 +10809,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         h.setup = setupSig(input);
         const last = sentLog()[characterId3()] || {};
         const wait = h.setup !== last.setup ? MIN_SEND_MS : LEVELS_EVERY_MS;
-        if (now2 || h.sig !== last.sig && Date.now() - (last.at || 0) >= wait) await send(input, now2);
+        const auto = h.deps.auto ? h.deps.auto() : true;
+        if (now2 || auto && h.sig !== last.sig && Date.now() - (last.at || 0) >= wait) await send(input, now2);
         await read();
       } catch (error) {
         h.error = String(error?.message || error);
@@ -20349,7 +20466,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none" };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -20810,8 +20927,6 @@ ${triggerWindowReport()}`, false);
     const run = runSettings();
     const settings2 = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage", keepOld: true };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings2, progress("Testing upgrades"), progress("Re-running uncertain suggestions"));
-    ui.upgradeFromPi = null;
-    ui.upgradeAt = Date.now();
     rerateUpgrades();
     if (hasPlan(ui.plan)) {
       ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings2, progress("Checking the shopping list"));
@@ -21364,12 +21479,13 @@ ${triggerWindowReport()}`, false);
       ui.settings.trialTank = tankSetting;
     }
   }
-  async function doTrial(scope = "all") {
-    await ensureReady();
+  async function trialHealerInput() {
+    const data = getClientData() || await loadClientData(ui.win).catch(() => null);
+    if (!data || !state.character) return null;
     const { picked, size } = trialChoice();
-    if (!picked) throw new Error("No combat trial found \u2013 open the game's Guild panel once.");
+    if (!picked) return null;
     let cal = readCalibration();
-    if (guildCombatTrials().some((t5) => t5.result && (!cal || t5.hrid !== cal.trialHrid || Math.abs(t5.result.seconds - cal.target.seconds) >= 0.5))) {
+    if (!ui.busy && guildCombatTrials().some((t5) => t5.result && (!cal || t5.hrid !== cal.trialHrid || Math.abs(t5.result.seconds - cal.target.seconds) >= 0.5))) {
       try {
         cal = await doCalibrate(false);
       } catch {
@@ -21378,23 +21494,6 @@ ${triggerWindowReport()}`, false);
     const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
     await ensureAllies([...(picked.members || []).map((m2) => m2.name), tankName]);
     const party = trialParty(picked, size, cal);
-    const run = runSettings();
-    const settings2 = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
-    ui.upgradeRaw = await analyzeUpgrades(ui.pool, party.you, party.zone, settings2, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
-    ui.upgradeFromPi = null;
-    ui.upgradeAt = Date.now();
-    ui.upgradeRaw.party = { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank };
-    rerateUpgrades();
-    if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, party.you, ui.plan, party.zone, settings2, progress("Checking the shopping list"));
-  }
-  async function trialHealerInput() {
-    const data = getClientData() || await loadClientData(ui.win).catch(() => null);
-    if (!data || !state.character) return null;
-    const { picked, size } = trialChoice();
-    if (!picked) return null;
-    const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
-    await ensureAllies([...(picked.members || []).map((m2) => m2.name), tankName]);
-    const party = trialParty(picked, size, readCalibration());
     const run = runSettings();
     const you = { ...party.you, inventory: (party.you.inventory || []).filter((i) => data.itemDetailMap[i.hrid]?.equipmentDetail) };
     return {
@@ -21406,32 +21505,23 @@ ${triggerWindowReport()}`, false);
       trial: { hrid: picked.hrid, name: picked.name, size }
     };
   }
-  function adoptTrialHealer(result, force = false) {
+  function adoptTrialHealer(result) {
     if (!result?.raw || ui.busy) return;
-    const mine2 = ui.upgradeRaw;
-    if (mine2 && mine2.role !== "trial") return;
-    if (!force && mine2 && !ui.upgradeFromPi && (ui.upgradeAt || 0) > (result.finishedAt || result.at)) return;
+    if (ui.upgradeRaw && ui.upgradeRaw.role !== "trial") return;
     ui.upgradeRaw = result.raw;
-    ui.upgradeFromPi = { at: result.finishedAt || result.at, repeats: result.repeats, seeds: result.seeds };
     rerateUpgrades();
   }
-  function piTrialLine() {
+  function piTrialStatus() {
     const pi = trialHealerState();
-    if (!pi.works) return "";
     const s4 = pi.status || {};
-    const parts = [];
-    if (ui.upgradeFromPi && ui.upgradeRaw?.role === "trial") parts.push(`\u{1F967} Worked out on the Pi ${ago3(ui.upgradeFromPi.at)} (${ui.upgradeFromPi.repeats} attempts a run)`);
-    else if (pi.result) parts.push(`\u{1F967} The Pi has an analysis from ${ago3(pi.result.finishedAt || pi.result.at)} <button class="mwia-link" data-action="trial-pi-show">show</button>`);
-    if (s4.running) parts.push(`\u23F3 working it out${s4.progress ? ` \u2013 ${s4.progress.done}/${s4.progress.total}` : ""}\u2026`);
-    else if (s4.queued) parts.push(s4.startsAt ? `\u23F3 again ${inTime2(s4.startsAt)} (your setup changed)` : "\u23F3 waiting for the Pi's other jobs");
-    else if (pi.result && !pi.current && pi.levelsOnly) parts.push("your levels rose since \u2013 the Pi takes them within 6 h");
-    else if (pi.result && !pi.current) parts.push("your setup changed \u2013 the Pi takes it in a few minutes");
-    else if (pi.result) parts.push("again when your healer loadout, levels or party change");
-    else parts.push("the Pi works it out a few minutes after the page has the trial");
-    if (!s4.running) parts.push(`<button class="mwia-link" data-action="trial-pi-now">\u25B6 on the Pi now</button>`);
-    if (s4.error) parts.push(`<span class="mwia-bad">the Pi's last try failed: ${esc(s4.error)}</span>`);
-    if (pi.error) parts.push(`<span class="mwia-bad">${esc(pi.error)}</span>`);
-    return `<p class="mwia-dim" style="margin:4px 0">${parts.join(" \xB7 ")}</p>`;
+    const r2 = pi.result;
+    const why = [r2 ? `Worked out on the Pi ${ago3(r2.finishedAt || r2.at)}: ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    let text = r2 ? `\u{1F967} ${ago3(r2.finishedAt || r2.at)}` : "\u2013";
+    if (s4.running) text = `\u23F3 ${s4.progress ? `${s4.progress.done}/${s4.progress.total}` : "\u2026"}`;
+    else if (s4.queued) text = `\u23F3 ${s4.startsAt ? inTime2(s4.startsAt) : "queued"}`;
+    else if (r2 && !pi.current) text += " \xB7 changed";
+    if (s4.error || pi.error) return `<span class="mwia-bad" title="${esc(s4.error || pi.error)}">\u26A0 ${esc(text)}</span>`;
+    return `<span class="mwia-dim" title="${esc(why)}">${esc(text)}</span>`;
   }
   function partyLine(picked, size) {
     if (!picked) return "";
@@ -21455,22 +21545,21 @@ ${triggerWindowReport()}`, false);
     const tankOptions = [["none", "None"], ...tanks.map((a) => [`ally:${a.name}`, `\u{1F4DA} ${a.name}`]), ...loadouts.map((l2) => [l2.id, `Your ${l2.name || "loadout"}`])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings.trialTank || "none") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
     const trialOptions = trials.map((t5) => `<option value="${esc(t5.hrid)}" ${picked?.hrid === t5.hrid ? "selected" : ""}>${esc(t5.name)}${t5.mine ? " \u2713" : ""} (${t5.roster})</option>`).join("");
     const sizes = [["auto", `As signed up (${size})`], ...[5, 10, 15, 20, 25, 30, 40].map((n8) => [String(n8), String(n8)])].map(([k, v]) => `<option value="${k}" ${String(ui.settings.trialSize || "auto") === k ? "selected" : ""}>${v}</option>`).join("");
-    const fit = cal ? `<span title="The copies are made to do what the guild's party did in ${esc(cal.name)} (${cal.participants} people) \u2013 damage \xD7${dec3(cal.damage, 2)}, damage taken \xD7${dec3(cal.taken, 2)}.">Copies fitted to ${esc(cal.name)}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s${cal.got ? ` <span class="mwia-dim">(simulated ${trialReach({ score: cal.got.score })} in ${Math.round(cal.got.seconds)} s)</span>` : ""}</span> <button class="mwia-link" data-action="trial-calibrate" ${ui.busy ? "disabled" : ""}>fit again</button>` : `<span class="mwia-dim">Copies not fitted yet: fitted to the first finished combat trial of the week.</span>`;
-    const library = alliesList();
-    const libraryHtml = library.length ? `<details style="margin:4px 0"><summary style="cursor:pointer">\u{1F4DA} ${library.length} player${library.length === 1 ? "" : "s"} in the library</summary>${library.map((a) => `<div>${esc(a.name)} <span class="mwia-dim">\xB7 ${esc(classLabel(a))}${a.combatLevel ? ` \xB7 combat ${a.combatLevel}` : ""}${a.loadout ? " \xB7 trial loadout" : ""}</span></div>`).join("")}</details>` : `<p class="mwia-dim">\u{1F4DA} Open guild members' profiles (or View Loadout in a trial's sign-ups) and they are kept as your real teammates here.</p>`;
-    let html = `<p>You as the party's healer in a guild combat trial; every change ranked by your <b>healing a second</b> into the others.</p>
-      <div class="mwia-settings">
+    const fit = cal ? `Copies fitted to ${cal.name}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s (damage \xD7${dec3(cal.damage, 2)}, taken \xD7${dec3(cal.taken, 2)}).` : "Copies not fitted yet (the week's first finished combat trial).";
+    const pi = trialHealerState();
+    let html = `<div class="mwia-settings">
         <label>Your loadout <select data-setting="trialGear">${options("trialGear")}</select></label>
         <label title="For members not in the \u{1F4DA} library: copies of you in this loadout, fitted to the last trial.">Others <select data-setting="trialMatesGear">${options("trialMatesGear")}</select></label>
         <label>Trial <select data-setting="trialHrid">${trialOptions}</select></label>
         <label>Party <select data-setting="trialSize">${sizes}</select></label>
         <label title="What if a tank joined: one more in the party.">+ Tank <select data-setting="trialTank">${tankOptions}</select></label>
-      </div>${settingsHtml3(["budget", "spending", "accuracy"])}
-      <p style="margin:4px 0">${partyLine(picked, size)}<br>${fit}</p>${libraryHtml}
-      <button class="mwia-btn" data-action="trial-analyze" ${ui.busy || !picked ? "disabled" : ""}>Analyze</button>
-      <button class="mwia-btn" data-action="trial-abilities" ${ui.busy || !picked ? "disabled" : ""} title="Only abilities, their levels and order, and their triggers \u2013 quicker">Abilities &amp; triggers only</button>`;
-    if (!picked) html += `<p class="mwia-warn">No combat trial known yet \u2013 open the game's Guild panel once.</p>`;
-    html += piTrialLine();
+      </div>${settingsHtml3(["budget", "spending"])}
+      <p style="margin:4px 0" title="${esc(fit)} \u{1F4DA} ${alliesList().length} players in the library.">${partyLine(picked, size)}</p>`;
+    if (!pi.works) return html + `<p class="mwia-dim">Worked out on your Pi \u2013 link it first (Guide tab).</p>`;
+    if (!picked) return html + `<p class="mwia-warn">No combat trial yet \u2013 open the game's Guild panel once.</p>`;
+    html += `<p style="margin:4px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <label title="Work it out again whenever your healer loadout, levels or party change."><input type="checkbox" data-setting="trialAuto" ${ui.settings.trialAuto ? "checked" : ""}> Auto</label>
+        <button class="mwia-btn" data-action="trial-pi-now" ${pi.status?.running ? "disabled" : ""}>\u25B6 Run on the Pi</button>${piTrialStatus()}</p>`;
     if (ui.upgradeResult?.role === "trial") html += upgradeResultsHtml();
     return html;
   }
@@ -21886,7 +21975,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.134.0" : "dev";
+  var VERSION4 = true ? "0.135.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22000,21 +22089,9 @@ ${triggerWindowReport()}`, false);
       case "upgrades-abilities":
         runTask(() => doUpgrades("abilities"));
         break;
-      case "trial-analyze":
-        runTask(() => doTrial("all"));
-        break;
-      case "trial-abilities":
-        runTask(() => doTrial("abilities"));
-        break;
       case "trial-pi-now":
         check(true).then(render6);
-        break;
-      case "trial-pi-show":
-        adoptTrialHealer(trialHealerState().result, true);
         render6();
-        break;
-      case "trial-calibrate":
-        runTask(() => doCalibrate(true));
         break;
       case "trigger-window": {
         const diag = triggerWindowReport();
@@ -22131,7 +22208,7 @@ ${triggerWindowReport()}`, false);
       if (value === null) return;
       ui.settings.budget = value;
       event.target.value = coinsInput(value);
-    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill") {
+    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill" || key3 === "trialAuto") {
       ui.settings[key3] = event.target.checked;
     } else if (key3 === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
       ui.settings.skillingGoldBySkill = { ...ui.settings.skillingGoldBySkill || {}, [ui.settings.skillingSkill]: Number(event.target.value) };
@@ -22165,7 +22242,7 @@ ${triggerWindowReport()}`, false);
       return;
     }
     if (key3.startsWith("trial")) {
-      if (ui.upgradeRaw?.role === "trial") ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+      if (ui.settings.trialAuto) check(false);
       render6();
       return;
     }
@@ -22285,7 +22362,7 @@ ${triggerWindowReport()}`, false);
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
-    startTrialHealerSync({ input: trialHealerInput, onResult: (result) => adoptTrialHealer(result) });
+    startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
     onTrialHealerChange(() => {
       if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "trial") render6();
     });
@@ -22829,65 +22906,6 @@ ${triggerWindowReport()}`, false);
       }
     }, TICK_MS);
   }
-
-  // src/market-filter.js
-  var MARKET_ROLES = ["melee", "ranged", "magic", "tank", "skilling"];
-  var COMBAT3 = ["melee", "ranged", "magic", "tank"];
-  var STYLE_OF_SKILL = { magic: "magic", ranged: "ranged", attack: "melee", melee: "melee" };
-  var ALL_COMBAT = /* @__PURE__ */ new Set(["stamina", "intelligence", "total_level"]);
-  var NONCOMBAT = /* @__PURE__ */ new Set(["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"]);
-  function itemNeeds(detail) {
-    const list = detail?.equipmentDetail?.levelRequirements || detail?.abilityBookDetail?.levelRequirements || null;
-    const needs = (list || []).filter((r2) => r2 && Number(r2.level) > 0).map((r2) => ({ skillHrid: r2.skillHrid, level: Number(r2.level) }));
-    return needs.length ? needs : null;
-  }
-  var emptyMarketFilter = () => ({ role: "", min: null, max: null, wearable: false });
-  var positive = (stats) => Object.entries(stats || {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k]) => k);
-  function itemRoles(detail) {
-    const e2 = detail?.equipmentDetail;
-    const book = detail?.abilityBookDetail;
-    if (!e2?.type && !book) return null;
-    const needs = (e2?.levelRequirements || book?.levelRequirements || []).map((r2) => String(r2?.skillHrid || "").split("/").pop()).filter(Boolean);
-    const roles = /* @__PURE__ */ new Set();
-    const type = String(e2?.type || "").split("/").pop();
-    const threat = (e2?.combatStats?.threat || 0) > 0;
-    if (needs.length) {
-      for (const s4 of needs) if (STYLE_OF_SKILL[s4]) roles.add(STYLE_OF_SKILL[s4]);
-      if (!roles.size) {
-        for (const s4 of needs) {
-          if (NONCOMBAT.has(s4)) roles.add("skilling");
-          else if (ALL_COMBAT.has(s4) || s4 === "defense" && type === "charm") COMBAT3.forEach((r2) => roles.add(r2));
-          else if (s4 === "defense") {
-            roles.add("tank");
-            if (!threat) roles.add("melee");
-          }
-        }
-        if (needs.includes("total_level")) roles.add("skilling");
-      }
-      return roles;
-    }
-    const combat = positive(e2?.combatStats);
-    const skilling = positive(e2?.noncombatStats);
-    if (combat.some((k) => /^magic/.test(k))) roles.add("magic");
-    if (combat.some((k) => /^ranged(Accuracy|Damage)$/.test(k))) roles.add("ranged");
-    if (combat.some((k) => /^(stab|slash|smash)(Accuracy|Damage)$/.test(k))) roles.add("melee");
-    if (threat) roles.add("tank");
-    if (combat.length && !roles.size) COMBAT3.forEach((r2) => roles.add(r2));
-    if (skilling.length) roles.add("skilling");
-    if (!roles.size) [...COMBAT3, "skilling"].forEach((r2) => roles.add(r2));
-    return roles;
-  }
-  function marketShows(detail, filter, needs, levels3) {
-    const roles = itemRoles(detail);
-    if (!roles) return true;
-    if (filter?.role && !roles.has(filter.role)) return false;
-    const top = needs?.length ? Math.max(...needs.map((r2) => r2.level)) : 0;
-    if (filter?.min && top && top < filter.min) return false;
-    if (filter?.max && top > filter.max) return false;
-    if (filter?.wearable && needs && levels3 && !needs.every((r2) => (levels3[r2.skillHrid] ?? 0) >= r2.level)) return false;
-    return true;
-  }
-  var filterActive = (f) => !!(f && (f.role || f.min || f.max || f.wearable));
 
   // src/item-level.js
   var TILE4 = '[class*="Item_itemContainer"] [class*="Item_item__"]';

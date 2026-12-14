@@ -65,7 +65,7 @@ const combatMember = (id) => ({ characterID: id, status: "joined", signedUpComba
 new WebSocketServer({ server }).on("connection", (socket) => {
     gameSocket = socket;
     socket.send(JSON.stringify(fixtureCharacter()));
-    socket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: "{}" }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
+    socket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: JSON.stringify({ combat: { status: "completed", parties: { "/guild_combat/swarm": { highestTier: 0, nextTierProgress: 0.02, budgetRemainingMs: 3600000 - 30000, done: true } } } }) }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
     socket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 1: combatMember(1), 2: combatMember(2) }, guildSharableCharacterMap: { 1: { name: "TestMage" }, 2: { name: "B" } }, guildTrialSignupLevelMap: {} }));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -98,21 +98,29 @@ try {
     check("the Pi works it out with the real runner", done, piLog.join(" | "));
     await page.click(".mwia-launcher");
     await page.click('[data-tab="trial"]');
-    const shown = await page.waitForFunction(() => /Worked out on the Pi/.test(document.querySelector(".mwia-body")?.innerText || "") && /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 60000 }).then(() => true, () => false);
+    const shown = await page.waitForFunction(() => /🥧/.test(document.querySelector(".mwia-body")?.innerText || "") && /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 60000 }).then(() => true, () => false);
     const text = await body(page);
     check("the tab shows the Pi's analysis without Analyze", shown, text.slice(0, 900));
-    check("…and says it is again when the setup changes", /again when your healer loadout, levels or party change/.test(text), text.slice(text.indexOf("🥧"), text.indexOf("🥧") + 200));
+    check("…short: Auto, ▶ Run on the Pi and when (no local Analyze)", /Auto/.test(text) && /▶ Run on the Pi/.test(text) && /🥧 just now/.test(text) && !(await page.$('[data-action="trial-analyze"]')), text.slice(0, 900));
+    const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
+    check("the copies fitted to the week's finished trial on their own (shared through the Pi)", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0, JSON.stringify(fit));
+    check("…and sent with the fit", (posts[posts.length - 1]?.input?.zone?.mates?.[0]?.extraBuffs || []).length > 0, JSON.stringify(posts[posts.length - 1]?.input?.zone?.mates?.[0]?.extraBuffs));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, "trial-healer-pi.png") });
     // A level up: the input changes and is sent again (asked now here, to skip the 5-minute spacing).
     gameSocket.send(JSON.stringify({ type: "skills_updated", endCharacterSkills: [{ skillHrid: "/skills/magic", level: 60, experience: 999999 }] }));
     await new Promise((r) => setTimeout(r, 500));
+    await page.waitForSelector('[data-action="trial-pi-now"]:not([disabled])', { timeout: 60000 });
     await page.click('[data-action="trial-pi-now"]');
     const again = await new Promise((resolve) => {
         const t0 = Date.now();
         const tick = () => (posts.length >= 2 ? resolve(posts[posts.length - 1]) : Date.now() - t0 > 20000 ? resolve(null) : setTimeout(tick, 200));
         tick();
     });
-    check("a changed level goes to the Pi with a new signature", !!again && again.sig !== sent.sig && again.now === true, again ? `${sent.sig} → ${again.sig}` : "not sent");
+    check("▶ sends a changed level to the Pi with a new signature", !!again && again.sig !== sent.sig && again.now === true, again ? `${sent.sig} → ${again.sig}` : "not sent");
+    // Auto off: kept (synced), and a change isn't sent on its own.
+    await page.click('[data-setting="trialAuto"]');
+    const autoOff = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings") || "{}").trialAuto);
+    check("Auto can be turned off (kept with the settings)", autoOff === false, String(autoOff));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

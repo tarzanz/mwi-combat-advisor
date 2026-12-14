@@ -89,7 +89,7 @@ import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
-const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none" };
+const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true };
 
 const SKILL_NAMES = {
     stamina: "Stamina",
@@ -613,8 +613,6 @@ async function doUpgrades(scope = "all") {
     const run = runSettings();
     const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage", keepOld: true };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings, progress("Testing upgrades"), progress("Re-running uncertain suggestions"));
-    ui.upgradeFromPi = null;
-    ui.upgradeAt = Date.now();
     rerateUpgrades();
     if (hasPlan(ui.plan)) {
         ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings, progress("Checking the shopping list"));
@@ -1275,12 +1273,16 @@ async function doCalibrate(force = false) {
     }
 }
 
-async function doTrial(scope = "all") {
-    await ensureReady();
+
+// 🩹 on the Pi: what its analysis starts from (trial-healer-sync.js sends it when it changed), or null.
+async function trialHealerInput() {
+    const data = getClientData() || (await loadClientData(ui.win).catch(() => null));
+    if (!data || !state.character) return null;
     const { picked, size } = trialChoice();
-    if (!picked) throw new Error("No combat trial found – open the game's Guild panel once.");
+    if (!picked) return null;
+    // The copies fitted to the week's finished trial (a few quick runs here) when there is a new one.
     let cal = readCalibration();
-    if (guildCombatTrials().some((t) => t.result && (!cal || t.hrid !== cal.trialHrid || Math.abs(t.result.seconds - cal.target.seconds) >= 0.5))) {
+    if (!ui.busy && guildCombatTrials().some((t) => t.result && (!cal || t.hrid !== cal.trialHrid || Math.abs(t.result.seconds - cal.target.seconds) >= 0.5))) {
         try {
             cal = await doCalibrate(false);
         } catch {
@@ -1290,25 +1292,6 @@ async function doTrial(scope = "all") {
     const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
     await ensureAllies([...(picked.members || []).map((m) => m.name), tankName]);
     const party = trialParty(picked, size, cal);
-    const run = runSettings();
-    const settings = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
-    ui.upgradeRaw = await analyzeUpgrades(ui.pool, party.you, party.zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
-    ui.upgradeFromPi = null;
-    ui.upgradeAt = Date.now();
-    ui.upgradeRaw.party = { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank };
-    rerateUpgrades();
-    if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, party.you, ui.plan, party.zone, settings, progress("Checking the shopping list"));
-}
-
-// 🩹 on the Pi: what its analysis starts from (trial-healer-sync.js sends it when it changed), or null.
-async function trialHealerInput() {
-    const data = getClientData() || (await loadClientData(ui.win).catch(() => null));
-    if (!data || !state.character) return null;
-    const { picked, size } = trialChoice();
-    if (!picked) return null;
-    const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
-    await ensureAllies([...(picked.members || []).map((m) => m.name), tankName]);
-    const party = trialParty(picked, size, readCalibration());
     const run = runSettings();
     const you = { ...party.you, inventory: (party.you.inventory || []).filter((i) => data.itemDetailMap[i.hrid]?.equipmentDetail) };
     return {
@@ -1321,34 +1304,26 @@ async function trialHealerInput() {
     };
 }
 
-// The Pi's analysis in the tab, unless one worked out here is newer (or another analysis is shown).
-function adoptTrialHealer(result, force = false) {
+// The Pi's analysis in the tab (unless another analysis – Upgrades' – is shown there).
+function adoptTrialHealer(result) {
     if (!result?.raw || ui.busy) return;
-    const mine = ui.upgradeRaw;
-    if (mine && mine.role !== "trial") return;
-    if (!force && mine && !ui.upgradeFromPi && (ui.upgradeAt || 0) > (result.finishedAt || result.at)) return;
+    if (ui.upgradeRaw && ui.upgradeRaw.role !== "trial") return;
     ui.upgradeRaw = result.raw;
-    ui.upgradeFromPi = { at: result.finishedAt || result.at, repeats: result.repeats, seeds: result.seeds };
     rerateUpgrades();
 }
 
-function piTrialLine() {
+// "🥧 12 min ago" / "⏳ 1200/2300" – the rest on a hold (title).
+function piTrialStatus() {
     const pi = trialHealerState();
-    if (!pi.works) return "";
     const s = pi.status || {};
-    const parts = [];
-    if (ui.upgradeFromPi && ui.upgradeRaw?.role === "trial") parts.push(`🥧 Worked out on the Pi ${ago(ui.upgradeFromPi.at)} (${ui.upgradeFromPi.repeats} attempts a run)`);
-    else if (pi.result) parts.push(`🥧 The Pi has an analysis from ${ago(pi.result.finishedAt || pi.result.at)} <button class="mwia-link" data-action="trial-pi-show">show</button>`);
-    if (s.running) parts.push(`⏳ working it out${s.progress ? ` – ${s.progress.done}/${s.progress.total}` : ""}…`);
-    else if (s.queued) parts.push(s.startsAt ? `⏳ again ${inTime(s.startsAt)} (your setup changed)` : "⏳ waiting for the Pi's other jobs");
-    else if (pi.result && !pi.current && pi.levelsOnly) parts.push("your levels rose since – the Pi takes them within 6 h");
-    else if (pi.result && !pi.current) parts.push("your setup changed – the Pi takes it in a few minutes");
-    else if (pi.result) parts.push("again when your healer loadout, levels or party change");
-    else parts.push("the Pi works it out a few minutes after the page has the trial");
-    if (!s.running) parts.push(`<button class="mwia-link" data-action="trial-pi-now">▶ on the Pi now</button>`);
-    if (s.error) parts.push(`<span class="mwia-bad">the Pi's last try failed: ${esc(s.error)}</span>`);
-    if (pi.error) parts.push(`<span class="mwia-bad">${esc(pi.error)}</span>`);
-    return `<p class="mwia-dim" style="margin:4px 0">${parts.join(" · ")}</p>`;
+    const r = pi.result;
+    const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    let text = r ? `🥧 ${ago(r.finishedAt || r.at)}` : "–";
+    if (s.running) text = `⏳ ${s.progress ? `${s.progress.done}/${s.progress.total}` : "…"}`;
+    else if (s.queued) text = `⏳ ${s.startsAt ? inTime(s.startsAt) : "queued"}`;
+    else if (r && !pi.current) text += " · changed";
+    if (s.error || pi.error) return `<span class="mwia-bad" title="${esc(s.error || pi.error)}">⚠ ${esc(text)}</span>`;
+    return `<span class="mwia-dim" title="${esc(why)}">${esc(text)}</span>`;
 }
 
 // "7 from 📚 (3 magic, 2 ranged · tank, …), 12 copies of Magic"
@@ -1375,26 +1350,21 @@ function renderTrialHealer() {
     const tankOptions = [["none", "None"], ...tanks.map((a) => [`ally:${a.name}`, `📚 ${a.name}`]), ...loadouts.map((l) => [l.id, `Your ${l.name || "loadout"}`])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings.trialTank || "none") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
     const trialOptions = trials.map((t) => `<option value="${esc(t.hrid)}" ${picked?.hrid === t.hrid ? "selected" : ""}>${esc(t.name)}${t.mine ? " ✓" : ""} (${t.roster})</option>`).join("");
     const sizes = [["auto", `As signed up (${size})`], ...[5, 10, 15, 20, 25, 30, 40].map((n) => [String(n), String(n)])].map(([k, v]) => `<option value="${k}" ${String(ui.settings.trialSize || "auto") === k ? "selected" : ""}>${v}</option>`).join("");
-    const fit = cal
-        ? `<span title="The copies are made to do what the guild's party did in ${esc(cal.name)} (${cal.participants} people) – damage ×${dec(cal.damage, 2)}, damage taken ×${dec(cal.taken, 2)}.">Copies fitted to ${esc(cal.name)}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s${cal.got ? ` <span class="mwia-dim">(simulated ${trialReach({ score: cal.got.score })} in ${Math.round(cal.got.seconds)} s)</span>` : ""}</span> <button class="mwia-link" data-action="trial-calibrate" ${ui.busy ? "disabled" : ""}>fit again</button>`
-        : `<span class="mwia-dim">Copies not fitted yet: fitted to the first finished combat trial of the week.</span>`;
-    const library = alliesList();
-    const libraryHtml = library.length
-        ? `<details style="margin:4px 0"><summary style="cursor:pointer">📚 ${library.length} player${library.length === 1 ? "" : "s"} in the library</summary>${library.map((a) => `<div>${esc(a.name)} <span class="mwia-dim">· ${esc(classLabel(a))}${a.combatLevel ? ` · combat ${a.combatLevel}` : ""}${a.loadout ? " · trial loadout" : ""}</span></div>`).join("")}</details>`
-        : `<p class="mwia-dim">📚 Open guild members' profiles (or View Loadout in a trial's sign-ups) and they are kept as your real teammates here.</p>`;
-    let html = `<p>You as the party's healer in a guild combat trial; every change ranked by your <b>healing a second</b> into the others.</p>
-      <div class="mwia-settings">
+    const fit = cal ? `Copies fitted to ${cal.name}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s (damage ×${dec(cal.damage, 2)}, taken ×${dec(cal.taken, 2)}).` : "Copies not fitted yet (the week's first finished combat trial).";
+    const pi = trialHealerState();
+    let html = `<div class="mwia-settings">
         <label>Your loadout <select data-setting="trialGear">${options("trialGear")}</select></label>
         <label title="For members not in the 📚 library: copies of you in this loadout, fitted to the last trial.">Others <select data-setting="trialMatesGear">${options("trialMatesGear")}</select></label>
         <label>Trial <select data-setting="trialHrid">${trialOptions}</select></label>
         <label>Party <select data-setting="trialSize">${sizes}</select></label>
         <label title="What if a tank joined: one more in the party.">+ Tank <select data-setting="trialTank">${tankOptions}</select></label>
-      </div>${settingsHtml(["budget", "spending", "accuracy"])}
-      <p style="margin:4px 0">${partyLine(picked, size)}<br>${fit}</p>${libraryHtml}
-      <button class="mwia-btn" data-action="trial-analyze" ${ui.busy || !picked ? "disabled" : ""}>Analyze</button>
-      <button class="mwia-btn" data-action="trial-abilities" ${ui.busy || !picked ? "disabled" : ""} title="Only abilities, their levels and order, and their triggers – quicker">Abilities &amp; triggers only</button>`;
-    if (!picked) html += `<p class="mwia-warn">No combat trial known yet – open the game's Guild panel once.</p>`;
-    html += piTrialLine();
+      </div>${settingsHtml(["budget", "spending"])}
+      <p style="margin:4px 0" title="${esc(fit)} 📚 ${alliesList().length} players in the library.">${partyLine(picked, size)}</p>`;
+    if (!pi.works) return html + `<p class="mwia-dim">Worked out on your Pi – link it first (Guide tab).</p>`;
+    if (!picked) return html + `<p class="mwia-warn">No combat trial yet – open the game's Guild panel once.</p>`;
+    html += `<p style="margin:4px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <label title="Work it out again whenever your healer loadout, levels or party change."><input type="checkbox" data-setting="trialAuto" ${ui.settings.trialAuto ? "checked" : ""}> Auto</label>
+        <button class="mwia-btn" data-action="trial-pi-now" ${pi.status?.running ? "disabled" : ""}>▶ Run on the Pi</button>${piTrialStatus()}</p>`;
     if (ui.upgradeResult?.role === "trial") html += upgradeResultsHtml();
     return html;
 }
@@ -2009,21 +1979,9 @@ function act(target) {
         case "upgrades-abilities":
             runTask(() => doUpgrades("abilities"));
             break;
-        case "trial-analyze":
-            runTask(() => doTrial("all"));
-            break;
-        case "trial-abilities":
-            runTask(() => doTrial("abilities"));
-            break;
         case "trial-pi-now":
             checkTrialHealer(true).then(render);
-            break;
-        case "trial-pi-show":
-            adoptTrialHealer(trialHealerState().result, true);
             render();
-            break;
-        case "trial-calibrate":
-            runTask(() => doCalibrate(true));
             break;
         case "trigger-window": {
             const diag = triggerWindowReport();
@@ -2141,7 +2099,7 @@ function onChange(event) {
         if (value === null) return;
         ui.settings.budget = value;
         event.target.value = coinsInput(value);
-    } else if (key === "countLevels" || key === "cplanCharms" || key === "skillingFocusPerSkill") {
+    } else if (key === "countLevels" || key === "cplanCharms" || key === "skillingFocusPerSkill" || key === "trialAuto") {
         ui.settings[key] = event.target.checked;
     } else if (key === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
         // Focus per skill: the slider sets the shown skill's own focus.
@@ -2177,8 +2135,9 @@ function onChange(event) {
         return;
     }
     // Another style or loadout means other gear and other zones: the old results no longer apply.
+    // The Pi's analysis stays shown (marked changed) until it has worked the new setup out.
     if (key.startsWith("trial")) {
-        if (ui.upgradeRaw?.role === "trial") ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+        if (ui.settings.trialAuto) checkTrialHealer(false);
         render();
         return;
     }
@@ -2305,7 +2264,7 @@ export function mountUI(win, workerSource) {
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
-    startTrialHealerSync({ input: trialHealerInput, onResult: (result) => adoptTrialHealer(result) });
+    startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
     onTrialHealerChange(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "trial") render();
     });

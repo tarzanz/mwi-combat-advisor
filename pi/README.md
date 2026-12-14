@@ -265,7 +265,7 @@ as each part is done) and how the run stands (`running` with `progress`, `queued
 
 The page builds what the Trial healer's analysis starts from – you in the healer loadout, the party
 (the 📚 library's players, fitted copies for the rest), the week's combat trial, the budget – every
-couple of minutes and `POST /trial-healer` sends `{ character: { id }, input, sig, version, now }`
+couple of minutes and, with **Auto** on (▶ Run on the Pi sends it at once), `POST /trial-healer` sends `{ character: { id }, input, sig, version, now }`
 (at most 3 MB; ~200 kB for 21) when it changed: the loadout, the party or the trial at most every
 5 minutes, your levels alone at most every 6 hours (a run is long). A new `sig` is run once it has
 been still for 2 minutes (at once with `now`); the same input is never run twice.
@@ -273,7 +273,7 @@ been still for 2 minutes (at once with `now`); the same input is never run twice
 "trial" – each run the mean of 8 attempts and at least 6 runs of yours (the browser: 4 and 4) – in
 a process of its own (nice 19, 384 MB heap, `MWIA_TRIAL_HEALER_WORKERS` threads, default 2), never
 beside the other heavy jobs, with the same memory guard as the combat plan. About an hour for a
-party of 21. `GET /trial-healer?character=<id>&since=<at>` reads how it stands and the result (left
+party of 21 before v0.135.0 left out gear and abilities of another style and dominated gear (~300 changes instead of ~900). `GET /trial-healer?character=<id>&since=<at>` reads how it stands and the result (left
 out when it is no newer than `since`); the page keeps it in memory only.
 
     data/trial-healer/<character>/input.json     { input, sig, at, version }

@@ -48,7 +48,8 @@ function hash(text) {
 export const setupSig = (input) => inputSig({ ...input, you: { ...input.you, levels: null } });
 export const inputSig = (input) => hash(JSON.stringify({ ...input, who: null, you: { ...input.you, inventory: (input.you?.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } }));
 
-// deps: input() -> Promise<input | null> (null: no trial or not ready); onResult(result) when a newer one came.
+// deps: input() -> Promise<input | null> (null: no trial or not ready); auto() -> whether a change is sent on
+// its own (else only ▶); onResult(result) when a newer one came.
 export function startTrialHealerSync(deps) {
     h.deps = deps;
     onPiSync(() => check(false));
@@ -69,7 +70,8 @@ export function check(now) {
             h.setup = setupSig(input);
             const last = sentLog()[characterId()] || {};
             const wait = h.setup !== last.setup ? MIN_SEND_MS : LEVELS_EVERY_MS;
-            if (now || (h.sig !== last.sig && Date.now() - (last.at || 0) >= wait)) await send(input, now);
+            const auto = h.deps.auto ? h.deps.auto() : true;
+            if (now || (auto && h.sig !== last.sig && Date.now() - (last.at || 0) >= wait)) await send(input, now);
             await read();
         } catch (error) {
             h.error = String(error?.message || error);

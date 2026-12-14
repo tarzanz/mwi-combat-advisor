@@ -1,5 +1,6 @@
 // The actual advice: which zone to fight in and which purchases help most.
 
+import { itemRoles } from "./market-filter.js";
 import { askPrice, combatZones, expectedLootPerKill, getClientData, marketBids, marketEntry, marketListings, sellValue } from "./game-data.js";
 import { confidenceGreater, confidenceOneRun } from "./stats.js";
 import { COMBAT_SKILLS, GEAR_TYPES, battleAbilityOrder, cloneProfile, equip, meetsRequirements, sameKind, slotCounts, styleOfItem, toDTO, weaponOf, weaponStyle } from "./profile.js";
@@ -337,6 +338,7 @@ export function gearCandidates(profile, settings) {
     const { budget, starter = null, enhanceCost = null } = settings;
     const data = getClientData();
     const style = weaponStyle(profile, data);
+    const supportOnly = isHealer(settings) || isTrial(settings);
     const candidates = [];
     for (const item of Object.values(data.itemDetailMap)) {
         const detail = item.equipmentDetail;
@@ -344,6 +346,9 @@ export function gearCandidates(profile, settings) {
         const type = detail.type?.split("/").pop();
         if (!GEAR_TYPES.includes(type)) continue;
         if (!meetsRequirements(profile, detail.levelRequirements)) continue;
+        // A healer (and a trial's healer) tries only gear for the style it fights in – the robes, staves
+        // and tomes of a mage healer, not plate or ranged leather (the roles of the market's filter).
+        if (supportOnly && !itemRoles(item)?.has(style)) continue;
         const stats = detail.combatStats || {};
         const weapon = type === "main_hand" || type === "two_hand";
         if (weapon) {
@@ -404,7 +409,76 @@ export function gearCandidates(profile, settings) {
             }
         }
     }
-    return candidates;
+    return withoutDominated(candidates, profile, style, data);
+}
+
+// An ability that does damage only in another style than yours (its effects' combat styles).
+export function offStyleAbility(hrid, style, data) {
+    const styles = (data.abilityDetailMap?.[hrid]?.abilityEffects || []).map((e) => e.combatStyleHrid).filter(Boolean);
+    if (!styles.length) return false;
+    const own = STYLE_HRIDS[style] || [];
+    return !styles.some((h) => own.includes(h));
+}
+const STYLE_HRIDS = { melee: ["/combat_styles/stab", "/combat_styles/slash", "/combat_styles/smash"], ranged: ["/combat_styles/ranged"], magic: ["/combat_styles/magic"] };
+
+// ---------- gear that can't help: left out before simulating ----------
+//
+// A piece is left out when what you wear in that slot – free – is at least as good in every stat
+// your style uses: no more cost, nothing it adds. (A trial healer's analysis tried ~700 pieces – the
+// cheese boots and wooden staves of a set far below yours – and took the Pi an hour.)
+// Stats of another style don't count; threat, damage type and the like must be the same (less
+// threat isn't worse for everyone); a weapon's attack interval is better lower.
+const SAME_STATS = new Set(["threat", "damageType", "combatStyleHrids", "primaryTraining", "focusTraining"]);
+const LOWER_IS_BETTER = new Set(["attackInterval"]);
+
+export function gearStats(gear, data) {
+    const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
+    const multiplier = (data.enhancementLevelTotalBonusMultiplierTable || [])[gear.enhancementLevel || 0] || 0;
+    const out = {};
+    for (const [key, value] of Object.entries(detail?.combatStats || {})) {
+        out[key] = typeof value === "number" ? value + multiplier * (detail.combatEnhancementBonuses?.[key] || 0) : value;
+    }
+    return out;
+}
+
+// Whether stats a are at least as good as b in everything that counts.
+export function atLeastAsGood(a, b, offStyle) {
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (offStyle.has(key)) continue;
+        const x = a[key];
+        const y = b[key];
+        if (SAME_STATS.has(key) || (typeof x !== "number" && x !== undefined) || (typeof y !== "number" && y !== undefined)) {
+            if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null) && !(isEmpty(x) && isEmpty(y))) return false;
+            continue;
+        }
+        const nx = x || 0;
+        const ny = y || 0;
+        if (LOWER_IS_BETTER.has(key) ? nx > ny : nx < ny) return false;
+    }
+    return true;
+}
+const isEmpty = (v) => v === undefined || v === null || v === 0 || (Array.isArray(v) && !v.length);
+
+// …and when another piece for the slot costs no more and is at least as good (an enhanced cheese
+// boot against a plain azure one); of two alike, the first is kept.
+function withoutDominated(candidates, profile, style, data) {
+    const offStyle = offStyleStats(style);
+    const stats = new Map();
+    const statsOf = (g) => {
+        const key = `${g.hrid}+${g.enhancementLevel || 0}`;
+        if (!stats.has(key)) stats.set(key, gearStats(g, data));
+        return stats.get(key);
+    };
+    const open = (c) => c.slot === "pouch" || !!c.extraFood || c.slot === "two_hand";
+    const bySlot = new Map();
+    for (const c of candidates) if (!open(c)) bySlot.set(c.slot, [...(bySlot.get(c.slot) || []), c]);
+    return candidates.filter((c) => {
+        if (open(c)) return true;
+        const mine = statsOf(c);
+        const worn = profile.equipment[c.slot];
+        if (worn && atLeastAsGood(statsOf(worn), mine, offStyle)) return false;
+        return !(bySlot.get(c.slot) || []).some((o, i, list) => o !== c && o.cost <= c.cost && atLeastAsGood(statsOf(o), mine, offStyle) && !(o.cost === c.cost && atLeastAsGood(mine, statsOf(o), offStyle) && list.indexOf(c) < i));
+    });
 }
 
 // The copies of an item worth testing, each +level at its cheapest: the best
@@ -803,7 +877,11 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
     // The combat plan (combat-plan.js) leaves some out: settings.keep(candidate) -> false drops one
     // (charms, another melee style), noSkillLevels the "more levels" rows, noTriggers the trigger changes.
     // In a guild trial food and drinks are replaced by regen: none to try.
-    const keep = isTrial(settings) ? (c) => !["food", "drinks"].includes(c.kind) && (settings.keep || (() => true))(c) : settings.keep || (() => true);
+    const keepBase = isTrial(settings) ? (c) => !["food", "drinks"].includes(c.kind) && (settings.keep || (() => true))(c) : settings.keep || (() => true);
+    // A healer tries no damage ability of another style (a mage's Cleave or Rain of Arrows hits with
+    // stats it doesn't have); heals, buffs and auras stay.
+    const style = isHealer(settings) || isTrial(settings) ? weaponStyle(profile, getClientData()) : null;
+    const keep = style ? (c) => keepBase(c) && !(c.kind === "ability" && offStyleAbility(c.hrid, style, getClientData())) : keepBase;
     const candidates = [
         ...(all ? gearCandidates(profile, settings) : []),
         ...abilityCandidates(profile, budget),

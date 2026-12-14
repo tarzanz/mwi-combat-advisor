@@ -2364,6 +2364,52 @@ var init_skilling = __esm({
   }
 });
 
+// src/market-filter.js
+function itemRoles(detail) {
+  const e = detail?.equipmentDetail;
+  const book = detail?.abilityBookDetail;
+  if (!e?.type && !book) return null;
+  const needs = (e?.levelRequirements || book?.levelRequirements || []).map((r) => String(r?.skillHrid || "").split("/").pop()).filter(Boolean);
+  const roles = /* @__PURE__ */ new Set();
+  const type = String(e?.type || "").split("/").pop();
+  const threat = (e?.combatStats?.threat || 0) > 0;
+  if (needs.length) {
+    for (const s of needs) if (STYLE_OF_SKILL[s]) roles.add(STYLE_OF_SKILL[s]);
+    if (!roles.size) {
+      for (const s of needs) {
+        if (NONCOMBAT.has(s)) roles.add("skilling");
+        else if (ALL_COMBAT.has(s) || s === "defense" && type === "charm") COMBAT.forEach((r) => roles.add(r));
+        else if (s === "defense") {
+          roles.add("tank");
+          if (!threat) roles.add("melee");
+        }
+      }
+      if (needs.includes("total_level")) roles.add("skilling");
+    }
+    return roles;
+  }
+  const combat = positive(e?.combatStats);
+  const skilling = positive(e?.noncombatStats);
+  if (combat.some((k) => /^magic/.test(k))) roles.add("magic");
+  if (combat.some((k) => /^ranged(Accuracy|Damage)$/.test(k))) roles.add("ranged");
+  if (combat.some((k) => /^(stab|slash|smash)(Accuracy|Damage)$/.test(k))) roles.add("melee");
+  if (threat) roles.add("tank");
+  if (combat.length && !roles.size) COMBAT.forEach((r) => roles.add(r));
+  if (skilling.length) roles.add("skilling");
+  if (!roles.size) [...COMBAT, "skilling"].forEach((r) => roles.add(r));
+  return roles;
+}
+var COMBAT, STYLE_OF_SKILL, ALL_COMBAT, NONCOMBAT, positive;
+var init_market_filter = __esm({
+  "src/market-filter.js"() {
+    COMBAT = ["melee", "ranged", "magic", "tank"];
+    STYLE_OF_SKILL = { magic: "magic", ranged: "ranged", attack: "melee", melee: "melee" };
+    ALL_COMBAT = /* @__PURE__ */ new Set(["stamina", "intelligence", "total_level"]);
+    NONCOMBAT = /* @__PURE__ */ new Set(["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"]);
+    positive = (stats) => Object.entries(stats || {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k]) => k);
+  }
+});
+
 // src/stats.js
 var init_stats = __esm({
   "src/stats.js"() {
@@ -2532,7 +2578,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.134.0" : "dev";
+    VERSION = true ? "0.135.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2757,6 +2803,7 @@ function gearCandidates(profile, settings) {
   const { budget, starter = null, enhanceCost = null } = settings;
   const data = getClientData();
   const style = weaponStyle(profile, data);
+  const supportOnly = isHealer(settings) || isTrial(settings);
   const candidates = [];
   for (const item of Object.values(data.itemDetailMap)) {
     const detail = item.equipmentDetail;
@@ -2764,6 +2811,7 @@ function gearCandidates(profile, settings) {
     const type = detail.type?.split("/").pop();
     if (!GEAR_TYPES.includes(type)) continue;
     if (!meetsRequirements(profile, detail.levelRequirements)) continue;
+    if (supportOnly && !itemRoles(item)?.has(style)) continue;
     const stats = detail.combatStats || {};
     const weapon = type === "main_hand" || type === "two_hand";
     if (weapon) {
@@ -2815,7 +2863,50 @@ function gearCandidates(profile, settings) {
       }
     }
   }
-  return candidates;
+  return withoutDominated(candidates, profile, style, data);
+}
+function gearStats(gear, data) {
+  const detail = data.itemDetailMap[gear.hrid]?.equipmentDetail;
+  const multiplier = (data.enhancementLevelTotalBonusMultiplierTable || [])[gear.enhancementLevel || 0] || 0;
+  const out = {};
+  for (const [key, value] of Object.entries(detail?.combatStats || {})) {
+    out[key] = typeof value === "number" ? value + multiplier * (detail.combatEnhancementBonuses?.[key] || 0) : value;
+  }
+  return out;
+}
+function atLeastAsGood(a, b, offStyle) {
+  for (const key of /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (offStyle.has(key)) continue;
+    const x = a[key];
+    const y = b[key];
+    if (SAME_STATS.has(key) || typeof x !== "number" && x !== void 0 || typeof y !== "number" && y !== void 0) {
+      if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null) && !(isEmpty(x) && isEmpty(y))) return false;
+      continue;
+    }
+    const nx = x || 0;
+    const ny = y || 0;
+    if (LOWER_IS_BETTER.has(key) ? nx > ny : nx < ny) return false;
+  }
+  return true;
+}
+function withoutDominated(candidates, profile, style, data) {
+  const offStyle = offStyleStats(style);
+  const stats = /* @__PURE__ */ new Map();
+  const statsOf = (g) => {
+    const key = `${g.hrid}+${g.enhancementLevel || 0}`;
+    if (!stats.has(key)) stats.set(key, gearStats(g, data));
+    return stats.get(key);
+  };
+  const open2 = (c) => c.slot === "pouch" || !!c.extraFood || c.slot === "two_hand";
+  const bySlot = /* @__PURE__ */ new Map();
+  for (const c of candidates) if (!open2(c)) bySlot.set(c.slot, [...bySlot.get(c.slot) || [], c]);
+  return candidates.filter((c) => {
+    if (open2(c)) return true;
+    const mine = statsOf(c);
+    const worn = profile.equipment[c.slot];
+    if (worn && atLeastAsGood(statsOf(worn), mine, offStyle)) return false;
+    return !(bySlot.get(c.slot) || []).some((o, i, list) => o !== c && o.cost <= c.cost && atLeastAsGood(statsOf(o), mine, offStyle) && !(o.cost === c.cost && atLeastAsGood(mine, statsOf(o), offStyle) && list.indexOf(c) < i));
+  });
 }
 function gearOptions(profile, hrid, budget, { worn = null, enhanceCost = null, resale = 0 } = {}) {
   const owned = profile.inventory.filter((i) => i.hrid === hrid).sort((a, b) => b.enhancementLevel - a.enhancementLevel)[0];
@@ -2986,9 +3077,10 @@ function permutations(list) {
   if (list.length <= 1) return [list];
   return list.flatMap((item, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [item, ...rest]));
 }
-var STYLE_STATS, PHYSICAL_STATS, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, MAX_LEVELS, LEVEL_STEPS;
+var STYLE_STATS, PHYSICAL_STATS, isHealer, isTrial, ENEMY_RESPAWN_SECONDS, MAX_ENCOUNTERS_PER_HOUR, SAME_STATS, LOWER_IS_BETTER, isEmpty, MAX_LEVELS, LEVEL_STEPS;
 var init_analysis = __esm({
   "src/analysis.js"() {
+    init_market_filter();
     init_game_data();
     init_stats();
     init_profile();
@@ -3003,8 +3095,13 @@ var init_analysis = __esm({
       magic: ["magicAccuracy", "magicDamage", "magicExperience"]
     };
     PHYSICAL_STATS = ["physicalAmplify", "armorPenetration"];
+    isHealer = (settings) => settings?.role === "healer";
+    isTrial = (settings) => settings?.role === "trial";
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
+    SAME_STATS = /* @__PURE__ */ new Set(["threat", "damageType", "combatStyleHrids", "primaryTraining", "focusTraining"]);
+    LOWER_IS_BETTER = /* @__PURE__ */ new Set(["attackInterval"]);
+    isEmpty = (v) => v === void 0 || v === null || v === 0 || Array.isArray(v) && !v.length;
     MAX_LEVELS = 5;
     LEVEL_STEPS = [1, 2, 3, 5, 10, 20];
   }

@@ -532,16 +532,8 @@ try {
     await page.click('[data-tab="trial"]');
     await page.waitForFunction(() => /Trial Swarm/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 10000 });
     check("trial healer: the party – you, A from the 📚 library, the rest copies", /Party 3: you, 1 from 📚 \(1 magic\), 1 copies of/.test(await page.$eval(".mwia-body", (n) => n.innerText)), (await page.$eval(".mwia-body", (n) => n.innerText)).slice(0, 700));
-    await page.select('[data-setting="accuracy"]', "fast");
-    const tTrial = Date.now();
-    await page.click('[data-action="trial-abilities"]');
-    await page.waitForFunction(() => /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 900000 });
-    const trialText = await page.$eval(".mwia-body", (n) => n.innerText);
-    console.log(`   trial healer analysis took ${((Date.now() - tTrial) / 1000).toFixed(1)} s`);
-    check("trial healer: the copies fitted to the week's finished trial, with what the fit simulates", /Copies fitted to Trial Swarm: 2\.00 % of tier 1 in 30 s \(simulated .+ in \d+ s\)/.test(trialText), trialText.slice(0, 800));
-    check("trial healer: your healing a second into the others, and how far the party gets", /Trial Swarm with 3: you heal [\d.,]+ HP\/s into the others \([\d,]+ HP in \d+ s\)/.test(trialText) && /The party gets .+ ≈ \d+ points/.test(trialText), trialText.slice(trialText.indexOf("Trial Swarm with"), trialText.indexOf("Trial Swarm with") + 300));
-    const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
-    check("trial healer: the fit kept (and shared through the Pi), the party lasting about as long as the real one", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0 && Math.abs(fit.got.seconds - 30) < 12, JSON.stringify(fit));
+    // Worked out on the Pi only (test/trial-healer-pi-browser-test.mjs): without one the tab says so.
+    check("trial healer: without a Pi it says where it is worked out", /Worked out on your Pi – link it first/.test(await page.$eval(".mwia-body", (n) => n.innerText)) && !(await page.$('[data-action="trial-analyze"]')));
     await page.screenshot({ path: path.join(shotDir, "11-trial-healer.png") });
     // 📚 Log next: a button over the Members tab opens the next member not in the library through the game's
     // own "view profile"; once it is kept, the window is closed again.
