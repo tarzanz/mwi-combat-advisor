@@ -1189,16 +1189,16 @@ try {
         const productName = clientData.itemDetailMap[PRODUCT].name;
         const sellPart = () => text.slice(text.indexOf("Sell from your inventory"));
         // 5 boots are worth under 10k: shown under "Show all".
-        check("market: small amounts wait behind Show all", !new RegExp(`${productName}\\s+5\\s`).test(sellPart()) && /Show all \(\d+ under 10(\.0)?k\)/.test(sellPart()), sellPart().slice(0, 300));
+        check("market: small amounts wait behind Show all", !new RegExp(`${productName}\\s+×5\\s`).test(sellPart()) && /Show all \(\d+ under 10(\.0)?k\)/.test(sellPart()), sellPart().slice(0, 300));
         await page.click('[data-action="market-all"]');
         text = await page.$eval(".mwia-body", (n) => n.innerText);
-        check("market: inventory to sell lists the product with advice", new RegExp(`${productName}\\s+5\\s`).test(sellPart()) && /(Sell now|List) at/.test(sellPart()), sellPart().slice(0, 400));
+        check("market: inventory to sell lists the product with advice", new RegExp(`${productName}\\s+×5\\s`).test(sellPart()) && /(Sell now|List) at/.test(sellPart()), sellPart().slice(0, 400));
         const keepIndex = await page.$$eval('[data-action="market-keep"]', (buttons, hrid) => buttons.findIndex((b) => b.dataset.item === hrid), PRODUCT);
         await page.evaluate((i) => document.querySelectorAll('[data-action="market-keep"]')[i].click(), keepIndex);
         text = await page.$eval(".mwia-body", (n) => n.innerText);
         const keep = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-keep") || "[]"));
-        check("market: 📌 keeps an item out of the list", !new RegExp(`${productName}\\s+5\\s`).test(sellPart()) && /Kept, not offered/.test(text) && keep.includes(PRODUCT + "#0"), JSON.stringify(keep));
-        await page.screenshot({ path: path.join(shotDir, "skilling-9-market.png") });
+        check("market: 📌 keeps an item out of the list", !new RegExp(`${productName}\\s+×5\\s`).test(sellPart()) && /Kept, not offered/.test(text) && keep.includes(PRODUCT + "#0"), JSON.stringify(keep));
+        await page.screenshot({ path: path.join(shotDir, `skilling-9-market${process.env.MOBILE ? "-mobile" : ""}.png`) });
         // The order fills: the dot goes away.
         for (const socket of sockets) socket.send(JSON.stringify({ type: "market_listings_updated", endMarketListings: [{ ...wallListing, filledQuantity: 100, isDone: true }] }));
         await page.waitForFunction(() => !document.querySelector(".mwia-launcher")?.classList.contains("mwia-has-alert"), { timeout: 5000 }).catch(() => {});

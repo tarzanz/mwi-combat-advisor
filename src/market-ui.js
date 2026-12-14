@@ -106,10 +106,9 @@ function statusText(s) {
         case "wall":
             return `<span class="mwia-bad">⛔ ${s.better.toLocaleString("en-US")} ${s.side === "sell" ? "cheaper" : "higher"} first – ${pctAbs(s.share)} of the offer${days}</span>`;
         case "cheaper":
-            return `<span class="${s.alert ? "mwia-bad" : "mwia-warn"}">⚠ ${s.side === "sell" ? "cheaper" : "higher"} offer at ${coins(s.best)} (${s.side === "sell" ? "−" : "+"}${pctAbs(s.gap)})</span>
-              <span class="mwia-dim">– open it on the market to see how many</span>`;
+            return `<span class="${s.alert ? "mwia-bad" : "mwia-warn"}" title="Open it on the market (🏪) to see how many">⚠ ${s.side === "sell" ? "cheaper" : "higher"} offer at ${coins(s.best)} (${s.side === "sell" ? "−" : "+"}${pctAbs(s.gap)})</span>`;
         default:
-            return `<span class="mwia-dim">no price in the market file</span>`;
+            return `<span class="mwia-dim">no market price</span>`;
     }
 }
 
@@ -120,10 +119,14 @@ function listingRow(s) {
     if (s.generous) {
         notes.push(`<span class="mwia-warn" title="The week's usual ${s.side === "sell" ? "ask" : "bid"} is ${coins(s.usual)}">${s.side === "sell" ? "↓ " + pctAbs(s.vsUsual.diff) + " below" : "↑ " + pctAbs(s.vsUsual.diff) + " above"} usual</span>`);
     }
-    if (s.fromBook) notes.push(`<span class="mwia-dim">order book ${dec((Date.now() - s.bookAt) / 3600e3, 1)} h old</span>`);
-    return `<tr class="${s.alert ? "mwia-alert-row" : ""}"><td>${s.side === "sell" ? "Sell" : "Buy"}</td><td>${label(listing.itemHrid, level)}</td>
-      <td class="mwia-num">${s.left.toLocaleString("en-US")}</td><td class="mwia-num">${coins(s.price)}</td><td>${statusText(s)} ${notes.join(" ")}</td>
-      <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">🏪</button></td></tr>`;
+    if (s.fromBook && Date.now() - s.bookAt >= 3600e3) notes.push(`<span class="mwia-dim" title="From the order book read when you last opened it on the market">book ${dec((Date.now() - s.bookAt) / 3600e3, 1)} h old</span>`);
+    const what = `${s.side === "sell" ? "Sell" : "Buy"} ${s.left.toLocaleString("en-US")} @ ${coins(s.price)}`;
+    return listRow(label(listing.itemHrid, level), what, [statusText(s), ...notes].join(" · "), `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">🏪</button>`, s.alert ? "mwia-alert-row" : "");
+}
+
+// One row of a list, two lines on any screen: the name and the numbers, then what to do – and its buttons on the right.
+function listRow(name, numbers, line2, buttons, cls = "") {
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div><div class="mwia-row-btns">${buttons}</div></div>`;
 }
 
 function inventoryItems() {
@@ -141,20 +144,18 @@ function inventoryItems() {
 
 function sellRow(r) {
     const notes = [];
-    if (r.bidVsUsual?.label === "above") notes.push(`<span class="mwia-ok">buyers pay ${pctAbs(r.bidVsUsual.diff)} above usual – a good moment</span>`);
-    if (r.askVsUsual?.label === "below") notes.push(`<span class="mwia-warn">price ${pctAbs(r.askVsUsual.diff)} below usual – waiting may pay</span>`);
-    if (r.daysToSell > 1) notes.push(`<span class="mwia-warn">${dec(r.daysToSell, 1)} days of sales</span>`);
+    if (r.bidVsUsual?.label === "above") notes.push(`<span class="mwia-ok" title="Buyers pay ${pctAbs(r.bidVsUsual.diff)} above the usual – a good moment">bid ↑${pctAbs(r.bidVsUsual.diff)}</span>`);
+    if (r.askVsUsual?.label === "below") notes.push(`<span class="mwia-warn" title="The price is ${pctAbs(r.askVsUsual.diff)} below the usual – waiting may pay">ask ↓${pctAbs(r.askVsUsual.diff)}</span>`);
+    if (r.daysToSell > 1) notes.push(`<span class="mwia-warn" title="What sells of it in ${dec(r.daysToSell, 1)} days">${dec(r.daysToSell, 1)} days to sell</span>`);
     if (!r.bid) notes.push(`<span class="mwia-dim">nobody buys now</span>`);
-    if (r.listed) notes.push(`<span class="mwia-dim">${r.listed.toLocaleString("en-US")} already listed</span>`);
-    if (r.equipment) notes.push(`<span class="mwia-dim">equipment</span>`);
+    if (r.listed) notes.push(`<span class="mwia-dim">${r.listed.toLocaleString("en-US")} listed</span>`);
     const how =
         r.how === "sell"
-            ? `<b>Sell now</b> at ${coins(r.bid)}${r.spread !== null ? ` <span class="mwia-dim">(listing gains only ${pctAbs(r.spread)})</span>` : ""}`
-            : `<b>List</b> at ${coins(r.listPrice)}${r.bid ? ` <span class="mwia-dim">(now: ${coins(r.bid)})</span>` : ""}`;
-    return `<tr class="${r.small ? "mwia-faded" : ""}"><td>${label(r.hrid, r.level)}</td><td class="mwia-num">${r.count.toLocaleString("en-US")}</td>
-      <td class="mwia-num">${coins(r.value)}</td><td>${how}${notes.length ? "<br>" + notes.join(" · ") : ""}</td>
-      <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(r.hrid)}" data-level="${r.level}" title="Open on the market">🏪</button>
-        <button class="mwia-cart-btn" data-action="market-keep" data-item="${esc(r.hrid)}" data-level="${r.level}" title="Keep it: never suggest selling it">📌</button></td></tr>`;
+            ? `<b>Sell now</b> at ${coins(r.bid)}${r.spread !== null ? ` <span class="mwia-dim" title="Listing at the lowest ask would gain only ${pctAbs(r.spread)}">(+${pctAbs(r.spread)} to list)</span>` : ""}`
+            : `<b>List</b> at ${coins(r.listPrice)}${r.bid ? ` <span class="mwia-dim">(now ${coins(r.bid)})</span>` : ""}`;
+    const numbers = `<span title="You have ${r.count.toLocaleString("en-US")}, worth ${coins(r.value)} after the 4% market tax">×${r.count.toLocaleString("en-US")} · ${coins(r.value)}</span>`;
+    const buttons = `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(r.hrid)}" data-level="${r.level}" title="Open on the market">🏪</button><button class="mwia-cart-btn" data-action="market-keep" data-item="${esc(r.hrid)}" data-level="${r.level}" title="Keep it: never suggest selling it">📌</button>`;
+    return listRow(label(r.hrid, r.level), numbers, [how, ...notes].join(" · "), buttons, r.small ? "mwia-faded" : "");
 }
 
 const WHY = { pinned: "📌 pinned", "in your slots": "in your slots", "for your queue": "for your queue", "for your train": "for your train" };
@@ -170,12 +171,11 @@ export function renderMarket() {
         const order = { wall: 0, cheaper: 1, behind: 2, unknown: 3, tied: 4, front: 5 };
         statuses.sort((a, b) => b.alert - a.alert || order[a.kind] - order[b.kind] || b.stale - a.stale);
         const alerts = statuses.filter((s) => s.alert).length;
-        if (alerts) html += `<p class="mwia-reco">⛔ ${alerts} order${alerts === 1 ? " is" : "s are"} behind a pile of better offers – unlikely to fill soon. Open ${alerts === 1 ? "it" : "them"} with 🏪 and pick a new price (the <b>Wall</b> button stops just in front of the pile).</p>`;
-        html += `<table class="mwia-table mwia-wide"><thead><tr><th>Side</th><th>Item</th><th class="mwia-num">Left</th><th class="mwia-num">Price</th><th>Standing</th><th></th></tr></thead>
-          <tbody>${statuses.map(listingRow).join("")}</tbody></table>
-          <p class="mwia-dim">⛔ when more than ${MARKET_RULES.daysAhead} day of sales comes before your order (or, until the price history knows how many sell a day,
+        if (alerts) html += `<p class="mwia-reco">⛔ ${alerts} order${alerts === 1 ? "" : "s"} behind a pile of better offers. Open ${alerts === 1 ? "it" : "them"} with 🏪 and pick a new price (<b>Wall</b> stops just in front).</p>`;
+        html += `<div class="mwia-rows">${statuses.map(listingRow).join("")}</div>
+          <details class="mwia-skill-sec mwia-dim"><summary>How orders are judged</summary><p>⛔ when more than ${MARKET_RULES.daysAhead} day of sales comes before your order (or, until the price history knows how many sell a day,
           at least ${pctAbs(MARKET_RULES.wallShare)} of what others offer) – from the order book, read when you open the item on the market, fresh for ${MARKET_RULES.bookHours} h; or without one when the best offer is more than
-          ${pctAbs(MARKET_RULES.bigGap)} better than yours. 💤 = nothing ${"sold or bought"} for ${MARKET_RULES.staleHours} h. Prices from the market file (refreshed every 10 min while you have orders).</p>`;
+          ${pctAbs(MARKET_RULES.bigGap)} better than yours. 💤 = nothing sold or bought for ${MARKET_RULES.staleHours} h. Prices from the market file (refreshed every 10 min while you have orders).</p></details>`;
     }
 
     const trainActions = (() => {
@@ -199,8 +199,7 @@ export function renderMarket() {
     const shown = view.showAll ? rows : rows.filter((r) => !r.small);
     if (!shown.length) html += `<p class="mwia-dim">Nothing worth ${coins(MARKET_RULES.minValue)} or more to sell.</p>`;
     else {
-        html += `<table class="mwia-table mwia-wide"><thead><tr><th>Item</th><th class="mwia-num">Have</th><th class="mwia-num" title="After the 4% market tax">Worth</th><th>Advice</th><th></th></tr></thead>
-          <tbody>${shown.map(sellRow).join("")}</tbody></table>`;
+        html += `<div class="mwia-rows">${shown.map(sellRow).join("")}</div>`;
     }
     const hidden = rows.length - shown.length;
     html += `<p><button class="mwia-link" data-action="market-all">${view.showAll ? "Hide small amounts" : `Show all${hidden ? ` (${hidden} under ${coins(MARKET_RULES.minValue)})` : ""}`}</button></p>`;
@@ -209,7 +208,7 @@ export function renderMarket() {
             .map((k) => `<li>${label(k.hrid, k.level)} × ${k.count.toLocaleString("en-US")} – ${esc(WHY[k.why] || k.why)}${k.why === "pinned" ? ` <button class="mwia-link" data-action="market-keep" data-item="${esc(k.hrid)}" data-level="${k.level}">unpin</button>` : ""}</li>`)
             .join("")}</ul></details>`;
     }
-    html += `<p class="mwia-dim"><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
-      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin 📌 are never offered.</p>`;
+    html += `<details class="mwia-skill-sec mwia-dim"><summary>How it's chosen</summary><p><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
+      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin 📌 are never offered.</p></details>`;
     return html;
 }

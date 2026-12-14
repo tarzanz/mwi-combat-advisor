@@ -18,3 +18,9 @@
   (in the game's own window for it if possible), the explanation or the table behind a tap (`<details>`, a title).
   Match the game's look (`font: inherit`), and fill in the game's own fields where that saves the player work –
   but the button that sends something (Save, Exchange, Upgrade, Buy) is always the player's tap.
+- **Made for an iPhone as much as a computer.** Every view must work at 390 px wide (the panel fills the screen there,
+  tabs at the bottom) as well as in a desktop browser. Keep things dense: a list item is one or two lines (name and
+  numbers on the first, the status or advice on the second, small buttons on the right – `.mwia-rows`/`.mwia-row`),
+  not a card with a label per cell; long notes go in a `title` or behind `<details>`. A wide table that becomes
+  `.mwia-wide` cards on a phone is fine for a few rows of numbers, not for long lists. Check new or changed views
+  with a screenshot at 390×844 (`MOBILE=1` in the browser tests) as well as on a desktop.

@@ -568,7 +568,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   a phone just woken, keeps old levels), and a point with less XP in a skill than one before it is left out. The browser keeps the last two days an hour apart and
   a point a day before that; a linked Pi (`MWIA_ORDERS=1`) keeps them all (every hour for two weeks, then every day)
   for every device, and the tab reads them when it opens.
-- **Market** – your own orders and what to sell.
+- **Market** – your own orders and what to sell, one compact two-line row each (name and numbers, then the standing or
+  the advice; 🏪/📌 on the right) that fits an iPhone as well as a computer; how it is judged behind a tap.
   - *Your orders*: every open sell and buy order with its standing. ✅ first in line (or sharing the price); a few
     better offers first; ⛔ behind a wall – more than a day of sales comes before yours (from the sales the price
     history saved; until it knows them: at least 20% of what others offer within the tradable range). How much comes first

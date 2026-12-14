@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.137.0
+// @version      0.138.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4850,6 +4850,17 @@
 .mwia-table td, .mwia-table th { padding: 3px 6px; border-bottom: 1px solid #262d4d; text-align: left; vertical-align: top; }
 .mwia-table th { color: #9aa3cf; font-weight: 600; }
 .mwia-wide { font-size: 12px; margin-bottom: 6px; }
+/* Lists of two-line rows (name \xB7 numbers, then what to do; buttons on the right): the same on a phone and a computer. */
+.mwia-rows { margin-bottom: 6px; }
+.mwia-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #262d4d; }
+.mwia-row-main { flex: 1; min-width: 0; }
+.mwia-row-l1 { display: flex; align-items: baseline; gap: 8px; }
+.mwia-row-name { flex: 1; min-width: 0; font-weight: 600; color: #e8ebff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwia-row-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mwia-row-l2 { font-size: 12px; line-height: 1.35; margin-top: 1px; }
+.mwia-row-btns { display: flex; gap: 4px; flex: none; }
+.mwia-row.mwia-alert-row { background: rgba(229,72,77,.08); }
+.mwia-row.mwia-faded { opacity: .55; }
 .mwia-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-sum td { font-weight: 700; }
 .mwia-best td { background: #1f3326; }
@@ -6800,7 +6811,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.137.0" : "dev";
+  var VERSION = true ? "0.138.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -18735,10 +18746,9 @@ ${triggerWindowReport()}`, false);
       case "wall":
         return `<span class="mwia-bad">\u26D4 ${s4.better.toLocaleString("en-US")} ${s4.side === "sell" ? "cheaper" : "higher"} first \u2013 ${pctAbs(s4.share)} of the offer${days}</span>`;
       case "cheaper":
-        return `<span class="${s4.alert ? "mwia-bad" : "mwia-warn"}">\u26A0 ${s4.side === "sell" ? "cheaper" : "higher"} offer at ${coins9(s4.best)} (${s4.side === "sell" ? "\u2212" : "+"}${pctAbs(s4.gap)})</span>
-              <span class="mwia-dim">\u2013 open it on the market to see how many</span>`;
+        return `<span class="${s4.alert ? "mwia-bad" : "mwia-warn"}" title="Open it on the market (\u{1F3EA}) to see how many">\u26A0 ${s4.side === "sell" ? "cheaper" : "higher"} offer at ${coins9(s4.best)} (${s4.side === "sell" ? "\u2212" : "+"}${pctAbs(s4.gap)})</span>`;
       default:
-        return `<span class="mwia-dim">no price in the market file</span>`;
+        return `<span class="mwia-dim">no market price</span>`;
     }
   }
   function listingRow(s4) {
@@ -18748,10 +18758,12 @@ ${triggerWindowReport()}`, false);
     if (s4.generous) {
       notes.push(`<span class="mwia-warn" title="The week's usual ${s4.side === "sell" ? "ask" : "bid"} is ${coins9(s4.usual)}">${s4.side === "sell" ? "\u2193 " + pctAbs(s4.vsUsual.diff) + " below" : "\u2191 " + pctAbs(s4.vsUsual.diff) + " above"} usual</span>`);
     }
-    if (s4.fromBook) notes.push(`<span class="mwia-dim">order book ${dec2((Date.now() - s4.bookAt) / 36e5, 1)} h old</span>`);
-    return `<tr class="${s4.alert ? "mwia-alert-row" : ""}"><td>${s4.side === "sell" ? "Sell" : "Buy"}</td><td>${label2(listing.itemHrid, level)}</td>
-      <td class="mwia-num">${s4.left.toLocaleString("en-US")}</td><td class="mwia-num">${coins9(s4.price)}</td><td>${statusText(s4)} ${notes.join(" ")}</td>
-      <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">\u{1F3EA}</button></td></tr>`;
+    if (s4.fromBook && Date.now() - s4.bookAt >= 36e5) notes.push(`<span class="mwia-dim" title="From the order book read when you last opened it on the market">book ${dec2((Date.now() - s4.bookAt) / 36e5, 1)} h old</span>`);
+    const what = `${s4.side === "sell" ? "Sell" : "Buy"} ${s4.left.toLocaleString("en-US")} @ ${coins9(s4.price)}`;
+    return listRow(label2(listing.itemHrid, level), what, [statusText(s4), ...notes].join(" \xB7 "), `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">\u{1F3EA}</button>`, s4.alert ? "mwia-alert-row" : "");
+  }
+  function listRow(name, numbers, line2, buttons2, cls = "") {
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div><div class="mwia-row-btns">${buttons2}</div></div>`;
   }
   function inventoryItems() {
     const counts2 = /* @__PURE__ */ new Map();
@@ -18767,17 +18779,15 @@ ${triggerWindowReport()}`, false);
   }
   function sellRow(r2) {
     const notes = [];
-    if (r2.bidVsUsual?.label === "above") notes.push(`<span class="mwia-ok">buyers pay ${pctAbs(r2.bidVsUsual.diff)} above usual \u2013 a good moment</span>`);
-    if (r2.askVsUsual?.label === "below") notes.push(`<span class="mwia-warn">price ${pctAbs(r2.askVsUsual.diff)} below usual \u2013 waiting may pay</span>`);
-    if (r2.daysToSell > 1) notes.push(`<span class="mwia-warn">${dec2(r2.daysToSell, 1)} days of sales</span>`);
+    if (r2.bidVsUsual?.label === "above") notes.push(`<span class="mwia-ok" title="Buyers pay ${pctAbs(r2.bidVsUsual.diff)} above the usual \u2013 a good moment">bid \u2191${pctAbs(r2.bidVsUsual.diff)}</span>`);
+    if (r2.askVsUsual?.label === "below") notes.push(`<span class="mwia-warn" title="The price is ${pctAbs(r2.askVsUsual.diff)} below the usual \u2013 waiting may pay">ask \u2193${pctAbs(r2.askVsUsual.diff)}</span>`);
+    if (r2.daysToSell > 1) notes.push(`<span class="mwia-warn" title="What sells of it in ${dec2(r2.daysToSell, 1)} days">${dec2(r2.daysToSell, 1)} days to sell</span>`);
     if (!r2.bid) notes.push(`<span class="mwia-dim">nobody buys now</span>`);
-    if (r2.listed) notes.push(`<span class="mwia-dim">${r2.listed.toLocaleString("en-US")} already listed</span>`);
-    if (r2.equipment) notes.push(`<span class="mwia-dim">equipment</span>`);
-    const how = r2.how === "sell" ? `<b>Sell now</b> at ${coins9(r2.bid)}${r2.spread !== null ? ` <span class="mwia-dim">(listing gains only ${pctAbs(r2.spread)})</span>` : ""}` : `<b>List</b> at ${coins9(r2.listPrice)}${r2.bid ? ` <span class="mwia-dim">(now: ${coins9(r2.bid)})</span>` : ""}`;
-    return `<tr class="${r2.small ? "mwia-faded" : ""}"><td>${label2(r2.hrid, r2.level)}</td><td class="mwia-num">${r2.count.toLocaleString("en-US")}</td>
-      <td class="mwia-num">${coins9(r2.value)}</td><td>${how}${notes.length ? "<br>" + notes.join(" \xB7 ") : ""}</td>
-      <td><button class="mwia-cart-btn" data-action="market-open" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Open on the market">\u{1F3EA}</button>
-        <button class="mwia-cart-btn" data-action="market-keep" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Keep it: never suggest selling it">\u{1F4CC}</button></td></tr>`;
+    if (r2.listed) notes.push(`<span class="mwia-dim">${r2.listed.toLocaleString("en-US")} listed</span>`);
+    const how = r2.how === "sell" ? `<b>Sell now</b> at ${coins9(r2.bid)}${r2.spread !== null ? ` <span class="mwia-dim" title="Listing at the lowest ask would gain only ${pctAbs(r2.spread)}">(+${pctAbs(r2.spread)} to list)</span>` : ""}` : `<b>List</b> at ${coins9(r2.listPrice)}${r2.bid ? ` <span class="mwia-dim">(now ${coins9(r2.bid)})</span>` : ""}`;
+    const numbers = `<span title="You have ${r2.count.toLocaleString("en-US")}, worth ${coins9(r2.value)} after the 4% market tax">\xD7${r2.count.toLocaleString("en-US")} \xB7 ${coins9(r2.value)}</span>`;
+    const buttons2 = `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Open on the market">\u{1F3EA}</button><button class="mwia-cart-btn" data-action="market-keep" data-item="${esc(r2.hrid)}" data-level="${r2.level}" title="Keep it: never suggest selling it">\u{1F4CC}</button>`;
+    return listRow(label2(r2.hrid, r2.level), numbers, [how, ...notes].join(" \xB7 "), buttons2, r2.small ? "mwia-faded" : "");
   }
   var WHY = { pinned: "\u{1F4CC} pinned", "in your slots": "in your slots", "for your queue": "for your queue", "for your train": "for your train" };
   function renderMarket() {
@@ -18791,12 +18801,11 @@ ${triggerWindowReport()}`, false);
       const order = { wall: 0, cheaper: 1, behind: 2, unknown: 3, tied: 4, front: 5 };
       statuses.sort((a, b) => b.alert - a.alert || order[a.kind] - order[b.kind] || b.stale - a.stale);
       const alerts = statuses.filter((s4) => s4.alert).length;
-      if (alerts) html += `<p class="mwia-reco">\u26D4 ${alerts} order${alerts === 1 ? " is" : "s are"} behind a pile of better offers \u2013 unlikely to fill soon. Open ${alerts === 1 ? "it" : "them"} with \u{1F3EA} and pick a new price (the <b>Wall</b> button stops just in front of the pile).</p>`;
-      html += `<table class="mwia-table mwia-wide"><thead><tr><th>Side</th><th>Item</th><th class="mwia-num">Left</th><th class="mwia-num">Price</th><th>Standing</th><th></th></tr></thead>
-          <tbody>${statuses.map(listingRow).join("")}</tbody></table>
-          <p class="mwia-dim">\u26D4 when more than ${MARKET_RULES.daysAhead} day of sales comes before your order (or, until the price history knows how many sell a day,
+      if (alerts) html += `<p class="mwia-reco">\u26D4 ${alerts} order${alerts === 1 ? "" : "s"} behind a pile of better offers. Open ${alerts === 1 ? "it" : "them"} with \u{1F3EA} and pick a new price (<b>Wall</b> stops just in front).</p>`;
+      html += `<div class="mwia-rows">${statuses.map(listingRow).join("")}</div>
+          <details class="mwia-skill-sec mwia-dim"><summary>How orders are judged</summary><p>\u26D4 when more than ${MARKET_RULES.daysAhead} day of sales comes before your order (or, until the price history knows how many sell a day,
           at least ${pctAbs(MARKET_RULES.wallShare)} of what others offer) \u2013 from the order book, read when you open the item on the market, fresh for ${MARKET_RULES.bookHours} h; or without one when the best offer is more than
-          ${pctAbs(MARKET_RULES.bigGap)} better than yours. \u{1F4A4} = nothing ${"sold or bought"} for ${MARKET_RULES.staleHours} h. Prices from the market file (refreshed every 10 min while you have orders).</p>`;
+          ${pctAbs(MARKET_RULES.bigGap)} better than yours. \u{1F4A4} = nothing sold or bought for ${MARKET_RULES.staleHours} h. Prices from the market file (refreshed every 10 min while you have orders).</p></details>`;
     }
     const trainActions = (() => {
       try {
@@ -18819,16 +18828,15 @@ ${triggerWindowReport()}`, false);
     const shown2 = view2.showAll ? rows : rows.filter((r2) => !r2.small);
     if (!shown2.length) html += `<p class="mwia-dim">Nothing worth ${coins9(MARKET_RULES.minValue)} or more to sell.</p>`;
     else {
-      html += `<table class="mwia-table mwia-wide"><thead><tr><th>Item</th><th class="mwia-num">Have</th><th class="mwia-num" title="After the 4% market tax">Worth</th><th>Advice</th><th></th></tr></thead>
-          <tbody>${shown2.map(sellRow).join("")}</tbody></table>`;
+      html += `<div class="mwia-rows">${shown2.map(sellRow).join("")}</div>`;
     }
     const hidden = rows.length - shown2.length;
     html += `<p><button class="mwia-link" data-action="market-all">${view2.showAll ? "Hide small amounts" : `Show all${hidden ? ` (${hidden} under ${coins9(MARKET_RULES.minValue)})` : ""}`}</button></p>`;
     if (kept4.length) {
       html += `<details class="mwia-skill-sec"><summary>Kept, not offered (${kept4.length})</summary><ul>${kept4.map((k) => `<li>${label2(k.hrid, k.level)} \xD7 ${k.count.toLocaleString("en-US")} \u2013 ${esc(WHY[k.why] || k.why)}${k.why === "pinned" ? ` <button class="mwia-link" data-action="market-keep" data-item="${esc(k.hrid)}" data-level="${k.level}">unpin</button>` : ""}</li>`).join("")}</ul></details>`;
     }
-    html += `<p class="mwia-dim"><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
-      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin \u{1F4CC} are never offered.</p>`;
+    html += `<details class="mwia-skill-sec mwia-dim"><summary>How it's chosen</summary><p><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
+      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin \u{1F4CC} are never offered.</p></details>`;
     return html;
   }
 
@@ -22179,7 +22187,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.137.0" : "dev";
+  var VERSION4 = true ? "0.138.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

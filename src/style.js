@@ -77,6 +77,17 @@ export const CSS = `
 .mwia-table td, .mwia-table th { padding: 3px 6px; border-bottom: 1px solid #262d4d; text-align: left; vertical-align: top; }
 .mwia-table th { color: #9aa3cf; font-weight: 600; }
 .mwia-wide { font-size: 12px; margin-bottom: 6px; }
+/* Lists of two-line rows (name · numbers, then what to do; buttons on the right): the same on a phone and a computer. */
+.mwia-rows { margin-bottom: 6px; }
+.mwia-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #262d4d; }
+.mwia-row-main { flex: 1; min-width: 0; }
+.mwia-row-l1 { display: flex; align-items: baseline; gap: 8px; }
+.mwia-row-name { flex: 1; min-width: 0; font-weight: 600; color: #e8ebff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwia-row-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mwia-row-l2 { font-size: 12px; line-height: 1.35; margin-top: 1px; }
+.mwia-row-btns { display: flex; gap: 4px; flex: none; }
+.mwia-row.mwia-alert-row { background: rgba(229,72,77,.08); }
+.mwia-row.mwia-faded { opacity: .55; }
 .mwia-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-sum td { font-weight: 700; }
 .mwia-best td { background: #1f3326; }
