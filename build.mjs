@@ -97,7 +97,7 @@ console.log(`Built dist/mwi-combat-advisor.user.js (${(size / 1024).toFixed(0)} 
 
 // The Pi's nightly combat runs (pi/labyrinth-combat-store.mjs and pi/combat-plan-store.mjs start
 // them): the advisor's own code and the engine for Node, the engine's data from the shim as above.
-for (const [entry, out] of [["pi/labyrinth-combat-entry.js", "dist/pi-labyrinth-combat.mjs"], ["pi/combat-plan-entry.js", "dist/pi-combat-plan.mjs"]]) {
+for (const [entry, out] of [["pi/labyrinth-combat-entry.js", "dist/pi-labyrinth-combat.mjs"], ["pi/combat-plan-entry.js", "dist/pi-combat-plan.mjs"], ["pi/trial-healer-entry.js", "dist/pi-trial-healer.mjs"]]) {
     await build({
         entryPoints: [path.join(root, entry)],
         bundle: true,

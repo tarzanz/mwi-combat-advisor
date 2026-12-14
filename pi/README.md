@@ -26,7 +26,8 @@ N-day plan for your character (see *The 📈 plan*).
   Labyrinth runs are simulated from; `GET /labyrinth/sim` reads the result), and
   `POST /labyrinth/combat` and `/labyrinth/combat/data` (the loadouts and the game's
   data the nightly Labyrinth combat run works from; `GET /labyrinth/combat` reads it),
-  and `POST /combat-plan` (the ⚔ combat plan's settings; `GET /combat-plan` reads the plan).
+  and `POST /combat-plan` (the ⚔ combat plan's settings; `GET /combat-plan` reads the plan),
+  and `POST /trial-healer` (what the 🩹 Trial healer's analysis starts from; `GET /trial-healer` reads it).
 - **Secrets** stay on the Pi: the key in `pi/.env` (not in git). Each browser gets
   it once from a link and keeps it in its own storage for the game's site.
 
@@ -259,6 +260,26 @@ as each part is done) and how the run stands (`running` with `progress`, `queued
     data/labyrinth/combat/<character>/result.json   the newest result
     data/labyrinth/combat/<character>/progress.json how far a run has got
     data/labyrinth/combat/<character>/status.json   { started, at, ms, error }
+
+### The 🩹 Trial healer, whenever your setup changes
+
+The page builds what the Trial healer's analysis starts from – you in the healer loadout, the party
+(the 📚 library's players, fitted copies for the rest), the week's combat trial, the budget – every
+couple of minutes and `POST /trial-healer` sends `{ character: { id }, input, sig, version, now }`
+(at most 3 MB; ~200 kB for 21) when it changed: the loadout, the party or the trial at most every
+5 minutes, your levels alone at most every 6 hours (a run is long). A new `sig` is run once it has
+been still for 2 minutes (at once with `now`); the same input is never run twice.
+`dist/pi-trial-healer.mjs` (from `pi/trial-healer-entry.js`) runs `analyzeUpgrades` with role
+"trial" – each run the mean of 8 attempts and at least 6 runs of yours (the browser: 4 and 4) – in
+a process of its own (nice 19, 384 MB heap, `MWIA_TRIAL_HEALER_WORKERS` threads, default 2), never
+beside the other heavy jobs, with the same memory guard as the combat plan. About an hour for a
+party of 21. `GET /trial-healer?character=<id>&since=<at>` reads how it stands and the result (left
+out when it is no newer than `since`); the page keeps it in memory only.
+
+    data/trial-healer/<character>/input.json     { input, sig, at, version }
+    data/trial-healer/<character>/result.json    the newest analysis (raw, rated in the page)
+    data/trial-healer/<character>/progress.json  how far a run has got
+    data/trial-healer/<character>/status.json    { started, at, ms, error, sig }
 
 ### The ⚔ combat plan, every night
 

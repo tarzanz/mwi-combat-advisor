@@ -23,8 +23,10 @@
 !pi/one-at-a-time.mjs
 !pi/labyrinth-combat-store.mjs
 !pi/combat-plan-store.mjs
+!pi/trial-healer-store.mjs
 !dist/pi-labyrinth-combat.mjs
 !dist/pi-combat-plan.mjs
+!dist/pi-trial-healer.mjs
 !src/cart.js
 !pi/cart-store.mjs
 !pi/prefs-store.mjs

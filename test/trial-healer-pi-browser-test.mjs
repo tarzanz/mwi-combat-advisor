@@ -1,0 +1,123 @@
+// 🩹 The Trial healer on the Pi, end to end: the page sends what the analysis starts from (you, the
+// party, the week's trial) once it has the trial, the Pi's store runs the real runner on it
+// (dist/pi-trial-healer.mjs, a quick setting), and the tab shows the result as the Pi's; a changed
+// loadout is sent again.
+// Usage: BROWSER_PATH=<chromium> node test/trial-healer-pi-browser-test.mjs <marketplace.json> [screenshot-dir]
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import puppeteer from "puppeteer-core";
+import { WebSocketServer } from "ws";
+import { fixtureCharacter } from "./fixture-character.js";
+import { openTrialHealer } from "../pi/trial-healer-store.mjs";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const [marketFile, shotDir] = process.argv.slice(2);
+const dataDir = path.join(root, "engine/data");
+const clientData = {};
+for (const f of readdirSync(dataDir)) clientData[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(dataDir, f), "utf8"));
+clientData.levelExperienceTable ??= Array.from({ length: 201 }, (_, level) => Math.round(30 * level ** 2.2));
+clientData.guildTrialDetailMap ??= { "/guild_combat/swarm": { hrid: "/guild_combat/swarm", name: "Trial Swarm", kind: "combat", monsterHrids: ["/monsters/trial_beetle", "/monsters/trial_dragonfly", "/monsters/trial_wasp", "/monsters/trial_firefly"], sortIndex: 5 } };
+const userscript = readFileSync(path.join(root, "dist/mwi-combat-advisor.user.js"), "utf8");
+
+// The Pi: its store with the real runner, quick (2 attempts a run, 2 runs, abilities only).
+const piData = mkdtempSync(path.join(tmpdir(), "mwia-thpi-"));
+mkdirSync(path.join(piData, "labyrinth", "combat"), { recursive: true });
+writeFileSync(path.join(piData, "labyrinth", "combat", "game-data.json.gz"), gzipSync(JSON.stringify({ hash: "test", data: clientData })));
+mkdirSync(path.join(piData, "raw", "2026-12-14"), { recursive: true });
+writeFileSync(path.join(piData, "raw", "2026-12-14", "1.json.gz"), gzipSync(readFileSync(marketFile)));
+Object.assign(process.env, { MWIA_TRIAL_HEALER_REPEATS: "2", MWIA_TRIAL_HEALER_SEEDS: "2", MWIA_TRIAL_HEALER_SCOPE: "abilities", MWIA_TRIAL_HEALER_WORKERS: "1" });
+const piLog = [];
+const store = openTrialHealer(piData, { settleMs: 500, checkMs: 300, memory: () => null, log: (...a) => piLog.push(a.join(" ")) });
+const posts = [];
+
+const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>
+<body style="background:#0b0e1a;color:#ddd;font-family:sans-serif"><h1>Fake game</h1><script>
+  const xhr = new XMLHttpRequest(); xhr.open("GET", "/client-data.json", false); xhr.send();
+  const data = JSON.parse(xhr.responseText);
+  window.localStorageUtil = { getInitClientData: () => data };
+  const ws = new WebSocket("ws://" + location.host + "/fake/api.milkywayidle.com/ws");
+  ws.onmessage = (e) => { window.lastType = JSON.parse(e.data).type; };
+</script></body></html>`;
+const readBody = (req) => new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
+const server = http.createServer(async (req, res) => {
+    const json = (code, value) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.setHeader("access-control-allow-origin", "*"); res.end(JSON.stringify(value)); };
+    const u = new URL(req.url, "http://x");
+    if (req.url === "/") { res.setHeader("content-type", "text/html"); return res.end(page_html); }
+    if (req.url === "/advisor.user.js") { res.setHeader("content-type", "text/javascript"); return res.end(userscript); }
+    if (req.url === "/client-data.json") return json(200, clientData);
+    if (req.url.startsWith("/game_data/marketplace.json")) { res.setHeader("content-type", "application/json"); return res.end(readFileSync(marketFile)); }
+    if (u.pathname === "/pi/history") return json(200, { epoch: 1, itemsFrom: 0, items: [], hours: [], days: [], status: { trialHealer: true } });
+    if (u.pathname === "/pi/trial-healer" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req));
+        posts.push(body);
+        return json(200, store.put(body));
+    }
+    if (u.pathname === "/pi/trial-healer") return json(200, store.get(u.searchParams.get("character"), u.searchParams.get("since")));
+    res.statusCode = 404;
+    res.end();
+});
+let gameSocket = null;
+const trialWeek = "2026-12-11T00:00:00Z";
+const combatMember = (id) => ({ characterID: id, status: "joined", signedUpCombatTrialHrid: "/guild_combat/swarm", signupWeekStartAt: trialWeek });
+new WebSocketServer({ server }).on("connection", (socket) => {
+    gameSocket = socket;
+    socket.send(JSON.stringify(fixtureCharacter()));
+    socket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: "{}" }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
+    socket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 1: combatMember(1), 2: combatMember(2) }, guildSharableCharacterMap: { 1: { name: "TestMage" }, 2: { name: "B" } }, guildTrialSignupLevelMap: {} }));
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const url = `http://127.0.0.1:${server.address().port}/`;
+
+let failures = 0;
+const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); if (!ok) failures++; };
+const executablePath = process.env.BROWSER_PATH || "/usr/bin/chromium-browser";
+const browser = await puppeteer.launch({ executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--renderer-process-limit=1", "--disable-gpu"] });
+const body = (page) => page.$eval(".mwia-body", (n) => n.innerText).catch(() => "");
+try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 390, height: 844 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.evaluateOnNewDocument((pi) => localStorage.setItem("mwia-pi", JSON.stringify({ url: pi, key: "k" })), `${url}pi`);
+    await page.goto(url);
+    const sent = await new Promise((resolve) => {
+        const t0 = Date.now();
+        const tick = () => (posts.length ? resolve(posts[0]) : Date.now() - t0 > 30000 ? resolve(null) : setTimeout(tick, 200));
+        tick();
+    });
+    check("the page sends the Trial healer's input once it has the trial", !!sent && sent.input?.zone?.trial?.participants === 2 && sent.input.zone.mates.length === 1 && sent.input.trial?.name === "Trial Swarm" && !!sent.input.you?.equipment && typeof sent.sig === "string", JSON.stringify(sent)?.slice(0, 300));
+    // The store runs it once it settled; the page reads it back.
+    const done = await new Promise((resolve) => {
+        const t0 = Date.now();
+        const tick = () => (store.get(sent.character.id).result ? resolve(true) : Date.now() - t0 > 300000 ? resolve(false) : setTimeout(tick, 500));
+        tick();
+    });
+    check("the Pi works it out with the real runner", done, piLog.join(" | "));
+    await page.click(".mwia-launcher");
+    await page.click('[data-tab="trial"]');
+    const shown = await page.waitForFunction(() => /Worked out on the Pi/.test(document.querySelector(".mwia-body")?.innerText || "") && /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 60000 }).then(() => true, () => false);
+    const text = await body(page);
+    check("the tab shows the Pi's analysis without Analyze", shown, text.slice(0, 900));
+    check("…and says it is again when the setup changes", /again when your healer loadout, levels or party change/.test(text), text.slice(text.indexOf("🥧"), text.indexOf("🥧") + 200));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, "trial-healer-pi.png") });
+    // A level up: the input changes and is sent again (asked now here, to skip the 5-minute spacing).
+    gameSocket.send(JSON.stringify({ type: "skills_updated", endCharacterSkills: [{ skillHrid: "/skills/magic", level: 60, experience: 999999 }] }));
+    await new Promise((r) => setTimeout(r, 500));
+    await page.click('[data-action="trial-pi-now"]');
+    const again = await new Promise((resolve) => {
+        const t0 = Date.now();
+        const tick = () => (posts.length >= 2 ? resolve(posts[posts.length - 1]) : Date.now() - t0 > 20000 ? resolve(null) : setTimeout(tick, 200));
+        tick();
+    });
+    check("a changed level goes to the Pi with a new signature", !!again && again.sig !== sent.sig && again.now === true, again ? `${sent.sig} → ${again.sig}` : "not sent");
+    check("no page errors", errors.length === 0, errors.join(" | "));
+} finally {
+    await browser.close();
+    server.close();
+    store.stop();
+}
+console.log(failures ? `${failures} check(s) failed` : "All checks passed");
+process.exit(failures ? 1 : 0);

@@ -28,6 +28,7 @@ import {
 } from "./analysis.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { skillingCharacter } from "./skilling.js";
+import { check as checkTrialHealer, onTrialHealerChange, startTrialHealerSync, trialHealerState } from "./trial-healer-sync.js";
 import {
     abilityName,
     actionName,
@@ -83,7 +84,7 @@ import { askCombatNow, combatState, onCombatChange, sendRequest as sendLabyrinth
 import { renderHorizon } from "./horizon-ui.js";
 import { progressOpened, renderProgress as renderProgressTab, startProgress } from "./progress-ui.js";
 import { horizonNews, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
-import { missingForCart, ownedNow, renderCombatPlan } from "./combat-plan-ui.js";
+import { missingForCart, ownedNow, renderCombatPlan, ago, inTime } from "./combat-plan-ui.js";
 import { prefsChanged, registerSettings } from "./synced-prefs.js";
 import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
@@ -612,6 +613,8 @@ async function doUpgrades(scope = "all") {
     const run = runSettings();
     const settings = { ...run, budget: Math.max(0, run.budget - (starter?.cost || 0)), starter, enhanceCost: enhanceCostFor(), scope, role: healer ? "healer" : "damage", keepOld: true };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, profile, zone, settings, progress("Testing upgrades"), progress("Re-running uncertain suggestions"));
+    ui.upgradeFromPi = null;
+    ui.upgradeAt = Date.now();
     rerateUpgrades();
     if (hasPlan(ui.plan)) {
         ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings, progress("Checking the shopping list"));
@@ -1290,9 +1293,62 @@ async function doTrial(scope = "all") {
     const run = runSettings();
     const settings = { ...run, seeds: Math.max(4, run.seeds), budget: run.budget, enhanceCost: enhanceCostFor(), scope, role: "trial", keepOld: true };
     ui.upgradeRaw = await analyzeUpgrades(ui.pool, party.you, party.zone, settings, progress("Testing changes in the trial"), progress("Re-running uncertain suggestions"));
+    ui.upgradeFromPi = null;
+    ui.upgradeAt = Date.now();
     ui.upgradeRaw.party = { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank };
     rerateUpgrades();
     if (hasPlan(ui.plan)) ui.verified = await verifyPlan(ui.pool, party.you, ui.plan, party.zone, settings, progress("Checking the shopping list"));
+}
+
+// 🩹 on the Pi: what its analysis starts from (trial-healer-sync.js sends it when it changed), or null.
+async function trialHealerInput() {
+    const data = getClientData() || (await loadClientData(ui.win).catch(() => null));
+    if (!data || !state.character) return null;
+    const { picked, size } = trialChoice();
+    if (!picked) return null;
+    const tankName = String(ui.settings.trialTank || "").startsWith("ally:") ? ui.settings.trialTank.slice(5) : null;
+    await ensureAllies([...(picked.members || []).map((m) => m.name), tankName]);
+    const party = trialParty(picked, size, readCalibration());
+    const run = runSettings();
+    const you = { ...party.you, inventory: (party.you.inventory || []).filter((i) => data.itemDetailMap[i.hrid]?.equipmentDetail) };
+    return {
+        you,
+        zone: party.zone,
+        settings: { ...run, seeds: Math.max(4, run.seeds) },
+        who: skillingCharacter(state.character, state.items, data),
+        party: { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank },
+        trial: { hrid: picked.hrid, name: picked.name, size },
+    };
+}
+
+// The Pi's analysis in the tab, unless one worked out here is newer (or another analysis is shown).
+function adoptTrialHealer(result, force = false) {
+    if (!result?.raw || ui.busy) return;
+    const mine = ui.upgradeRaw;
+    if (mine && mine.role !== "trial") return;
+    if (!force && mine && !ui.upgradeFromPi && (ui.upgradeAt || 0) > (result.finishedAt || result.at)) return;
+    ui.upgradeRaw = result.raw;
+    ui.upgradeFromPi = { at: result.finishedAt || result.at, repeats: result.repeats, seeds: result.seeds };
+    rerateUpgrades();
+}
+
+function piTrialLine() {
+    const pi = trialHealerState();
+    if (!pi.works) return "";
+    const s = pi.status || {};
+    const parts = [];
+    if (ui.upgradeFromPi && ui.upgradeRaw?.role === "trial") parts.push(`🥧 Worked out on the Pi ${ago(ui.upgradeFromPi.at)} (${ui.upgradeFromPi.repeats} attempts a run)`);
+    else if (pi.result) parts.push(`🥧 The Pi has an analysis from ${ago(pi.result.finishedAt || pi.result.at)} <button class="mwia-link" data-action="trial-pi-show">show</button>`);
+    if (s.running) parts.push(`⏳ working it out${s.progress ? ` – ${s.progress.done}/${s.progress.total}` : ""}…`);
+    else if (s.queued) parts.push(s.startsAt ? `⏳ again ${inTime(s.startsAt)} (your setup changed)` : "⏳ waiting for the Pi's other jobs");
+    else if (pi.result && !pi.current && pi.levelsOnly) parts.push("your levels rose since – the Pi takes them within 6 h");
+    else if (pi.result && !pi.current) parts.push("your setup changed – the Pi takes it in a few minutes");
+    else if (pi.result) parts.push("again when your healer loadout, levels or party change");
+    else parts.push("the Pi works it out a few minutes after the page has the trial");
+    if (!s.running) parts.push(`<button class="mwia-link" data-action="trial-pi-now">▶ on the Pi now</button>`);
+    if (s.error) parts.push(`<span class="mwia-bad">the Pi's last try failed: ${esc(s.error)}</span>`);
+    if (pi.error) parts.push(`<span class="mwia-bad">${esc(pi.error)}</span>`);
+    return `<p class="mwia-dim" style="margin:4px 0">${parts.join(" · ")}</p>`;
 }
 
 // "7 from 📚 (3 magic, 2 ranged · tank, …), 12 copies of Magic"
@@ -1338,6 +1394,7 @@ function renderTrialHealer() {
       <button class="mwia-btn" data-action="trial-analyze" ${ui.busy || !picked ? "disabled" : ""}>Analyze</button>
       <button class="mwia-btn" data-action="trial-abilities" ${ui.busy || !picked ? "disabled" : ""} title="Only abilities, their levels and order, and their triggers – quicker">Abilities &amp; triggers only</button>`;
     if (!picked) html += `<p class="mwia-warn">No combat trial known yet – open the game's Guild panel once.</p>`;
+    html += piTrialLine();
     if (ui.upgradeResult?.role === "trial") html += upgradeResultsHtml();
     return html;
 }
@@ -1371,7 +1428,8 @@ function upgradeResultsHtml() {
     }
 
     const plan = ui.plan;
-    const uncertain = uncertainCandidates(ui.upgradeRaw, ui.settings).length;
+    // The Pi's analysis has no profiles to re-run (and has run them thoroughly already).
+    const uncertain = ui.upgradeRaw?.fromPi ? 0 : uncertainCandidates(ui.upgradeRaw, ui.settings).length;
     if (uncertain) {
         html += `<p>${uncertain} promising suggestion${uncertain === 1 ? " is" : "s are"} not yet beyond doubt.
           <button class="mwia-btn" data-action="refine" ${ui.busy ? "disabled" : ""}>🎯 Run more simulations for them</button></p>`;
@@ -1957,6 +2015,13 @@ function act(target) {
         case "trial-abilities":
             runTask(() => doTrial("abilities"));
             break;
+        case "trial-pi-now":
+            checkTrialHealer(true).then(render);
+            break;
+        case "trial-pi-show":
+            adoptTrialHealer(trialHealerState().result, true);
+            render();
+            break;
         case "trial-calibrate":
             runTask(() => doCalibrate(true));
             break;
@@ -2240,6 +2305,10 @@ export function mountUI(win, workerSource) {
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
+    startTrialHealerSync({ input: trialHealerInput, onResult: (result) => adoptTrialHealer(result) });
+    onTrialHealerChange(() => {
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "trial") render();
+    });
     onCombatPlanChange(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "cplan") render();
     });

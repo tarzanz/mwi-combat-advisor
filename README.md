@@ -614,7 +614,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive held
   until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – ranked by your **healing a
   second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
-  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
+  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on the Pi** too, without a tap: the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h), the Pi runs it thoroughly (8 attempts a run, about an hour) and the tab shows the newest – *🥧 Worked out on the Pi 12 min ago*, *▶ on the Pi now*; **Analyze** still works it out in the browser. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
   (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
   speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
   member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,
@@ -1107,6 +1107,8 @@ node test/make-cost-test.mjs                              # 🔨 make or buy: ti
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
+node test/trial-healer-store-test.mjs                    # the Pi's 🩹 store: settle, run once, since
+BROWSER_PATH=<chromium> node test/trial-healer-pi-browser-test.mjs <marketplace.json>  # page → Pi runner → tab
 node test/market-filter-test.mjs                         # which role the market's gear and books are for
 node test/market-filter-browser-test.mjs /tmp            # the market's role / Lv / Can wear row
 node test/inventory-sort-browser-test.mjs /tmp            # inventory by worth (Bid · Ask · Off, kept), and the level an item needs on its icon

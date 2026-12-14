@@ -35,7 +35,7 @@ const gainTag = (delta) => {
     return text ? `<span class="mwia-cp-gain" title="What this change alone gives, as a share of the plan's rate (levels) without it">${text}</span> ` : "";
 };
 const row = (good, html, delta = null) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${gainTag(delta)}${html}</li>`;
-function ago(ms) {
+export function ago(ms) {
     if (!ms) return "—";
     const minutes = Math.round((Date.now() - ms) / 60000);
     if (minutes < 1) return "just now";
@@ -43,7 +43,7 @@ function ago(ms) {
     const hours = Math.round(minutes / 60);
     return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 }
-function inTime(ms) {
+export function inTime(ms) {
     const minutes = Math.round((ms - Date.now()) / 60000);
     if (minutes <= 0) return "soon";
     if (minutes < 90) return `in ${minutes} min`;
