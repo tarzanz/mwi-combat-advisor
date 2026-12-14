@@ -3,7 +3,7 @@
 // built for the rooms one attack style is for.
 
 import { abilityName, getClientData, itemName, monsterName } from "./game-data.js";
-import { esc, shortCoins } from "./format.js";
+import { esc, listRow, shortCoins } from "./format.js";
 import {
     ATTACK_STYLES,
     CRATE_KINDS,
@@ -180,13 +180,13 @@ function improveHtml(improve) {
       <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
     if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
-        html += `<table class="mwia-table mwia-wide"><thead><tr><th>Work on</th><th class="mwia-num" title="Room levels gained, averaged over the ten room types">≈ Room levels</th><th>Helps most against</th></tr></thead><tbody>`;
+        html += `<p class="mwia-dim" style="margin-bottom:0">Work on – ≈ room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;
         for (const c of useful) {
             const most = [...c.perMonster].filter((m) => m.levels >= 1).sort((a, b) => b.levels - a.levels).slice(0, 4);
-            html += `<tr><td>${esc(c.label)}</td><td class="mwia-num">+${c.levels.toFixed(1)}</td>
-              <td>${most.map((m) => `${esc(monsterName(m.hrid))} <span class="mwia-dim">+${m.levels.toFixed(1)}</span>`).join(", ") || '<span class="mwia-dim">spread out</span>'}</td></tr>`;
+            const where = most.map((m) => `${esc(monsterName(m.hrid))} <span class="mwia-dim">+${m.levels.toFixed(1)}</span>`).join(" · ") || '<span class="mwia-dim">spread out</span>';
+            html += listRow(esc(c.label), `<b title="Room levels gained, averaged over the ten room types">+${c.levels.toFixed(1)}</b>`, where);
         }
-        html += `</tbody></table>`;
+        html += `</div>`;
     }
     const flat = [...new Set(general.filter((c) => c.levels < 0.5).map((c) => c.label))].map(esc);
     if (flat.length) html += `<p class="mwia-dim">No clear effect (within the noise): ${flat.join(", ")}.</p>`;

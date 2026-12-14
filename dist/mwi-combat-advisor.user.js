@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.138.1
+// @version      0.138.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2505,6 +2505,9 @@
     return String(Math.round(n8));
   }
   var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
+  function listRow(name, numbers, line2, buttons2, cls = "") {
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div>${buttons2 ? `<div class="mwia-row-btns">${buttons2}</div>` : ""}</div>`;
+  }
 
   // src/skilling-upgrades.js
   var MAX_HOUSE_LEVEL = 8;
@@ -4855,7 +4858,7 @@
 .mwia-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #262d4d; }
 .mwia-row-main { flex: 1; min-width: 0; }
 .mwia-row-l1 { display: flex; align-items: baseline; gap: 8px; }
-.mwia-row-name { flex: 1; min-width: 0; font-weight: 600; color: #e8ebff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwia-row-name { flex: 1; min-width: 0; font-weight: 600; color: #e8ebff; overflow-wrap: anywhere; }
 .mwia-row-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-row-l2 { font-size: 12px; line-height: 1.35; margin-top: 1px; }
 .mwia-row-btns { display: flex; gap: 4px; flex: none; }
@@ -6811,7 +6814,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.138.1" : "dev";
+  var VERSION = true ? "0.138.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -18762,9 +18765,6 @@ ${triggerWindowReport()}`, false);
     const what = `${s4.side === "sell" ? "Sell" : "Buy"} ${s4.left.toLocaleString("en-US")} @ ${coins9(s4.price)}`;
     return listRow(label2(listing.itemHrid, level), what, [statusText(s4), ...notes].join(" \xB7 "), `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">\u{1F3EA}</button>`, s4.alert ? "mwia-alert-row" : "");
   }
-  function listRow(name, numbers, line2, buttons2, cls = "") {
-    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div><div class="mwia-row-btns">${buttons2}</div></div>`;
-  }
   function inventoryItems() {
     const counts2 = /* @__PURE__ */ new Map();
     for (const item of state.items.values()) {
@@ -18974,13 +18974,13 @@ ${triggerWindowReport()}`, false);
       <b>Better with</b> in the room table: an ability you know in place of one that monster's loadout uses.`);
     if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
-      html += `<table class="mwia-table mwia-wide"><thead><tr><th>Work on</th><th class="mwia-num" title="Room levels gained, averaged over the ten room types">\u2248 Room levels</th><th>Helps most against</th></tr></thead><tbody>`;
+      html += `<p class="mwia-dim" style="margin-bottom:0">Work on \u2013 \u2248 room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;
       for (const c4 of useful) {
         const most = [...c4.perMonster].filter((m2) => m2.levels >= 1).sort((a, b) => b.levels - a.levels).slice(0, 4);
-        html += `<tr><td>${esc(c4.label)}</td><td class="mwia-num">+${c4.levels.toFixed(1)}</td>
-              <td>${most.map((m2) => `${esc(monsterName(m2.hrid))} <span class="mwia-dim">+${m2.levels.toFixed(1)}</span>`).join(", ") || '<span class="mwia-dim">spread out</span>'}</td></tr>`;
+        const where2 = most.map((m2) => `${esc(monsterName(m2.hrid))} <span class="mwia-dim">+${m2.levels.toFixed(1)}</span>`).join(" \xB7 ") || '<span class="mwia-dim">spread out</span>';
+        html += listRow(esc(c4.label), `<b title="Room levels gained, averaged over the ten room types">+${c4.levels.toFixed(1)}</b>`, where2);
       }
-      html += `</tbody></table>`;
+      html += `</div>`;
     }
     const flat = [...new Set(general.filter((c4) => c4.levels < 0.5).map((c4) => c4.label))].map(esc);
     if (flat.length) html += `<p class="mwia-dim">No clear effect (within the noise): ${flat.join(", ")}.</p>`;
@@ -22187,7 +22187,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.138.1" : "dev";
+  var VERSION4 = true ? "0.138.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

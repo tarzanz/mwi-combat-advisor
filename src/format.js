@@ -44,3 +44,9 @@ export function tinyCoins(n) {
 }
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// One row of a list, two lines on any screen (an iPhone as a computer): the name and the numbers, then what to
+// do or why – and its buttons, if any, on the right (style.js: .mwia-rows/.mwia-row). name, numbers, line2: HTML.
+export function listRow(name, numbers, line2, buttons, cls = "") {
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div>${buttons ? `<div class="mwia-row-btns">${buttons}</div>` : ""}</div>`;
+}

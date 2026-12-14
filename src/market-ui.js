@@ -4,7 +4,7 @@
 
 import { getClientData, itemName, marketEntry } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
-import { esc, shortCoins } from "./format.js";
+import { esc, listRow, shortCoins } from "./format.js";
 import { MARKET_RULES, keepKey, listingStatus, remaining, reservedItems, sellSuggestions, trackFills } from "./market.js";
 import { priceSummary } from "./price-history.js";
 import { trainActionsLeft } from "./train-ui.js";
@@ -122,11 +122,6 @@ function listingRow(s) {
     if (s.fromBook && Date.now() - s.bookAt >= 3600e3) notes.push(`<span class="mwia-dim" title="From the order book read when you last opened it on the market">book ${dec((Date.now() - s.bookAt) / 3600e3, 1)} h old</span>`);
     const what = `${s.side === "sell" ? "Sell" : "Buy"} ${s.left.toLocaleString("en-US")} @ ${coins(s.price)}`;
     return listRow(label(listing.itemHrid, level), what, [statusText(s), ...notes].join(" · "), `<button class="mwia-cart-btn" data-action="market-open" data-item="${esc(listing.itemHrid)}" data-level="${level}" title="Open on the market (reads its order book)">🏪</button>`, s.alert ? "mwia-alert-row" : "");
-}
-
-// One row of a list, two lines on any screen: the name and the numbers, then what to do – and its buttons on the right.
-function listRow(name, numbers, line2, buttons, cls = "") {
-    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers}</span></div>${line2 ? `<div class="mwia-row-l2">${line2}</div>` : ""}</div><div class="mwia-row-btns">${buttons}</div></div>`;
 }
 
 function inventoryItems() {
