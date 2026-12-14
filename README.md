@@ -614,7 +614,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive held
   until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – ranked by your **healing a
   second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
-  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). The week's trial
+  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
   (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
   speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
   member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,

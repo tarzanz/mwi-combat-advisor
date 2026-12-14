@@ -1198,8 +1198,12 @@ function trialParty(trial, size, cal) {
         }
     }
     const participants = 1 + mates.length;
-    return { you, zone: { name: trial.name, trial: { monsters: trial.monsters, participants }, mates }, known, copies: participants - 1 - known.length - (tank ? 1 : 0), tank };
+    return { you, zone: { name: trial.name, trial: { monsters: trial.monsters, participants, repeats: TRIAL_REPEATS }, mates }, known, copies: participants - 1 - known.length - (tank ? 1 : 0), tank };
 }
+
+// Each run of the trial is the mean of this many attempts: one attempt (to the first wipe) swings
+// ±20 % in healing/s, which made two all-but-equal abilities look 20 % apart.
+const TRIAL_REPEATS = 4;
 
 // Runs a trial for a setup a few times: { score, seconds, hps } on average.
 async function trialMean(profile, zone, seeds) {

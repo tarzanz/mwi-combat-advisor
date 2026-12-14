@@ -281,7 +281,24 @@ async function trialFight(job, monsters, level, budgetNs, wantTelemetry) {
     return { won: left <= 0, progress: max > 0 ? 1 - left / max : 0, seconds, healing: healing.total, deaths, youDied: (simulator.simResult.deaths.player1 || 0) > 0, telemetry: telemetry ? { ...telemetry, hours: seconds / 3600 } : null };
 }
 
+// A trial run ends at the party's first wipe (a minute or two), so one run says little: a run is
+// the mean of job.trial.repeats attempts, each with its own seed (healing/s = all healing / all seconds).
 export async function runTrialSim(job) {
+    const repeats = Math.max(1, Math.round(job.trial?.repeats || 1));
+    if (repeats === 1) return runTrialOnce(job);
+    const runs = [];
+    for (let i = 0; i < repeats; i++) runs.push(await runTrialOnce({ ...job, trial: { ...job.trial, repeats: 1 }, seed: (job.seed >>> 0) * 31 + 977 * i + 1 }));
+    const mean = (f) => runs.reduce((a, r) => a + f(r), 0) / runs.length;
+    const out = { ...runs[0] };
+    out.trial = Object.fromEntries(Object.keys(runs[0].trial).map((k) => [k, mean((r) => r.trial[k] || 0)]));
+    out.trial.hps = out.trial.seconds > 0 ? out.trial.healing / out.trial.seconds : 0;
+    out.trial.repeats = repeats;
+    for (const k of ["hours", "deaths", "healing"]) out[k] = mean((r) => r[k] || 0);
+    if (job.telemetry) out.telemetry = mergeTelemetry(runs.map((r) => r.telemetry).filter(Boolean));
+    return out;
+}
+
+async function runTrialOnce(job) {
     const nativeRandom = Math.random;
     Math.random = mulberry32(job.seed);
     try {
