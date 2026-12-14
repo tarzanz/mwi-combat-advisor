@@ -104,7 +104,8 @@ export function listingStatus(listing, { entry = null, book = null, own = [], su
 // history; reserved: Map hrid -> why it is kept (slots, queue, train); keep: Set of
 // "hrid#level" you pinned; listed(hrid, level): how many are already on your sell orders.
 // Returns { rows, kept } – rows sorted by value, each with its advice.
-export function sellSuggestions(items, { data, entryOf, summaryOf = () => null, reserved = new Map(), keep = new Set(), listed = () => 0, rules = MARKET_RULES }) {
+// worn: "hrid::level" -> the names of the loadouts that wear it (item-marks.js loadoutGear): kept, not offered.
+export function sellSuggestions(items, { data, entryOf, summaryOf = () => null, reserved = new Map(), keep = new Set(), worn = new Map(), listed = () => 0, rules = MARKET_RULES }) {
     const rows = [];
     const kept = [];
     for (const { hrid, level = 0, count } of items) {
@@ -113,6 +114,11 @@ export function sellSuggestions(items, { data, entryOf, summaryOf = () => null, 
         const key = keepKey(hrid, level);
         if (keep.has(key)) {
             kept.push({ hrid, level, count, why: "pinned" });
+            continue;
+        }
+        const loadouts = worn.get(`${hrid}::${level}`);
+        if (loadouts) {
+            kept.push({ hrid, level, count, why: `worn by your loadout${loadouts.length > 1 ? "s" : ""} ${loadouts.join(", ") || "(unnamed)"}` });
             continue;
         }
         if (reserved.has(hrid)) {

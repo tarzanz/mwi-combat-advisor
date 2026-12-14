@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.136.0
+// @version      0.137.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4814,8 +4814,32 @@
 }
 .mwia-hidden { display: none; }
 .mwia-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #2c3459; }
-.mwia-tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid #2c3459; flex-wrap: wrap; }
-.mwia-tab { background: none; border: none; color: #aab2d8; padding: 6px 12px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+.mwia-tabs { display: flex; gap: 0; padding: 4px 4px 0; border-bottom: 1px solid #2c3459; flex-wrap: nowrap; }
+.mwia-tab { background: none; border: none; color: #aab2d8; padding: 6px 0; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; font-size: 18px; line-height: 1.2; flex: 1 1 0; min-width: 0; opacity: .55; }
+.mwia-tab.mwia-active { opacity: 1; }
+/* \u{1F3E0} The start page: everything on one iPhone screen. */
+.mwia-home-now { display: flex; flex-direction: column; gap: 5px; margin-bottom: 4px; }
+.mwia-home-line { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: #232a4f; color: #e8ebff; border: none; border-left: 3px solid #3c4677; border-radius: 9px; padding: 6px 9px; font: inherit; font-size: 13px; cursor: pointer; }
+.mwia-home-line .mwia-home-t { flex: 1; min-width: 0; }
+.mwia-home-red { border-left-color: #f47067; }
+.mwia-home-new { border-left-color: #f2c25b; }
+.mwia-home-run { border-left-color: #7d8fe0; }
+.mwia-home-group { margin: 7px 2px 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8790b8; font-weight: 600; }
+.mwia-home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mwia-home-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: 62px; overflow: hidden; box-sizing: border-box; padding: 7px 7px 6px; text-align: left; background: #232a4f; color: #e8ebff; border: 1px solid #333c6b; border-radius: 10px; font: inherit; cursor: pointer; }
+.mwia-home-top { display: flex; align-items: center; gap: 5px; padding-right: 9px; min-width: 0; }
+.mwia-home-i { font-size: 17px; line-height: 1; }
+.mwia-home-n { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mwia-home-s { font-size: 11px; color: #9aa3c7; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mwia-home-s.mwia-bad { color: #f47067; }
+.mwia-home-s.mwia-warn { color: #f2c25b; }
+.mwia-home-s.mwia-ok { color: #6fd38f; }
+.mwia-home-dot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; }
+.mwia-home-dot.mwia-home-red { background: #f47067; border: none; }
+.mwia-home-dot.mwia-home-new { background: #f2c25b; box-shadow: 0 0 6px #f2c25b; border: none; }
+.mwia-home-spin { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border: 2px solid #3c4677; border-top-color: #8fa2ff; border-radius: 50%; animation: mwia-spin 1s linear infinite; }
+.mwia-home-clock { position: absolute; top: 3px; right: 4px; font-size: 10px; }
+@keyframes mwia-spin { to { transform: rotate(360deg); } }
 .mwia-tab.mwia-active { color: #fff; border-bottom-color: #7c8cff; }
 .mwia-body { padding: 12px 14px 16px; overflow: auto; }
 .mwia-body h3 { margin: 14px 0 6px; font-size: 14px; color: #c9d0ff; }
@@ -5222,7 +5246,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 @media (hover: none), (pointer: coarse) {
   .mwia-panel button, .mwia-train button, .mwia-train-start { touch-action: manipulation; }
   .mwia-launcher { width: 44px; height: 44px; font-size: 22px; }
-  .mwia-tab { padding: 10px 12px; }
+  .mwia-tab { padding: 10px 0; }
   .mwia-link { padding: 6px 10px; }
   .mwia-btn { padding: 10px 16px; }
   .mwia-cart-btn { font-size: 13px; padding: 4px 10px; min-height: 32px; }
@@ -5244,8 +5268,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   /* The tabs at the bottom, in reach of a thumb. */
   .mwia-header { order: 1; }
   .mwia-body { order: 2; }
-  .mwia-tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; padding: 0 6px 2px; border-bottom: none; border-top: 1px solid #2c3459; }
-  .mwia-tab { white-space: nowrap; padding: 12px 12px 10px; border-bottom: none; border-top: 2px solid transparent; }
+  .mwia-tabs { order: 3; flex-wrap: nowrap; overflow: hidden; padding: 0 2px 2px; border-bottom: none; border-top: 1px solid #2c3459; }
+  .mwia-tab { white-space: nowrap; padding: 10px 0 8px; font-size: 19px; border-bottom: none; border-top: 2px solid transparent; }
   .mwia-tab.mwia-active { border-top-color: #7c8cff; }
   .mwia-body { flex: 1; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
   .mwia-settings label { flex: 1 1 140px; }
@@ -6776,7 +6800,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.136.0" : "dev";
+  var VERSION = true ? "0.137.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -8265,596 +8289,70 @@ i.mwia-history-bid { background: #7ee2b0; }
     return raw;
   }
 
-  // src/history-wire.js
-  var TYPES = { f32: Float32Array, u8: Uint8Array, u16: Uint16Array, u32: Uint32Array };
-  var NAMES = new Map(Object.entries(TYPES).map(([name, type]) => [type, name]));
-  function fromBase64(text) {
-    const raw = atob(text);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return bytes;
+  // src/home-ui.js
+  var PANELS = [
+    { tab: "home", icon: "\u{1F3E0}", name: "Home" },
+    { tab: "skilling", icon: "\u{1F33F}", name: "Skilling", group: "Earn" },
+    { tab: "make", icon: "\u{1F528}", name: "Make", group: "Earn" },
+    { tab: "market", icon: "\u{1F4B0}", name: "Market", group: "Earn" },
+    { tab: "horizon", icon: "\u{1F4C8}", name: "Coins", title: "\u{1F4C8} Coin plan", group: "Plan" },
+    { tab: "cplan", icon: "\u2694\uFE0F", name: "Combat", title: "\u2694 Combat plan", group: "Plan" },
+    { tab: "zones", icon: "\u{1F5FA}\uFE0F", name: "Zones", title: "Where to fight", group: "Plan" },
+    { tab: "upgrades", icon: "\u2B06\uFE0F", name: "Upgrades", group: "Fight" },
+    { tab: "labyrinth", icon: "\u{1F300}", name: "Labyrinth", group: "Fight" },
+    { tab: "trial", icon: "\u{1FA79}", name: "Trial healer", group: "Fight" },
+    { tab: "progress", icon: "\u{1F4CA}", name: "Progress", group: "Track" },
+    { tab: "overview", icon: "\u{1F6E1}\uFE0F", name: "Character", group: "Track" },
+    { tab: "guide", icon: "\u{1F4D6}", name: "Guide", group: "Track" }
+  ];
+  var panelOf = (tab) => PANELS.find((p2) => p2.tab === tab) || null;
+  var esc2 = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
+  function tabsHtml() {
+    return PANELS.map((p2) => `<button class="mwia-tab" data-tab="${p2.tab}" title="${esc2(p2.title || p2.name)}" aria-label="${esc2(p2.title || p2.name)}">${p2.icon}</button>`).join("");
   }
-  function unpackRecord(packed) {
-    const out = {};
-    for (const [k, v] of Object.entries(packed)) {
-      const type = v && typeof v === "object" && TYPES[v.t];
-      out[k] = type ? new type(fromBase64(v.d).buffer) : v;
-    }
-    return out;
-  }
-
-  // src/order-log.js
-  var SEEN_KEY = "mwia-order-seen";
-  var QUEUE_KEY = "mwia-order-queue";
-  var DEVICE_KEY = "mwia-device";
-  var MAX_QUEUE = 500;
-  var PREDICTION_MS = 15 * 60 * 1e3;
-  var DONE_KEEP_MS = 30 * 24 * 3600 * 1e3;
-  var o = { shown: /* @__PURE__ */ new Map(), listeners: /* @__PURE__ */ new Set() };
-  function normalize(listing) {
-    const raw = {};
-    for (const [key3, value] of Object.entries(listing)) if (value === null || ["string", "number", "boolean"].includes(typeof value)) raw[key3] = value;
-    const order = {
-      id: listing.id,
-      item: listing.itemHrid,
-      level: Number(listing.enhancementLevel) || 0,
-      side: listing.isSell ? "sell" : "buy",
-      price: Number(listing.price) || 0,
-      quantity: Number(listing.orderQuantity) || 0,
-      filled: Number(listing.filledQuantity) || 0,
-      status: listing.status ?? null,
-      done: listingDone(listing)
-    };
-    return { order, raw };
-  }
-  var signature = (order) => `${order.filled}|${order.status}|${order.done}`;
-  var randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  function orderEvents(listings, seen = {}, { full = false, now: now2 = Date.now(), predictionFor: predictionFor2 = () => null, newId = randomId } = {}) {
-    const next = { ...seen };
-    const events = [];
-    const present = /* @__PURE__ */ new Set();
-    for (const listing of listings || []) {
-      if (!listing || listing.id === void 0 || listing.id === null) continue;
-      const { order, raw } = normalize(listing);
-      present.add(String(order.id));
-      const before = next[order.id];
-      const sig = signature(order);
-      if (before?.sig === sig) continue;
-      const event = { uid: newId(), at: now2, kind: "seen", order, raw };
-      if (!before) {
-        const prediction2 = predictionFor2(order);
-        if (prediction2) event.prediction = prediction2;
-      }
-      events.push(event);
-      next[order.id] = { sig, at: now2, done: order.done, order: order.done ? void 0 : order };
-    }
-    for (const [id, entry] of Object.entries(next)) {
-      if (full && !entry.done && !present.has(id)) {
-        events.push({ uid: newId(), at: now2, kind: "gone", order: entry.order ?? { id } });
-        next[id] = { sig: "gone", at: now2, done: true };
-      }
-      if (next[id].done && now2 - next[id].at > DONE_KEEP_MS) delete next[id];
-    }
-    return { events, seen: next };
-  }
-  function notePrediction(snapshot2, now2 = Date.now()) {
-    o.shown.set(`${snapshot2.side}|${snapshot2.item}|${snapshot2.level}`, { ...snapshot2, shownAt: now2 });
-  }
-  function predictionFor(order, now2 = Date.now()) {
-    const shown2 = o.shown.get(`${order.side}|${order.item}|${order.level}`);
-    return shown2 && now2 - shown2.shownAt <= PREDICTION_MS ? shown2 : null;
-  }
-  var readJson = (key3, fallback) => {
+  var SEEN_KEY = "mwia-home-seen";
+  function seenLog() {
     try {
-      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
+      return JSON.parse(localStorage.getItem(SEEN_KEY) || "null");
     } catch {
-      return fallback;
+      return null;
     }
-  };
-  var writeJson = (key3, value) => {
+  }
+  function markSeen(tab) {
+    const log2 = seenLog() || {};
+    log2[tab] = Date.now();
     try {
-      localStorage.setItem(key3, JSON.stringify(value));
+      localStorage.setItem(SEEN_KEY, JSON.stringify(log2));
     } catch {
     }
-  };
-  function deviceName() {
-    let id = readJson(DEVICE_KEY, null);
-    if (!id) writeJson(DEVICE_KEY, id = randomId());
-    const kind = /iPhone|iPad|Android|Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] || "other";
-    return `${id} ${kind}`;
   }
-  var queuedOrders = () => readJson(QUEUE_KEY, []);
-  function dropQueued(uids) {
-    const sent = new Set(uids);
-    writeJson(QUEUE_KEY, queuedOrders().filter((event) => !sent.has(event.uid)));
-  }
-  function onOrderEvents(listener) {
-    o.listeners.add(listener);
-  }
-  function observe(listings, full) {
-    const { events, seen } = orderEvents(listings, readJson(SEEN_KEY, {}), { full, predictionFor });
-    writeJson(SEEN_KEY, seen);
-    if (!events.length) return;
-    writeJson(QUEUE_KEY, [...queuedOrders(), ...events].slice(-MAX_QUEUE));
-    for (const listener of o.listeners) listener(events.length);
-  }
-  function startOrderLog() {
-    onStateChange((type, data) => {
+  function isNew(tab, at2) {
+    let log2 = seenLog();
+    if (!log2) {
+      log2 = { since: Date.now() };
       try {
-        if (type === "init_character_data") observe(data.myMarketListings || [], true);
-        else if (type === "market_listings_updated") {
-          const full = data.myMarketListings ?? data.marketListings;
-          observe(Array.isArray(full) ? full : data.endMarketListings || [], Array.isArray(full));
-        }
-      } catch (error) {
-        console.warn("[MWI Advisor] order log", error);
-      }
-    });
-  }
-
-  // src/labyrinth-states.js
-  var KEY2 = "mwia-laby-states";
-  var MAX_QUEUE_CHARS = 800 * 1e3;
-  var MAX_STATE_CHARS = 60 * 1e3;
-  var SUPPLY = /torch|shroud|beacon|_crate$/;
-  var s2 = { queue: null, last: void 0, listeners: /* @__PURE__ */ new Set() };
-  function fingerprint2(text) {
-    let h4 = 2166136261;
-    for (let i = 0; i < text.length; i++) {
-      h4 ^= text.charCodeAt(i);
-      h4 = Math.imul(h4, 16777619);
-    }
-    return `${(h4 >>> 0).toString(16)}-${text.length.toString(36)}`;
-  }
-  function load2() {
-    if (s2.queue) return s2.queue;
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY2) || "null");
-      s2.queue = Array.isArray(saved?.queue) ? saved.queue : [];
-      s2.last = saved?.last ?? null;
-    } catch {
-      s2.queue = [];
-      s2.last = null;
-    }
-    return s2.queue;
-  }
-  function save2() {
-    const write = () => localStorage.setItem(KEY2, JSON.stringify({ queue: s2.queue, last: s2.last }));
-    try {
-      write();
-    } catch {
-      s2.queue.splice(0, Math.ceil(s2.queue.length / 2));
-      try {
-        write();
+        localStorage.setItem(SEEN_KEY, JSON.stringify(log2));
       } catch {
       }
     }
+    return !!at2 && at2 > (log2[tab] || log2.since || 0);
   }
-  function stateContext(character) {
-    const levels3 = {};
-    const xp = {};
-    for (const skill of character?.characterSkills || []) {
-      levels3[skill.skillHrid.split("/").pop()] = skill.level;
-      if (Number.isFinite(skill.experience)) xp[skill.skillHrid.split("/").pop()] = skill.experience;
+  function homeHtml(status3, now2) {
+    let html = "";
+    if (now2.length) {
+      html += `<div class="mwia-home-now">${now2.slice(0, 3).map((n8) => `<button class="mwia-home-line mwia-home-${n8.kind}" ${n8.tab ? `data-tab="${n8.tab}"` : ""}><span>${n8.icon}</span><span class="mwia-home-t">${esc2(n8.text)}</span>${n8.tab ? `<span class="mwia-dim">${panelOf(n8.tab)?.icon || ""} \u203A</span>` : ""}</button>`).join("")}</div>`;
     }
-    const shop = {};
-    for (const [k, v] of Object.entries(character?.characterInfo || {})) if (/^labyrinth/.test(k) && (Number.isFinite(v) || typeof v === "string" || typeof v === "boolean")) shop[k.slice(9)] = v;
-    const setting = {};
-    for (const [k, v] of Object.entries(character?.characterSetting || {})) if (/^labyrinth/i.test(k) && (v === null || typeof v !== "object")) setting[k] = v;
-    const supplies = {};
-    for (const item of character?.characterItems || []) {
-      const name = String(item.itemHrid || "").split("/").pop();
-      if (SUPPLY.test(name) && item.itemLocationHrid === "/item_locations/inventory") supplies[name] = (supplies[name] || 0) + (item.count || 0);
-    }
-    return { levels: levels3, xp, shop, setting, supplies };
-  }
-  function recordState(labyrinth, character, late = false, now2 = Date.now()) {
-    if (!labyrinth || typeof labyrinth !== "object") return false;
-    const text = JSON.stringify(labyrinth);
-    if (text.length > MAX_STATE_CHARS) return false;
-    const queue = load2();
-    const uid = [labyrinth.characterID ?? character?.character?.id ?? "", labyrinth.startedAt || "", fingerprint2(text)].join("|");
-    if (uid === s2.last) return false;
-    s2.last = uid;
-    if (!labyrinth.isActive && !Array.isArray(labyrinth.roomData) && !queue.length) {
-      save2();
-      return false;
-    }
-    queue.push({ uid, at: now2, late: !!late, labyrinth, ...stateContext(character) });
-    let size = queue.reduce((sum, q2) => sum + (q2.chars || (q2.chars = JSON.stringify(q2).length)), 0);
-    while (queue.length > 1 && size > MAX_QUEUE_CHARS) size -= queue.shift().chars;
-    save2();
-    for (const fn of s2.listeners) fn();
-    return true;
-  }
-  var onStatesChanged = (fn) => s2.listeners.add(fn);
-  var statesForPi = () => load2().map(({ chars: _chars, ...state2 }) => state2);
-  function statesSentToPi(uids) {
-    const sent = new Set(uids);
-    s2.queue = load2().filter((q2) => !sent.has(q2.uid));
-    save2();
-  }
-
-  // src/labyrinth-log.js
-  var KEY3 = "mwia-laby-attempts";
-  var PREV_KEY = "mwia-laby-prev";
-  var MAX_KEPT = 600;
-  var SKILLING = "/labyrinth_room_types/skilling";
-  var FAIL = /fail/i;
-  var REFRESH_MS = 2e3;
-  var g2 = { log: null, prev: void 0, predict: null, timer: null, listeners: /* @__PURE__ */ new Set(), xp: { base: null, pending: null, recent: [] } };
-  function failsOf(room) {
-    let n8 = 0;
-    for (const [k, v] of Object.entries(room || {})) if (FAIL.test(k) && Number.isFinite(v)) n8 += v;
-    return n8;
-  }
-  var roomKey = (room) => room?.monsterHrid || room?.skillHrid || "";
-  function roomOutcomes(before, after) {
-    if (!before?.roomData || !after?.roomData) return [];
-    if (before.currentFloor !== after.currentFloor || before.startedAt && after.startedAt && before.startedAt !== after.startedAt) return [];
-    const out = [];
-    after.roomData.forEach((row2, r2) => (row2 || []).forEach((room, c4) => {
-      const was = before.roomData[r2]?.[c4];
-      if (!room || !was || !roomKey(was) || was.isCleared) return;
-      const emptied = !roomKey(room) && !!room.isCleared;
-      if (!emptied && roomKey(room) !== roomKey(was)) return;
-      const told = emptied ? { ...was, isCleared: true } : room;
-      const failsBefore = failsOf(was);
-      const fails = Math.max(failsBefore, failsOf(room));
-      for (let f = failsBefore + 1; f <= fails; f++) out.push({ row: r2, col: c4, room: told, outcome: "loss", fails: f, failsBefore: f - 1 });
-      if (room.isCleared) out.push({ row: r2, col: c4, room: told, outcome: "win", fails, failsBefore });
-    }));
-    const used = (Number(before.shroudCount) || 0) - (Number(after.shroudCount) || 0);
-    const cleared = out.filter((x) => x.outcome === "win");
-    if (used > 0) for (const x of cleared) x.outcome = cleared.length <= used ? "shroud" : "cleared";
-    return out;
-  }
-  var normal = (s4) => String(s4 || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  function roomLoadoutId(setting, room) {
-    const name = normal(roomKey(room).split("/").pop());
-    if (!name || !setting) return null;
-    for (const [k, v] of Object.entries(setting)) if (k.startsWith("labyrinthLoadout") && normal(k.slice(16)) === name) return v;
-    return null;
-  }
-  function hashItem(hash4) {
-    const parts = String(hash4 || "").split("::");
-    const hrid = parts.find((p2) => p2.startsWith("/items/"));
-    if (!hrid) return null;
-    const last = parts[parts.length - 1];
-    return `${hrid}+${/^\d+$/.test(last) ? last : 0}`;
-  }
-  function loadoutOf(character, id) {
-    const l2 = id ? character?.characterLoadoutMap?.[id] : null;
-    if (!l2) return null;
-    const gear = {};
-    for (const [location2, hash4] of Object.entries(l2.wearableMap || {})) {
-      const item = hashItem(hash4);
-      if (item) gear[location2.split("/").pop()] = item;
-    }
-    return { id: String(id), name: l2.name || "Loadout", gear, abilities: Object.values(l2.abilityMap || {}).filter(Boolean), food: (l2.foodItemHrids || []).filter(Boolean), drinks: (l2.drinkItemHrids || []).filter(Boolean) };
-  }
-  function worn(character) {
-    const gear = {};
-    for (const item of character?.characterItems || []) {
-      const at2 = item.itemLocationHrid;
-      if (!at2 || at2 === "/item_locations/inventory" || !(item.count ?? 1)) continue;
-      gear[at2.split("/").pop()] = `${item.itemHrid}+${item.enhancementLevel || 0}`;
-    }
-    return gear;
-  }
-  function snapshot(labyrinth, character) {
-    const levels3 = {};
-    for (const s4 of character?.characterSkills || []) levels3[s4.skillHrid.split("/").pop()] = s4.level;
-    const info = character?.characterInfo || {};
-    const shop = {};
-    for (const [k, v] of Object.entries(info)) if (/^labyrinth/.test(k) && Number.isFinite(v)) shop[k.slice(9)] = v;
-    const predictions = {};
-    if (g2.predict) {
-      labyrinth.roomData.forEach((row2, r2) => (row2 || []).forEach((room, c4) => {
-        if (!room || room.isCleared || !roomKey(room)) return;
-        try {
-          const p2 = g2.predict(room, labyrinth);
-          if (p2) predictions[`${r2},${c4}`] = p2;
-        } catch {
-        }
-      }));
-    }
-    return {
-      at: Date.now(),
-      labyrinth,
-      levels: levels3,
-      worn: worn(character),
-      setting: character?.characterSetting || null,
-      loadouts: character?.characterLoadoutMap || null,
-      shop,
-      predictions
-    };
-  }
-  function record(x, snap, now2, late) {
-    const lab = snap.labyrinth;
-    const skilling = x.room.roomType === SKILLING || !!x.room.skillHrid;
-    const skill = skilling ? x.room.skillHrid.split("/").pop() : null;
-    const levels3 = {};
-    for (const s4 of skilling ? [skill] : COMBAT_SKILLS) if (snap.levels[s4] !== void 0) levels3[s4] = snap.levels[s4];
-    const loadoutId = roomLoadoutId(snap.setting, x.room);
-    const predicted = snap.predictions[`${x.row},${x.col}`] || null;
-    return {
-      uid: [lab.characterID, lab.startedAt || "", lab.currentFloor, x.row, x.col, x.outcome === "loss" ? "loss" : "end", x.fails].join("|"),
-      at: now2,
-      late: !!late,
-      floor: lab.currentFloor,
-      row: x.row,
-      col: x.col,
-      type: skilling ? "skilling" : "combat",
-      what: skilling ? skill : x.room.monsterHrid.split("/").pop(),
-      level: x.room.recommendedLevel,
-      outcome: x.outcome,
-      fails: x.fails,
-      levels: levels3,
-      loadout: loadoutId ? loadoutOf({ characterLoadoutMap: snap.loadouts }, loadoutId) || { id: String(loadoutId) } : null,
-      worn: snap.worn,
-      crates: { tea: lab.teaCrateItemHrid || null, coffee: lab.coffeeCrateItemHrid || null, food: lab.foodCrateItemHrid || null },
-      shop: snap.shop,
-      predicted: predicted && predicted.how === "check" ? { ...predicted, forChosen: String(predicted.best) === String(loadoutId) } : predicted,
-      run: lab.startedAt || null
-    };
-  }
-  function slim(a) {
-    if (!a || a.slim) return a;
-    const p2 = a.predicted;
-    return {
-      uid: a.uid,
-      at: a.at,
-      late: !!a.late,
-      floor: a.floor,
-      row: a.row,
-      col: a.col,
-      type: a.type,
-      what: a.what,
-      level: a.level,
-      outcome: a.outcome,
-      fails: a.fails,
-      levels: a.levels,
-      loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
-      predicted: p2 ? { win: p2.win, how: p2.how, ...p2.forChosen !== void 0 ? { forChosen: p2.forChosen } : {} } : null,
-      run: a.run ?? null,
-      ...a.xp ? { xp: a.xp } : {},
-      slim: true
-    };
-  }
-  function load3() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY3) || "null");
-      if (saved && Array.isArray(saved.list)) {
-        const unsent = saved.unsent || [];
-        const keep4 = new Set(unsent);
-        return { list: saved.list.map((a) => keep4.has(a?.uid) ? a : slim(a)), unsent, piSeq: saved.piSeq || 0 };
+    const groups = [...new Set(PANELS.filter((p2) => p2.group).map((p2) => p2.group))];
+    for (const group of groups) {
+      html += `<div class="mwia-home-group">${esc2(group)}</div><div class="mwia-home-grid">`;
+      for (const p2 of PANELS.filter((x) => x.group === group)) {
+        const s4 = status3[p2.tab] || {};
+        const badge = s4.badge === "run" ? `<span class="mwia-home-spin"></span>` : s4.badge === "wait" ? `<span class="mwia-home-clock">\u{1F553}</span>` : s4.badge ? `<span class="mwia-home-dot mwia-home-${s4.badge}"></span>` : "";
+        html += `<button class="mwia-home-tile" data-tab="${p2.tab}" title="${esc2(s4.why || p2.title || p2.name)}">${badge}<span class="mwia-home-top"><span class="mwia-home-i">${p2.icon}</span><span class="mwia-home-n">${esc2(p2.name)}</span></span><span class="mwia-home-s${s4.kind ? ` mwia-${s4.kind}` : ""}">${esc2(s4.text || "")}</span></button>`;
       }
-    } catch {
+      html += `</div>`;
     }
-    return { list: [], unsent: [], piSeq: 0 };
-  }
-  var log = () => g2.log || (g2.log = load3());
-  function save3() {
-    const L3 = log();
-    try {
-      localStorage.setItem(KEY3, JSON.stringify(L3));
-    } catch {
-      L3.list.splice(0, Math.ceil(L3.list.length / 3));
-      try {
-        localStorage.setItem(KEY3, JSON.stringify(L3));
-      } catch {
-      }
-    }
-  }
-  function addAttempts(attempts, { fromPi = false } = {}) {
-    const L3 = log();
-    const have6 = new Set(L3.list.map((a) => a.uid));
-    let added = 0;
-    for (const a of attempts) {
-      if (!a?.uid || have6.has(a.uid)) continue;
-      have6.add(a.uid);
-      L3.list.push(fromPi ? slim(a) : a);
-      if (!fromPi) L3.unsent.push(a.uid);
-      added++;
-    }
-    if (!added) return 0;
-    L3.list.sort((a, b) => a.at - b.at);
-    if (L3.list.length > MAX_KEPT) L3.list.splice(0, L3.list.length - MAX_KEPT);
-    const kept4 = new Set(L3.list.map((a) => a.uid));
-    L3.unsent = L3.unsent.filter((u) => kept4.has(u));
-    save3();
-    for (const fn of g2.listeners) fn();
-    return added;
-  }
-  var labyrinthAttempts = () => log().list;
-  var onAttemptsChanged = (fn) => g2.listeners.add(fn);
-  function attemptsForPi() {
-    const L3 = log();
-    const unsent = new Set(L3.unsent);
-    return L3.list.filter((a) => unsent.has(a.uid));
-  }
-  function attemptsSentToPi(uids) {
-    const L3 = log();
-    const sent = new Set(uids);
-    L3.unsent = L3.unsent.filter((u) => !sent.has(u));
-    L3.list = L3.list.map((a) => sent.has(a.uid) ? slim(a) : a);
-    save3();
-  }
-  var attemptsPiSeq = () => log().piSeq;
-  function attemptsFromPi(wire) {
-    if (!Array.isArray(wire?.attempts)) return;
-    addAttempts(wire.attempts.map((x) => x.attempt).filter(Boolean), { fromPi: true });
-    const L3 = log();
-    if (Number.isFinite(wire.seq)) {
-      L3.piSeq = wire.seq;
-      save3();
-    }
-  }
-  var XP_MATCH_MS = 2e4;
-  function xpOf(character) {
-    const out = {};
-    for (const s4 of character?.characterSkills || []) {
-      const name = String(s4.skillHrid || "").split("/").pop();
-      if (name && name !== "total_level" && Number.isFinite(s4.experience)) out[name] = s4.experience;
-    }
-    return out;
-  }
-  function xpGains(before, after) {
-    const out = {};
-    for (const [skill, x] of Object.entries(after || {})) {
-      const gain = x - (before?.[skill] ?? x);
-      if (gain > 0) out[skill] = Math.round(gain * 10) / 10;
-    }
-    return out;
-  }
-  function xpFor(attempt4, gains) {
-    const skills = attempt4.type === "skilling" ? [attempt4.what] : COMBAT_SKILLS;
-    const out = {};
-    for (const skill of skills) if (gains?.[skill] > 0) out[skill] = gains[skill];
-    return Object.keys(out).length ? out : null;
-  }
-  var addXp = (a, b) => {
-    const out = { ...a || {} };
-    for (const [k, v] of Object.entries(b || {})) out[k] = Math.round(((out[k] || 0) + v) * 10) / 10;
-    return out;
-  };
-  var without = (gains, taken) => {
-    const out = {};
-    for (const [k, v] of Object.entries(gains || {})) if (!(k in taken)) out[k] = v;
-    return Object.keys(out).length ? out : null;
-  };
-  function giveXp(attempt4, gains) {
-    const part2 = xpFor(attempt4, gains);
-    if (!part2) return gains;
-    attempt4.xp = addXp(attempt4.xp, part2);
-    return without(gains, part2);
-  }
-  function xpToNew(found, now2) {
-    const pending2 = g2.xp.pending;
-    if (pending2 && now2 - pending2.at <= XP_MATCH_MS) {
-      let left = pending2.gains;
-      for (const a of [...found].sort((x, y) => (y.outcome === "win") - (x.outcome === "win"))) if (left && a.outcome !== "shroud" && !a.late) left = giveXp(a, left);
-      g2.xp.pending = left ? { gains: left, at: pending2.at } : null;
-    } else g2.xp.pending = null;
-    g2.xp.recent = found.filter((a) => !a.late && a.outcome !== "shroud").map((a) => a.uid);
-    g2.xp.recentAt = now2;
-  }
-  function onSkills() {
-    const now2 = xpOf(state.character);
-    const base = g2.xp.base;
-    g2.xp.base = now2;
-    if (!base || !state.labyrinth?.isActive) return;
-    let gains = xpGains(base, now2);
-    if (!Object.keys(gains).length) return;
-    const at2 = Date.now();
-    if (g2.xp.recent.length && at2 - g2.xp.recentAt <= XP_MATCH_MS) {
-      const L3 = log();
-      const unsent = new Set(L3.unsent);
-      const recent = L3.list.filter((a) => g2.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
-      let changed3 = false;
-      for (const a of recent) {
-        if (!gains) break;
-        const before = gains;
-        gains = giveXp(a, gains);
-        changed3 || (changed3 = gains !== before);
-      }
-      if (changed3) {
-        save3();
-        for (const fn of g2.listeners) fn();
-      }
-    }
-    if (gains) g2.xp.pending = { gains: addXp(g2.xp.pending && at2 - g2.xp.pending.at <= XP_MATCH_MS ? g2.xp.pending.gains : null, gains), at: at2 };
-  }
-  function loadPrev() {
-    if (g2.prev === void 0) {
-      try {
-        g2.prev = JSON.parse(localStorage.getItem(PREV_KEY) || "null");
-      } catch {
-        g2.prev = null;
-      }
-    }
-    return g2.prev;
-  }
-  function keepPrev(snap) {
-    g2.prev = snap;
-    try {
-      if (snap) localStorage.setItem(PREV_KEY, JSON.stringify(snap));
-      else localStorage.removeItem(PREV_KEY);
-    } catch {
-    }
-  }
-  function onLabyrinth(labyrinth, late) {
-    const prev = loadPrev();
-    if (prev?.labyrinth && labyrinth) {
-      const now2 = Date.now();
-      const found = roomOutcomes(prev.labyrinth, labyrinth).map((x) => record(x, prev, now2, late));
-      if (found.length) {
-        xpToNew(found, now2);
-        addAttempts(found);
-      }
-    }
-    keepPrev(labyrinth?.isActive && Array.isArray(labyrinth.roomData) ? snapshot(labyrinth, state.character) : null);
-  }
-  function refreshSoon() {
-    clearTimeout(g2.timer);
-    g2.timer = setTimeout(() => {
-      try {
-        const lab = state.labyrinth;
-        if (lab?.isActive && Array.isArray(lab.roomData) && loadPrev()?.labyrinth) keepPrev(snapshot(lab, state.character));
-      } catch (error) {
-        console.warn("[MWI Advisor] labyrinth log", error);
-      }
-    }, REFRESH_MS);
-  }
-  function startLabyrinthLog(deps) {
-    g2.predict = deps.predict;
-    onStateChange((type) => {
-      try {
-        if (type === "init_character_data" || type === "labyrinth_updated") recordState(state.labyrinth, state.character, type === "init_character_data");
-        if (type === "init_character_data") {
-          g2.xp = { base: xpOf(state.character), pending: null, recent: [] };
-          onLabyrinth(state.labyrinth, true);
-        } else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
-        else {
-          if (type === "skills_updated" || type === "action_completed") onSkills();
-          if (state.labyrinth?.isActive) refreshSoon();
-        }
-      } catch (error) {
-        console.warn("[MWI Advisor] labyrinth log", error);
-      }
-    });
-    if (state.character) {
-      g2.xp.base = xpOf(state.character);
-      recordState(state.labyrinth, state.character, true);
-      onLabyrinth(state.labyrinth, true);
-    }
-  }
-  var labyrinthCheckChanged = () => state.labyrinth?.isActive && refreshSoon();
-  function attemptSummary(list = labyrinthAttempts()) {
-    const by = /* @__PURE__ */ new Map();
-    for (const a of list) {
-      const k = `${a.type}|${a.what}`;
-      const s4 = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0, xp: 0, xpN: 0 };
-      if (a.outcome === "win" && a.xp) {
-        s4.xp += Object.values(a.xp).reduce((sum, x) => sum + x, 0);
-        s4.xpN++;
-      }
-      if (a.outcome === "loss") s4.losses++;
-      else if (a.outcome === "win") s4.wins++;
-      else s4.shrouds++;
-      if (a.outcome === "loss" || a.outcome === "win") {
-        s4.tries++;
-        s4.levels.push(a.level);
-        if (Number.isFinite(a.predicted?.win)) {
-          s4.predicted += a.predicted.win;
-          s4.predictedN++;
-        }
-      }
-      s4.last = Math.max(s4.last, a.at);
-      by.set(k, s4);
-    }
-    return [...by.values()].map((s4) => ({ ...s4, xpPerWin: s4.xpN ? s4.xp / s4.xpN : null, won: s4.tries ? s4.wins / s4.tries : null, predicted: s4.predictedN ? s4.predicted / s4.predictedN : null, minLevel: s4.levels.length ? Math.min(...s4.levels) : null, maxLevel: s4.levels.length ? Math.max(...s4.levels) : null })).sort((a, b) => b.tries - a.tries || b.last - a.last);
+    return html;
   }
 
   // src/cart.js
@@ -8984,6 +8482,115 @@ i.mwia-history-bid { background: #7ee2b0; }
       } else unpriced++;
     }
     return { total, priced, unpriced };
+  }
+
+  // src/order-log.js
+  var SEEN_KEY2 = "mwia-order-seen";
+  var QUEUE_KEY = "mwia-order-queue";
+  var DEVICE_KEY = "mwia-device";
+  var MAX_QUEUE = 500;
+  var PREDICTION_MS = 15 * 60 * 1e3;
+  var DONE_KEEP_MS = 30 * 24 * 3600 * 1e3;
+  var o = { shown: /* @__PURE__ */ new Map(), listeners: /* @__PURE__ */ new Set() };
+  function normalize(listing) {
+    const raw = {};
+    for (const [key3, value] of Object.entries(listing)) if (value === null || ["string", "number", "boolean"].includes(typeof value)) raw[key3] = value;
+    const order = {
+      id: listing.id,
+      item: listing.itemHrid,
+      level: Number(listing.enhancementLevel) || 0,
+      side: listing.isSell ? "sell" : "buy",
+      price: Number(listing.price) || 0,
+      quantity: Number(listing.orderQuantity) || 0,
+      filled: Number(listing.filledQuantity) || 0,
+      status: listing.status ?? null,
+      done: listingDone(listing)
+    };
+    return { order, raw };
+  }
+  var signature = (order) => `${order.filled}|${order.status}|${order.done}`;
+  var randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  function orderEvents(listings, seen = {}, { full = false, now: now2 = Date.now(), predictionFor: predictionFor2 = () => null, newId = randomId } = {}) {
+    const next = { ...seen };
+    const events = [];
+    const present = /* @__PURE__ */ new Set();
+    for (const listing of listings || []) {
+      if (!listing || listing.id === void 0 || listing.id === null) continue;
+      const { order, raw } = normalize(listing);
+      present.add(String(order.id));
+      const before = next[order.id];
+      const sig = signature(order);
+      if (before?.sig === sig) continue;
+      const event = { uid: newId(), at: now2, kind: "seen", order, raw };
+      if (!before) {
+        const prediction2 = predictionFor2(order);
+        if (prediction2) event.prediction = prediction2;
+      }
+      events.push(event);
+      next[order.id] = { sig, at: now2, done: order.done, order: order.done ? void 0 : order };
+    }
+    for (const [id, entry] of Object.entries(next)) {
+      if (full && !entry.done && !present.has(id)) {
+        events.push({ uid: newId(), at: now2, kind: "gone", order: entry.order ?? { id } });
+        next[id] = { sig: "gone", at: now2, done: true };
+      }
+      if (next[id].done && now2 - next[id].at > DONE_KEEP_MS) delete next[id];
+    }
+    return { events, seen: next };
+  }
+  function notePrediction(snapshot2, now2 = Date.now()) {
+    o.shown.set(`${snapshot2.side}|${snapshot2.item}|${snapshot2.level}`, { ...snapshot2, shownAt: now2 });
+  }
+  function predictionFor(order, now2 = Date.now()) {
+    const shown2 = o.shown.get(`${order.side}|${order.item}|${order.level}`);
+    return shown2 && now2 - shown2.shownAt <= PREDICTION_MS ? shown2 : null;
+  }
+  var readJson = (key3, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key3) || "null") ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  var writeJson = (key3, value) => {
+    try {
+      localStorage.setItem(key3, JSON.stringify(value));
+    } catch {
+    }
+  };
+  function deviceName() {
+    let id = readJson(DEVICE_KEY, null);
+    if (!id) writeJson(DEVICE_KEY, id = randomId());
+    const kind = /iPhone|iPad|Android|Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] || "other";
+    return `${id} ${kind}`;
+  }
+  var queuedOrders = () => readJson(QUEUE_KEY, []);
+  function dropQueued(uids) {
+    const sent = new Set(uids);
+    writeJson(QUEUE_KEY, queuedOrders().filter((event) => !sent.has(event.uid)));
+  }
+  function onOrderEvents(listener) {
+    o.listeners.add(listener);
+  }
+  function observe(listings, full) {
+    const { events, seen } = orderEvents(listings, readJson(SEEN_KEY2, {}), { full, predictionFor });
+    writeJson(SEEN_KEY2, seen);
+    if (!events.length) return;
+    writeJson(QUEUE_KEY, [...queuedOrders(), ...events].slice(-MAX_QUEUE));
+    for (const listener of o.listeners) listener(events.length);
+  }
+  function startOrderLog() {
+    onStateChange((type, data) => {
+      try {
+        if (type === "init_character_data") observe(data.myMarketListings || [], true);
+        else if (type === "market_listings_updated") {
+          const full = data.myMarketListings ?? data.marketListings;
+          observe(Array.isArray(full) ? full : data.endMarketListings || [], Array.isArray(full));
+        }
+      } catch (error) {
+        console.warn("[MWI Advisor] order log", error);
+      }
+    });
   }
 
   // src/listing-price.js
@@ -9591,9 +9198,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     C2.cart = mergeCarts(readJson2(storeKey(STORE_PREFIX), emptyCart()), early || emptyCart());
     C2.seen = readJson2(storeKey(SEEN_PREFIX), {});
     C2.current = null;
-    if (early) save4();
+    if (early) save2();
   }
-  function save4(changed3 = true) {
+  function save2(changed3 = true) {
     try {
       localStorage.setItem(storeKey(STORE_PREFIX), JSON.stringify(C2.cart));
       localStorage.setItem(storeKey(SEEN_PREFIX), JSON.stringify(C2.seen));
@@ -9604,7 +9211,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function addToCart(_win, items) {
     ensureOwner();
     const outcome = addItems(C2.cart, items);
-    if (outcome.added.length || outcome.updated.length) save4();
+    if (outcome.added.length || outcome.updated.length) save2();
     render();
     loadPrices().then(render).catch(() => {
     });
@@ -9620,7 +9227,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const before = JSON.stringify(C2.cart);
     C2.cart = mergeCarts(C2.cart, cart);
     if (JSON.stringify(C2.cart) !== before) {
-      save4(false);
+      save2(false);
       render();
     }
   }
@@ -9633,7 +9240,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       ensureOwner();
       const r3 = noteFills2(C2.cart, data.myMarketListings || [], C2.seen, { full: true });
       C2.seen = r3.seen;
-      save4(false);
+      save2(false);
       render();
       return;
     }
@@ -9643,7 +9250,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const before = cartItems(C2.cart).map((e2) => e2.key);
     const r2 = noteFills2(C2.cart, Array.isArray(full) ? full : data.endMarketListings || [], C2.seen, { full: Array.isArray(full) });
     C2.seen = r2.seen;
-    if (!r2.bought.length) return save4(false);
+    if (!r2.bought.length) return save2(false);
     const now2 = Date.now();
     for (const b of r2.bought) C2.recent.unshift({ key: b.key, quantity: b.quantity, at: now2 });
     C2.recent = C2.recent.filter((x) => now2 - x.at < RECENT_MS).slice(0, 12);
@@ -9657,7 +9264,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       C2.flash = { text: next ? `\u2713 ${doneName} bought \u2013 next: ${nameOf(next)}` : `\u2713 ${doneName} bought \u2013 the cart is done`, at: now2 };
       setTimeout(renderBar, FLASH_MS + 50);
     }
-    save4();
+    save2();
     render();
   }
   function marketItem() {
@@ -9849,14 +9456,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       C2.barHidden = false;
       openItem(key3);
     } else if (action === "up" || action === "down") {
-      if (moveItem(C2.cart, key3, action === "up" ? -1 : 1)) save4();
+      if (moveItem(C2.cart, key3, action === "up" ? -1 : 1)) save2();
     } else if (action === "remove") {
-      if (removeItem(C2.cart, key3)) save4();
+      if (removeItem(C2.cart, key3)) save2();
     } else if (action === "clear") {
       if (Date.now() - C2.clearAsk < 5e3) {
         clearCart(C2.cart);
         C2.clearAsk = 0;
-        save4();
+        save2();
       } else C2.clearAsk = Date.now();
     }
     render();
@@ -9864,7 +9471,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function onQuantity(event) {
     const input = event.target.closest("[data-cart-qty]");
     if (!input) return;
-    if (setQuantity(C2.cart, input.dataset.cartQty, input.value)) save4();
+    if (setQuantity(C2.cart, input.dataset.cartQty, input.value)) save2();
     render();
   }
   function toggle() {
@@ -9905,6 +9512,489 @@ i.mwia-history-bid { background: #7ee2b0; }
     onStateChange(onGameMessage);
     if (state.character) onGameMessage("init_character_data", state.character);
     render();
+  }
+
+  // src/history-wire.js
+  var TYPES = { f32: Float32Array, u8: Uint8Array, u16: Uint16Array, u32: Uint32Array };
+  var NAMES = new Map(Object.entries(TYPES).map(([name, type]) => [type, name]));
+  function fromBase64(text) {
+    const raw = atob(text);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+  function unpackRecord(packed) {
+    const out = {};
+    for (const [k, v] of Object.entries(packed)) {
+      const type = v && typeof v === "object" && TYPES[v.t];
+      out[k] = type ? new type(fromBase64(v.d).buffer) : v;
+    }
+    return out;
+  }
+
+  // src/labyrinth-states.js
+  var KEY2 = "mwia-laby-states";
+  var MAX_QUEUE_CHARS = 800 * 1e3;
+  var MAX_STATE_CHARS = 60 * 1e3;
+  var SUPPLY = /torch|shroud|beacon|_crate$/;
+  var s2 = { queue: null, last: void 0, listeners: /* @__PURE__ */ new Set() };
+  function fingerprint2(text) {
+    let h4 = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h4 ^= text.charCodeAt(i);
+      h4 = Math.imul(h4, 16777619);
+    }
+    return `${(h4 >>> 0).toString(16)}-${text.length.toString(36)}`;
+  }
+  function load2() {
+    if (s2.queue) return s2.queue;
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY2) || "null");
+      s2.queue = Array.isArray(saved?.queue) ? saved.queue : [];
+      s2.last = saved?.last ?? null;
+    } catch {
+      s2.queue = [];
+      s2.last = null;
+    }
+    return s2.queue;
+  }
+  function save3() {
+    const write = () => localStorage.setItem(KEY2, JSON.stringify({ queue: s2.queue, last: s2.last }));
+    try {
+      write();
+    } catch {
+      s2.queue.splice(0, Math.ceil(s2.queue.length / 2));
+      try {
+        write();
+      } catch {
+      }
+    }
+  }
+  function stateContext(character) {
+    const levels3 = {};
+    const xp = {};
+    for (const skill of character?.characterSkills || []) {
+      levels3[skill.skillHrid.split("/").pop()] = skill.level;
+      if (Number.isFinite(skill.experience)) xp[skill.skillHrid.split("/").pop()] = skill.experience;
+    }
+    const shop = {};
+    for (const [k, v] of Object.entries(character?.characterInfo || {})) if (/^labyrinth/.test(k) && (Number.isFinite(v) || typeof v === "string" || typeof v === "boolean")) shop[k.slice(9)] = v;
+    const setting = {};
+    for (const [k, v] of Object.entries(character?.characterSetting || {})) if (/^labyrinth/i.test(k) && (v === null || typeof v !== "object")) setting[k] = v;
+    const supplies = {};
+    for (const item of character?.characterItems || []) {
+      const name = String(item.itemHrid || "").split("/").pop();
+      if (SUPPLY.test(name) && item.itemLocationHrid === "/item_locations/inventory") supplies[name] = (supplies[name] || 0) + (item.count || 0);
+    }
+    return { levels: levels3, xp, shop, setting, supplies };
+  }
+  function recordState(labyrinth, character, late = false, now2 = Date.now()) {
+    if (!labyrinth || typeof labyrinth !== "object") return false;
+    const text = JSON.stringify(labyrinth);
+    if (text.length > MAX_STATE_CHARS) return false;
+    const queue = load2();
+    const uid = [labyrinth.characterID ?? character?.character?.id ?? "", labyrinth.startedAt || "", fingerprint2(text)].join("|");
+    if (uid === s2.last) return false;
+    s2.last = uid;
+    if (!labyrinth.isActive && !Array.isArray(labyrinth.roomData) && !queue.length) {
+      save3();
+      return false;
+    }
+    queue.push({ uid, at: now2, late: !!late, labyrinth, ...stateContext(character) });
+    let size = queue.reduce((sum, q2) => sum + (q2.chars || (q2.chars = JSON.stringify(q2).length)), 0);
+    while (queue.length > 1 && size > MAX_QUEUE_CHARS) size -= queue.shift().chars;
+    save3();
+    for (const fn of s2.listeners) fn();
+    return true;
+  }
+  var onStatesChanged = (fn) => s2.listeners.add(fn);
+  var statesForPi = () => load2().map(({ chars: _chars, ...state2 }) => state2);
+  function statesSentToPi(uids) {
+    const sent = new Set(uids);
+    s2.queue = load2().filter((q2) => !sent.has(q2.uid));
+    save3();
+  }
+
+  // src/labyrinth-log.js
+  var KEY3 = "mwia-laby-attempts";
+  var PREV_KEY = "mwia-laby-prev";
+  var MAX_KEPT = 600;
+  var SKILLING = "/labyrinth_room_types/skilling";
+  var FAIL = /fail/i;
+  var REFRESH_MS = 2e3;
+  var g2 = { log: null, prev: void 0, predict: null, timer: null, listeners: /* @__PURE__ */ new Set(), xp: { base: null, pending: null, recent: [] } };
+  function failsOf(room) {
+    let n8 = 0;
+    for (const [k, v] of Object.entries(room || {})) if (FAIL.test(k) && Number.isFinite(v)) n8 += v;
+    return n8;
+  }
+  var roomKey = (room) => room?.monsterHrid || room?.skillHrid || "";
+  function roomOutcomes(before, after) {
+    if (!before?.roomData || !after?.roomData) return [];
+    if (before.currentFloor !== after.currentFloor || before.startedAt && after.startedAt && before.startedAt !== after.startedAt) return [];
+    const out = [];
+    after.roomData.forEach((row2, r2) => (row2 || []).forEach((room, c4) => {
+      const was = before.roomData[r2]?.[c4];
+      if (!room || !was || !roomKey(was) || was.isCleared) return;
+      const emptied = !roomKey(room) && !!room.isCleared;
+      if (!emptied && roomKey(room) !== roomKey(was)) return;
+      const told = emptied ? { ...was, isCleared: true } : room;
+      const failsBefore = failsOf(was);
+      const fails = Math.max(failsBefore, failsOf(room));
+      for (let f = failsBefore + 1; f <= fails; f++) out.push({ row: r2, col: c4, room: told, outcome: "loss", fails: f, failsBefore: f - 1 });
+      if (room.isCleared) out.push({ row: r2, col: c4, room: told, outcome: "win", fails, failsBefore });
+    }));
+    const used = (Number(before.shroudCount) || 0) - (Number(after.shroudCount) || 0);
+    const cleared = out.filter((x) => x.outcome === "win");
+    if (used > 0) for (const x of cleared) x.outcome = cleared.length <= used ? "shroud" : "cleared";
+    return out;
+  }
+  var normal = (s4) => String(s4 || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function roomLoadoutId(setting, room) {
+    const name = normal(roomKey(room).split("/").pop());
+    if (!name || !setting) return null;
+    for (const [k, v] of Object.entries(setting)) if (k.startsWith("labyrinthLoadout") && normal(k.slice(16)) === name) return v;
+    return null;
+  }
+  function hashItem(hash4) {
+    const parts = String(hash4 || "").split("::");
+    const hrid = parts.find((p2) => p2.startsWith("/items/"));
+    if (!hrid) return null;
+    const last = parts[parts.length - 1];
+    return `${hrid}+${/^\d+$/.test(last) ? last : 0}`;
+  }
+  function loadoutOf(character, id) {
+    const l2 = id ? character?.characterLoadoutMap?.[id] : null;
+    if (!l2) return null;
+    const gear = {};
+    for (const [location2, hash4] of Object.entries(l2.wearableMap || {})) {
+      const item = hashItem(hash4);
+      if (item) gear[location2.split("/").pop()] = item;
+    }
+    return { id: String(id), name: l2.name || "Loadout", gear, abilities: Object.values(l2.abilityMap || {}).filter(Boolean), food: (l2.foodItemHrids || []).filter(Boolean), drinks: (l2.drinkItemHrids || []).filter(Boolean) };
+  }
+  function worn(character) {
+    const gear = {};
+    for (const item of character?.characterItems || []) {
+      const at2 = item.itemLocationHrid;
+      if (!at2 || at2 === "/item_locations/inventory" || !(item.count ?? 1)) continue;
+      gear[at2.split("/").pop()] = `${item.itemHrid}+${item.enhancementLevel || 0}`;
+    }
+    return gear;
+  }
+  function snapshot(labyrinth, character) {
+    const levels3 = {};
+    for (const s4 of character?.characterSkills || []) levels3[s4.skillHrid.split("/").pop()] = s4.level;
+    const info = character?.characterInfo || {};
+    const shop = {};
+    for (const [k, v] of Object.entries(info)) if (/^labyrinth/.test(k) && Number.isFinite(v)) shop[k.slice(9)] = v;
+    const predictions = {};
+    if (g2.predict) {
+      labyrinth.roomData.forEach((row2, r2) => (row2 || []).forEach((room, c4) => {
+        if (!room || room.isCleared || !roomKey(room)) return;
+        try {
+          const p2 = g2.predict(room, labyrinth);
+          if (p2) predictions[`${r2},${c4}`] = p2;
+        } catch {
+        }
+      }));
+    }
+    return {
+      at: Date.now(),
+      labyrinth,
+      levels: levels3,
+      worn: worn(character),
+      setting: character?.characterSetting || null,
+      loadouts: character?.characterLoadoutMap || null,
+      shop,
+      predictions
+    };
+  }
+  function record(x, snap, now2, late) {
+    const lab = snap.labyrinth;
+    const skilling = x.room.roomType === SKILLING || !!x.room.skillHrid;
+    const skill = skilling ? x.room.skillHrid.split("/").pop() : null;
+    const levels3 = {};
+    for (const s4 of skilling ? [skill] : COMBAT_SKILLS) if (snap.levels[s4] !== void 0) levels3[s4] = snap.levels[s4];
+    const loadoutId = roomLoadoutId(snap.setting, x.room);
+    const predicted = snap.predictions[`${x.row},${x.col}`] || null;
+    return {
+      uid: [lab.characterID, lab.startedAt || "", lab.currentFloor, x.row, x.col, x.outcome === "loss" ? "loss" : "end", x.fails].join("|"),
+      at: now2,
+      late: !!late,
+      floor: lab.currentFloor,
+      row: x.row,
+      col: x.col,
+      type: skilling ? "skilling" : "combat",
+      what: skilling ? skill : x.room.monsterHrid.split("/").pop(),
+      level: x.room.recommendedLevel,
+      outcome: x.outcome,
+      fails: x.fails,
+      levels: levels3,
+      loadout: loadoutId ? loadoutOf({ characterLoadoutMap: snap.loadouts }, loadoutId) || { id: String(loadoutId) } : null,
+      worn: snap.worn,
+      crates: { tea: lab.teaCrateItemHrid || null, coffee: lab.coffeeCrateItemHrid || null, food: lab.foodCrateItemHrid || null },
+      shop: snap.shop,
+      predicted: predicted && predicted.how === "check" ? { ...predicted, forChosen: String(predicted.best) === String(loadoutId) } : predicted,
+      run: lab.startedAt || null
+    };
+  }
+  function slim(a) {
+    if (!a || a.slim) return a;
+    const p2 = a.predicted;
+    return {
+      uid: a.uid,
+      at: a.at,
+      late: !!a.late,
+      floor: a.floor,
+      row: a.row,
+      col: a.col,
+      type: a.type,
+      what: a.what,
+      level: a.level,
+      outcome: a.outcome,
+      fails: a.fails,
+      levels: a.levels,
+      loadout: a.loadout ? { id: a.loadout.id, name: a.loadout.name } : null,
+      predicted: p2 ? { win: p2.win, how: p2.how, ...p2.forChosen !== void 0 ? { forChosen: p2.forChosen } : {} } : null,
+      run: a.run ?? null,
+      ...a.xp ? { xp: a.xp } : {},
+      slim: true
+    };
+  }
+  function load3() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY3) || "null");
+      if (saved && Array.isArray(saved.list)) {
+        const unsent = saved.unsent || [];
+        const keep4 = new Set(unsent);
+        return { list: saved.list.map((a) => keep4.has(a?.uid) ? a : slim(a)), unsent, piSeq: saved.piSeq || 0 };
+      }
+    } catch {
+    }
+    return { list: [], unsent: [], piSeq: 0 };
+  }
+  var log = () => g2.log || (g2.log = load3());
+  function save4() {
+    const L3 = log();
+    try {
+      localStorage.setItem(KEY3, JSON.stringify(L3));
+    } catch {
+      L3.list.splice(0, Math.ceil(L3.list.length / 3));
+      try {
+        localStorage.setItem(KEY3, JSON.stringify(L3));
+      } catch {
+      }
+    }
+  }
+  function addAttempts(attempts, { fromPi = false } = {}) {
+    const L3 = log();
+    const have6 = new Set(L3.list.map((a) => a.uid));
+    let added = 0;
+    for (const a of attempts) {
+      if (!a?.uid || have6.has(a.uid)) continue;
+      have6.add(a.uid);
+      L3.list.push(fromPi ? slim(a) : a);
+      if (!fromPi) L3.unsent.push(a.uid);
+      added++;
+    }
+    if (!added) return 0;
+    L3.list.sort((a, b) => a.at - b.at);
+    if (L3.list.length > MAX_KEPT) L3.list.splice(0, L3.list.length - MAX_KEPT);
+    const kept4 = new Set(L3.list.map((a) => a.uid));
+    L3.unsent = L3.unsent.filter((u) => kept4.has(u));
+    save4();
+    for (const fn of g2.listeners) fn();
+    return added;
+  }
+  var labyrinthAttempts = () => log().list;
+  var onAttemptsChanged = (fn) => g2.listeners.add(fn);
+  function attemptsForPi() {
+    const L3 = log();
+    const unsent = new Set(L3.unsent);
+    return L3.list.filter((a) => unsent.has(a.uid));
+  }
+  function attemptsSentToPi(uids) {
+    const L3 = log();
+    const sent = new Set(uids);
+    L3.unsent = L3.unsent.filter((u) => !sent.has(u));
+    L3.list = L3.list.map((a) => sent.has(a.uid) ? slim(a) : a);
+    save4();
+  }
+  var attemptsPiSeq = () => log().piSeq;
+  function attemptsFromPi(wire) {
+    if (!Array.isArray(wire?.attempts)) return;
+    addAttempts(wire.attempts.map((x) => x.attempt).filter(Boolean), { fromPi: true });
+    const L3 = log();
+    if (Number.isFinite(wire.seq)) {
+      L3.piSeq = wire.seq;
+      save4();
+    }
+  }
+  var XP_MATCH_MS = 2e4;
+  function xpOf(character) {
+    const out = {};
+    for (const s4 of character?.characterSkills || []) {
+      const name = String(s4.skillHrid || "").split("/").pop();
+      if (name && name !== "total_level" && Number.isFinite(s4.experience)) out[name] = s4.experience;
+    }
+    return out;
+  }
+  function xpGains(before, after) {
+    const out = {};
+    for (const [skill, x] of Object.entries(after || {})) {
+      const gain = x - (before?.[skill] ?? x);
+      if (gain > 0) out[skill] = Math.round(gain * 10) / 10;
+    }
+    return out;
+  }
+  function xpFor(attempt4, gains) {
+    const skills = attempt4.type === "skilling" ? [attempt4.what] : COMBAT_SKILLS;
+    const out = {};
+    for (const skill of skills) if (gains?.[skill] > 0) out[skill] = gains[skill];
+    return Object.keys(out).length ? out : null;
+  }
+  var addXp = (a, b) => {
+    const out = { ...a || {} };
+    for (const [k, v] of Object.entries(b || {})) out[k] = Math.round(((out[k] || 0) + v) * 10) / 10;
+    return out;
+  };
+  var without = (gains, taken) => {
+    const out = {};
+    for (const [k, v] of Object.entries(gains || {})) if (!(k in taken)) out[k] = v;
+    return Object.keys(out).length ? out : null;
+  };
+  function giveXp(attempt4, gains) {
+    const part2 = xpFor(attempt4, gains);
+    if (!part2) return gains;
+    attempt4.xp = addXp(attempt4.xp, part2);
+    return without(gains, part2);
+  }
+  function xpToNew(found, now2) {
+    const pending2 = g2.xp.pending;
+    if (pending2 && now2 - pending2.at <= XP_MATCH_MS) {
+      let left = pending2.gains;
+      for (const a of [...found].sort((x, y) => (y.outcome === "win") - (x.outcome === "win"))) if (left && a.outcome !== "shroud" && !a.late) left = giveXp(a, left);
+      g2.xp.pending = left ? { gains: left, at: pending2.at } : null;
+    } else g2.xp.pending = null;
+    g2.xp.recent = found.filter((a) => !a.late && a.outcome !== "shroud").map((a) => a.uid);
+    g2.xp.recentAt = now2;
+  }
+  function onSkills() {
+    const now2 = xpOf(state.character);
+    const base = g2.xp.base;
+    g2.xp.base = now2;
+    if (!base || !state.labyrinth?.isActive) return;
+    let gains = xpGains(base, now2);
+    if (!Object.keys(gains).length) return;
+    const at2 = Date.now();
+    if (g2.xp.recent.length && at2 - g2.xp.recentAt <= XP_MATCH_MS) {
+      const L3 = log();
+      const unsent = new Set(L3.unsent);
+      const recent = L3.list.filter((a) => g2.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
+      let changed3 = false;
+      for (const a of recent) {
+        if (!gains) break;
+        const before = gains;
+        gains = giveXp(a, gains);
+        changed3 || (changed3 = gains !== before);
+      }
+      if (changed3) {
+        save4();
+        for (const fn of g2.listeners) fn();
+      }
+    }
+    if (gains) g2.xp.pending = { gains: addXp(g2.xp.pending && at2 - g2.xp.pending.at <= XP_MATCH_MS ? g2.xp.pending.gains : null, gains), at: at2 };
+  }
+  function loadPrev() {
+    if (g2.prev === void 0) {
+      try {
+        g2.prev = JSON.parse(localStorage.getItem(PREV_KEY) || "null");
+      } catch {
+        g2.prev = null;
+      }
+    }
+    return g2.prev;
+  }
+  function keepPrev(snap) {
+    g2.prev = snap;
+    try {
+      if (snap) localStorage.setItem(PREV_KEY, JSON.stringify(snap));
+      else localStorage.removeItem(PREV_KEY);
+    } catch {
+    }
+  }
+  function onLabyrinth(labyrinth, late) {
+    const prev = loadPrev();
+    if (prev?.labyrinth && labyrinth) {
+      const now2 = Date.now();
+      const found = roomOutcomes(prev.labyrinth, labyrinth).map((x) => record(x, prev, now2, late));
+      if (found.length) {
+        xpToNew(found, now2);
+        addAttempts(found);
+      }
+    }
+    keepPrev(labyrinth?.isActive && Array.isArray(labyrinth.roomData) ? snapshot(labyrinth, state.character) : null);
+  }
+  function refreshSoon() {
+    clearTimeout(g2.timer);
+    g2.timer = setTimeout(() => {
+      try {
+        const lab = state.labyrinth;
+        if (lab?.isActive && Array.isArray(lab.roomData) && loadPrev()?.labyrinth) keepPrev(snapshot(lab, state.character));
+      } catch (error) {
+        console.warn("[MWI Advisor] labyrinth log", error);
+      }
+    }, REFRESH_MS);
+  }
+  function startLabyrinthLog(deps) {
+    g2.predict = deps.predict;
+    onStateChange((type) => {
+      try {
+        if (type === "init_character_data" || type === "labyrinth_updated") recordState(state.labyrinth, state.character, type === "init_character_data");
+        if (type === "init_character_data") {
+          g2.xp = { base: xpOf(state.character), pending: null, recent: [] };
+          onLabyrinth(state.labyrinth, true);
+        } else if (type === "labyrinth_updated") onLabyrinth(state.labyrinth, false);
+        else {
+          if (type === "skills_updated" || type === "action_completed") onSkills();
+          if (state.labyrinth?.isActive) refreshSoon();
+        }
+      } catch (error) {
+        console.warn("[MWI Advisor] labyrinth log", error);
+      }
+    });
+    if (state.character) {
+      g2.xp.base = xpOf(state.character);
+      recordState(state.labyrinth, state.character, true);
+      onLabyrinth(state.labyrinth, true);
+    }
+  }
+  var labyrinthCheckChanged = () => state.labyrinth?.isActive && refreshSoon();
+  function attemptSummary(list = labyrinthAttempts()) {
+    const by = /* @__PURE__ */ new Map();
+    for (const a of list) {
+      const k = `${a.type}|${a.what}`;
+      const s4 = by.get(k) || { type: a.type, what: a.what, tries: 0, wins: 0, losses: 0, shrouds: 0, predicted: 0, predictedN: 0, levels: [], last: 0, xp: 0, xpN: 0 };
+      if (a.outcome === "win" && a.xp) {
+        s4.xp += Object.values(a.xp).reduce((sum, x) => sum + x, 0);
+        s4.xpN++;
+      }
+      if (a.outcome === "loss") s4.losses++;
+      else if (a.outcome === "win") s4.wins++;
+      else s4.shrouds++;
+      if (a.outcome === "loss" || a.outcome === "win") {
+        s4.tries++;
+        s4.levels.push(a.level);
+        if (Number.isFinite(a.predicted?.win)) {
+          s4.predicted += a.predicted.win;
+          s4.predictedN++;
+        }
+      }
+      s4.last = Math.max(s4.last, a.at);
+      by.set(k, s4);
+    }
+    return [...by.values()].map((s4) => ({ ...s4, xpPerWin: s4.xpN ? s4.xp / s4.xpN : null, won: s4.tries ? s4.wins / s4.tries : null, predicted: s4.predictedN ? s4.predicted / s4.predictedN : null, minLevel: s4.levels.length ? Math.min(...s4.levels) : null, maxLevel: s4.levels.length ? Math.max(...s4.levels) : null })).sort((a, b) => b.tries - a.tries || b.last - a.last);
   }
 
   // src/prefs.js
@@ -12983,9 +13073,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       bare.abilities = bare.abilities.map((entry, index) => index === 0 ? entry : null);
       candidates.push({ kind: "dropAll", slot: "abilities", cost: 0, owned: true, profile: bare });
     }
-    const quiet = cloneProfile(start2);
-    quiet.abilityTriggers = Object.fromEntries(start2.abilities.filter(Boolean).map((a) => [a.hrid, []]));
-    candidates.push({ kind: "triggers", slot: "triggers", cost: 0, owned: true, profile: quiet });
+    const quiet2 = cloneProfile(start2);
+    quiet2.abilityTriggers = Object.fromEntries(start2.abilities.filter(Boolean).map((a) => [a.hrid, []]));
+    candidates.push({ kind: "triggers", slot: "triggers", cost: 0, owned: true, profile: quiet2 });
     let tested = candidates.length;
     const scoreAt = (edgeList) => (own, base) => edgeList.reduce((sum, edge, i) => sum + Math.max(-50, Math.min(50, (rate(own[i]) - rate(base[i])) / edge.slope)), 0) / edgeList.length;
     const screenRooms = Math.max(20, Math.round(accuracy.improveRooms * SCREEN_SHARE));
@@ -14908,7 +14998,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       table.insertAdjacentElement("beforebegin", bar);
     }
     const todo = membersToLog();
-    const html = todo.length ? `<button class="mwia-log-next" style="font:inherit;font-size:.9em;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;color:#fff;background:#3f8a5a;box-shadow:0 0 8px 2px rgba(90,220,140,.7)" title="Opens the next member's profile; the \u{1F4DA} library keeps it and the window closes again. Never logged first, then the oldest (over 20 days).">\u{1F4DA} Log next: ${esc2(todo[0].name)} \xB7 ${todo.length} left</button>` : `<span style="font-size:.85em;opacity:.6" title="Every member is in the \u{1F4DA} library, none older than 20 days.">\u{1F4DA} All members logged \u2713</span>`;
+    const html = todo.length ? `<button class="mwia-log-next" style="font:inherit;font-size:.9em;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;color:#fff;background:#3f8a5a;box-shadow:0 0 8px 2px rgba(90,220,140,.7)" title="Opens the next member's profile; the \u{1F4DA} library keeps it and the window closes again. Never logged first, then the oldest (over 20 days).">\u{1F4DA} Log next: ${esc3(todo[0].name)} \xB7 ${todo.length} left</button>` : `<span style="font-size:.85em;opacity:.6" title="Every member is in the \u{1F4DA} library, none older than 20 days.">\u{1F4DA} All members logged \u2713</span>`;
     if (bar.dataset.html !== html) {
       bar.innerHTML = html;
       bar.dataset.html = html;
@@ -14930,7 +15020,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       markMembers();
     }, 8e3);
   }
-  var esc2 = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
+  var esc3 = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
   async function ensureAllies(names2) {
     const config = piConfig();
     const missing = [...new Set(names2.filter((n8) => n8 && A.index.has(n8) && !A.full.has(n8)))];
@@ -18451,7 +18541,7 @@ ${triggerWindowReport()}`, false);
     out.generous = !!vs && (sell ? vs.label === "below" : vs.label === "above");
     return out;
   }
-  function sellSuggestions(items, { data, entryOf: entryOf2, summaryOf = () => null, reserved = /* @__PURE__ */ new Map(), keep: keep4 = /* @__PURE__ */ new Set(), listed: listed2 = () => 0, rules = MARKET_RULES }) {
+  function sellSuggestions(items, { data, entryOf: entryOf2, summaryOf = () => null, reserved = /* @__PURE__ */ new Map(), keep: keep4 = /* @__PURE__ */ new Set(), worn: worn2 = /* @__PURE__ */ new Map(), listed: listed2 = () => 0, rules = MARKET_RULES }) {
     const rows = [];
     const kept4 = [];
     for (const { hrid, level = 0, count: count4 } of items) {
@@ -18460,6 +18550,11 @@ ${triggerWindowReport()}`, false);
       const key3 = keepKey(hrid, level);
       if (keep4.has(key3)) {
         kept4.push({ hrid, level, count: count4, why: "pinned" });
+        continue;
+      }
+      const loadouts = worn2.get(`${hrid}::${level}`);
+      if (loadouts) {
+        kept4.push({ hrid, level, count: count4, why: `worn by your loadout${loadouts.length > 1 ? "s" : ""} ${loadouts.join(", ") || "(unnamed)"}` });
         continue;
       }
       if (reserved.has(hrid)) {
@@ -18532,6 +18627,34 @@ ${triggerWindowReport()}`, false);
     }
     for (const actionHrid of trainActions) actionInputs(actionHrid, "for your train");
     return reserved;
+  }
+
+  // src/item-marks.js
+  var fromHash = (hash4) => {
+    const parts = String(hash4 || "").split("::");
+    const itemHrid = parts.find((p2) => p2.startsWith("/items/"));
+    const last = parts[parts.length - 1];
+    return itemHrid ? { itemHrid, level: /^\d+$/.test(last) ? Number(last) : 0 } : null;
+  };
+  function loadoutGear(loadoutMap, items) {
+    const highest = /* @__PURE__ */ new Map();
+    for (const i of items) {
+      if (!(i.count > 0) || i.itemLocationHrid === void 0) continue;
+      highest.set(i.itemHrid, Math.max(highest.get(i.itemHrid) ?? -1, i.enhancementLevel || 0));
+    }
+    const gear = /* @__PURE__ */ new Map();
+    for (const loadout of Object.values(loadoutMap || {})) {
+      if (!loadout) continue;
+      for (const hash4 of Object.values(loadout.wearableMap || {})) {
+        const item = fromHash(hash4);
+        if (!item) continue;
+        const level = loadout.useExactEnhancement ? item.level : highest.get(item.itemHrid) ?? item.level;
+        const key3 = `${item.itemHrid}::${level}`;
+        if (!gear.has(key3)) gear.set(key3, []);
+        if (loadout.name && !gear.get(key3).includes(loadout.name)) gear.get(key3).push(loadout.name);
+      }
+    }
+    return gear;
   }
 
   // src/market-ui.js
@@ -18688,6 +18811,8 @@ ${triggerWindowReport()}`, false);
       summaryOf: priceSummary,
       reserved: reservedItems(state.character, state.items, data, trainActions),
       keep: keepSet(),
+      // Gear a loadout of yours wears isn't for sale (the inventory's 🟢 dot).
+      worn: loadoutGear(state.character?.characterLoadoutMap, [...state.items.values()]),
       listed: (hrid, level) => openListings().filter((l2) => l2.isSell && l2.itemHrid === hrid && (Number(l2.enhancementLevel) || 0) === level).reduce((sum, l2) => sum + remaining(l2), 0)
     });
     html += `<h3>\u{1F4B0} Sell from your inventory</h3>`;
@@ -18703,7 +18828,7 @@ ${triggerWindowReport()}`, false);
       html += `<details class="mwia-skill-sec"><summary>Kept, not offered (${kept4.length})</summary><ul>${kept4.map((k) => `<li>${label2(k.hrid, k.level)} \xD7 ${k.count.toLocaleString("en-US")} \u2013 ${esc(WHY[k.why] || k.why)}${k.why === "pinned" ? ` <button class="mwia-link" data-action="market-keep" data-item="${esc(k.hrid)}" data-level="${k.level}">unpin</button>` : ""}</li>`).join("")}</ul></details>`;
     }
     html += `<p class="mwia-dim"><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
-      Teas, food and drinks in your slots, materials for your queue or a running train, and what you pin \u{1F4CC} are never offered.</p>`;
+      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin \u{1F4CC} are never offered.</p>`;
     return html;
   }
 
@@ -20515,8 +20640,8 @@ ${triggerWindowReport()}`, false);
   };
   var ui = {
     root: null,
-    tab: "skilling",
-    // the first tab
+    tab: "home",
+    // where it opens the first time after the game is loaded
     settings: loadSettings(),
     pool: null,
     busy: false,
@@ -20964,7 +21089,8 @@ ${triggerWindowReport()}`, false);
     if (ui.error) html += `<div class="mwia-error">${esc(ui.error)}</div>`;
     if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan"].includes(ui.tab)) html += noticeHtml(ui.notice);
     if (ui.busy) html += progressHtml();
-    if (ui.tab === "overview") html += renderOverview();
+    if (ui.tab === "home") html += renderHome();
+    else if (ui.tab === "overview") html += renderOverview();
     else if (ui.tab === "zones") html += renderZones();
     else if (ui.tab === "upgrades") html += renderUpgrades();
     else if (ui.tab === "trial") html += renderTrialHealer();
@@ -20983,6 +21109,63 @@ ${triggerWindowReport()}`, false);
     }
     labelTableCells(body);
     updateAlertDot();
+  }
+  var hhmm = (ms2) => new Date(ms2).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  var zoneShort = (z) => z ? `${actionName(z.zoneHrid)}${z.tier ? ` T${z.tier}` : ""}` : "";
+  var quiet = (f) => {
+    try {
+      return f();
+    } catch {
+      return null;
+    }
+  };
+  function renderHome() {
+    const st = {};
+    const now2 = [];
+    const pi = [];
+    const skill = state.character ? quiet(() => bestSkillingGold(ui.settings)) : null;
+    st.skilling = skill ? { text: `${skill.name} \xB7 ${shortCoins(skill.perHour * 24)}/d`, why: "The best job in the Skilling list now" } : { text: "" };
+    const cart = quiet(() => cartItems(cartForPi()?.cart).length) || 0;
+    st.make = { text: cart ? `${cart} in \u{1F6D2}` : "" };
+    const alerts = quiet(() => marketAlerts()) || 0;
+    const orders = (state.character?.myMarketListings || []).length;
+    st.market = alerts ? { text: `${alerts} behind \xB7 ${orders}`, kind: "bad", badge: "red" } : { text: orders ? `${orders} order${orders === 1 ? "" : "s"}` : "" };
+    if (alerts) now2.push({ kind: "red", icon: "\u{1F534}", text: `${alerts} market order${alerts === 1 ? "" : "s"} behind a wall`, tab: "market" });
+    const hz = quiet(() => horizonState()) || {};
+    const best = hz.plan ? typeof hz.plan.best === "number" ? hz.plan.plans?.[hz.plan.best] : hz.plan.best : null;
+    st.horizon = { text: best ? `${best.gain >= 0 ? "+" : "\u2212"}${shortCoins(Math.abs(best.gain))} in ${hz.plan.options?.days || 30} d` : "", badge: hz.status?.running ? "run" : horizonNews() ? "new" : "" };
+    if (hz.status?.running) pi.push("\u{1F4C8}");
+    const cp = quiet(() => combatPlanState()) || {};
+    const fight = quiet(() => combatPlanNow());
+    st.cplan = { text: fight ? `${zoneShort(fight.zone)} \xB7 ${dec3(fight.rates.levelsPerDay, 1)}/d` : "", badge: cp.status?.running ? "run" : cp.result && isNew("cplan", cp.result.finishedAt || cp.result.at) ? "new" : "" };
+    if (cp.status?.running) pi.push("\u2694\uFE0F");
+    const bz = ui.zoneResults ? quiet(() => pickBestZone(ui.zoneResults, ui.settings)) : null;
+    st.zones = { text: bz ? `${zoneShort(bz.zone)} \xB7 ${shortCoins(xpValue(bz.result, ui.settings))}/h` : "" };
+    const up = ui.upgradeResult && ui.upgradeResult.role !== "trial" ? ui.plan : null;
+    st.upgrades = { text: up ? up.picks?.length ? `${up.picks.length} to buy` : "nothing to buy" : "", badge: ui.busy && ui.tab === "upgrades" ? "run" : "" };
+    const lab = quiet(() => combatState()) || {};
+    const ls = lab.status || {};
+    const labAt = lab.result?.finishedAt || lab.result?.at;
+    st.labyrinth = ls.running ? { text: `\u23F3 ${ls.progress ? Math.round(100 * ls.progress.done / Math.max(1, ls.progress.total)) : 0} %`, badge: "run" } : { text: ls.startsAt ? `\u23F3 ${hhmm(ls.startsAt)}` : labAt ? `\u{1F967} ${ago3(labAt)}` : "", badge: ls.startsAt || ls.queued ? "wait" : labAt && isNew("labyrinth", labAt) ? "new" : "" };
+    if (ls.running) pi.push(`\u{1F300} ${st.labyrinth.text.replace("\u23F3 ", "")}`);
+    else if (ls.startsAt) pi.push(`\u{1F300} at ${hhmm(ls.startsAt)}`);
+    const tr = quiet(() => trialHealerState()) || {};
+    const ts = tr.status || {};
+    const trAt = tr.result?.finishedAt || tr.result?.at;
+    const trial = ui.upgradeResult?.role === "trial" ? ui.upgradeResult : null;
+    const trialText = trial ? `${dec3(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` \xB7 ${ui.plan.picks.length} buy` : ""}` : trAt ? `\u{1F967} ${ago3(trAt)}` : "";
+    st.trial = ts.running ? { text: ts.progress ? `\u23F3 ${ts.progress.done}/${ts.progress.total}` : "\u23F3", badge: "run" } : { text: ts.startsAt ? `\u23F3 ${hhmm(ts.startsAt)}` : trialText, badge: ts.startsAt || ts.queued ? "wait" : trAt && isNew("trial", trAt) ? "new" : "" };
+    if (ts.running) pi.push(`\u{1FA79} ${ts.progress ? Math.round(100 * ts.progress.done / Math.max(1, ts.progress.total)) + " %" : ""}`.trim());
+    else if (ts.startsAt) pi.push(`\u{1FA79} at ${hhmm(ts.startsAt)}`);
+    const profile = state.character ? quiet(() => currentProfile()) : null;
+    st.overview = { text: profile ? `Combat ${Math.floor(combatLevel(profile.levels))}` : "" };
+    st.progress = { text: "" };
+    st.guide = piConfig() ? { text: piStatus().ok === false ? "\u26A0 Pi unreachable" : "\u{1F967} Pi linked", kind: piStatus().ok === false ? "bad" : "ok" } : { text: "Link your Pi", kind: "warn" };
+    if (ui.busy) now2.push({ kind: "run", icon: "\u23F3", text: `${ui.progress?.label || "Working it out"} here\u2026`, tab: null });
+    if (pi.length) now2.push({ kind: "run", icon: "\u23F3", text: `Pi: ${pi.join(" \xB7 ")}` });
+    const news = PANELS.filter((p2) => st[p2.tab]?.badge === "new");
+    if (news.length) now2.push({ kind: "new", icon: "\u2728", text: `New: ${news.map((p2) => `${p2.icon} ${p2.name}`).join(" \xB7 ")}`, tab: news[0].tab });
+    return homeHtml(st, now2);
   }
   function renderMarketTab() {
     if (!state.character) {
@@ -21016,7 +21199,7 @@ ${triggerWindowReport()}`, false);
     } catch {
     }
     updateAlertDot();
-    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "market") render6();
+    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "market" || ui.tab === "home")) render6();
   }
   function statusLine() {
     if (!state.character) return '<span class="mwia-warn">Waiting for character data \u2013 reload the page if this stays.</span>';
@@ -21996,7 +22179,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.136.0" : "dev";
+  var VERSION4 = true ? "0.137.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22054,7 +22237,9 @@ ${triggerWindowReport()}`, false);
   function act(target) {
     if (target.dataset.tab) {
       if (ui.tab !== target.dataset.tab) ui.notice = null;
+      markSeen(ui.tab);
       ui.tab = target.dataset.tab;
+      markSeen(ui.tab);
       if (ui.tab === "progress") progressOpened();
       if (ui.tab === "make") makeOpened();
       render6();
@@ -22310,19 +22495,7 @@ ${triggerWindowReport()}`, false);
         <div><b>\u{1F9ED} MWI Advisor</b> <span class="mwia-status mwia-dim"></span></div>
         <button class="mwia-link" data-action="close" title="Close">\u2715</button>
       </div>
-      <nav class="mwia-tabs">
-        <button class="mwia-tab" data-tab="skilling">Skilling</button>
-        <button class="mwia-tab" data-tab="make">\u{1F528} Make</button>
-        <button class="mwia-tab" data-tab="horizon">\u{1F4C8} Plan</button>
-        <button class="mwia-tab" data-tab="cplan">\u2694 Plan</button>
-        <button class="mwia-tab" data-tab="overview">Overview</button>
-        <button class="mwia-tab" data-tab="zones">Where to fight</button>
-        <button class="mwia-tab" data-tab="upgrades">Upgrades</button>
-        <button class="mwia-tab" data-tab="trial">\u{1FA79} Trial healer</button>
-        <button class="mwia-tab" data-tab="progress">\u{1F4CA} Progress</button>
-        <button class="mwia-tab" data-tab="market">Market</button>
-        <button class="mwia-tab" data-tab="labyrinth">Labyrinth</button>
-        <button class="mwia-tab" data-tab="guide">Guide</button>
+      <nav class="mwia-tabs">${tabsHtml()}
       </nav>
       <div class="mwia-body"></div>`;
     document.body.appendChild(root);
@@ -22359,10 +22532,10 @@ ${triggerWindowReport()}`, false);
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render6();
     });
     onRunsChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render6();
     });
     startEnhancePlan(gameDeps);
     startMake({
@@ -22385,14 +22558,14 @@ ${triggerWindowReport()}`, false);
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
     onTrialHealerChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "trial") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "trial" || ui.tab === "home")) render6();
     });
     onCombatPlanChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "cplan") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "cplan" || ui.tab === "home")) render6();
     });
     onHorizonChange(() => {
       scheduleDot();
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "horizon") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "horizon" || ui.tab === "home")) render6();
     });
     watchTriggerClicks();
     startTriggerWindow({
@@ -22435,7 +22608,7 @@ ${triggerWindowReport()}`, false);
       if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render6();
     });
     onAttemptsChanged(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render6();
     });
     onStateChange(() => {
       if (!root.classList.contains("mwia-hidden") && !ui.busy) {
@@ -22446,34 +22619,6 @@ ${triggerWindowReport()}`, false);
     onPricesLoaded(() => scheduleDot());
     setTimeout(refreshMarket, MARKET_FIRST_CHECK_MS);
     setInterval(refreshMarket, MARKET_REFRESH_MS);
-  }
-
-  // src/item-marks.js
-  var fromHash = (hash4) => {
-    const parts = String(hash4 || "").split("::");
-    const itemHrid = parts.find((p2) => p2.startsWith("/items/"));
-    const last = parts[parts.length - 1];
-    return itemHrid ? { itemHrid, level: /^\d+$/.test(last) ? Number(last) : 0 } : null;
-  };
-  function loadoutGear(loadoutMap, items) {
-    const highest = /* @__PURE__ */ new Map();
-    for (const i of items) {
-      if (!(i.count > 0) || i.itemLocationHrid === void 0) continue;
-      highest.set(i.itemHrid, Math.max(highest.get(i.itemHrid) ?? -1, i.enhancementLevel || 0));
-    }
-    const gear = /* @__PURE__ */ new Map();
-    for (const loadout of Object.values(loadoutMap || {})) {
-      if (!loadout) continue;
-      for (const hash4 of Object.values(loadout.wearableMap || {})) {
-        const item = fromHash(hash4);
-        if (!item) continue;
-        const level = loadout.useExactEnhancement ? item.level : highest.get(item.itemHrid) ?? item.level;
-        const key3 = `${item.itemHrid}::${level}`;
-        if (!gear.has(key3)) gear.set(key3, []);
-        if (loadout.name && !gear.get(key3).includes(loadout.name)) gear.get(key3).push(loadout.name);
-      }
-    }
-    return gear;
   }
 
   // src/item-dots.js
@@ -23344,7 +23489,7 @@ ${triggerWindowReport()}`, false);
   var PARTY = '[class*="FindParty_party__"]';
   var PARTY_NAME = '[class*="FindParty_partyName"]';
   var SLOT = '[class*="FindParty_partySlot__"]';
-  var SEEN_KEY2 = "mwia-party-seen";
+  var SEEN_KEY3 = "mwia-party-seen";
   var SESSIONS_KEY = "mwia-party-sessions";
   var FIGHTS_KEY = "mwia-fights";
   var FIGHTS_IN_BROWSER = 80;
@@ -23456,14 +23601,14 @@ ${triggerWindowReport()}`, false);
   }
   function loadSeen() {
     try {
-      return keepSeen(JSON.parse(localStorage.getItem(SEEN_KEY2) || "{}"), null);
+      return keepSeen(JSON.parse(localStorage.getItem(SEEN_KEY3) || "{}"), null);
     } catch {
       return {};
     }
   }
   function saveSeen(seen) {
     try {
-      localStorage.setItem(SEEN_KEY2, JSON.stringify(seen));
+      localStorage.setItem(SEEN_KEY3, JSON.stringify(seen));
     } catch {
     }
   }

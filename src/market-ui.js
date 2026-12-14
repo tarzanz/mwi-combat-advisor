@@ -9,6 +9,7 @@ import { MARKET_RULES, keepKey, listingStatus, remaining, reservedItems, sellSug
 import { priceSummary } from "./price-history.js";
 import { trainActionsLeft } from "./train-ui.js";
 import { prefsChanged } from "./synced-prefs.js";
+import { loadoutGear } from "./item-marks.js";
 
 const KEEP_KEY = "mwia-keep";
 const FILLS_KEY = "mwia-listing-fills";
@@ -190,6 +191,8 @@ export function renderMarket() {
         summaryOf: priceSummary,
         reserved: reservedItems(state.character, state.items, data, trainActions),
         keep: keepSet(),
+        // Gear a loadout of yours wears isn't for sale (the inventory's 🟢 dot).
+        worn: loadoutGear(state.character?.characterLoadoutMap, [...state.items.values()]),
         listed: (hrid, level) => openListings().filter((l) => l.isSell && l.itemHrid === hrid && (Number(l.enhancementLevel) || 0) === level).reduce((sum, l) => sum + remaining(l), 0),
     });
     html += `<h3>💰 Sell from your inventory</h3>`;
@@ -207,6 +210,6 @@ export function renderMarket() {
             .join("")}</ul></details>`;
     }
     html += `<p class="mwia-dim"><b>Sell now</b> when listing would gain under ${pctAbs(MARKET_RULES.quickSpread)}; else <b>List</b> at the lowest ask, never above the week's usual ask.
-      Teas, food and drinks in your slots, materials for your queue or a running train, and what you pin 📌 are never offered.</p>`;
+      Gear one of your loadouts wears, teas, food and drinks in your slots, materials for your queue or a running train, and what you pin 📌 are never offered.</p>`;
     return html;
 }

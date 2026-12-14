@@ -41,8 +41,32 @@ export const CSS = `
 }
 .mwia-hidden { display: none; }
 .mwia-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #2c3459; }
-.mwia-tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid #2c3459; flex-wrap: wrap; }
-.mwia-tab { background: none; border: none; color: #aab2d8; padding: 6px 12px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+.mwia-tabs { display: flex; gap: 0; padding: 4px 4px 0; border-bottom: 1px solid #2c3459; flex-wrap: nowrap; }
+.mwia-tab { background: none; border: none; color: #aab2d8; padding: 6px 0; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; font-size: 18px; line-height: 1.2; flex: 1 1 0; min-width: 0; opacity: .55; }
+.mwia-tab.mwia-active { opacity: 1; }
+/* 🏠 The start page: everything on one iPhone screen. */
+.mwia-home-now { display: flex; flex-direction: column; gap: 5px; margin-bottom: 4px; }
+.mwia-home-line { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: #232a4f; color: #e8ebff; border: none; border-left: 3px solid #3c4677; border-radius: 9px; padding: 6px 9px; font: inherit; font-size: 13px; cursor: pointer; }
+.mwia-home-line .mwia-home-t { flex: 1; min-width: 0; }
+.mwia-home-red { border-left-color: #f47067; }
+.mwia-home-new { border-left-color: #f2c25b; }
+.mwia-home-run { border-left-color: #7d8fe0; }
+.mwia-home-group { margin: 7px 2px 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8790b8; font-weight: 600; }
+.mwia-home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mwia-home-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: 62px; overflow: hidden; box-sizing: border-box; padding: 7px 7px 6px; text-align: left; background: #232a4f; color: #e8ebff; border: 1px solid #333c6b; border-radius: 10px; font: inherit; cursor: pointer; }
+.mwia-home-top { display: flex; align-items: center; gap: 5px; padding-right: 9px; min-width: 0; }
+.mwia-home-i { font-size: 17px; line-height: 1; }
+.mwia-home-n { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mwia-home-s { font-size: 11px; color: #9aa3c7; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mwia-home-s.mwia-bad { color: #f47067; }
+.mwia-home-s.mwia-warn { color: #f2c25b; }
+.mwia-home-s.mwia-ok { color: #6fd38f; }
+.mwia-home-dot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; }
+.mwia-home-dot.mwia-home-red { background: #f47067; border: none; }
+.mwia-home-dot.mwia-home-new { background: #f2c25b; box-shadow: 0 0 6px #f2c25b; border: none; }
+.mwia-home-spin { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border: 2px solid #3c4677; border-top-color: #8fa2ff; border-radius: 50%; animation: mwia-spin 1s linear infinite; }
+.mwia-home-clock { position: absolute; top: 3px; right: 4px; font-size: 10px; }
+@keyframes mwia-spin { to { transform: rotate(360deg); } }
 .mwia-tab.mwia-active { color: #fff; border-bottom-color: #7c8cff; }
 .mwia-body { padding: 12px 14px 16px; overflow: auto; }
 .mwia-body h3 { margin: 14px 0 6px; font-size: 14px; color: #c9d0ff; }
@@ -449,7 +473,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 @media (hover: none), (pointer: coarse) {
   .mwia-panel button, .mwia-train button, .mwia-train-start { touch-action: manipulation; }
   .mwia-launcher { width: 44px; height: 44px; font-size: 22px; }
-  .mwia-tab { padding: 10px 12px; }
+  .mwia-tab { padding: 10px 0; }
   .mwia-link { padding: 6px 10px; }
   .mwia-btn { padding: 10px 16px; }
   .mwia-cart-btn { font-size: 13px; padding: 4px 10px; min-height: 32px; }
@@ -471,8 +495,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   /* The tabs at the bottom, in reach of a thumb. */
   .mwia-header { order: 1; }
   .mwia-body { order: 2; }
-  .mwia-tabs { order: 3; flex-wrap: nowrap; overflow-x: auto; padding: 0 6px 2px; border-bottom: none; border-top: 1px solid #2c3459; }
-  .mwia-tab { white-space: nowrap; padding: 12px 12px 10px; border-bottom: none; border-top: 2px solid transparent; }
+  .mwia-tabs { order: 3; flex-wrap: nowrap; overflow: hidden; padding: 0 2px 2px; border-bottom: none; border-top: 1px solid #2c3459; }
+  .mwia-tab { white-space: nowrap; padding: 10px 0 8px; font-size: 19px; border-bottom: none; border-top: 2px solid transparent; }
   .mwia-tab.mwia-active { border-top-color: #7c8cff; }
   .mwia-body { flex: 1; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
   .mwia-settings label { flex: 1 1 140px; }

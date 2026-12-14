@@ -4,6 +4,13 @@ Userscript for [Milky Way Idle](https://www.milkywayidle.com) that tells you whe
 ranged or melee, by simulating *your own* character), what to make and sell, how to level and which teas to drink.
 (It started as *MWI Combat Advisor*; the install and update link is unchanged.)
 
+- **🏠 Home** – where the panel opens the first time after the game is loaded (then where you left it): a *Now*
+  strip (at most three lines – 🔴 what needs you, ⏳ what the Pi or this page is working on, ✨ what is new since you
+  last opened that panel) over a grid of every panel in four groups – Earn (🌿 Skilling, 🔨 Make, 💰 Market), Plan
+  (📈 Coins, ⚔️ Combat, 🗺️ Zones), Fight (⬆️ Upgrades, 🌀 Labyrinth, 🩹 Trial healer), Track (📊 Progress,
+  🛡️ Character – the Overview –, 📖 Guide) – each with one short status (*Jungle T0 · 9.3/d*, *2 behind · 5*,
+  *⏳ 40 %*) and a dot for something to do (red) or new (gold), a spinner while it is worked out, 🕓 while it waits.
+  All of it fits an iPhone screen without scrolling, and the tabs are icons only (the name on a hold), all in one row.
 - **Overview** – your levels, gear, abilities, food/drinks and rule-based tips (empty slots, armour that hurts your
   style's accuracy, a focus charm for your lowest combat skill, a style you hardly trained, …). *Total level* says how
   many levels are left to the next pouch (Medium at 250, Large at 500, Giant at 750 – one more drink slot) and lists
@@ -573,7 +580,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - *Sell from your inventory*: what is worth selling, by value after the 4% tax: **Sell now** at the bid when
     listing would gain under 5%, else **List** at the lowest ask (never above the week's usual ask, or 1.5× the bid
     without history), with a note when buyers pay well above usual, the price is well below usual, it is more
-    than a day of sales, or some are already listed. Teas, food and drinks in any slot, materials for your queued
+    than a day of sales, or some are already listed. Gear one of your loadouts wears (the inventory's 🟢 dot), teas, food and drinks in any slot, materials for your queued
     actions (and the item being enhanced and its materials) or a running train, coins, untradable items and what
     you pin with 📌 are never offered; amounts under 10k wait behind *Show all*.
 - **🏰 Guild trials** – boxes in the game's Guild panel, from the game's own messages:

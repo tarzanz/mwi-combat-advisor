@@ -129,7 +129,28 @@ try {
     const launcher = await page.$eval(".mwia-launcher", (n) => n.getBoundingClientRect().toJSON());
     check("launcher is a small round button, still easy to tap", launcher.width >= 36 && launcher.width <= 44 && launcher.height === launcher.width, `${launcher.width}×${launcher.height}`);
     await page.click(".mwia-launcher");
-    await page.click('[data-tab="overview"]'); // Skilling is the first tab now
+    // 🏠 It opens on the start page: every panel a tile, the tabs icons only.
+    await page.waitForSelector(".mwia-panel:not(.mwia-hidden) .mwia-home-tile", { timeout: 10000 });
+    const home = await page.evaluate(() => ({
+        tiles: [...document.querySelectorAll(".mwia-home-tile")].map((t) => t.dataset.tab),
+        tabs: [...document.querySelectorAll(".mwia-tab")].map((t) => t.textContent.trim()),
+        active: document.querySelector(".mwia-tab.mwia-active")?.dataset.tab,
+    }));
+    check("🏠 opens on the start page: a tile for every panel, the tabs icons only", home.active === "home" && home.tiles.length === 12 && home.tabs.length === 13 && home.tabs.every((t) => t.length <= 3), JSON.stringify(home));
+    const iphone = page.viewport();
+    await page.setViewport({ width: 390, height: 660 });
+    await new Promise((r) => setTimeout(r, 300));
+    const fits = await page.evaluate(() => {
+        const body = document.querySelector(".mwia-body");
+        const tabs = document.querySelector(".mwia-tabs");
+        return { body: body.scrollHeight - body.clientHeight, tabs: tabs.scrollWidth - tabs.clientWidth };
+    });
+    if (MOBILE) check("🏠 on an iPhone (390×660): every tile and tab without scrolling", fits.body <= 1 && fits.tabs <= 1, JSON.stringify(fits));
+    await page.screenshot({ path: path.join(shotDir, "00-home.png") });
+    await page.setViewport(iphone);
+    await page.click('.mwia-home-tile[data-tab="overview"]');
+    await page.waitForFunction(() => document.querySelector(".mwia-tab.mwia-active")?.dataset.tab === "overview", { timeout: 5000 });
+    check("🏠 a tile opens its panel", true);
     await page.waitForSelector(".mwia-panel:not(.mwia-hidden) .mwia-grid", { timeout: 10000 });
     if (MOBILE) {
         const fit = await page.evaluate(() => {

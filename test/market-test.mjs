@@ -117,6 +117,8 @@ const summary = (perDay, usual = { a: 100, b: 90 }) => ({ hours7: 48, a: { med7:
     check("+level items use their own prices and are marked as equipment", row("/items/sword").level === 2 && row("/items/sword").bid === 45000 && row("/items/sword").equipment);
     check("rows sorted by value", rows.every((r, i) => i === 0 || rows[i - 1].value >= r.value));
     check("small amounts are marked", row("/items/b").small === true && row("/items/a").small === false);
+    const wornOut = sellSuggestions(items, { data, entryOf: (hrid, level) => (level ? { a: 60000, b: 45000 } : market[hrid]), worn: new Map([["/items/sword::2", ["Magic", "Healer"]]]) });
+    check("gear a loadout wears isn't offered: kept, with the loadouts", !wornOut.rows.some((r) => r.hrid === "/items/sword") && wornOut.kept.some((k) => k.hrid === "/items/sword" && /worn by your loadouts Magic, Healer/.test(k.why)), JSON.stringify(wornOut.kept));
     const withHistory = sellSuggestions([{ hrid: "/items/b", count: 3 }], { data, entryOf: (hrid) => market[hrid], summaryOf: () => summary(1, { a: 1200, b: 800 }) }).rows[0];
     check("with history: listed at most at the usual ask; above-usual bids are a good moment", withHistory.listPrice === 1200 && withHistory.bidVsUsual.label === "above" && withHistory.daysToSell === 3);
 }

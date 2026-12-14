@@ -28,6 +28,9 @@ import {
 } from "./analysis.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { skillingCharacter } from "./skilling.js";
+import { PANELS, homeHtml, isNew, markSeen, panelOf, tabsHtml } from "./home-ui.js";
+import { cartItems as cartEntries } from "./cart.js";
+import { cartForPi } from "./cart-ui.js";
 import { check as checkTrialHealer, onTrialHealerChange, startTrialHealerSync, trialHealerState } from "./trial-healer-sync.js";
 import {
     abilityName,
@@ -47,9 +50,10 @@ import { COMBAT_SKILLS, STYLE_NAMES, applyLoadout, buildProfile, chooseLoadout, 
 import { experienceOf, nextPouchGoal, xpToNextLevel } from "./levels.js";
 import { SimPool } from "./pool.js";
 import { CSS } from "./style.js";
-import { coinsInput, esc, parseCoins } from "./format.js";
+import { coinsInput, esc, parseCoins, shortCoins } from "./format.js";
+import { piConfig, piStatus } from "./pi-sync.js";
 import { addToCart } from "./mwitools-cart.js";
-import { advisedTeas, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
+import { advisedTeas, bestSkillingGold, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
 import { rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
@@ -83,10 +87,10 @@ import { runsExportLines, runsHtml } from "./labyrinth-run-ui.js";
 import { askCombatNow, combatState, onCombatChange, sendRequest as sendLabyrinthRequest, startLabyrinthCombat } from "./labyrinth-combat-sync.js";
 import { renderHorizon } from "./horizon-ui.js";
 import { progressOpened, renderProgress as renderProgressTab, startProgress } from "./progress-ui.js";
-import { horizonNews, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
+import { horizonNews, horizonState, onHorizonChange, sendSnapshot, startHorizonSync } from "./horizon-sync.js";
 import { missingForCart, ownedNow, renderCombatPlan, ago, inTime } from "./combat-plan-ui.js";
 import { prefsChanged, registerSettings } from "./synced-prefs.js";
-import { askCombatPlanNow, combatPlanNow, combatPlanResult, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
+import { askCombatPlanNow, combatPlanNow, combatPlanResult, combatPlanState, onCombatPlanChange, sendSettings as sendCombatPlanSettings, startCombatPlan } from "./combat-plan-sync.js";
 
 const SETTINGS_KEY = "mwia-settings";
 const DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2000000, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5000000, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
@@ -120,7 +124,7 @@ const SLOT_NAMES = {
 
 const ui = {
     root: null,
-    tab: "skilling", // the first tab
+    tab: "home", // where it opens the first time after the game is loaded
     settings: loadSettings(),
     pool: null,
     busy: false,
@@ -632,7 +636,8 @@ function render() {
     if (ui.error) html += `<div class="mwia-error">${esc(ui.error)}</div>`;
     if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan"].includes(ui.tab)) html += noticeHtml(ui.notice);
     if (ui.busy) html += progressHtml();
-    if (ui.tab === "overview") html += renderOverview();
+    if (ui.tab === "home") html += renderHome();
+    else if (ui.tab === "overview") html += renderOverview();
     else if (ui.tab === "zones") html += renderZones();
     else if (ui.tab === "upgrades") html += renderUpgrades();
     else if (ui.tab === "trial") html += renderTrialHealer();
@@ -652,6 +657,75 @@ function render() {
     }
     labelTableCells(body);
     updateAlertDot();
+}
+
+// ---------- 🏠 the start page (home-ui.js draws it) ----------
+const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const zoneShort = (z) => (z ? `${actionName(z.zoneHrid)}${z.tier ? ` T${z.tier}` : ""}` : "");
+const quiet = (f) => {
+    try {
+        return f();
+    } catch {
+        return null;
+    }
+};
+
+function renderHome() {
+    const st = {};
+    const now = [];
+    const pi = [];
+    // Earn
+    const skill = state.character ? quiet(() => bestSkillingGold(ui.settings)) : null;
+    st.skilling = skill ? { text: `${skill.name} · ${shortCoins(skill.perHour * 24)}/d`, why: "The best job in the Skilling list now" } : { text: "" };
+    const cart = quiet(() => cartEntries(cartForPi()?.cart).length) || 0;
+    st.make = { text: cart ? `${cart} in 🛒` : "" };
+    const alerts = quiet(() => marketAlerts()) || 0;
+    const orders = (state.character?.myMarketListings || []).length;
+    st.market = alerts ? { text: `${alerts} behind · ${orders}`, kind: "bad", badge: "red" } : { text: orders ? `${orders} order${orders === 1 ? "" : "s"}` : "" };
+    if (alerts) now.push({ kind: "red", icon: "🔴", text: `${alerts} market order${alerts === 1 ? "" : "s"} behind a wall`, tab: "market" });
+    // Plan
+    const hz = quiet(() => horizonState()) || {};
+    const best = hz.plan ? (typeof hz.plan.best === "number" ? hz.plan.plans?.[hz.plan.best] : hz.plan.best) : null;
+    st.horizon = { text: best ? `${best.gain >= 0 ? "+" : "−"}${shortCoins(Math.abs(best.gain))} in ${hz.plan.options?.days || 30} d` : "", badge: hz.status?.running ? "run" : horizonNews() ? "new" : "" };
+    if (hz.status?.running) pi.push("📈");
+    const cp = quiet(() => combatPlanState()) || {};
+    const fight = quiet(() => combatPlanNow());
+    st.cplan = { text: fight ? `${zoneShort(fight.zone)} · ${dec(fight.rates.levelsPerDay, 1)}/d` : "", badge: cp.status?.running ? "run" : cp.result && isNew("cplan", cp.result.finishedAt || cp.result.at) ? "new" : "" };
+    if (cp.status?.running) pi.push("⚔️");
+    const bz = ui.zoneResults ? quiet(() => pickBestZone(ui.zoneResults, ui.settings)) : null;
+    st.zones = { text: bz ? `${zoneShort(bz.zone)} · ${shortCoins(xpValue(bz.result, ui.settings))}/h` : "" };
+    // Fight
+    const up = ui.upgradeResult && ui.upgradeResult.role !== "trial" ? ui.plan : null;
+    st.upgrades = { text: up ? (up.picks?.length ? `${up.picks.length} to buy` : "nothing to buy") : "", badge: ui.busy && ui.tab === "upgrades" ? "run" : "" };
+    const lab = quiet(() => combatState()) || {};
+    const ls = lab.status || {};
+    const labAt = lab.result?.finishedAt || lab.result?.at;
+    st.labyrinth = ls.running
+        ? { text: `⏳ ${ls.progress ? Math.round((100 * ls.progress.done) / Math.max(1, ls.progress.total)) : 0} %`, badge: "run" }
+        : { text: ls.startsAt ? `⏳ ${hhmm(ls.startsAt)}` : labAt ? `🥧 ${ago(labAt)}` : "", badge: ls.startsAt || ls.queued ? "wait" : labAt && isNew("labyrinth", labAt) ? "new" : "" };
+    if (ls.running) pi.push(`🌀 ${st.labyrinth.text.replace("⏳ ", "")}`);
+    else if (ls.startsAt) pi.push(`🌀 at ${hhmm(ls.startsAt)}`);
+    const tr = quiet(() => trialHealerState()) || {};
+    const ts = tr.status || {};
+    const trAt = tr.result?.finishedAt || tr.result?.at;
+    const trial = ui.upgradeResult?.role === "trial" ? ui.upgradeResult : null;
+    const trialText = trial ? `${dec(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` · ${ui.plan.picks.length} buy` : ""}` : trAt ? `🥧 ${ago(trAt)}` : "";
+    st.trial = ts.running
+        ? { text: ts.progress ? `⏳ ${ts.progress.done}/${ts.progress.total}` : "⏳", badge: "run" }
+        : { text: ts.startsAt ? `⏳ ${hhmm(ts.startsAt)}` : trialText, badge: ts.startsAt || ts.queued ? "wait" : trAt && isNew("trial", trAt) ? "new" : "" };
+    if (ts.running) pi.push(`🩹 ${ts.progress ? Math.round((100 * ts.progress.done) / Math.max(1, ts.progress.total)) + " %" : ""}`.trim());
+    else if (ts.startsAt) pi.push(`🩹 at ${hhmm(ts.startsAt)}`);
+    // Track
+    const profile = state.character ? quiet(() => currentProfile()) : null;
+    st.overview = { text: profile ? `Combat ${Math.floor(combatLevel(profile.levels))}` : "" };
+    st.progress = { text: "" };
+    st.guide = piConfig() ? { text: piStatus().ok === false ? "⚠ Pi unreachable" : "🥧 Pi linked", kind: piStatus().ok === false ? "bad" : "ok" } : { text: "Link your Pi", kind: "warn" };
+    // The Now strip: what needs you, what the Pi works on, what is new.
+    if (ui.busy) now.push({ kind: "run", icon: "⏳", text: `${ui.progress?.label || "Working it out"} here…`, tab: null });
+    if (pi.length) now.push({ kind: "run", icon: "⏳", text: `Pi: ${pi.join(" · ")}` });
+    const news = PANELS.filter((p) => st[p.tab]?.badge === "new");
+    if (news.length) now.push({ kind: "new", icon: "✨", text: `New: ${news.map((p) => `${p.icon} ${p.name}`).join(" · ")}`, tab: news[0].tab });
+    return homeHtml(st, now);
 }
 
 function renderMarketTab() {
@@ -695,7 +769,7 @@ async function refreshMarket() {
         // tried again next time
     }
     updateAlertDot();
-    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "market") render();
+    if (!ui.root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "market" || ui.tab === "home")) render();
 }
 
 function statusLine() {
@@ -1923,7 +1997,9 @@ function act(target) {
     if (target.dataset.tab) {
         // A notice belongs to the tab it came from.
         if (ui.tab !== target.dataset.tab) ui.notice = null;
+        markSeen(ui.tab); // what came while you were on it is seen too
         ui.tab = target.dataset.tab;
+        markSeen(ui.tab);
         if (ui.tab === "progress") progressOpened();
         if (ui.tab === "make") makeOpened();
         render();
@@ -2191,19 +2267,7 @@ export function mountUI(win, workerSource) {
         <div><b>🧭 MWI Advisor</b> <span class="mwia-status mwia-dim"></span></div>
         <button class="mwia-link" data-action="close" title="Close">✕</button>
       </div>
-      <nav class="mwia-tabs">
-        <button class="mwia-tab" data-tab="skilling">Skilling</button>
-        <button class="mwia-tab" data-tab="make">🔨 Make</button>
-        <button class="mwia-tab" data-tab="horizon">📈 Plan</button>
-        <button class="mwia-tab" data-tab="cplan">⚔ Plan</button>
-        <button class="mwia-tab" data-tab="overview">Overview</button>
-        <button class="mwia-tab" data-tab="zones">Where to fight</button>
-        <button class="mwia-tab" data-tab="upgrades">Upgrades</button>
-        <button class="mwia-tab" data-tab="trial">🩹 Trial healer</button>
-        <button class="mwia-tab" data-tab="progress">📊 Progress</button>
-        <button class="mwia-tab" data-tab="market">Market</button>
-        <button class="mwia-tab" data-tab="labyrinth">Labyrinth</button>
-        <button class="mwia-tab" data-tab="guide">Guide</button>
+      <nav class="mwia-tabs">${tabsHtml()}
       </nav>
       <div class="mwia-body"></div>`;
     document.body.appendChild(root);
@@ -2240,10 +2304,10 @@ export function mountUI(win, workerSource) {
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render();
     });
     onRunsChange(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render();
     });
     startEnhancePlan(gameDeps);
     startMake({
@@ -2266,14 +2330,14 @@ export function mountUI(win, workerSource) {
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
     onTrialHealerChange(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "trial") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "trial" || ui.tab === "home")) render();
     });
     onCombatPlanChange(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "cplan") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "cplan" || ui.tab === "home")) render();
     });
     onHorizonChange(() => {
         scheduleDot();
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "horizon") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "horizon" || ui.tab === "home")) render();
     });
     watchTriggerClicks();
     startTriggerWindow({
@@ -2319,7 +2383,7 @@ export function mountUI(win, workerSource) {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render();
     });
     onAttemptsChanged(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "labyrinth") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render();
     });
     onStateChange(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy) {
