@@ -23,6 +23,9 @@ const clientData = {};
 for (const f of readdirSync(dataDir)) clientData[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(dataDir, f), "utf8"));
 const userscript = readFileSync(path.join(root, "dist/mwi-combat-advisor.user.js"), "utf8");
 const character = fixtureCharacter();
+// Ahead of the Pi's made-up series in every skill's XP, as a character who played on would be:
+// a point with less XP than one before it is taken for one from a device cut off from the game, and dropped.
+for (const s of character.characterSkills) s.experience = Math.max(Number(s.experience) || 0, 5e6);
 const CHAR = String(character.character.id);
 const marketData = {};
 for (const item of Object.values(clientData.itemDetailMap)) marketData[item.hrid] = { 0: { a: 3 * (item.sellPrice || 1), b: 2 * (item.sellPrice || 1) } };
