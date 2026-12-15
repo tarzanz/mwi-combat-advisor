@@ -228,6 +228,9 @@ export const CSS = `
 .mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
 [class*="QueuedActions_action__"]:has(> .mwia-eta-row) { flex-wrap: wrap; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
+.mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mwia-laby-live.mwia-laby-ok b { color: #7ee2b0; } .mwia-laby-live.mwia-laby-warn b { color: #ffd479; } .mwia-laby-live.mwia-laby-bad b { color: #ff8f8f; }
+.mwia-laby-live .mwia-dim { opacity: 0.75; }
 .mwia-dot-why { margin: 4px 6px 2px; font: 11px/1.35 sans-serif; color: #cfd5ee; max-width: 240px; }
 .mwia-loop-count {
   position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);

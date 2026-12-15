@@ -272,7 +272,7 @@ try {
     check("skip levels: all four set by the player's Save, then ✓", skips.every((x) => /^≥ -?\d+$/.test(x[1]) && x[1] !== "≥ 100" && x[2] === "✓") && /All skip levels are set/.test(barAfter), JSON.stringify(skips) + " " + barAfter);
     const skipTab = await domText(page);
     const skipSection = skipTab.slice(skipTab.indexOf("Skip levels for"), skipTab.indexOf("How far do you get?"));
-    check("skip levels: the tab lists each room type with the level tried up to and the value", /Milking\s*\d+\s*(Lv\.\d+|–)\s*≥ -?\d+/.test(skipSection) && /Cyclops/.test(skipSection) && /your combat level \d+/.test(skipSection), skipSection.slice(-900));
+    check("skip levels: the tab lists each room type with the level tried up to and the value", /Milking\s*\d+\s*(Lv\.\d+|–)\s*≥ -?\d+/.test(skipSection) && /Cyclops/.test(skipSection) && /coffee crate's levels on every combat skill \(\d+ → \d+\)/.test(skipSection), skipSection.slice(-900));
     const noteAfter = await page.$eval(".mwia-laby-note", (n) => n.textContent).catch(() => "");
     check("automation: the note names the room level", /at room level 21 \(the rooms of floor 1 you can see\)/.test(noteAfter), noteAfter);
     check("automation: the check is kept for a reload", await page.evaluate(() => (JSON.parse(localStorage.getItem("mwia-laby-check") || "null")?.monsters || []).length === 10));

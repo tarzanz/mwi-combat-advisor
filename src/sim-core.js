@@ -185,6 +185,81 @@ export async function runLabyrinthSim(job) {
     }
 }
 
+// ---------- a Labyrinth fight under way ----------
+// The rest of a Labyrinth combat room from where it stands: the monster with the share of its
+// HP it has left, you with yours (HP and MP), and the seconds left of the room's 2 minutes.
+// Simulated job.attempts times (a fresh fight each, the same start); counts how they end.
+// Your abilities start off cooldown (what you used already isn't known) – a little hopeful.
+// job.from: { monsterHp, hp, mp } (shares 0–1), seconds (left)
+class RoomFrom {
+    constructor(hrid, level, from, budgetNs) {
+        this.hrid = hrid;
+        this.level = level;
+        this.from = from;
+        this.budgetNs = budgetNs;
+        this.attemptCount = 0;
+        this.players = [];
+        this.ended = false;
+    }
+    getMonster() {
+        this.attemptCount++;
+        if (this.attemptCount > 1) this.ended = true;
+        const monster = new Monster(this.hrid, 0, this.level);
+        const share = (x) => Math.min(1, Math.max(0, Number.isFinite(x) ? x : 1));
+        const reset = monster.reset.bind(monster);
+        monster.reset = (t) => {
+            reset(t);
+            monster.combatDetails.currentHitpoints = Math.max(1, Math.round(share(this.from.monsterHp) * monster.combatDetails.maxHitpoints));
+        };
+        // The players were reset to full just before (CombatStart): now as they stand.
+        if (this.attemptCount === 1) {
+            for (const p of this.players) {
+                p.combatDetails.currentHitpoints = Math.max(1, Math.round(share(this.from.hp) * p.combatDetails.maxHitpoints));
+                p.combatDetails.currentManapoints = Math.round(share(this.from.mp) * p.combatDetails.maxManapoints);
+            }
+        }
+        return [monster];
+    }
+    updateEnconterStartTime(t) {
+        this.start = t;
+    }
+    checkTimeout(t) {
+        return t - this.start > this.budgetNs;
+    }
+}
+
+export async function runLabyrinthFrom(job) {
+    const nativeRandom = Math.random;
+    Math.random = mulberry32(job.seed);
+    try {
+        const out = { attempts: 0, wins: 0, deaths: 0, timeouts: 0 };
+        const budgetNs = Math.max(0, job.from.seconds) * 1e9;
+        for (let i = 0; i < job.attempts; i++) {
+            const room = new RoomFrom(job.monsterHrid, job.roomLevel, job.from, budgetNs);
+            const player = Player.createFromDTO(structuredClone(job.player));
+            player.zoneBuffs = [];
+            player.extraBuffs = job.extraBuffs || [];
+            const simulator = new CombatSimulator([player], null, room, {});
+            room.players = simulator.players;
+            const processEvent = simulator.processEvent.bind(simulator);
+            simulator.processEvent = async (event) => {
+                if (room.ended) return;
+                await processEvent(event);
+                if (room.ended) simulator.simulationTime = Infinity;
+            };
+            await simulator.simulate(budgetNs + 10e9);
+            const deaths = simulator.simResult.deaths;
+            if ((deaths[job.monsterHrid] || 0) > 0) out.wins++;
+            else if ((deaths.player1 || 0) > 0) out.deaths++;
+            else out.timeouts++;
+            out.attempts++;
+        }
+        return out;
+    } finally {
+        Math.random = nativeRandom;
+    }
+}
+
 // ---------- guild trials ----------
 // A combat trial run as the game fights it: tier after tier from level 100 (10 levels a tier, up to
 // 300), each one fight from full HP and MP against the trial's monsters scaled to the tier like

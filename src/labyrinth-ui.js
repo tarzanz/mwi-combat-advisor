@@ -355,14 +355,16 @@ export function skipHtml(advice, settings, maxAttempts) {
     const fewTries = maxAttempts !== null && maxAttempts !== undefined && maxAttempts < rule.tries;
     if (fewTries) html += `<p class="mwia-warn">⚠ The automation gives a room ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"} (Max attempts per room in the game); these levels count on ${rule.tries} – raise it to ${rule.tries}.</p>`;
     const name = (r) => (r.type === "combat" ? monsterName(r.hrid) : cap(r.skill));
-    const rows = advice.rows.map((r) => `<tr><td>${esc(name(r))}${r.loadout ? ` <span class="mwia-dim">${esc(r.loadout)}</span>` : ""}</td><td>${r.myLevel}</td>
+    const levelCell = (r) => (r.baseLevel !== undefined && r.baseLevel !== r.myLevel ? `<span title="${r.baseLevel} + ${r.myLevel - r.baseLevel} from the crate">${r.myLevel}</span>` : `${r.myLevel}`);
+    const rows = advice.rows.map((r) => `<tr><td>${esc(name(r))}${r.loadout ? ` <span class="mwia-dim">${esc(r.loadout)}</span>` : ""}</td><td>${levelCell(r)}</td>
       <td>${r.highest === null ? "–" : `Lv.${r.highest}`}</td><td><b>≥ ${r.value}</b></td></tr>`);
-    html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="Skilling: your level in the skill. Combat: your combat level (assumed to be what the game compares a combat room with)">Your level</th>
+    html += `<table class="mwia-table"><thead><tr><th>Room</th><th title="The level the game compares the room with: your level plus the run's crate (tea crate for skilling; coffee crate on every combat skill, for combat)">Your level</th>
       <th title="The highest room level you clear ${Math.round(1000 * rule.target) / 10}% of the time within ${rule.tries} tries">Tried up to</th><th title="Skip if room level is above my skill level by ≥ this">Skip if above by</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
     if (!advice.checkedAt) html += `<p class="mwia-dim">Combat rooms need a <b>Check the rooms</b> first.</p>`;
     html += labyInfo("skip-how", `Skilling rooms: worked out exactly with your level and buffs, the run's tea crate and the best of your loadouts for the skill (shown beside it –
       the game's Automation table says 👉 Pick when the loadout set for the skill isn't it). Combat rooms: from the last <b>Check the rooms</b>, with the loadout it found best
-      (put it on for the room type), against your combat level ${advice.combatLevel} – which level the game compares a combat room with isn't known yet; if a room of a level shown here is skipped, say so.
+      (put it on for the room type). "Your level" is what the game compares a room with: your level plus the run's crate – the tea crate's levels for a skilling room, and for
+      a combat room the combat level with the coffee crate's levels on every combat skill (${advice.baseCombatLevel ?? advice.combatLevel} → ${advice.combatLevel}).
       A value of ${SKIP_NEVER} never skips.`, "Where the values come from");
     const line = fewTries ? `<span class="mwia-warn">⚠ Max attempts per room is ${maxAttempts} – raise it to ${rule.tries}</span>` : `clear ${Math.round(1000 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
     return labySection("skip", title, line, html);

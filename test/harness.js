@@ -1,7 +1,7 @@
 // Runs the real analysis code in Node, with an in-process stand-in for the worker pool.
 import { readFileSync, readdirSync } from "node:fs";
 import { fill } from "../src/data-shim.js";
-import { runSim } from "../src/sim-core.js";
+import { runLabyrinthFrom, runLabyrinthSim, runSim } from "../src/sim-core.js";
 import { engineTables, loadClientData, loadPrices } from "../src/game-data.js";
 import { buildProfile, toDTO, slotCounts, sameKind } from "../src/profile.js";
 import { consumableCandidates, analyzeZones, analyzeUpgrades as analyzeRaw, rateUpgrades, buildPlan, verifyPlan, pickBestZone, xpValue, isSpawnCapped, MAX_ENCOUNTERS_PER_HOUR, uncertainCandidates, refineUncertain, CONFIDENCE_LEVEL, switchStyle } from "../src/analysis.js";
@@ -402,6 +402,38 @@ check("Math.random restored after sim", Math.random !== undefined && Math.random
     const drinks = consumableCandidates(mage, "drinks").filter((c) => c.hrid === "/items/super_intelligence_coffee");
     check("drinks: a better tier replaces the coffee it upgrades, not the free slot", drinks.length > 0 && drinks.every((c) => c.slot === "drinks0"));
     check("drinks: another coffee goes in the free slot", consumableCandidates(mage, "drinks").some((c) => c.hrid === "/items/wisdom_coffee" && c.slot === "drinks1"));
+}
+
+// 🧭 A Labyrinth fight from where it stands (the live chance): a room level where the test mage wins
+// some and loses some from the start, then the same room from better and worse spots.
+{
+    const room = { player: dto, extraBuffs: [], monsterHrid: "/monsters/giant_scorpion" };
+    let level = null;
+    let start = null;
+    for (const l of [1, 2, 3, 5, 10]) {
+        const r = await runLabyrinthSim({ ...room, roomLevel: l, attempts: 30, seed: 11 });
+        if (r.wins / r.attempts <= 0.85 && r.wins > 0) {
+            level = l;
+            start = r.wins / r.attempts;
+            break;
+        }
+    }
+    check("live: a level with losses found", level !== null, `level ${level} win ${start}`);
+    if (level !== null) {
+        const from = async (f, seed = 5) => {
+            const r = await runLabyrinthFrom({ ...room, roomLevel: level, from: f, attempts: 60, seed });
+            return { ...r, win: r.wins / r.attempts };
+        };
+        const fresh = await from({ monsterHp: 1, hp: 1, mp: 1, seconds: 120 });
+        const nearlyDead = await from({ monsterHp: 0.03, hp: 1, mp: 1, seconds: 100 });
+        const hurt = await from({ monsterHp: 1, hp: 0.05, mp: 0.1, seconds: 120 });
+        const noTime = await from({ monsterHp: 1, hp: 1, mp: 1, seconds: 0.5 });
+        log(`   live at level ${level}: start ${start}, from the start ${fresh.win}, monster at 3% ${nearlyDead.win}, you at 5% ${hurt.win}, 0.5 s left ${noTime.win}`);
+        check("live: from the start about as the room's simulation", fresh.attempts === 60 && Math.abs(fresh.win - start) <= 0.3, `${fresh.win} vs ${start}`);
+        check("live: the monster nearly dead wins more", nearlyDead.win >= fresh.win && nearlyDead.win >= 0.9, `${nearlyDead.win}`);
+        check("live: you nearly dead win less", hurt.win <= fresh.win, `${hurt.win} vs ${fresh.win}`);
+        check("live: no time left: no win, all timeouts", noTime.wins === 0 && noTime.timeouts === 60, JSON.stringify(noTime));
+    }
 }
 
 log(failures ? `${failures} FAILED` : "ALL PASSED");

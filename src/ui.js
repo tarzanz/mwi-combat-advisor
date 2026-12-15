@@ -65,7 +65,7 @@ import { labyrinthLoadoutIds, labyrinthTriggerAdvice, refreshLoadoutBox, startLo
 import { allOpen, setAllOpen } from "./laby-sections.js";
 import { lastLabyrinthCheck, rememberLabyrinth, roomPrediction, scheduleScan as refreshLabyrinthMarks, skipAdviceNow, startLabyrinthMarks } from "./labyrinth-marks.js";
 import { skipRule } from "./labyrinth-skip.js";
-import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, startLabyrinthLog } from "./labyrinth-log.js";
+import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, roomLoadoutId, startLabyrinthLog } from "./labyrinth-log.js";
 import { startEnhancePlan } from "./enhance-plan-ui.js";
 import { guildCombatTrials } from "./guild-ui.js";
 import { allyByName, allyIndexByName, alliesList, ensureAllies } from "./allies-ui.js";
@@ -80,7 +80,8 @@ import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
 import { startTriggerWindow, triggerWindowReport, watchTriggerClicks } from "./trigger-window.js";
 import { marketAlerts, renderMarket, toggleKeep, toggleShowAllMarket } from "./market-ui.js";
-import { analyzeImprovements, analyzeLabyrinth, buildLoadout, chosenCrates, floorLevel, labyrinthLoadouts, slottedCrate } from "./labyrinth.js";
+import { CRATE_TIERS, analyzeImprovements, analyzeLabyrinth, buildLoadout, chosenCrates, crateHrid, floorLevel, labyrinthLoadouts, roomFighter, shopCombatLevels, slottedCrate } from "./labyrinth.js";
+import { liveFacts, startLabyrinthLive } from "./labyrinth-live-ui.js";
 import { attemptsHtml, buildStyleSetting, labyrinthExportLines, piBuildsHtml, piCombatHtml, renderLabyrinth, roomLevelSetting, skipHtml } from "./labyrinth-ui.js";
 import { labyrinthReport } from "./labyrinth-read.js";
 import { askRuns, fittedPenalty, onRunsChange, runSetup as labyrinthRunSetup, runsState, startLabyrinthRuns } from "./labyrinth-run-sync.js";
@@ -366,6 +367,39 @@ function labyrinthSetups() {
     }
     add("equipped", "Equipped now", base);
     return setups;
+}
+
+// 🧭 The live chance in a Labyrinth fight: you as the automation fights the monster – the loadout
+// set for it (else what you wear), the run's coffee and food crates and the shop's upgrades.
+async function liveFighter(monsterHrid) {
+    const data = getClientData() || (await loadClientData(ui.win));
+    const character = state.character;
+    if (!data || !character) return null;
+    const id = roomLoadoutId(character.characterSetting, { monsterHrid });
+    const loadout = id ? [...combatLoadouts(character), ...labyrinthLoadouts(character)].find((l) => String(l.id) === String(id)) : null;
+    const base = buildProfile(character, state.items, data);
+    const profile = loadout ? applyLoadout(base, loadout, state.items, data) : base;
+    const lab = state.labyrinth;
+    const tier = (hrid, kind) => CRATE_TIERS.find((t) => hrid === crateHrid(t, kind)) || null;
+    const crates = { coffee: tier(lab?.coffeeCrateItemHrid, "coffee"), food: tier(lab?.foodCrateItemHrid, "food"), shop: shopCombatLevels(character) };
+    return { ...roomFighter(profile, data, crates), name: loadout?.name || "what you wear" };
+}
+
+// Its simulations: a pool of one worker of its own, started at the first Labyrinth fight –
+// the analyses' pool may be busy, and one worker keeps a phone cool.
+async function liveSimulate(job) {
+    if (!ui.livePool) {
+        ui.livePool = (async () => {
+            await loadClientData(ui.win);
+            const pool = new SimPool(ui.workerSource, engineTables(), 1);
+            await pool.start();
+            return pool;
+        })().catch((error) => {
+            ui.livePool = null;
+            throw error;
+        });
+    }
+    return (await ui.livePool).run(job);
 }
 
 // The Task Board's "Defeat …" tasks: each combat loadout (and what you wear, when no loadout is
@@ -2336,7 +2370,8 @@ export function mountUI(win, workerSource) {
         onPurpose: () => sendLabyrinthRequest(false, true),
     });
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });
-    startLabyrinthLog({ predict: roomPrediction });
+    startLabyrinthLog({ predict: roomPrediction, live: liveFacts });
+    startLabyrinthLive({ fighter: liveFighter, simulate: liveSimulate });
     startLabyrinthRuns({ prepare: () => loadClientData(ui.win) });
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);

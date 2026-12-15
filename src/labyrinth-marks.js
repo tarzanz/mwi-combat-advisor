@@ -11,10 +11,10 @@ import { getClientData } from "./game-data.js";
 import { esc } from "./format.js";
 import { onStateChange, state } from "./game-state.js";
 import { visible } from "./game-nav.js";
-import { RISKY_WIN, SAFE_WIN, floorAt, floorLevel, winAt } from "./labyrinth.js";
+import { RISKY_WIN, SAFE_WIN, floorAt, floorLevel, slottedCrate, winAt } from "./labyrinth.js";
 import { skillingRoomChance } from "./labyrinth-skilling.js";
 import { chosenSkillLoadout, skillLoadoutPick, skillingWhoWith } from "./labyrinth-skill-loadouts.js";
-import { combatLevelOf, parseSkipText, skipAdvice, skipCloseEnough } from "./labyrinth-skip.js";
+import { combatLevelOf, crateLevelBoosts, parseSkipText, skipAdvice, skipCloseEnough } from "./labyrinth-skip.js";
 import { setReactInput } from "./game-nav.js";
 import { SKILLS } from "./labyrinth-run.js";
 
@@ -220,7 +220,10 @@ export function skipAdviceNow() {
     const penalty = m.deps.penalty?.();
     const levels = (character.characterSkills || []).map((x) => x.level).join(",");
     const loadouts = SKILLS.map((skill) => chosenSkillLoadout(character, skill)).join(",");
-    const key = [rule.tries, rule.target, rule.slack, teaCrate, check?.at, penalty, levels, loadouts, Object.keys(character.characterLoadoutMap || {}).length, !!data].join("|");
+    // The coffee crate: the run's while you are in one, else the one chosen for the next (as the tea crate).
+    const lab = state.labyrinth;
+    const coffeeHrid = lab?.isActive && lab.coffeeCrateItemHrid ? lab.coffeeCrateItemHrid : slottedCrate(character, "coffee") ? `/items/${slottedCrate(character, "coffee")}_coffee_crate` : null;
+    const key = [rule.tries, rule.target, rule.slack, teaCrate, coffeeHrid, check?.at, penalty, levels, loadouts, Object.keys(character.characterLoadoutMap || {}).length, !!data].join("|");
     if (m.advice?.key === key && Date.now() - m.advice.at < SKIP_CACHE_MS) return m.advice;
     const teaHrid = teaCrate ? `/items/${teaCrate}_tea_crate` : null;
     // Skilling rooms with the best of your loadouts for the skill (as combat rooms with the check's best):
@@ -228,9 +231,12 @@ export function skipAdviceNow() {
     const picks = {};
     if (data) for (const skill of SKILLS) picks[skill] = skillLoadoutPick(character, data, skill, teaHrid, penalty);
     const who = data ? (skill) => ({ ...skillingWhoWith(character, data, skill, teaHrid, picks[skill].best.id), penalty, loadoutName: picks[skill].best.id ? picks[skill].best.name : null }) : null;
-    const combatLevel = combatLevelOf(character);
-    const rows = skipAdvice({ who, check, combatLevel, rule });
-    m.advice = { key, at: Date.now(), rule, rows, combatLevel, checkedAt: check?.at ?? null, skilling: !!who, picks, teaHrid, penalty };
+    // The game compares a room with your level plus the crates' level boosts (its "effective level").
+    const boosts = crateLevelBoosts([teaHrid && data?.labyrinthCrateDetailMap?.[teaHrid], coffeeHrid && data?.labyrinthCrateDetailMap?.[coffeeHrid]]);
+    const baseCombatLevel = combatLevelOf(character);
+    const combatLevel = combatLevelOf(character, boosts);
+    const rows = skipAdvice({ who, check, combatLevel, baseCombatLevel, rule, boosts });
+    m.advice = { key, at: Date.now(), rule, rows, combatLevel, baseCombatLevel, checkedAt: check?.at ?? null, skilling: !!who, picks, teaHrid, coffeeHrid, penalty };
     return m.advice;
 }
 
@@ -282,7 +288,8 @@ function rowsWithAdvice(table, advice) {
 
 const skipTitle = (a, rule) => {
     const room = a.highest === null ? "no room level" : `rooms up to level ${a.highest}`;
-    const yours = a.type === "combat" ? `your combat level ${a.myLevel} (assumed: the level the game compares a combat room with)` : `your ${a.skill} level ${a.myLevel}`;
+    const boost = a.baseLevel !== undefined && a.baseLevel !== a.myLevel ? ` (${a.baseLevel} + the crate's ${a.myLevel - a.baseLevel})` : "";
+    const yours = a.type === "combat" ? `your combat level as the game counts it here, ${a.myLevel}${boost}` : `your ${a.skill} level as the game counts it here, ${a.myLevel}${boost}`;
     return `MWI Advisor: you clear ${room} at least ${Math.round(100 * rule.target)}% of the time within ${rule.tries} tr${rule.tries === 1 ? "y" : "ies"}${a.loadout ? ` (with ${a.loadout})` : ""}; against ${yours}, skip from ${a.value} above it`;
 };
 

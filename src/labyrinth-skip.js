@@ -4,10 +4,14 @@
 // the automation skips every room above that level. Pure – the browser parts are in
 // labyrinth-marks.js (the marks and the filling in) and the Labyrinth tab.
 //
-// A room's chance: a skilling room's worked out exactly (labyrinth-skilling.js) against your
-// level in its skill; a combat room's read off the win curve of your last "Check the rooms"
-// (the loadout it found best) against your combat level – which level the game compares a
-// combat room with is not known yet: the combat level is assumed, and said so.
+// A room's chance: a skilling room's worked out exactly (labyrinth-skilling.js); a combat
+// room's read off the win curve of your last "Check the rooms" (the loadout it found best).
+// "My skill level" is the game's effective level for the room (getEffectiveLevelForRoom in its
+// Labyrinth panel): your level plus the run's crates' level boosts – the tea crate's for a
+// skilling room, and for a combat room the combat level worked out from your combat skills
+// each with the coffee crate's boost (+5 a skill from a basic one: +5 combat levels). Without
+// the boost the automation went 5–10 levels further than the rule (the logged attempts of
+// 2026-11/12 fit the game's rule in 512 of 539 rooms, the rest shrouded or by hand).
 
 import { SKILLS, winAt } from "./labyrinth-run.js";
 import { skillingRoomChance } from "./labyrinth-skilling.js";
@@ -57,33 +61,48 @@ export function skipValue(highest, myLevel) {
     return Math.min(SKIP_NEVER, highest + 1 - myLevel);
 }
 
+// The level boost per skill a run's crates give (the game's getCrateSkillBuffMap): { "milking": 10, "magic": 5, … }.
+// crates: the crates' buff lists (labyrinthCrateDetailMap entries).
+export function crateLevelBoosts(crates) {
+    const out = {};
+    for (const buffs of crates || []) {
+        for (const b of buffs || []) {
+            const m = /^\/buff_types\/(\w+)_level$/.exec(b?.typeHrid || "");
+            if (m) out[m[1]] = (out[m[1]] || 0) + (Number(b.flatBoost) || 0);
+        }
+    }
+    return out;
+}
+
 // The combat level the game shows: 0.1 × (stamina + intelligence + attack + defense + the best
 // of melee, ranged and magic) + 0.5 × the best of attack, defense, melee, ranged and magic, rounded down.
-export function combatLevelOf(character) {
-    const level = (skill) => (character?.characterSkills || []).find((s) => s.skillHrid === `/skills/${skill}`)?.level || 1;
+// boosts: level added to each skill first (the crates', for the Labyrinth's effective level).
+export function combatLevelOf(character, boosts = {}) {
+    const level = (skill) => ((character?.characterSkills || []).find((s) => s.skillHrid === `/skills/${skill}`)?.level || 1) + (boosts[skill] || 0);
     const [stamina, intelligence, attack, defense, melee, ranged, magic] = ["stamina", "intelligence", "attack", "defense", "melee", "ranged", "magic"].map(level);
     return Math.floor(0.1 * (stamina + intelligence + attack + defense + Math.max(melee, ranged, magic)) + 0.5 * Math.max(attack, defense, melee, ranged, magic));
 }
 
 // Per room type, what to set:
 //   skilling: who(skill) -> { level, buffs, crateBuffs, shop, penalty, loadoutName } (skillingWho with the run's tea crate and the best loadout)
-//   combat: check.monsters [{ hrid, setupName, curve }] and combatLevel
-// -> [{ key ("skill:milking" / "monster:/monsters/…"), skill | hrid, myLevel, highest, value, loadout }]
-export function skipAdvice({ who, check, combatLevel, rule }) {
+//   combat: check.monsters [{ hrid, setupName, curve }] and combatLevel (the effective one: with the coffee crate's boosts)
+//   boosts: the crates' level boosts per skill (crateLevelBoosts) – the game adds them to your skill level
+// -> [{ key ("skill:milking" / "monster:/monsters/…"), skill | hrid, myLevel (the game's effective level), baseLevel, highest, value, loadout }]
+export function skipAdvice({ who, check, combatLevel, baseCombatLevel, rule, boosts = {} }) {
     const rows = [];
     if (who) {
         for (const skill of SKILLS) {
             const w = who(skill);
             if (!w) continue;
-            const myLevel = w.level;
+            const myLevel = w.level + (boosts[skill] || 0);
             const highest = highestRoom((level) => skillingRoomChance({ skill, level }, w).chance, rule, 1, myLevel + SKIP_NEVER);
-            rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel, highest, value: skipValue(highest, myLevel), loadout: w.loadoutName || null });
+            rows.push({ key: `skill:${skill}`, type: "skilling", skill, myLevel, baseLevel: w.level, highest, value: skipValue(highest, myLevel), loadout: w.loadoutName || null });
         }
     }
     if (check?.monsters?.length && Number.isFinite(combatLevel)) {
         for (const monster of check.monsters) {
             const highest = highestRoom((level) => winAt(monster.curve, level), rule, 1, combatLevel + SKIP_NEVER);
-            rows.push({ key: `monster:${monster.hrid}`, type: "combat", hrid: monster.hrid, myLevel: combatLevel, highest, value: skipValue(highest, combatLevel), loadout: monster.setupId === "equipped" ? null : monster.setupName });
+            rows.push({ key: `monster:${monster.hrid}`, type: "combat", hrid: monster.hrid, myLevel: combatLevel, baseLevel: baseCombatLevel ?? combatLevel, highest, value: skipValue(highest, combatLevel), loadout: monster.setupId === "equipped" ? null : monster.setupName });
         }
     }
     return rows;

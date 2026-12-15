@@ -141,6 +141,12 @@ function record(x, snap, now, late) {
     const loadoutId = roomLoadoutId(snap.setting, x.room);
     // A combat room's chance is for the loadout the check found best (forChosen: the one chosen).
     const predicted = snap.predictions[`${x.row},${x.col}`] || null;
+    let live = null;
+    try {
+        live = g.live?.(lab, x.row, x.col) || null;
+    } catch {
+        /* without it */
+    }
     return {
         uid: [lab.characterID, lab.startedAt || "", lab.currentFloor, x.row, x.col, x.outcome === "loss" ? "loss" : "end", x.fails].join("|"),
         at: now,
@@ -160,6 +166,9 @@ function record(x, snap, now, late) {
         shop: snap.shop,
         predicted: predicted && predicted.how === "check" ? { ...predicted, forChosen: String(predicted.best) === String(loadoutId) } : predicted,
         run: lab.startedAt || null,
+        // The game's own numbers for the try (labyrinth-live-ui.js): a skilling room's success rate, work and
+        // actions; how far a fight got.
+        ...(live ? { live } : {}),
     };
 }
 
@@ -410,6 +419,7 @@ function refreshSoon() {
 // deps: predict(room, labyrinth) -> the advisor's chance for a room, { win, ... } or null.
 export function startLabyrinthLog(deps) {
     g.predict = deps.predict;
+    g.live = deps.live || null;
     onStateChange((type) => {
         try {
             // The state itself, whole, for the Pi (labyrinth-states.js).

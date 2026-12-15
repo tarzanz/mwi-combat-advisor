@@ -37,7 +37,7 @@ export const LAB_ACCURACY = {
 
 export const CRATE_TIERS = ["basic", "advanced", "expert"];
 export const CRATE_KINDS = { coffee: "Coffee crate", food: "Food crate" };
-const crateHrid = (tier, kind) => `/items/${tier}_${kind}_crate`;
+export const crateHrid = (tier, kind) => `/items/${tier}_${kind}_crate`;
 const LABYRINTH = "/action_types/labyrinth";
 
 const seedFor = (index) => (Math.imul(index + 1, 2654435761) >>> 1) || 1;
@@ -138,7 +138,7 @@ export function labyrinthLoadoutIdsOf(character, purposes = {}) {
 }
 
 // The character as it fights in a room: no food or drinks, the crates' buffs on top.
-function roomFighter(profile, data, crates) {
+export function roomFighter(profile, data, crates) {
     const fighter = cloneProfile(profile);
     fighter.food = [];
     fighter.drinks = [];

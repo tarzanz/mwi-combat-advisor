@@ -1,8 +1,9 @@
 // Skip levels for the game's Labyrinth automation: the highest room level cleared by the
 // rule (95% within 3 tries by default) and the value "Skip if room level is above my skill
 // level by ≥ N" that tries exactly the rooms up to it.
-import { SKIP_NEVER, clearWithin, combatLevelOf, highestRoom, parseSkipText, skipAdvice, skipCloseEnough, skipRule, skipValue } from "../src/labyrinth-skip.js";
+import { SKIP_NEVER, clearWithin, combatLevelOf, crateLevelBoosts, highestRoom, parseSkipText, skipAdvice, skipCloseEnough, skipRule, skipValue } from "../src/labyrinth-skip.js";
 import { skillingRoomChance } from "../src/labyrinth-skilling.js";
+import { SKILLS as SKILLS_FOR_TEST } from "../src/labyrinth-run.js";
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -56,6 +57,20 @@ const cyclops = advice.find((a) => a.key === "monster:/monsters/cyclops");
 // 100% at 20 falling to 50% at 40: 63.2% at about level 34.7 → 34; value 34 + 1 − 45 = −10.
 check("advice: the Cyclops off its curve, against the combat level", cyclops.highest === 34 && cyclops.value === -10 && cyclops.loadout === "Magic", JSON.stringify(cyclops));
 check("advice: no check, no combat rows", skipAdvice({ who, check: null, combatLevel: 45, rule }).every((a) => a.type === "skilling"));
+
+// The game's effective level: your level plus the crates' level boosts (getEffectiveLevelForRoom).
+const basicCoffee = ["stamina", "intelligence", "attack", "defense", "melee", "ranged", "magic"].map((s) => ({ typeHrid: `/buff_types/${s}_level`, flatBoost: 5 })).concat([{ typeHrid: "/buff_types/attack_speed", ratioBoost: 0.05 }]);
+const advancedTea = SKILLS_FOR_TEST.map((s) => ({ typeHrid: `/buff_types/${s}_level`, flatBoost: 10 })).concat([{ typeHrid: "/buff_types/efficiency", ratioBoost: 0.1 }]);
+const boosts = crateLevelBoosts([advancedTea, basicCoffee, null]);
+check("crate boosts per skill", boosts.milking === 10 && boosts.magic === 5 && boosts.stamina === 5 && boosts.efficiency === undefined && boosts.attack_speed === undefined, JSON.stringify(boosts));
+check("combat level with a basic coffee crate: +5", combatLevelOf(character, boosts) === combatLevelOf(character) + 5, `${combatLevelOf(character, boosts)}`);
+// The real case behind it (2026-12-15): cooking 69 with an advanced tea crate, Cooking skip set 43 by the old advice
+// for 69: the game compares with 79, so it tried rooms up to 121 instead of 111.
+const boosted = skipAdvice({ who, check: { monsters: [{ hrid: "/monsters/cyclops", setupId: 1, setupName: "Magic", curve }] }, combatLevel: 50, baseCombatLevel: 45, rule, boosts: { milking: 10 } });
+const milkingB = boosted.find((a) => a.key === "skill:milking");
+const cyclopsB = boosted.find((a) => a.key === "monster:/monsters/cyclops");
+check("advice with crates: same highest room, value against the effective level", milkingB.highest === milking.highest && milkingB.myLevel === 70 && milkingB.baseLevel === 60 && milkingB.value === milking.value - 10 && tried(milkingB.highest, 70, milkingB.value) && !tried(milkingB.highest + 1, 70, milkingB.value), JSON.stringify(milkingB));
+check("advice with crates: combat against the boosted combat level", cyclopsB.highest === 34 && cyclopsB.value === -15 && cyclopsB.baseLevel === 45 && !tried(35, 50, cyclopsB.value), JSON.stringify(cyclopsB));
 
 console.log(failed ? `${failed} check(s) failed` : "All checks passed");
 process.exit(failed ? 1 : 0);

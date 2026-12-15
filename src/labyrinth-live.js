@@ -1,0 +1,105 @@
+// The chance to clear the Labyrinth room you are in, as it stands – for the line under the
+// game's progress bar. Pure; the browser parts are in labyrinth-live-ui.js.
+//
+// A skilling room: the game sends its state after every action (labyrinth_room_progress):
+// the success rate, the work a success adds (×2 with the double-progress chance), the work
+// done and needed – or for Enhancing the level reached and the target (a failure takes one
+// back) – the action's time, the actions done and when the room times out. From that the
+// chance is worked out exactly: the room's 2 minutes hold floor(120 s / action time) actions.
+// A combat room: simulated from where it stands (sim-core.js runLabyrinthFrom); here only
+// what to simulate from and how to read the result.
+
+export const ROOM_MS = 120000;
+// An action that ends a blink after the 2 minutes still counts (as labyrinth-skilling.js).
+const TRIES_SLACK = 0.05;
+
+// The chance to get from `start` to `target` in `tries`, each try failing (no step, or one back
+// with `fallBack`, not below 0), succeeding (one step) or succeeding twice over (two).
+export function reachFrom(start, target, tries, success, double, fallBack) {
+    if (start >= target) return 1;
+    if (tries <= 0 || success <= 0) return 0;
+    const n = target;
+    let dist = new Float64Array(n + 1);
+    dist[Math.max(0, start)] = 1;
+    const q0 = 1 - success;
+    const q1 = success * (1 - double);
+    const q2 = success * double;
+    for (let t = 0; t < tries; t++) {
+        const next = new Float64Array(n + 1);
+        next[n] = dist[n];
+        for (let u = 0; u < n; u++) {
+            const p = dist[u];
+            if (!p) continue;
+            next[fallBack ? Math.max(0, u - 1) : u] += p * q0;
+            next[Math.min(n, u + 1)] += p * q1;
+            next[Math.min(n, u + 2)] += p * q2;
+        }
+        dist = next;
+    }
+    return Math.min(1, Math.max(0, dist[n]));
+}
+
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+const timeOf = (x) => (typeof x === "number" ? x : Date.parse(x || "")) || null;
+
+// The actions still to come before the room times out: the room's actions less those done
+// (the room started 2 minutes before it times out), and never more than the clock allows.
+export function actionsLeft(progress, now = Date.now()) {
+    const ms = num(progress?.actionTimeMs);
+    const end = timeOf(progress?.timeoutAt);
+    if (!(ms > 0) || !end) return null;
+    const total = Math.floor(ROOM_MS / ms + TRIES_SLACK);
+    const byCount = total - num(progress.actionCounter);
+    const byClock = Math.ceil((end - now) / ms + TRIES_SLACK);
+    return Math.max(0, Math.min(byCount, byClock));
+}
+
+// progress: the game's labyrinth_room_progress message; enhancing: the room is Enhancing's.
+// -> { chance, tries, steps (still needed), success, double } or null (not enough to go on)
+export function skillingLiveChance(progress, enhancing, now = Date.now()) {
+    if (!progress) return null;
+    const tries = actionsLeft(progress, now);
+    if (tries === null) return null;
+    const success = Math.min(1, Math.max(0, num(progress.successRate)));
+    const double = Math.min(1, Math.max(0, num(progress.doubleProgressChance)));
+    const target = num(progress.targetWorkValue);
+    if (enhancing && !(target > 0)) {
+        const goal = num(progress.targetLevel) || 5;
+        const at = Math.max(0, Math.min(goal, num(progress.currentEnhLevel)));
+        return { chance: reachFrom(at, goal, tries, success, double, true), tries, steps: goal - at, success, double };
+    }
+    const per = num(progress.progressPerAction);
+    if (!(target > 0) || !(per > 0)) return null;
+    const steps = Math.max(0, Math.ceil((target - num(progress.currentWorkValue)) / per - 1e-9));
+    return { chance: reachFrom(0, steps, tries, success, double, false), tries, steps, success, double };
+}
+
+// A fight's state from the game's battle messages: the monster's HP left, yours (HP, MP), as
+// shares, and the seconds left of the room. battle: { startedAt (ms), monsters: [{ cHP, mHP }],
+// me: { cHP, mHP, cMP, mMP } }.
+export function fightFrom(battle, now = Date.now()) {
+    if (!battle?.startedAt || !battle.monsters?.length || !battle.me) return null;
+    let left = 0;
+    let max = 0;
+    for (const m of battle.monsters) {
+        left += Math.max(0, num(m.cHP));
+        max += num(m.mHP);
+    }
+    if (!(max > 0)) return null;
+    const share = (c, m) => (num(m) > 0 ? Math.min(1, Math.max(0, num(c) / num(m))) : 1);
+    const seconds = (battle.startedAt + ROOM_MS - now) / 1000;
+    return { monsterHp: left / max, hp: share(battle.me.cHP, battle.me.mHP), mp: share(battle.me.cMP, battle.me.mMP), seconds, progress: 1 - left / max, elapsed: (now - battle.startedAt) / 1000 };
+}
+
+// Whether a new simulation is worth it: the state moved on enough since the last one.
+export function fightMoved(last, now) {
+    if (!last) return true;
+    return Math.abs(now.monsterHp - last.monsterHp) >= 0.03 || Math.abs(now.hp - last.hp) >= 0.08 || last.seconds - now.seconds >= 6;
+}
+
+// The simulated outcomes -> { chance, deaths, timeouts } (shares of the attempts).
+export function fightChance(result) {
+    const n = num(result?.attempts);
+    if (!n) return null;
+    return { chance: num(result.wins) / n, deaths: num(result.deaths) / n, timeouts: num(result.timeouts) / n, attempts: n };
+}

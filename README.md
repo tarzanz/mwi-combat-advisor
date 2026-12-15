@@ -759,8 +759,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     your level in the skill (with your buffs, the run's tea crate and the **best of your loadouts for the skill** –
     the Automation table's skill rows get ✅ when the loadout set for the skill is that one, else 👉 *Pick …*; the map
     and the attempt log use the loadout set); combat rooms are read off the last *Check the
-    rooms* (with the loadout it found best) against your **combat level** – assumed: which level the game compares
-    a combat room with isn't known yet (📋 *Read the game's Labyrinth* now lists the Labyrinth settings to find out).
+    rooms* (with the loadout it found best). "Your level" is what the game itself compares a room with (its
+    *effective level*): your level plus the run's crate – the tea crate's levels for a skilling room, and for a combat
+    room the combat level worked out with the coffee crate's levels on every combat skill (a basic coffee crate: +5
+    combat levels; an advanced tea crate: +10 skill levels). Before v0.147.0 the crate was left out, so the automation
+    tried rooms 5–10 levels above the rule.
     A value already set within **±1** of the advice (*leave values within ±N* in the tab; 0 for the exact value) is
     left as it is – a level or so is mostly the simulation's noise – and gets ✓ with the advice beside it.
     On the game's Automation tab each row gets 👉 the value to set (✓ when set), and **✎ Fill in N skip levels** above
@@ -768,6 +771,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     what is typed – as on an iPhone – stepped there with the game's − and +) – and **you tap the game's Save**; when
     the game shows it, the next row is filled in (■ Stop ends it). The game takes a setting only from a real tap:
     one sent right after a script's click goes out marked as automated, and the server ignores it. The tab lists them per room type too.
+  - **🧭 The live chance in a room** – while the Labyrinth runs, a line under the game's progress bar at the top says
+    how likely the room you are in is to be cleared **from where it stands**, so a try going badly can be left and
+    started afresh. A skilling room's is worked out exactly from what the game sends after every action (its success
+    rate, the work a success adds and the double-progress chance, the work done and needed – or for Enhancing the
+    level reached – and the actions left of the 2 minutes): *🧭 64% to clear · 9 successes in 15 actions*. A fight's is
+    simulated from the battle messages – the monster's HP left, your HP and MP, the seconds left – with the loadout the
+    automation puts on for the monster, the run's crates and the shop's upgrades, 48 fights in a worker of its own
+    each time the fight has moved on (3% of the monster's HP, 8% of yours or 6 s): *🧭 48% to win · you die in 30%*
+    (your abilities are taken as ready, a little hopeful); until the first simulation it shows the last check's
+    chance for the room. When starting over clears the room sooner on average than carrying on (the chance a second
+    left against a fresh try's chance a room; a fight's by a clear margin), it adds *↻ a fresh try N%*. Each logged
+    attempt also keeps the game's own numbers for it (`live`: a skilling room's success rate, work, actions; how far a
+    fight got), to calibrate against.
   - **Marks on the Labyrinth map** – in a run, every room with a monster in sight gets a frame in the verdict's
     colour (green: you win at least 90% of such rooms, yellow: at least half, red: less), at that room's own level as
     the game sends it, and the share won in tiny type at its right, halfway down (the rest of the cell is the game's).
@@ -1189,6 +1205,8 @@ node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling 
 node test/labyrinth-run-test.mjs                           # whole Labyrinth runs: floors learned from recorded states, a run's rules, what takes you further
 node test/labyrinth-log-test.mjs                           # Labyrinth attempt log: won, lost, shrouded, the loadout chosen, the XP, the summary
 node test/labyrinth-skip-test.mjs                          # skip levels for the Labyrinth automation: the rule, the value, per room type
+node test/labyrinth-live-test.mjs                          # 🧭 live chance in a Labyrinth room: skilling from the game's progress, a fight's state
+node test/labyrinth-live-browser-test.mjs /tmp            # 🧭 the line under the progress bar: skilling rooms, a fight simulated as it stands
 node test/labyrinth-skill-loadouts-test.mjs                # Labyrinth: skilling rooms with the automation's / best loadout, the shop's combat upgrades
 MOBILE=1 node test/browser-test.mjs …                     # any browser test at iPhone size with a touch screen
 BROWSER_PATH=/path/to/chromium node test/skilling-browser-test.mjs /tmp  # any browser test in Chromium instead of Firefox
