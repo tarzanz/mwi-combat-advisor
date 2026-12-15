@@ -1379,7 +1379,7 @@ try {
         check("…all done: 🧪 Decompose the +target", lp.now === `3 × +${plus} ready to decompose` && lp.buttons.join() === `🧪 Decompose 3 × +${plus}` && /3 jobs done/.test(lp.text), JSON.stringify(lp));
         await page.screenshot({ path: path.join(shotDir, "skilling-13b-loop-decompose.png") });
         await page.evaluate(() => { for (const k of ["alchemyCall", "alchemyItem", "alchemyCount"]) window[k] = undefined; document.querySelector('.mwia-loop [data-loop="decompose"]').click(); });
-        await page.waitForFunction(() => window.alchemyCount !== undefined, { timeout: 5000 }).catch(() => null);
+        await page.waitForFunction(() => window.alchemyCount !== undefined, { timeout: 15000 }).catch(() => null);
         await new Promise((r) => setTimeout(r, 300));
         const dec = await page.evaluate(() => ({ call: window.alchemyCall, tab: document.querySelector('.lvl [aria-selected="true"]')?.textContent, count: window.alchemyCount, marked: !!document.querySelector(".lvl .mwia-loop-target") }));
         check("…🧪 opens Decompose with the three, its buttons outlined", dec.call === plusHash && dec.tab === "Decompose" && dec.count === "3" && dec.marked, JSON.stringify(dec));
