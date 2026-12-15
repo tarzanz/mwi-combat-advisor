@@ -74,7 +74,7 @@ import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlc
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
-import { oneOffsHtml } from "./one-offs-ui.js";
+import { oneOffHighlight, oneOffText, oneOffsHtml } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -684,6 +684,13 @@ function renderHome() {
     const orders = (state.character?.myMarketListings || []).length;
     st.market = alerts ? { text: `${alerts} behind · ${orders}`, kind: "bad", badge: "red" } : { text: orders ? `${orders} order${orders === 1 ? "" : "s"}` : "" };
     if (alerts) now.push({ kind: "red", icon: "🔴", text: `${alerts} market order${alerts === 1 ? "" : "s"} behind a wall`, tab: "market" });
+    // 💎 A one-off that beats your skilling: a line in Now, a dot on Skilling until you have looked.
+    const oneOff = state.character ? quiet(() => oneOffHighlight(ui.settings, () => ui.tab === "home" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render())) : null;
+    if (oneOff) {
+        const fresh = isNew("skilling", oneOff.since);
+        st.skilling = { ...st.skilling, badge: fresh ? "new" : st.skilling.badge, why: `${st.skilling.why || ""} · 💎 One-off: ${oneOffText(oneOff)}` };
+        now.push({ kind: fresh ? "new" : "ok", icon: "💎", text: `One-off: ${oneOffText(oneOff)}`, tab: "skilling" });
+    }
     // Plan
     const hz = quiet(() => horizonState()) || {};
     const best = hz.plan ? (typeof hz.plan.best === "number" ? hz.plan.plans?.[hz.plan.best] : hz.plan.best) : null;

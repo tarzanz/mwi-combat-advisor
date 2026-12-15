@@ -7,12 +7,12 @@
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
-import { hasRecipe, makeSources } from "./make-cost.js";
+import { hasRecipe, makeCosts, makeSources } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
-import { LEVELING_SKILLS, PLAN_MODES, heldStock } from "./skilling.js";
+import { heldStock } from "./skilling.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
-import { autoCosts, makeContext, timeValue } from "./make-ui.js";
-import { isOpen } from "./skilling-ui.js";
+import { makeContext, timeValue } from "./make-ui.js";
+import { advisedTeas, isOpen } from "./skilling-ui.js";
 import { ONE_OFF, oneOffJobs, recentMarket } from "./one-offs.js";
 
 const COIN = "/items/coin";
@@ -26,9 +26,9 @@ const dur = (hours) => {
     if (hours < 48) return `${Math.floor(hours)} h${Math.round((hours % 1) * 60) ? ` ${Math.round((hours % 1) * 60)} min` : ""}`;
     return `${(hours / 24).toFixed(1)} days`;
 };
+const skillName = (j) => { const k = j.action.type.split("/").pop(); return k.charAt(0).toUpperCase() + k.slice(1); };
 const days = (d) => (d < 1 ? dur(d * 24) : `${d < 10 ? d.toFixed(1) : Math.round(d)} days`);
 const nameOf = (j) => `${esc(itemName(j.itemHrid))}${j.level ? ` <span class="mwia-enh">+${j.level}</span>` : ""}`;
-const planMode = (s) => PLAN_MODES[s.skillingMode] || PLAN_MODES.away;
 
 // One item at a +level on the market: now, over the recent window and the week.
 function marketOf(sellAt) {
@@ -56,48 +56,109 @@ function marketOf(sellAt) {
     };
 }
 
-// What the ranking depends on (null: no section – Enhancing, Alchemy, or before the data).
+// What the ranking depends on (null: before the data). One-offs are for gold:
+// every skill whatever the tab shows, the teas picked for gold whatever your
+// Focus – one ranking serves the tab and the home page.
 function rankingKey(settings) {
-    const skill = settings.skillingSkill && settings.skillingSkill !== "all" ? settings.skillingSkill : null;
-    if (skill && LEVELING_SKILLS.includes(skill)) return null;
     if (!getClientData() || !state.character) return null;
+    // Not every game message (each action sends some): your coins in steps of ~5%, your levels.
     const have = heldStock(state.character, state.items, COIN).inventory;
-    return [state.updatedAt, pricesStamp(), historyVersion(), skill, settings.skillingSellAt, settings.skillingTeas, settings.skillingMode, timeValue().perHour, have].join("|");
+    const coinStep = have > 0 ? Math.round(Math.log(have) * 20) : 0;
+    const levels = (state.character.characterSkills || []).reduce((sum, s) => sum + (s.level || 0), 0);
+    return [pricesStamp(), historyVersion(), settings.skillingSellAt, settings.skillingTeas, timeValue().perHour, coinStep, levels].join("|");
 }
 
-// The ranked one-offs for the tab's settings, worked out again when prices, your character or the settings change.
-export function oneOffRanking(settings) {
-    const key = rankingKey(settings);
-    if (key === null) return null;
-    if (O.key === key) return O.result;
+// The tab's settings with the focus on gold (the teas a job is counted with).
+const goldOnly = (settings) => ({ ...settings, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
+
+// Every skill's one-offs, worked out again when prices, your character or the settings change.
+function rankAll(settings, key) {
     const started = Date.now();
     const data = getClientData();
-    const skill = settings.skillingSkill && settings.skillingSkill !== "all" ? settings.skillingSkill : null;
     const time = timeValue();
     const have = heldStock(state.character, state.items, COIN).inventory;
-    const mode = planMode(settings);
     const { who, market } = makeContext();
     const items = [...makeSources(data).keys()]
         .filter((hrid) => hasRecipe(data, hrid))
         .map((hrid) => ({ itemHrid: hrid, levels: [...new Set([0, ...marketListings(hrid).map((l) => l.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
     const result = oneOffJobs({
         items,
-        costs: autoCosts(),
+        costs: makeCosts(who, data, market, { timeValue: time.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings)) || who.drinks?.[action.type] || [] }),
         enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]),
         market: marketOf(settings.skillingSellAt),
         sellAt: settings.skillingSellAt === "bid" ? "bid" : "ask",
         coins: have,
         timeValue: time.perHour,
-        maxHours: mode.hours,
-        skill: skill ? `/action_types/${skill}` : null,
     });
     O.key = key;
-    O.result = { ...result, time, coins: have, hours: mode.hours, ms: Date.now() - started };
+    O.result = { ...result, time, coins: have, ms: Date.now() - started };
+    noteFirstSeen(O.result.jobs);
     return O.result;
 }
 
+// The one-offs (null before the data).
+export function oneOffRanking(settings) {
+    const key = rankingKey(settings);
+    if (key === null) return null;
+    return O.key === key ? O.result : rankAll(settings, key);
+}
+
+// Works it out a moment after the caller has drawn (the list or the home page shows first), then done().
+function later(settings, key, done) {
+    clearTimeout(O.timer);
+    O.timer = setTimeout(() => {
+        if (O.key !== key) {
+            try {
+                rankAll(settings, key);
+            } catch (error) {
+                O.key = key;
+                O.result = { error: String(error?.message || error) };
+            }
+        }
+        done();
+    }, 50);
+}
+
+// When each job was first seen (this device): the home page's dot is for one you haven't looked at yet.
+const FIRST_KEY = "mwia-oneoff-first";
+function noteFirstSeen(jobs) {
+    let kept = {};
+    try {
+        kept = JSON.parse(localStorage.getItem(FIRST_KEY) || "{}") || {};
+    } catch {
+        kept = {};
+    }
+    const now = Date.now();
+    const next = {};
+    for (const j of jobs) {
+        const k = `${j.itemHrid}#${j.level}`;
+        next[k] = kept[k] || now;
+        j.since = next[k];
+    }
+    try {
+        localStorage.setItem(FIRST_KEY, JSON.stringify(next));
+    } catch {
+        // for this page
+    }
+}
+
+// 🏠: the best one-off over every skill – null while it is worked out (onReady()
+// is called when it is) or when there is none.
+export function oneOffHighlight(settings, onReady) {
+    const key = rankingKey(settings);
+    if (key === null) return null;
+    if (O.key !== key) {
+        later(settings, key, onReady);
+        return null;
+    }
+    return O.result.error ? null : O.result.jobs[0] || null;
+}
+
+// "Cheesemaker's Bottoms +5 ×1 +36M" – for the home page.
+export const oneOffText = (j) => `${itemName(j.itemHrid)}${j.level ? ` +${j.level}` : ""} ×${j.count} +${coins(j.total)}`;
+
 const FROM = { ask: "the lowest ask", usual: "its usual ask lately", sold: "what it sold for lately", bid: "the best bid" };
-const LIMIT = { coins: "your coins", sales: "a day of its sales", time: "the plan's hours" };
+const LIMIT = { coins: "your coins", sales: "a day of its sales" };
 
 function detailLines(j, r) {
     const lines = [];
@@ -116,7 +177,7 @@ function detailLines(j, r) {
 
 function rowHtml(j, r) {
     const key = `oneoff|${j.itemHrid}|${j.level}`;
-    const summary = `${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}`;
+    const summary = `${esc(skillName(j))} · ${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${summary}</summary>${detailLines(j, r).map((l) => `<p>${l}</p>`).join("")}</details>`;
     const button = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" data-count="${j.count}" title="Into the 🔨 Make tab: the parts to buy (🛒) and make (🚂)${j.level ? ", then ⚒ enhance" : ""}">🔨</button>`;
     return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, more, button);
@@ -129,18 +190,10 @@ export function oneOffsHtml(settings) {
     const key = rankingKey(settings);
     if (key === null) return "";
     if (O.key === key) return sectionHtml(O.result);
-    clearTimeout(O.timer);
-    O.timer = setTimeout(() => {
-        if (!document.querySelector(".mwia-oneoffs")) return;
-        try {
-            oneOffRanking(settings);
-        } catch (error) {
-            O.key = key;
-            O.result = { error: String(error?.message || error) };
-        }
+    later(settings, key, () => {
         const box = document.querySelector(".mwia-oneoffs");
         if (box) box.outerHTML = sectionHtml(O.result);
-    }, 50);
+    });
     return `<section class="mwia-oneoffs mwia-pending"><h3>💎 One-offs</h3><p class="mwia-dim">Working out…</p></section>`;
 }
 
@@ -148,7 +201,7 @@ function sectionHtml(r) {
     let html = `<section class="mwia-oneoffs" data-ms="${r.ms ?? ""}"><h3>💎 One-offs</h3>`;
     if (r.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r.error)}</p></section>`;
     const shown = r.jobs.slice(0, ONE_OFF.shown);
-    if (!shown.length) html += `<p class="mwia-dim">Nothing made one at a time beats your skilling (${coins(r.time.perHour)}/h) within ${dur(r.hours)} right now.</p>`;
+    if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour)}/h) right now.</p>`;
     else html += `<div class="mwia-rows">${shown.map((j) => rowHtml(j, r)).join("")}</div>`;
     const o = r.outOfReach;
     if (o) html += `<p class="mwia-dim" title="${esc(detailLines(o, r).join(" ").replace(/<[^>]+>/g, ""))}">💰 With ${coins(o.needs)}: ${nameOf(o)} ×${o.count} +${coins(o.total)}</p>`;

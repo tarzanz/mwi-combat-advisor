@@ -177,15 +177,18 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   splits between the steps; a row says when it beats buying. When the chain pays at least as well as buying, **🚂 Train
   N** starts an advisor train for it: the raw materials gathered, the crafted materials made, then the item – N sized
   so the whole chain takes about the planned hours (less what you hold), with what it still buys within the coin
-  share of its thinnest market. **💎 One-offs** (under *Best now*): expensive items (1M and up to make) worth making
-  one or a few at a time – also made and then enhanced to a +level the market has, when that pays more. The parts are
-  made or bought as 🔨 Make has it (your time at your best skilling's gold an hour); the item is sold at the least of
+  share of its thinnest market. **💎 One-offs** (under *Best now*, whichever skill is picked – they are for gold,
+  not a skill's XP): expensive items (1M and up to make) worth making one or a few at a time – also made and then
+  enhanced to a +level the market has, when that pays more. The parts are made or bought as 🔨 Make has it (your time
+  at your best skilling's gold an hour, the teas picked for gold whatever your Focus); the item is sold at the least of
   its ask now, its usual ask and what it really sold for lately, read back until about 10 sales are seen (6 hours for a
-  busy item, up to the week for a slow one), so a price lifted by a shortage counts and is marked ⚡ (half a day's
-  sales at most). Only items that sell (a fifth a day or more), with a 5% margin, that fit the plan's hours. How many:
-  80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same time; a tap shows how
-  it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and enhanced) for 🛒, 🚂 and
-  ⚒. When your coins are what stops a better one: *💰 With 274M: Cheesemaker's Bottoms +5 ×1 +36M*. **Upgrades that pay back** (pick a skill): every tool,
+  busy item, up to the week for a slow one), so a price lifted by a shortage counts and is marked ⚡ (half a day's sales
+  at most). Only items that sell (a fifth a day or more), with a 5% margin. However long it takes – weeks of making the
+  parts – a job is listed when it beats your skilling over those hours; the row says how long, and it is yours to
+  decide. How many: 80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same time;
+  a tap shows how it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and
+  enhanced) for 🛒, 🚂 and ⚒. When your coins are what stops a better one: *💰 With 274M: Cheesemaker's Bottoms +5 ×1
+  +36M*. On 🏠 the best one is a 💎 line in *Now*, with a dot on Skilling until you have looked. **Upgrades that pay back** (pick a skill): every tool,
   skilling top/bottoms, necklace, earrings, ring, charm, cape and pouch your levels allow – also +N copies for sale and
   ones in your inventory – tried in place of what you wear, plus the skill's house room one level up (a pouch with
   more drink slots is measured with the best teas for both the old and the new number of slots); ranked by days

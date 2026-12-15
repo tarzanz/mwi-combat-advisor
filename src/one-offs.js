@@ -6,7 +6,9 @@
 // skilling's gold an hour); the item is sold at the least of its ask now, its
 // usual ask and what it has actually sold for this week, the tax off. Only
 // items that sell (sales seen in the price history) count: a big buy must come
-// back. How many: what your coins, a day of its sales and the plan's hours allow.
+// back. How many: what your coins and a day of its sales allow. However long it
+// takes – weeks of making the parts – it is listed when it beats your skilling
+// over that time; the time is shown and the choice is yours.
 //
 // Pure: costs (makeCosts), enhance (selfEnhanceCosts per item) and market are passed in.
 
@@ -32,13 +34,13 @@ export const ONE_OFF = {
 // costs(itemHrid) -> makeCosts' row; enhance(itemHrid) -> (start, target) -> { cost, hours, … } | null
 // market(itemHrid, level) -> { ask, bid, usualAsk, sold (a day, null: unknown), salePrice, swing, spike,
 //   window (hours the prices were read over) } – usualAsk and salePrice over recentMarket's window
-// sellAt "ask" | "bid"; coins; timeValue: coins an hour of your time; maxHours: the plan's hours;
+// sellAt "ask" | "bid"; coins; timeValue: coins an hour of your time;
 // skill: "/action_types/…" or null (all).
 // Returns { jobs (best first), outOfReach (the best one your coins can't pay for, or null) }.
-export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coins = 0, timeValue = 0, maxHours = Infinity, skill = null, options = {} }) {
+export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coins = 0, timeValue = 0, skill = null, options = {} }) {
     const o = { ...ONE_OFF, ...options };
     const jobs = [];
-    let outOfReach = null;
+    const missed = [];
     for (const { itemHrid, levels } of items) {
         // Cheap test first: no level of it sells for the least it could cost.
         const quotes = levels.map((level) => ({ level, m: market(itemHrid, level) })).map((q) => ({ ...q, sell: sellPrice(q.m, sellAt) })).filter((q) => q.sell && q.sell.price * (1 - MARKET_TAX) >= o.minCost);
@@ -67,26 +69,31 @@ export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coin
             if (!(profit > 0)) continue;
             const byCoins = Math.floor((coins * o.coinShare) / cash + 1e-9);
             const bySales = Math.max(1, Math.floor(m.sold * o.salesDays * (m.spike ? o.spikeShare : 1) + 1e-9));
-            const byTime = hours > 0 ? Math.floor(maxHours / hours + 1e-9) : Infinity;
             const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, margin, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
-            const count = Math.min(byCoins, bySales, byTime);
-            if (byTime < 1) continue;
+            const count = Math.min(byCoins, bySales);
             if (count < 1) {
                 // Your coins are what stops it: the most it would give with them.
-                const n = Math.min(bySales, byTime);
-                if (!outOfReach || n * profit > outOfReach.total) outOfReach = { ...job, count: n, total: n * profit, needs: n * cash };
+                const n = bySales;
+                missed.push({ ...job, count: n, total: n * profit, needs: n * cash });
                 continue;
             }
-            const limit = count === byCoins ? "coins" : count === bySales ? "sales" : "time";
+            const limit = count === byCoins ? "coins" : "sales";
             jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, sellDays: count / m.sold, limit });
         }
     }
-    jobs.sort((a, b) => b.total - a.total);
-    // One row per item: its best +level.
-    const seen = new Set();
-    const best = jobs.filter((j) => !seen.has(j.itemHrid) && seen.add(j.itemHrid));
-    return { jobs: best, outOfReach: outOfReach && (!best.length || outOfReach.total > best[0].total) ? outOfReach : null };
+    const best = bestPerItem(jobs);
+    const out = bestPerItem(missed);
+    return { jobs: best, missed: out, outOfReach: reachFor(best, out) };
 }
+
+// One row per item, its best +level, best first.
+function bestPerItem(list) {
+    const seen = new Set();
+    return [...list].sort((a, b) => b.total - a.total).filter((j) => !seen.has(j.itemHrid) && seen.add(j.itemHrid));
+}
+
+// The one your coins can't pay for, when it would give more than the best you can.
+const reachFor = (jobs, missed) => (missed[0] && (!jobs.length || missed[0].total > jobs[0].total) ? missed[0] : null);
 
 // What it sells for, before tax, and why: listed, no higher than its usual ask
 // or what it has really sold for this week; or sold now to the best bid.

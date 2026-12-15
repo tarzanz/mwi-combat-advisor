@@ -37,7 +37,7 @@ const items = [
     { itemHrid: "/items/cheap", levels: [0] },
     { itemHrid: "/items/locked", levels: [0] },
 ];
-const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, market, coins: 100e6, timeValue: 0, maxHours: 8, ...o });
+const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, market, coins: 100e6, timeValue: 0, ...o });
 
 {
     check("sold at the least of ask, usual ask and what it sold for", sellPrice({ ask: 12e6, usualAsk: 12.5e6, salePrice: 11.8e6 }).price === 11.8e6);
@@ -53,8 +53,11 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
     // 27M × 0.96 = 25.92M − 14M = 11.92M; half a sale a day → 1.
     check("robe +5: 14M in, 25.92M back after tax, 1 (half a sale a day)", robe.cash === 14e6 && Math.abs(robe.net - 25.92e6) < 1 && robe.count === 1 && robe.limit === "sales", JSON.stringify({ cash: robe.cash, net: robe.net, count: robe.count, limit: robe.limit }));
     check("a recipe out of your reach and a cheap item are left out", !names.some((n) => n.includes("locked") || n.includes("cheap")));
-    check("30 h to make doesn't fit the plan's 8 h", !names.some((n) => n.includes("slow")));
-    check("with 24 h it does", run({ maxHours: 30 }).jobs.some((j) => j.itemHrid === "/items/slow"));
+    // However long it takes: 30 h of making is listed (your time free here) – yours to weigh.
+    const slow = r.jobs.find((j) => j.itemHrid === "/items/slow");
+    check("30 h to make is listed all the same, with its hours", slow?.hours === 30 && slow.count === 5 && slow.jobHours === 150, JSON.stringify(slow && { hours: slow.hours, count: slow.count, jobHours: slow.jobHours }));
+    // At 1M/h: 48M − 5M − 30M = 13M a unit still beats skilling; at 2M/h it doesn't.
+    check("…weighed against your skilling over those hours", run({ timeValue: 1e6 }).jobs.some((j) => j.itemHrid === "/items/slow") && !run({ timeValue: 2e6 }).jobs.some((j) => j.itemHrid === "/items/slow"));
     const charm = r.jobs.find((j) => j.itemHrid === "/items/charm");
     // 46M × 0.96 = 44.16M − 40M = 4.16M a unit, 2 a day, 80M of 100M: 2.
     check("charm: 2 (a day of sales, within 80% of the coins)", charm?.count === 2 && Math.abs(charm.total - 8.32e6) < 1, JSON.stringify(charm && { count: charm.count, total: charm.total }));
@@ -66,7 +69,8 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
     const robe = r.jobs.find((j) => j.itemHrid === "/items/robe");
     check("24M: the charm (40M) is out of reach, the robe +5 (14M) fits", !r.jobs.some((j) => j.itemHrid === "/items/charm") && robe?.count === 1);
     check("…and the charm isn't named: it would give less than the robe", r.outOfReach === null);
-    const poor = run({ coins: 10e6 });
+    // (Time at 2M/h, so the slow 5M one doesn't pay.)
+    const poor = run({ coins: 10e6, timeValue: 2e6 });
     check("10M: nothing fits; the best out of reach is named with what it needs (the robe +5, 14M)", !poor.jobs.length && poor.outOfReach?.itemHrid === "/items/robe" && poor.outOfReach.needs === 14e6, JSON.stringify(poor.outOfReach && { item: poor.outOfReach.itemHrid, needs: poor.outOfReach.needs }));
 }
 
