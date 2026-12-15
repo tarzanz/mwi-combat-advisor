@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.144.0
+// @version      0.145.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -350,11 +350,11 @@
   function keepLabyrinth(raw) {
     if (!/labyrinth/i.test(raw) || LAB_SKIP.test(raw.slice(0, 200))) return;
     const type = /"type":"([^"]+)"/.exec(raw)?.[1] || "?";
-    const log2 = labyrinthMessages();
-    const same3 = log2.filter((m2) => m2.type === type);
-    if (same3.length >= LAB_PER_TYPE) log2.splice(log2.indexOf(same3[0]), 1);
-    log2.push({ at: Date.now(), type, size: raw.length, raw: raw.slice(0, LAB_MAX) });
-    while (log2.length > LAB_KEEP) log2.shift();
+    const log3 = labyrinthMessages();
+    const same3 = log3.filter((m2) => m2.type === type);
+    if (same3.length >= LAB_PER_TYPE) log3.splice(log3.indexOf(same3[0]), 1);
+    log3.push({ at: Date.now(), type, size: raw.length, raw: raw.slice(0, LAB_MAX) });
+    while (log3.length > LAB_KEEP) log3.shift();
   }
   var rawListeners = /* @__PURE__ */ new Set();
   function onRawMessage(listener) {
@@ -905,16 +905,16 @@
   }
   function enhanceCycles(p2, blessed, xpAt) {
     const reach = [1];
-    for (let L3 = 1; L3 <= MAX_TARGET; L3++) reach[L3] = reach[L3 - 1] * p2[L3 - 1] * (1 - blessed) + (L3 >= 2 ? reach[L3 - 2] * p2[L3 - 2] * blessed : 0);
+    for (let L4 = 1; L4 <= MAX_TARGET; L4++) reach[L4] = reach[L4 - 1] * p2[L4 - 1] * (1 - blessed) + (L4 >= 2 ? reach[L4 - 2] * p2[L4 - 2] * blessed : 0);
     const attempts = [0];
     const xp = [0];
     let visits = 0;
     let gained = 0;
     for (let T3 = 1; T3 <= MAX_TARGET; T3++) {
-      const L3 = T3 - 1;
-      visits += reach[L3];
-      gained += reach[L3] * (p2[L3] + FAIL_XP2 * (1 - p2[L3])) * xpAt[L3];
-      const done2 = reach[L3] * p2[L3] + (L3 >= 1 ? reach[L3 - 1] * p2[L3 - 1] * blessed : 0);
+      const L4 = T3 - 1;
+      visits += reach[L4];
+      gained += reach[L4] * (p2[L4] + FAIL_XP2 * (1 - p2[L4])) * xpAt[L4];
+      const done2 = reach[L4] * p2[L4] + (L4 >= 1 ? reach[L4 - 1] * p2[L4 - 1] * blessed : 0);
       attempts[T3] = done2 > 0 ? visits / done2 : Infinity;
       xp[T3] = done2 > 0 ? gained / done2 : Infinity;
     }
@@ -925,28 +925,28 @@
     const { a, b, d } = SOLVE;
     a.fill(0, 3 * target, 3 * (target + 2));
     b[target] = b[target + 1] = d[target] = d[target + 1] = 0;
-    for (let L3 = target - 1; L3 >= 0; L3--) {
-      const up1 = p2[L3] * (1 - blessed);
-      const up2 = p2[L3] * blessed;
-      const fail = 1 - p2[L3];
-      const guarded = L3 >= from;
-      const b1 = b[L3 + 1];
-      const b2 = b[L3 + 2];
+    for (let L4 = target - 1; L4 >= 0; L4--) {
+      const up1 = p2[L4] * (1 - blessed);
+      const up2 = p2[L4] * blessed;
+      const fail = 1 - p2[L4];
+      const guarded = L4 >= from;
+      const b1 = b[L4 + 1];
+      const b2 = b[L4 + 2];
       const keep4 = 1 - up1 * b1 - up2 * b2 * b1;
       if (keep4 <= 1e-15) return null;
-      const cost = [1, xpPer[L3], guarded ? fail : 0];
+      const cost = [1, xpPer[L4], guarded ? fail : 0];
       for (let i = 0; i < 3; i++) {
-        const a1 = a[3 * (L3 + 1) + i];
-        a[3 * L3 + i] = (cost[i] + up1 * a1 + up2 * (a[3 * (L3 + 2) + i] + b2 * a1)) / keep4;
+        const a1 = a[3 * (L4 + 1) + i];
+        a[3 * L4 + i] = (cost[i] + up1 * a1 + up2 * (a[3 * (L4 + 2) + i] + b2 * a1)) / keep4;
       }
-      b[L3] = guarded ? fail / keep4 : 0;
-      d[L3] = (up1 * d[L3 + 1] + up2 * (b2 * d[L3 + 1] + d[L3 + 2]) + (guarded ? 0 : fail)) / keep4;
+      b[L4] = guarded ? fail / keep4 : 0;
+      d[L4] = (up1 * d[L4 + 1] + up2 * (b2 * d[L4 + 1] + d[L4 + 2]) + (guarded ? 0 : fail)) / keep4;
     }
     const rest = 1 - d[0];
     if (rest <= 1e-15) return null;
     const e0 = [a[0] / rest, a[1] / rest, a[2] / rest];
     let e2 = e0;
-    for (let L3 = 1; L3 <= start2 && L3 < target; L3++) e2 = e2.map((prev, i) => a[3 * L3 + i] + b[L3] * prev + d[L3] * e0[i]);
+    for (let L4 = 1; L4 <= start2 && L4 < target; L4++) e2 = e2.map((prev, i) => a[3 * L4 + i] + b[L4] * prev + d[L4] * e0[i]);
     return { attempts: e2[0], xp: e2[1], protections: e2[2] };
   }
   function protectedCycles(p2, blessed, target, from) {
@@ -955,9 +955,9 @@
     const rest = 1 - d[0];
     const attempts = [a[0] / rest];
     const protections = [a[2] / rest];
-    for (let L3 = 1; L3 < target; L3++) {
-      attempts[L3] = a[3 * L3] + b[L3] * attempts[L3 - 1] + d[L3] * attempts[0];
-      protections[L3] = a[3 * L3 + 2] + b[L3] * protections[L3 - 1] + d[L3] * protections[0];
+    for (let L4 = 1; L4 < target; L4++) {
+      attempts[L4] = a[3 * L4] + b[L4] * attempts[L4 - 1] + d[L4] * attempts[0];
+      protections[L4] = a[3 * L4 + 2] + b[L4] * protections[L4 - 1] + d[L4] * protections[0];
     }
     return { attempts, protections };
   }
@@ -1037,13 +1037,13 @@
     const speed = fraction("/buff_types/action_speed") + levelSpeed;
     return { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds: BASE_SECONDS2 / (1 + speed) };
   }
-  function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score: score2 = (r2) => r2.goldPerDay, target: fixedTarget = null, finish: finish2 = () => null } = {}) {
+  function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score: score2 = (r2) => r2.goldPerDay, target: fixedTarget = null, finish: finish3 = () => null } = {}) {
     const itemLevel = action.levelRequirement.level;
     const detail = data.itemDetailMap[action.itemHrid];
     const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
     const actionsPerHour = 3600 / cycleSeconds;
     const wisdom = fraction("/buff_types/wisdom");
-    const xpAt = rates.map((_, L3) => 1.4 * (1 + L3) * (10 + itemLevel) * (1 + wisdom));
+    const xpAt = rates.map((_, L4) => 1.4 * (1 + L4) * (10 + itemLevel) * (1 + wisdom));
     const cycles = enhanceCycles(rates, blessed, xpAt);
     const inputs = materials(detail, market) || [];
     const costPerAttempt = inputs.reduce((sum, i) => sum + i.value, 0);
@@ -1140,13 +1140,13 @@
       };
     };
     const results = [];
-    const xpPer = rates.map((r2, L3) => (r2 + FAIL_XP2 * (1 - r2)) * xpAt[L3]);
-    const atZero = finish2(action.itemHrid, 0);
+    const xpPer = rates.map((r2, L4) => (r2 + FAIL_XP2 * (1 - r2)) * xpAt[L4]);
+    const atZero = finish3(action.itemHrid, 0);
     for (let target = 1; target <= MAX_TARGET; target++) {
       const attempts = cycles.attempts[target];
       if (!Number.isFinite(attempts) || attempts <= 0) break;
       const sold = resale ? resale(action.itemHrid, target) : { price: 0, source: "none", level: null };
-      const decomposed = finish2(action.itemHrid, target);
+      const decomposed = finish3(action.itemHrid, target);
       const fin = decomposed && decomposed.value > sold.price ? { ...decomposed, itemFloor: Math.max(0, atZero?.value || 0) } : null;
       const ways = [{ cycle: { attempts, xp: cycles.xp[target], protections: 0 }, protect: null }];
       for (let from = MIN_PROTECT; guard && from < target; from++) {
@@ -1390,7 +1390,7 @@
     let rate3 = Math.max(0, singleRate);
     let result = null;
     let last = null;
-    for (let round = 0; round < ROUNDS; round++) {
+    for (let round2 = 0; round2 < ROUNDS; round2++) {
       const choice2 = choose(items, sell, steps, Math.max(0, rate3), entry.teaPerHour, v);
       if (!choice2) return null;
       const key3 = items.map((h4) => choice2.get(h4)?.kind || "").join("|");
@@ -1601,7 +1601,7 @@
     }
     return list;
   }
-  function marketPricer(entryOf2, data, sellAt = "ask", usualAsk = () => null, soldOf = () => null) {
+  function marketPricer(entryOf2, data, sellAt = "ask", usualAsk = () => null, soldOf2 = () => null) {
     const cache = /* @__PURE__ */ new Map();
     const contents = (hrid) => (data.openableLootDropMap?.[hrid] || []).reduce((sum, drop) => sum + meanCount2(drop) * (drop.itemHrid === hrid ? 0 : this_.sell(drop.itemHrid).price), 0);
     const vendor = (hrid) => data.itemDetailMap[hrid]?.sellPrice || 0;
@@ -1632,7 +1632,7 @@
         else result = { price: vendor(hrid), ask, bid, source: "vendor", note: vendor(hrid) ? "vendor" : "unsellable" };
         if (result.source === "bag") result = { ...result, price: result.price / 10, sold: void 0, floor: void 0 };
         if (result.source === "ask" || result.source === "bid") {
-          result.sold = soldOf(hrid);
+          result.sold = soldOf2(hrid);
           const floor = result.source === "ask" && bid ? bid * (1 - tax) : vendor(hrid);
           result.floor = Math.min(floor, result.price);
         }
@@ -2348,10 +2348,10 @@
     const xpOf2 = levelProgress(who, data, countLevels);
     const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
     const alchemyOptions = { plusBuy: levelingOptions2.plusBuy, plusHeld: levelingOptions2.plusHeld };
-    const finish2 = decomposeFinisher(who, data, market);
+    const finish3 = decomposeFinisher(who, data, market);
     const evaluator = (action, level) => {
       const target = levelingOptions2.fixed?.hrid === action.hrid ? levelingOptions2.fixed.target : null;
-      if (action.function === ENHANCE_FUNCTION) return (teas, score2) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions2, score: score2, target, finish: finish2 });
+      if (action.function === ENHANCE_FUNCTION) return (teas, score2) => evaluateEnhance(action, who, data, market, teas, { ...levelingOptions2, score: score2, target, finish: finish3 });
       if (action.function === ALCHEMY_FUNCTION) return (teas, score2) => evaluateAlchemy(action, who, data, market, teas, { ...alchemyOptions, score: score2 });
       return (teas) => daily(evaluateAction(action, who, data, market, teas, level));
     };
@@ -2564,8 +2564,8 @@
     const owned = (hrid) => leveling2.owned?.(hrid, 0) || 0;
     const action = actionHrid && (enhancing ? enhancingActions(data, market, owned) : alchemyActions(data, market, leveling2.plusLevels)).find((a) => a.hrid === actionHrid);
     if (!action) return null;
-    const finish2 = enhancing ? decomposeFinisher(who, data, market) : null;
-    const evaluate = (w, teas, score2) => enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling2.resale, owned, score: score2, finish: finish2 }) : evaluateAlchemy(action, w, data, market, teas, { score: score2, plusBuy: leveling2.plusBuy, plusHeld: leveling2.plusHeld });
+    const finish3 = enhancing ? decomposeFinisher(who, data, market) : null;
+    const evaluate = (w, teas, score2) => enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling2.resale, owned, score: score2, finish: finish3 }) : evaluateAlchemy(action, w, data, market, teas, { score: score2, plusBuy: leveling2.plusBuy, plusHeld: leveling2.plusHeld });
     const plain = evaluate(who, who.drinks[action.type] || [], (r2) => -(r2.coinsPerXp ?? Infinity));
     const xpPrice = Math.max(0, leveling2.xpPrice ?? plain.coinsPerXp ?? 0);
     const worth2 = (r2) => r2.goldPerDay + xpPrice * r2.xpPerDay;
@@ -3418,11 +3418,11 @@
       const summary2 = priceSummary(hrid);
       return summary2 && summary2.hours7 >= MIN_HOURS ? summary2.a.med7 : null;
     };
-    const soldOf = (hrid) => {
+    const soldOf2 = (hrid) => {
       const sold = priceSummary(hrid)?.liquidity?.sold;
       return sold?.enough ? sold.perDay : null;
     };
-    return marketPricer((hrid) => marketEntry(hrid), getClientData(), sellAt, usualAsk, soldOf);
+    return marketPricer((hrid) => marketEntry(hrid), getClientData(), sellAt, usualAsk, soldOf2);
   }
   var COIN4 = "/items/coin";
   var COIN_MARKET = { rating: "stable", known: true, coin: true };
@@ -3671,7 +3671,7 @@
     const sections = [];
     const item = esc(itemName(e2.action.itemHrid));
     const parts = [e2.levelBonus && `level ${dec(e2.effectiveLevel, 0)} vs item ${e2.requiredLevel}: ${pct(e2.levelBonus)}`, e2.successBonus && `tool, house and buffs ${pct(e2.successBonus)}`].filter(Boolean);
-    const rates = e2.rates.slice(0, Math.max(e2.target, 3)).map((r2, L3) => `+${L3}\u2192+${L3 + 1} ${dec(r2 * 100, 1)}%`).join(" \xB7 ");
+    const rates = e2.rates.slice(0, Math.max(e2.target, 3)).map((r2, L4) => `+${L4}\u2192+${L4 + 1} ${dec(r2 * 100, 1)}%`).join(" \xB7 ");
     const pr = e2.protect;
     sections.push(section("\u{1F3AF} Odds", `${count(e2.attempts)} attempts per +${e2.target}${pr ? `, protected from +${pr.from}` : ""}`, [
       `Success = the game's rate for the +level \xD7 ${dec(e2.multiplier, 3)}${parts.length ? ` (1 ${parts.map((p2) => "+ " + p2).join(" ")})` : ""}: ${rates}.${e2.blessed ? ` Blessed: ${pct(e2.blessed).replace("+", "")} of successes jump two levels.` : ""}`,
@@ -4674,17 +4674,17 @@
   function combatResult(e2, hours2, prices3, perHour2 = null) {
     const loot = [];
     for (const [key3, n8] of Object.entries(e2.drops || {})) {
-      const qty2 = Number(n8) || 0;
-      if (!qty2) continue;
+      const qty3 = Number(n8) || 0;
+      if (!qty3) continue;
       const { itemHrid, level } = splitKey(key3);
       const unit2 = itemHrid === COIN5 ? 1 : prices3.value(itemHrid, level) || 0;
-      loot.push({ itemHrid, level, qty: qty2, unit: unit2, total: qty2 * unit2 });
+      loot.push({ itemHrid, level, qty: qty3, unit: unit2, total: qty3 * unit2 });
     }
     loot.sort((a, b) => b.total - a.total);
     const used = perHour2 ? Object.entries(perHour2).filter(([, n8]) => n8 > 0).map(([itemHrid, n8]) => {
-      const qty2 = n8 * hours2;
+      const qty3 = n8 * hours2;
       const unit2 = prices3.cost(itemHrid) || 0;
-      return { itemHrid, qty: qty2, unit: unit2, total: qty2 * unit2 };
+      return { itemHrid, qty: qty3, unit: unit2, total: qty3 * unit2 };
     }).sort((a, b) => b.total - a.total) : null;
     const xp = {};
     for (const [skill, n8] of Object.entries(e2.xpGains || {})) if (Number(n8) > 0) xp[String(skill).split("/").pop()] = Number(n8);
@@ -4795,11 +4795,11 @@
     for (const use of inputUse(job.action, job.artisan)) add(own, use.hrid, use.mean * job.count, use.variance * job.count, use.most * job.count);
     const teas = new Set(job.teas || []);
     if (job.actionsPerHour > 0) for (const tea of teas) add(own, tea, Math.ceil(job.count / job.actionsPerHour * job.drinksPerHour));
-    const round = ({ mean, variance, most }) => Math.max(0, Math.min(Math.ceil(most - 1e-9), Math.ceil(mean + SAFETY_Z * Math.sqrt(variance) - 1e-9)));
+    const round2 = ({ mean, variance, most }) => Math.max(0, Math.min(Math.ceil(most - 1e-9), Math.ceil(mean + SAFETY_Z * Math.sqrt(variance) - 1e-9)));
     return [...own].map(([hrid, use]) => {
       const other = queued.get(hrid) || { mean: 0, variance: 0, most: 0 };
-      const need = round(use);
-      const total = round({ mean: use.mean + other.mean, variance: use.variance + other.variance, most: use.most + other.most });
+      const need = round2(use);
+      const total = round2({ mean: use.mean + other.mean, variance: use.variance + other.variance, most: use.most + other.most });
       const held2 = Math.max(0, have6(hrid) || 0);
       return { hrid, need, queued: Math.max(0, total - need), have: held2, buy: Math.max(0, total - held2), tea: teas.has(hrid) };
     });
@@ -4859,6 +4859,8 @@
 .mwia-home-run { border-left-color: #7d8fe0; }
 .mwia-home-group { margin: 7px 2px 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8790b8; font-weight: 600; }
 .mwia-home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mwia-home-grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.mwia-home-grid4 .mwia-home-tile { padding: 7px 5px 6px; }
 .mwia-home-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: 62px; overflow: hidden; box-sizing: border-box; padding: 7px 7px 6px; text-align: left; background: #232a4f; color: #e8ebff; border: 1px solid #333c6b; border-radius: 10px; font: inherit; cursor: pointer; }
 .mwia-home-top { display: flex; align-items: center; gap: 5px; padding-right: 9px; min-width: 0; }
 .mwia-home-i { font-size: 17px; line-height: 1; }
@@ -4896,6 +4898,9 @@
 .mwia-oneoff-more summary::-webkit-details-marker { display: none; }
 .mwia-oneoff-more[open] summary { margin-bottom: 2px; }
 .mwia-oneoff-more p { margin: 2px 0 0; text-indent: 0; color: #c9cfee; }
+.mwia-oneoffs-tab section + section { margin-top: 10px; }
+.mwia-oneoff-sum { margin: 2px 0 6px; }
+.mwia-oneoff-done .mwia-row-name { opacity: .85; }
 .mwia-row.mwia-alert-row { background: rgba(229,72,77,.08); }
 .mwia-row.mwia-faded { opacity: .55; }
 .mwia-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -6067,12 +6072,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     const actionHrid = button3.closest(".mwia-guide-box").dataset.action;
     const label3 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
-      const outcome = await g.deps.addToCart(JSON.parse(button3.dataset.guideCart));
+      const outcome2 = await g.deps.addToCart(JSON.parse(button3.dataset.guideCart));
       const parts = [];
-      if (outcome.added.length) parts.push(`added ${label3(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${label3(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${label3(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${label3(outcome.failed)}`);
+      if (outcome2.added.length) parts.push(`added ${label3(outcome2.added)}`);
+      if (outcome2.updated.length) parts.push(`topped up ${label3(outcome2.updated)}`);
+      if (outcome2.present.length) parts.push(`${label3(outcome2.present)} already in the cart`);
+      if (outcome2.failed.length) parts.push(`could not add ${label3(outcome2.failed)}`);
       g.statuses.set(actionHrid, "Cart: " + parts.join("; ") + ".");
     } catch (error) {
       g.statuses.set(actionHrid, error.message);
@@ -6114,13 +6119,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (filled > prev) {
         const price = Number(listing.price) || 0;
         const level = Number(listing.enhancementLevel) || 0;
-        const qty2 = filled - prev;
-        let cost = qty2 * price;
+        const qty3 = filled - prev;
+        let cost = qty3 * price;
         let estimate = false;
         if (firstSeen && now2 - firstSeen <= INSTANT_MS) {
           const asks = (bookOf(listing.itemHrid, level) || []).filter((o2) => o2.price > 0 && o2.price <= price).sort((a, b) => a.price - b.price);
           let skip = prev;
-          let left = qty2;
+          let left = qty3;
           let sum = 0;
           for (const o2 of asks) {
             let q2 = o2.quantity;
@@ -6132,7 +6137,7 @@ i.mwia-history-bid { background: #7ee2b0; }
             left -= take;
             if (left <= 0) break;
           }
-          if (left < qty2) {
+          if (left < qty3) {
             cost = sum + left * price;
             estimate = true;
           }
@@ -6153,11 +6158,11 @@ i.mwia-history-bid { background: #7ee2b0; }
   function lotsLeft(ledger, except = null) {
     const lots = Object.values(ledger.purchases).filter((b) => b.filled > 0).map((b) => ({ key: b.key, qty: b.filled, left: b.filled, unit: b.cost / b.filled, at: b.at, timed: !!b.timed, estimate: !!b.estimate })).sort((a, b) => a.at - b.at);
     const results = Object.entries(ledger.history).filter(([key3]) => key3 !== except).map(([, h4]) => h4).sort((a, b) => a.endedAt - b.endedAt);
-    for (const h4 of results) for (const [key3, qty2] of h4.used || []) takeLots(lots, key3, qty2, h4.endedAt);
+    for (const h4 of results) for (const [key3, qty3] of h4.used || []) takeLots(lots, key3, qty3, h4.endedAt);
     return lots;
   }
-  function takeLots(lots, key3, qty2, by = Infinity) {
-    let left = qty2;
+  function takeLots(lots, key3, qty3, by = Infinity) {
+    let left = qty3;
     let cost = 0;
     let estimate = false;
     for (const lot of lots) {
@@ -6169,7 +6174,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       estimate || (estimate = lot.estimate);
       if (left <= 1e-9) break;
     }
-    return { qty: qty2 - Math.max(0, left), cost, estimate };
+    return { qty: qty3 - Math.max(0, left), cost, estimate };
   }
   var jobGroup = (actionHrid, item) => String(actionHrid).startsWith("/actions/alchemy/") ? `${actionHrid}#${item}` : actionHrid;
   function summarize2(r2) {
@@ -6256,12 +6261,12 @@ i.mwia-history-bid { background: #7ee2b0; }
         const unit2 = itemHrid === COIN7 ? 1 : prices3.value(itemHrid, level) ?? 0;
         made.push({ itemHrid, level, qty: d, unit: unit2, total: d * unit2 });
       } else {
-        const qty2 = -d;
-        const fromLots = itemHrid === COIN7 ? { qty: 0, cost: 0, estimate: false } : takeLots(lots, key3, qty2, job.endedAt);
-        const rest = qty2 - fromLots.qty;
+        const qty3 = -d;
+        const fromLots = itemHrid === COIN7 ? { qty: 0, cost: 0, estimate: false } : takeLots(lots, key3, qty3, job.endedAt);
+        const rest = qty3 - fromLots.qty;
         const restUnit = itemHrid === COIN7 ? 1 : prices3.cost(itemHrid, level) ?? 0;
         const total = fromLots.cost + rest * restUnit;
-        used.push({ itemHrid, level, qty: qty2, unit: total / qty2, total, bought: fromLots.qty, boughtEstimate: fromLots.estimate });
+        used.push({ itemHrid, level, qty: qty3, unit: total / qty3, total, bought: fromLots.qty, boughtEstimate: fromLots.estimate });
       }
     }
     made.sort((a, b) => b.total - a.total);
@@ -6353,11 +6358,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       const saved = JSON.parse(localStorage.getItem(KEY) || "null");
       if (saved && saved.purchases) return { ...emptyLedger(), ...saved, unsent: { reports: [], purchases: [], ...saved.unsent } };
       if (saved && Array.isArray(saved.lots)) {
-        const L3 = { ...emptyLedger(), fills: saved.fills || {}, forecasts: saved.forecasts || {}, since: saved.since || Date.now() };
-        for (const lot of saved.lots) L3.purchases[`v051-${lot.id ?? lot.at}`] = { key: lot.key, filled: lot.qty, cost: lot.qty * lot.unit, at: lot.at, estimate: !!lot.estimate };
-        for (const [key3, report] of Object.entries(saved.reports || {})) if (report?.used && Number.isFinite(report.endedAt)) keepReport(L3, key3, { ...report, key: key3 });
-        L3.unsent.purchases = Object.keys(L3.purchases);
-        return L3;
+        const L4 = { ...emptyLedger(), fills: saved.fills || {}, forecasts: saved.forecasts || {}, since: saved.since || Date.now() };
+        for (const lot of saved.lots) L4.purchases[`v051-${lot.id ?? lot.at}`] = { key: lot.key, filled: lot.qty, cost: lot.qty * lot.unit, at: lot.at, estimate: !!lot.estimate };
+        for (const [key3, report] of Object.entries(saved.reports || {})) if (report?.used && Number.isFinite(report.endedAt)) keepReport(L4, key3, { ...report, key: key3 });
+        L4.unsent.purchases = Object.keys(L4.purchases);
+        return L4;
       }
     } catch {
     }
@@ -6381,10 +6386,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function onMessage2(type, data) {
     try {
-      const L3 = j.ledger;
+      const L4 = j.ledger;
       if (type === "init_character_data" || type === "market_listings_updated") {
         const listings = data.myMarketListings ?? data.marketListings ?? data.endMarketListings ?? [];
-        if (noteFills(L3, listings, { now: Date.now(), live: type === "market_listings_updated", bookOf: (hrid, level) => orderBookAt(hrid, level)?.asks || null })) changed();
+        if (noteFills(L4, listings, { now: Date.now(), live: type === "market_listings_updated", bookOf: (hrid, level) => orderBookAt(hrid, level)?.asks || null })) changed();
         save();
       }
       if (type === "init_character_data" || type === "actions_updated" || type === "action_completed") keepForecast(type === "action_completed");
@@ -6413,15 +6418,15 @@ i.mwia-history-bid { background: #7ee2b0; }
   var counted = (actionHrid) => !!actionHrid && !["combat", "enhancing"].includes(skillOf2(actionHrid));
   var isCombat = (actionHrid) => skillOf2(actionHrid) === "combat";
   function keepForecast(completed = false) {
-    const L3 = j.ledger;
+    const L4 = j.ledger;
     const running2 = runningAction(state.character?.characterActions);
     if (!running2 || !counted(running2.actionHrid)) return;
-    const kept4 = L3.forecasts[running2.id];
+    const kept4 = L4.forecasts[running2.id];
     if (kept4 && (kept4.settled || !completed)) return;
     if (!whenReady(() => keepForecast(completed))) return;
-    L3.forecasts[running2.id] = { at: kept4?.at ?? Date.now(), settled: completed, forecast: forecastFor(running2.actionHrid, itemOfHash3(running2.primaryItemHash), levelOfHash3(running2.primaryItemHash)) };
-    const ids = Object.keys(L3.forecasts).sort((a, b) => L3.forecasts[a].at - L3.forecasts[b].at);
-    for (const id of ids.slice(0, Math.max(0, ids.length - MAX_FORECASTS))) delete L3.forecasts[id];
+    L4.forecasts[running2.id] = { at: kept4?.at ?? Date.now(), settled: completed, forecast: forecastFor(running2.actionHrid, itemOfHash3(running2.primaryItemHash), levelOfHash3(running2.primaryItemHash)) };
+    const ids = Object.keys(L4.forecasts).sort((a, b) => L4.forecasts[a].at - L4.forecasts[b].at);
+    for (const id of ids.slice(0, Math.max(0, ids.length - MAX_FORECASTS))) delete L4.forecasts[id];
     save();
   }
   function forecastFor(actionHrid, item, level = 0) {
@@ -6461,6 +6466,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function onJobsChanged(listener) {
     j.changed.add(listener);
   }
+  var jobPurchases = () => j.ledger?.purchases || {};
   var jobsPiSeq = () => j.ledger?.piSeq || 0;
   var jobsForPi = () => j.ledger ? unsentForPi(j.ledger) : { reports: [], purchases: [] };
   function jobsSentToPi(sent) {
@@ -6474,13 +6480,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     save();
   }
   function reportLog() {
-    const L3 = j.ledger;
-    const log2 = (state.lootLog || []).filter((e2) => counted(e2.actionHrid) && time(e2.startTime) !== null);
-    const todo = log2.filter((e2) => running(e2) ? ended(e2) : ended(e2) && (!L3.history[entryKey(e2)] || stale(L3.history[entryKey(e2)], e2)));
+    const L4 = j.ledger;
+    const log3 = (state.lootLog || []).filter((e2) => counted(e2.actionHrid) && time(e2.startTime) !== null);
+    const todo = log3.filter((e2) => running(e2) ? ended(e2) : ended(e2) && (!L4.history[entryKey(e2)] || stale(L4.history[entryKey(e2)], e2)));
     if (!todo.length || !whenReady(() => (reportLog(), schedule()))) return;
     const data = getClientData();
     for (const e2 of todo.sort((a, b) => time(a.endTime) - time(b.endTime))) {
-      const keptEntry = L3.forecasts[e2.characterActionId];
+      const keptEntry = L4.forecasts[e2.characterActionId];
       const kept4 = keptEntry?.forecast || null;
       const item = itemOfHash3(e2.primaryItemHash);
       const forecast = kept4 || forecastFor(e2.actionHrid, item);
@@ -6499,14 +6505,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       job.name = forecast?.name || jobName(e2, data);
       const key3 = entryKey(e2);
       job.key = key3;
-      const report = jobReport(L3, job, pricesFor(forecast));
+      const report = jobReport(L4, job, pricesFor(forecast));
       report.catalyst = itemOfHash3(e2.secondaryItemHash);
       if (running(e2)) {
         j.soFar.set(key3, report);
         continue;
       }
       j.soFar.delete(key3);
-      keepReport(L3, key3, report);
+      keepReport(L4, key3, report);
       changed();
     }
     save();
@@ -6850,7 +6856,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.144.0" : "dev";
+  var VERSION = true ? "0.145.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7992,7 +7998,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     };
     if (!settings2.noTriggers) await tuneNewAbilities(pool, raw, settings2, onRefineProgress);
     for (const c4 of raw.candidates) delete c4.telemetry;
-    for (let round = 0; round < AUTO_REFINE_ROUNDS; round++) {
+    for (let round2 = 0; round2 < AUTO_REFINE_ROUNDS; round2++) {
       if (!await refineUncertain(pool, raw, settings2, onRefineProgress)) break;
     }
     return raw;
@@ -8275,15 +8281,15 @@ i.mwia-history-bid { background: #7ee2b0; }
     let before = null;
     let last = null;
     let rounds = 0;
-    for (let round = 1; round <= LOADOUT_ROUNDS; round++) {
-      const raw = await loadoutRound(pool, current, zone, run, (done2, total) => onProgress?.(done2, total, round));
+    for (let round2 = 1; round2 <= LOADOUT_ROUNDS; round2++) {
+      const raw = await loadoutRound(pool, current, zone, run, (done2, total) => onProgress?.(done2, total, round2));
       before || (before = raw.base);
       last = raw.base;
       const plan2 = buildPlan(rateUpgrades(raw, run), 0, run.spending);
       if (!plan2.picks.length && !plan2.order && !plan2.drink && !plan2.food) break;
       current = applyPlan(current, { picks: plan2.picks, order: plan2.order, drink: plan2.drink, food: plan2.food });
       last = null;
-      rounds = round;
+      rounds = round2;
     }
     if (!last) [{ result: last }] = await simulateVariants(pool, [{ profile: current }], zone, run, (done2, total) => onProgress?.(done2, total, rounds + 1));
     return { zone, start: profile, final: current, rounds, before, after: last };
@@ -8343,6 +8349,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var PANELS = [
     { tab: "home", icon: "\u{1F3E0}", name: "Home" },
     { tab: "skilling", icon: "\u{1F33F}", name: "Skilling", group: "Earn" },
+    { tab: "oneoffs", icon: "\u{1F48E}", name: "One-offs", group: "Earn" },
     { tab: "make", icon: "\u{1F528}", name: "Make", group: "Earn" },
     { tab: "market", icon: "\u{1F4B0}", name: "Market", group: "Earn" },
     { tab: "horizon", icon: "\u{1F4C8}", name: "Coins", title: "\u{1F4C8} Coin plan", group: "Plan" },
@@ -8369,23 +8376,23 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   function markSeen(tab) {
-    const log2 = seenLog() || {};
-    log2[tab] = Date.now();
+    const log3 = seenLog() || {};
+    log3[tab] = Date.now();
     try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(log2));
+      localStorage.setItem(SEEN_KEY, JSON.stringify(log3));
     } catch {
     }
   }
   function isNew(tab, at2) {
-    let log2 = seenLog();
-    if (!log2) {
-      log2 = { since: Date.now() };
+    let log3 = seenLog();
+    if (!log3) {
+      log3 = { since: Date.now() };
       try {
-        localStorage.setItem(SEEN_KEY, JSON.stringify(log2));
+        localStorage.setItem(SEEN_KEY, JSON.stringify(log3));
       } catch {
       }
     }
-    return !!at2 && at2 > (log2[tab] || log2.since || 0);
+    return !!at2 && at2 > (log3[tab] || log3.since || 0);
   }
   function homeHtml(status3, now2) {
     let html = "";
@@ -8394,8 +8401,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const groups = [...new Set(PANELS.filter((p2) => p2.group).map((p2) => p2.group))];
     for (const group of groups) {
-      html += `<div class="mwia-home-group">${esc2(group)}</div><div class="mwia-home-grid">`;
-      for (const p2 of PANELS.filter((x) => x.group === group)) {
+      const panels = PANELS.filter((x) => x.group === group);
+      html += `<div class="mwia-home-group">${esc2(group)}</div><div class="mwia-home-grid${panels.length === 4 ? " mwia-home-grid4" : ""}">`;
+      for (const p2 of panels) {
         const s4 = status3[p2.tab] || {};
         const badge = s4.badge === "run" ? `<span class="mwia-home-spin"></span>` : s4.badge === "wait" ? `<span class="mwia-home-clock">\u{1F553}</span>` : s4.badge ? `<span class="mwia-home-dot mwia-home-${s4.badge}"></span>` : "";
         html += `<button class="mwia-home-tile" data-tab="${p2.tab}" title="${esc2(s4.why || p2.title || p2.name)}">${badge}<span class="mwia-home-top"><span class="mwia-home-i">${p2.icon}</span><span class="mwia-home-n">${esc2(p2.name)}</span></span><span class="mwia-home-s${s4.kind ? ` mwia-${s4.kind}` : ""}">${esc2(s4.text || "")}</span></button>`;
@@ -8416,13 +8424,13 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var nextOrder = (cart) => Object.values(cart.items).reduce((max, e2) => live(e2) ? Math.max(max, e2.order || 0) : max, 0) + 1;
   function addItems(cart, items, now2 = Date.now()) {
-    const outcome = { added: [], updated: [], present: [], failed: [] };
+    const outcome2 = { added: [], updated: [], present: [], failed: [] };
     for (const item of items || []) {
       const level = Number(item?.enhancementLevel) || 0;
       const label3 = { hrid: item?.hrid, enhancementLevel: level };
       const wanted = Math.ceil(Number(item?.quantity) || 0);
       if (typeof item?.hrid !== "string" || !item.hrid.startsWith("/items/") || !(wanted > 0)) {
-        outcome.failed.push(label3);
+        outcome2.failed.push(label3);
         continue;
       }
       const key3 = cartKey(item.hrid, level);
@@ -8430,21 +8438,21 @@ i.mwia-history-bid { background: #7ee2b0; }
       const price = Number(item.price) > 0 ? Math.ceil(Number(item.price)) : null;
       if (live(entry)) {
         const priced = price !== null && price !== entry.price;
-        if (entry.quantity >= wanted && !priced) outcome.present.push(label3);
+        if (entry.quantity >= wanted && !priced) outcome2.present.push(label3);
         else {
           cart.items[key3] = { ...entry, quantity: Math.max(entry.quantity, wanted), ...price !== null ? { price } : {}, at: now2 };
-          outcome.updated.push(label3);
+          outcome2.updated.push(label3);
         }
         continue;
       }
       if (Object.values(cart.items).filter(live).length >= MAX_ITEMS2) {
-        outcome.failed.push(label3);
+        outcome2.failed.push(label3);
         continue;
       }
       cart.items[key3] = { itemHrid: item.hrid, level, quantity: wanted, bought: 0, order: nextOrder(cart), ...price !== null ? { price } : {}, at: now2 };
-      outcome.added.push(label3);
+      outcome2.added.push(label3);
     }
-    return outcome;
+    return outcome2;
   }
   function setQuantity(cart, key3, quantity, now2 = Date.now()) {
     const entry = cart.items[key3];
@@ -9260,12 +9268,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   async function addToCart(_win, items) {
     ensureOwner();
-    const outcome = addItems(C2.cart, items);
-    if (outcome.added.length || outcome.updated.length) save2();
+    const outcome2 = addItems(C2.cart, items);
+    if (outcome2.added.length || outcome2.updated.length) save2();
     render();
     loadPrices().then(render).catch(() => {
     });
-    return outcome;
+    return outcome2;
   }
   var onCartChanged = (listener) => C2.listeners.add(listener);
   function cartForPi() {
@@ -9826,33 +9834,33 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var log = () => g2.log || (g2.log = load3());
   function save4() {
-    const L3 = log();
+    const L4 = log();
     try {
-      localStorage.setItem(KEY3, JSON.stringify(L3));
+      localStorage.setItem(KEY3, JSON.stringify(L4));
     } catch {
-      L3.list.splice(0, Math.ceil(L3.list.length / 3));
+      L4.list.splice(0, Math.ceil(L4.list.length / 3));
       try {
-        localStorage.setItem(KEY3, JSON.stringify(L3));
+        localStorage.setItem(KEY3, JSON.stringify(L4));
       } catch {
       }
     }
   }
   function addAttempts(attempts, { fromPi = false } = {}) {
-    const L3 = log();
-    const have6 = new Set(L3.list.map((a) => a.uid));
+    const L4 = log();
+    const have6 = new Set(L4.list.map((a) => a.uid));
     let added = 0;
     for (const a of attempts) {
       if (!a?.uid || have6.has(a.uid)) continue;
       have6.add(a.uid);
-      L3.list.push(fromPi ? slim(a) : a);
-      if (!fromPi) L3.unsent.push(a.uid);
+      L4.list.push(fromPi ? slim(a) : a);
+      if (!fromPi) L4.unsent.push(a.uid);
       added++;
     }
     if (!added) return 0;
-    L3.list.sort((a, b) => a.at - b.at);
-    if (L3.list.length > MAX_KEPT) L3.list.splice(0, L3.list.length - MAX_KEPT);
-    const kept4 = new Set(L3.list.map((a) => a.uid));
-    L3.unsent = L3.unsent.filter((u) => kept4.has(u));
+    L4.list.sort((a, b) => a.at - b.at);
+    if (L4.list.length > MAX_KEPT) L4.list.splice(0, L4.list.length - MAX_KEPT);
+    const kept4 = new Set(L4.list.map((a) => a.uid));
+    L4.unsent = L4.unsent.filter((u) => kept4.has(u));
     save4();
     for (const fn of g2.listeners) fn();
     return added;
@@ -9860,24 +9868,24 @@ i.mwia-history-bid { background: #7ee2b0; }
   var labyrinthAttempts = () => log().list;
   var onAttemptsChanged = (fn) => g2.listeners.add(fn);
   function attemptsForPi() {
-    const L3 = log();
-    const unsent = new Set(L3.unsent);
-    return L3.list.filter((a) => unsent.has(a.uid));
+    const L4 = log();
+    const unsent = new Set(L4.unsent);
+    return L4.list.filter((a) => unsent.has(a.uid));
   }
   function attemptsSentToPi(uids) {
-    const L3 = log();
+    const L4 = log();
     const sent = new Set(uids);
-    L3.unsent = L3.unsent.filter((u) => !sent.has(u));
-    L3.list = L3.list.map((a) => sent.has(a.uid) ? slim(a) : a);
+    L4.unsent = L4.unsent.filter((u) => !sent.has(u));
+    L4.list = L4.list.map((a) => sent.has(a.uid) ? slim(a) : a);
     save4();
   }
   var attemptsPiSeq = () => log().piSeq;
   function attemptsFromPi(wire) {
     if (!Array.isArray(wire?.attempts)) return;
     addAttempts(wire.attempts.map((x) => x.attempt).filter(Boolean), { fromPi: true });
-    const L3 = log();
+    const L4 = log();
     if (Number.isFinite(wire.seq)) {
-      L3.piSeq = wire.seq;
+      L4.piSeq = wire.seq;
       save4();
     }
   }
@@ -9939,9 +9947,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!Object.keys(gains).length) return;
     const at2 = Date.now();
     if (g2.xp.recent.length && at2 - g2.xp.recentAt <= XP_MATCH_MS) {
-      const L3 = log();
-      const unsent = new Set(L3.unsent);
-      const recent = L3.list.filter((a) => g2.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
+      const L4 = log();
+      const unsent = new Set(L4.unsent);
+      const recent = L4.list.filter((a) => g2.xp.recent.includes(a.uid) && unsent.has(a.uid)).sort((x, y) => (y.outcome === "win") - (x.outcome === "win"));
       let changed3 = false;
       for (const a of recent) {
         if (!gains) break;
@@ -10074,7 +10082,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/synced-prefs.js
   var SHADOW_KEY = "mwia-prefs-synced";
   var LOCAL_SETTINGS = /* @__PURE__ */ new Set(["skillingSkill", "accuracy", "labyFloor"]);
-  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter" };
+  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log" };
   var s3 = { settings: null, listeners: /* @__PURE__ */ new Set(), applied: /* @__PURE__ */ new Set(), status: { linked: false, at: null, error: "" } };
   var readJson3 = (key3) => {
     try {
@@ -10125,6 +10133,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     out.trialCalibration = fit && typeof fit === "object" ? fit : null;
     const market = readJson3(STORED.marketFilter);
     out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
+    const oneOffs = readJson3(STORED.oneOffLog);
+    out.oneOffLog = oneOffs && typeof oneOffs === "object" && Array.isArray(oneOffs.jobs) ? oneOffs : { jobs: [] };
     for (const [id, plan2] of makePlans()) out[`makePlan.${id}`] = plan2;
     return out;
   }
@@ -11677,12 +11687,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     event.stopPropagation();
     const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
-      const outcome = await t.deps.addToCart(JSON.parse(button3.dataset.toolCart));
+      const outcome2 = await t.deps.addToCart(JSON.parse(button3.dataset.toolCart));
       const parts = [];
-      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+      if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+      if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+      if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already in the cart`);
+      if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
       t.status = "Cart: " + parts.join("; ") + ".";
     } catch (error) {
       t.status = error.message;
@@ -12421,12 +12431,12 @@ i.mwia-history-bid { background: #7ee2b0; }
       const id = box?.querySelector("[data-task-open]")?.dataset.taskOpen || "";
       const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
       try {
-        const outcome = await t2.deps.addToCart(JSON.parse(cart.dataset.taskCart));
+        const outcome2 = await t2.deps.addToCart(JSON.parse(cart.dataset.taskCart));
         const parts = [];
-        if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-        if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-        if (outcome.present.length) parts.push(`${names2(outcome.present)} already there`);
-        if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+        if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+        if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+        if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already there`);
+        if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
         t2.status.set(id, "Cart: " + parts.join("; ") + ".");
       } catch (error) {
         t2.status.set(id, error.message);
@@ -12650,12 +12660,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     event.stopPropagation();
     const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
-      const outcome = await t3.deps.addToCart(JSON.parse(button3.dataset.teaCart));
+      const outcome2 = await t3.deps.addToCart(JSON.parse(button3.dataset.teaCart));
       const parts = [];
-      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+      if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+      if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+      if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already in the cart`);
+      if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
       t3.status = "Cart: " + parts.join("; ") + ".";
     } catch (error) {
       t3.status = error.message;
@@ -13164,12 +13174,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     let built = start2;
     let now2 = before;
     let lastRound = [];
-    for (let round = 0; round < ROUNDS2; round++) {
+    for (let round2 = 0; round2 < ROUNDS2; round2++) {
       const open3 = shortlist2.filter((c4) => !picks.includes(c4) && !slotsOf2(c4).some((x) => taken.has(x)) && c4.cost <= left);
       if (!open3.length) break;
-      const roundEdges = now2.map((m2, i) => edgeOf(m2, 3e3 + 10 * round + i));
-      const from = part2(8 + round, 1);
-      const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open3.map((c4) => ({ profile: applyCandidate(built, c4), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 500 + round, from);
+      const roundEdges = now2.map((m2, i) => edgeOf(m2, 3e3 + 10 * round2 + i));
+      const from = part2(8 + round2, 1);
+      const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open3.map((c4) => ({ profile: applyCandidate(built, c4), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 500 + round2, from);
       open3.forEach((c4, i) => c4.roundLevels = scoreAt(roundEdges)(results[i + 1], results[0]));
       lastRound = open3;
       const dropOf = (c4) => c4.kind === "ability" && c4.replaces ? open3.find((d) => d.kind === "drop" && d.hrid === c4.replaces) : null;
@@ -13179,7 +13189,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const order = [...good.filter((c4) => c4.cost === 0).sort((a, b) => b.roundLevels - a.roundLevels), ...good.filter((c4) => c4.cost > 0).sort((a, b) => b.roundLevels / b.cost - a.roundLevels / a.cost)];
       let pick3 = null;
       for (const [k, c4] of order.slice(0, CONFIRM_TRIES).entries()) {
-        const check2 = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c4), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 900 + 10 * round + k);
+        const check2 = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c4), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 900 + 10 * round2 + k);
         c4.roundLevels = (c4.roundLevels + scoreAt(roundEdges)(check2[1], check2[0])) / 2;
         if (worth2(c4)) {
           pick3 = c4;
@@ -13192,14 +13202,14 @@ i.mwia-history-bid { background: #7ee2b0; }
       slotsOf2(pick3).forEach((x) => taken.add(x));
       left -= pick3.cost;
       built = applyCandidate(built, pick3);
-      now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part2(8 + round, 1));
+      now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part2(8 + round2, 1));
     }
     const tuning = { rounds: 0, tried: 0, casts: 0 };
-    for (let round = 0; round < TUNE_ROUNDS && built.abilities.slice(1).some(Boolean); round++) {
-      const roundEdges = now2.map((m2, i) => edgeOf(m2, 4e3 + 10 * round + i));
+    for (let round2 = 0; round2 < TUNE_ROUNDS && built.abilities.slice(1).some(Boolean); round2++) {
+      const roundEdges = now2.map((m2, i) => edgeOf(m2, 4e3 + 10 * round2 + i));
       const base = { profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT, telemetry: true };
-      const from = part2(14 + round, 1);
-      await atEdges(pool, data, [base], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done2, total) => from(done2, 2 * total));
+      const from = part2(14 + round2, 1);
+      await atEdges(pool, data, [base], ROUND_ROOMS * accuracy.improveRooms, 700 + round2, (done2, total) => from(done2, 2 * total));
       const telemetry = mergeTelemetry(base.telemetryOut || []);
       const open3 = [
         ...abilityOrderCandidates(built).map(({ order, was }) => ({ kind: "abilityOrder", slot: "abilityOrder", order, was, cost: 0, owned: true })),
@@ -13210,11 +13220,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       tuning.tried += open3.length;
       tuning.casts += Object.values(telemetry.abilities).reduce((sum, a) => sum + a.casts, 0);
       if (!open3.length) break;
-      const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open3.map((c4) => ({ profile: applyCandidate(built, c4), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 700 + round, (done2, total) => from(total + done2, 2 * total));
+      const results = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, ...open3.map((c4) => ({ profile: applyCandidate(built, c4), crates, edges: roundEdges }))], ROUND_ROOMS * accuracy.improveRooms, 700 + round2, (done2, total) => from(total + done2, 2 * total));
       open3.forEach((c4, i) => c4.roundLevels = scoreAt(roundEdges)(results[i + 1], results[0]));
       let pick3 = null;
       for (const [k, c4] of open3.filter((c5) => c5.roundLevels >= MIN_LEVELS).sort((a, b) => b.roundLevels - a.roundLevels).slice(0, CONFIRM_TRIES).entries()) {
-        const check2 = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c4), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 950 + 10 * round + k);
+        const check2 = await atEdges(pool, data, [{ profile: built, crates, edges: roundEdges, repeat: BASE_REPEAT }, { profile: applyCandidate(built, c4), crates, edges: roundEdges, repeat: ROUND_ROOMS }], accuracy.improveRooms, 950 + 10 * round2 + k);
         c4.roundLevels = (c4.roundLevels + scoreAt(roundEdges)(check2[1], check2[0])) / 2;
         if (c4.roundLevels >= MIN_LEVELS) {
           pick3 = c4;
@@ -13225,7 +13235,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       pick3.levels = pick3.roundLevels;
       picks.push(pick3);
       built = applyCandidate(built, pick3);
-      now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part2(14 + round, 1));
+      now2 = await simulateCurves(pool, roomFighter(built, data, crates), targets, accuracy.rooms, part2(14 + round2, 1));
     }
     const after = now2;
     onProgress?.(1e3, 1e3);
@@ -13669,8 +13679,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.running = { sig, done: 0, total: 0, round: 1 };
     g3.status = "";
     const settings2 = { ...g3.deps.settings() };
-    g3.deps.analyze(loadout, { zoneHrid: fight.zoneHrid, tier: fight.tier }, (done2, total, round) => {
-      g3.running = { sig, done: done2, total, round };
+    g3.deps.analyze(loadout, { zoneHrid: fight.zoneHrid, tier: fight.tier }, (done2, total, round2) => {
+      g3.running = { sig, done: done2, total, round: round2 };
       scheduleScan10();
     }).then((result) => {
       const entry = adviceEntry(result, fight, loadout, settings2);
@@ -13784,12 +13794,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     event.stopPropagation();
     const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
-      const outcome = await g3.deps.addToCart(JSON.parse(button3.dataset.loadoutCart));
+      const outcome2 = await g3.deps.addToCart(JSON.parse(button3.dataset.loadoutCart));
       const parts = [];
-      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+      if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+      if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+      if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already in the cart`);
+      if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
       g3.status = "Cart: " + parts.join("; ") + ".";
     } catch (error) {
       g3.status = error.message;
@@ -14427,7 +14437,7 @@ i.mwia-history-bid { background: #7ee2b0; }
           find()?.row.scrollIntoView({ block: "center", behavior: "smooth" });
           status3(`${done2 + 1} of ${total}: tap the game's Save in the ${roomName(a)} row (${value}) \u2013 the game takes a setting only from your own tap.`);
           let closedAt = 0;
-          const outcome = await waitFor2(() => {
+          const outcome2 = await waitFor2(() => {
             if (m.stopFill) return "stopped";
             const x = find();
             if (!x) return "gone";
@@ -14436,10 +14446,10 @@ i.mwia-history-bid { background: #7ee2b0; }
             closedAt || (closedAt = Date.now());
             return Date.now() - closedAt > 8e3 ? "kept" : null;
           }, WAIT_SAVE_MS);
-          if (outcome === "stopped") throw new Error("stopped by you");
-          if (outcome === "gone") throw new Error(`the row for ${roomName(a)} is gone`);
-          if (outcome === "kept") throw new Error(`the game kept ${find()?.current ?? "its value"} for ${roomName(a)} (Edit was left without Save, or the game didn't take it)`);
-          if (!outcome) throw new Error(`no Save for ${roomName(a)} within ${WAIT_SAVE_MS / 6e4} minutes`);
+          if (outcome2 === "stopped") throw new Error("stopped by you");
+          if (outcome2 === "gone") throw new Error(`the row for ${roomName(a)} is gone`);
+          if (outcome2 === "kept") throw new Error(`the game kept ${find()?.current ?? "its value"} for ${roomName(a)} (Edit was left without Save, or the game didn't take it)`);
+          if (!outcome2) throw new Error(`no Save for ${roomName(a)} within ${WAIT_SAVE_MS / 6e4} minutes`);
           done2++;
         }
       } catch (error) {
@@ -14657,16 +14667,16 @@ i.mwia-history-bid { background: #7ee2b0; }
   function withStock(plan2, have6) {
     const owned = (hrid) => Math.max(0, (have6(hrid) || 0) - (hrid === plan2.itemHrid && plan2.start === 0 ? 1 : 0));
     const coins14 = have6(COIN13) || 0;
-    const needs = (t5, outcome) => {
-      if (!outcome) return null;
-      const list = plan2.perAttempt.map((i) => ({ itemHrid: i.itemHrid, price: i.price, tea: !!i.tea, count: Math.ceil(i.count * outcome.attempts) }));
-      if (t5.protect) list.push({ itemHrid: t5.protect.itemHrid, price: t5.protect.price, protection: true, count: Math.ceil(outcome.protections) });
+    const needs = (t5, outcome2) => {
+      if (!outcome2) return null;
+      const list = plan2.perAttempt.map((i) => ({ itemHrid: i.itemHrid, price: i.price, tea: !!i.tea, count: Math.ceil(i.count * outcome2.attempts) }));
+      if (t5.protect) list.push({ itemHrid: t5.protect.itemHrid, price: t5.protect.price, protection: true, count: Math.ceil(outcome2.protections) });
       for (const n8 of list) {
         n8.have = n8.itemHrid === COIN13 ? coins14 : owned(n8.itemHrid);
         n8.short = Math.max(0, n8.count - n8.have);
       }
       const coinsNeeded = list.reduce((sum, n8) => sum + (n8.itemHrid === COIN13 ? n8.count : n8.short * n8.price), 0);
-      return { ...outcome, list, coinsNeeded, affordable: coinsNeeded <= coins14 };
+      return { ...outcome2, list, coinsNeeded, affordable: coinsNeeded <= coins14 };
     };
     const targets = plan2.targets.map((t5) => ({ ...t5, mean: needs(t5, t5.mean), typical: needs(t5, t5.typical), unlucky: needs(t5, t5.unlucky) }));
     const reach = (pick3) => targets.reduce((top, t5) => pick3(t5)?.affordable ? t5.target : top, null);
@@ -14770,8 +14780,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function summaryHtml2(plan2) {
     const odds = [];
-    plan2.rates.forEach((r2, L3) => {
-      if (L3 >= plan2.start && (L3 === plan2.start || Math.abs(r2 - plan2.rates[L3 - 1]) > 1e-9)) odds.push(`+${L3} ${(r2 * 100).toFixed(1)}%`);
+    plan2.rates.forEach((r2, L4) => {
+      if (L4 >= plan2.start && (L4 === plan2.start || Math.abs(r2 - plan2.rates[L4 - 1]) > 1e-9)) odds.push(`+${L4} ${(r2 * 100).toFixed(1)}%`);
     });
     const teas = plan2.teas.length ? plan2.teas.map(itemName).join(", ") : "no teas";
     const reach = (t5) => t5 === null ? "not even the next level" : `<b>+${t5}</b>`;
@@ -14815,8 +14825,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       const verdict3 = n8.short > 0 ? `<b class="mwia-guide-low">${count3(n8.short)} short</b>` : b?.short > 0 ? `enough typically, ${count3(b.short)} short with bad luck` : `<span class="mwia-ok">\u2713 ${count3(n8.have - (b || n8).count)} to spare</span>`;
       return `<li>${esc(n8.itemHrid === COIN14 ? "Coins" : itemName(n8.itemHrid))}${n8.protection ? " (protection)" : ""}${n8.tea ? " (tea)" : ""}: ${amount2} \xB7 have ${count3(n8.have)} \xB7 ${verdict3}</li>`;
     });
-    const cart = (outcome, label3) => {
-      const list = outcome ? outcome.list.filter((n8) => n8.itemHrid !== COIN14 && n8.short > 0).map((n8) => ({ hrid: n8.itemHrid, quantity: n8.short })) : [];
+    const cart = (outcome2, label3) => {
+      const list = outcome2 ? outcome2.list.filter((n8) => n8.itemHrid !== COIN14 && n8.short > 0).map((n8) => ({ hrid: n8.itemHrid, quantity: n8.short })) : [];
       return list.length ? `<button class="mwia-guide-cart" data-plan-cart="${esc(JSON.stringify(list))}" title="Adds to the \u{1F6D2} cart: ${esc(list.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label3}</button>` : "";
     };
     const protectHave = t5.protect ? base.list.find((n8) => n8.protection)?.have || 0 : 0;
@@ -14865,12 +14875,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (button3.dataset.planCart) {
       const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
       try {
-        const outcome = await e.deps.addToCart(JSON.parse(button3.dataset.planCart));
+        const outcome2 = await e.deps.addToCart(JSON.parse(button3.dataset.planCart));
         const parts = [];
-        if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-        if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-        if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-        if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
+        if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+        if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+        if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already in the cart`);
+        if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
         e.statuses.set(id, "Cart: " + parts.join("; ") + ".");
       } catch (error) {
         e.statuses.set(id, error.message);
@@ -15560,7 +15570,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function step(run) {
     if (q.run !== run) return;
     const late = Date.now() - run.stageAt > STAGE_MS;
-    const next = (stage) => Object.assign(run, { stage, stageAt: Date.now() });
+    const next = (stage2) => Object.assign(run, { stage: stage2, stageAt: Date.now() });
     try {
       if (run.stage === "market") {
         const modal = listingWindow(run.hrid, run.level, "sell");
@@ -15909,9 +15919,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (had && extra) had.extra = true;
     if (!had) {
       const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count4 > 0 ? count4 : 1;
-      p2.targets.push({ kind, hrid, target, ...kind === "item" && level > 0 ? { level } : {}, ...kind === "item" && extra ? { extra: true } : {} });
+      p2.targets.push({ kind, hrid, target, ...kind === "item" && level > 0 ? { level } : {}, ...kind === "item" && extra ? { extra: true } : {}, added: Date.now() });
     }
     save6();
+  }
+  function makeTarget(hrid, level = 0, char = charId()) {
+    if (String(char) !== String(charId())) return null;
+    return plan().targets.find((t5) => t5.kind === "item" && t5.hrid === hrid && (t5.level || 0) === (Number(level) || 0)) || null;
   }
   var houseLevel = (hrid) => state.character?.characterHouseRoomMap?.[hrid]?.level || 0;
   var maxHouse = (hrid) => Math.max(0, ...Object.keys(getClientData()?.houseRoomDetailMap?.[hrid]?.upgradeCostsMap || {}).map(Number).filter(Number.isFinite));
@@ -16035,7 +16049,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const plus2 = enhanceable(t5.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
     const held2 = heldAt2(t5.hrid, level);
     const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have \u2013 for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t5.extra ? " checked" : ""}> on top of the ${held2.toLocaleString("en-US")} you have</label>`;
-    const head4 = `<b>${esc(itemName(t5.hrid))}</b>${plus2} \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}</div>`;
+    const follow2 = M.deps.followTag?.(t5) || "";
+    const head4 = `<b>${esc(itemName(t5.hrid))}</b>${plus2} \xD7 <input type="number" min="1" value="${Number(t5.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow2}</div>`;
     if (level > 0) {
       const c4 = chosen.find((x) => x.t === t5);
       if (!c4?.rt?.routes.length) return `<div class="mwia-make-target">${head4}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
@@ -16469,13 +16484,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       const members = people.filter((p2) => place3.get(p2.id) === hrid).map((p2) => memberOf(p2, hrid)).filter(Boolean);
       return members.length ? runTrial(members, { step: PLAN_STEP }).points : 0;
     };
-    const totals2 = () => Object.fromEntries(trials.map((t5) => [t5.hrid, pointsOf(t5.hrid)]));
+    const totals3 = () => Object.fromEntries(trials.map((t5) => [t5.hrid, pointsOf(t5.hrid)]));
     const sum = (o2) => Object.values(o2).reduce((a, b) => a + b, 0);
-    const startTotals = totals2();
+    const startTotals = totals3();
     const before = sum(startTotals);
     let current = { ...startTotals };
     const moves = [];
-    for (let round = 0; round < rounds; round++) {
+    for (let round2 = 0; round2 < rounds; round2++) {
       let best = null;
       for (const p2 of people) {
         if (p2.fixed || !p2.rates) continue;
@@ -16641,8 +16656,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const name = (hrid) => cap1(skillOf3(hrid));
     if (!plan2) return `<div style="margin-top:6px"><button class="mwia-guild-plan" style="font:inherit;font-size:.95em;border:1px solid rgba(255,255,255,.35);border-radius:4px;background:none;color:inherit;padding:2px 10px;cursor:pointer">\u{1F465} Plan the guild's sign-ups</button>${unknown ? ` <span style="opacity:.7" title="Their skilling levels aren't in the \u{1F4DA} library yet (\u{1F4DA} Log next on the Members tab): they stay where they signed up.">${unknown} without levels</span>` : ""}</div>`;
     const moves = plan2.moves.length ? plan2.moves.map((m2) => `<div>${esc(m2.name)}: ${esc(name(m2.from))} \u2192 <b>${esc(name(m2.to))}</b> <span style="opacity:.7">+${pts(m2.gain)}</span></div>`).join("") : `<div style="opacity:.8">Everyone is where they add most \u2713</div>`;
-    const totals2 = trials.map((t5) => `${esc(name(t5.hrid))} ${pts(plan2.start[t5.hrid] || 0)} \u2192 ${pts(plan2.totals[t5.hrid] || 0)}`).join(" \xB7 ");
-    return `<details style="margin-top:6px" open><summary style="cursor:pointer">\u{1F465} Guild: <b>${pts(plan2.before)} \u2192 ${pts(plan2.after)} points</b>${plan2.moves.length ? ` with ${plan2.moves.length} move${plan2.moves.length === 1 ? "" : "s"}` : ""}</summary>${moves}<div style="opacity:.7;margin-top:2px">${totals2}${unknown ? ` \xB7 ${unknown} without levels stay put` : ""}</div></details>`;
+    const totals3 = trials.map((t5) => `${esc(name(t5.hrid))} ${pts(plan2.start[t5.hrid] || 0)} \u2192 ${pts(plan2.totals[t5.hrid] || 0)}`).join(" \xB7 ");
+    return `<details style="margin-top:6px" open><summary style="cursor:pointer">\u{1F465} Guild: <b>${pts(plan2.before)} \u2192 ${pts(plan2.after)} points</b>${plan2.moves.length ? ` with ${plan2.moves.length} move${plan2.moves.length === 1 ? "" : "s"}` : ""}</summary>${moves}<div style="opacity:.7;margin-top:2px">${totals3}${unknown ? ` \xB7 ${unknown} without levels stay put` : ""}</div></details>`;
   }
   function runGuildPlan() {
     const trials = weekTrials();
@@ -16743,8 +16758,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const label3 = button3.textContent;
     try {
-      const outcome = await addToCart(G.win, buy);
-      button3.textContent = outcome.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
+      const outcome2 = await addToCart(G.win, buy);
+      button3.textContent = outcome2.failed?.length ? "Couldn't add it" : "\u2713 In the \u{1F6D2} cart";
     } catch {
       button3.textContent = "Couldn't add it";
     }
@@ -17121,9 +17136,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const me = G.characters[myId()];
     return weekly.filter((hrid) => detail[hrid]).map((hrid) => {
-      const signed7 = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpCombatTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week));
-      const roster = signed7.length;
-      const members = signed7.map((c4) => ({ id: c4.characterID, name: G.names[c4.characterID] || null, role: String(c4.signedUpCombatRoleHrid || "").split("/").pop() || null, me: String(c4.characterID) === String(myId()) }));
+      const signed8 = Object.values(G.characters).filter((c4) => c4.status === "joined" && c4.signedUpCombatTrialHrid === hrid && sameWeek(c4.signupWeekStartAt, week));
+      const roster = signed8.length;
+      const members = signed8.map((c4) => ({ id: c4.characterID, name: G.names[c4.characterID] || null, role: String(c4.signedUpCombatRoleHrid || "").split("/").pop() || null, me: String(c4.characterID) === String(myId()) }));
       const run = runs[hrid];
       return {
         hrid,
@@ -17221,19 +17236,19 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (c.priceError) totalHtml = `Material cost: ${esc(c.priceError)}`;
     else if (!plan2.goals.length) totalHtml = "Material cost: no active goals.";
     else {
-      const totals2 = planCosts(plan2, data, { owned, houseLevels: houseLevels2, price });
-      wanted = totals2.wanted;
+      const totals3 = planCosts(plan2, data, { owned, houseLevels: houseLevels2, price });
+      wanted = totals3.wanted;
       totalHtml = "<b>Materials to buy:</b> " + costLine([
-        { label: "your choices", cost: totals2.current },
-        { label: "all Buy", cost: totals2.buy },
-        { label: "all One step", cost: totals2.single },
-        { label: "all Full chain", cost: totals2.chain }
+        { label: "your choices", cost: totals3.current },
+        { label: "all Buy", cost: totals3.buy },
+        { label: "all One step", cost: totals3.single },
+        { label: "all Full chain", cost: totals3.chain }
       ]);
     }
-    for (const stage of document.querySelectorAll(".planning-stage")) {
-      const bar = stage.querySelector(".planning-calculate-bar");
+    for (const stage2 of document.querySelectorAll(".planning-stage")) {
+      const bar = stage2.querySelector(".planning-calculate-bar");
       if (!bar) continue;
-      place2(totalHtml, stage.querySelector(".mwia-plan-costs"), () => {
+      place2(totalHtml, stage2.querySelector(".mwia-plan-costs"), () => {
         const element = costElement("mwia-plan-costs", TOTAL_TIP);
         bar.before(element);
         return element;
@@ -17529,22 +17544,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     else if (action === "cart") {
       const items = toBuy(t4.train).filter((s4) => s4.itemHrid !== "/items/coin").map((s4) => ({ hrid: s4.itemHrid, quantity: s4.need, enhancementLevel: 0 }));
       try {
-        const outcome = await addToCart(t4.win, items);
+        const outcome2 = await addToCart(t4.win, items);
         const parts = [];
-        if (outcome.added.length) parts.push(`${outcome.added.length} added`);
-        if (outcome.updated.length) parts.push(`${outcome.updated.length} topped up`);
-        if (outcome.present.length) parts.push(`${outcome.present.length} already there`);
-        if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
-        setNotice2(outcome.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
+        if (outcome2.added.length) parts.push(`${outcome2.added.length} added`);
+        if (outcome2.updated.length) parts.push(`${outcome2.updated.length} topped up`);
+        if (outcome2.present.length) parts.push(`${outcome2.present.length} already there`);
+        if (outcome2.failed.length) parts.push(`${outcome2.failed.length} failed`);
+        setNotice2(outcome2.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
       } catch (error) {
         setNotice2("bad", error.message);
       }
     }
   }
   function injectStartButtons() {
-    for (const stage of document.querySelectorAll(".planning-stage")) {
-      if (stage.querySelector(".mwia-train-start")) continue;
-      const bar = stage.querySelector(".planning-calculate-bar");
+    for (const stage2 of document.querySelectorAll(".planning-stage")) {
+      if (stage2.querySelector(".mwia-train-start")) continue;
+      const bar = stage2.querySelector(".planning-calculate-bar");
       if (!bar) continue;
       const button3 = document.createElement("button");
       button3.type = "button";
@@ -17661,6 +17676,18 @@ i.mwia-history-bid { background: #7ee2b0; }
     return [...list].sort((a, b) => b.total - a.total).filter((j2) => !seen.has(j2.itemHrid) && seen.add(j2.itemHrid));
   }
   var reachFor = (jobs2, missed) => missed[0] && (!jobs2.length || missed[0].total > jobs2[0].total) ? missed[0] : null;
+  function oneOffQuote({ itemHrid, level = 0, costs, enhance, market, sellAt = "ask", timeValue: timeValue2 = 0 }) {
+    const m2 = market(itemHrid, level);
+    const sell = sellPrice(m2, sellAt);
+    const make = costs(itemHrid)?.make;
+    if (!sell || !make || !(make.cash > 0)) return null;
+    const e2 = level > 0 ? enhance(itemHrid)(0, level) : null;
+    if (level > 0 && !e2) return null;
+    const cash = make.cash + (e2?.cost || 0);
+    const hours2 = make.hours + (e2?.hours || 0);
+    const net = sell.price * (1 - MARKET_TAX);
+    return { itemHrid, level, action: make.action, make, enhance: e2, cash, hours: hours2, sell, net, sold: m2.sold ?? null, profit: net - cash - hours2 * timeValue2, gain: net - cash, count: 1 };
+  }
   function sellPrice(m2, sellAt = "ask") {
     if (!m2) return null;
     if (sellAt === "bid") return m2.bid > 0 ? { price: m2.bid, from: "bid" } : null;
@@ -17710,6 +17737,146 @@ i.mwia-history-bid { background: #7ee2b0; }
     return sorted[sorted.length - 1][0];
   }
 
+  // src/one-off-log.js
+  var MAX_JOBS = 25;
+  var SLACK_MS = 5 * 60 * 1e3;
+  var emptyLog = () => ({ jobs: [] });
+  var pk = (hrid) => `${hrid}::0`;
+  function newJob(quote, { char, now: now2 = Date.now(), count: count4 = null, parts = [], timeValue: timeValue2 = 0, from = "oneoffs", since = null }) {
+    return {
+      id: `${now2.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      char: String(char),
+      item: quote.itemHrid,
+      level: Number(quote.level) || 0,
+      at: since ?? now2,
+      count: Math.max(1, Number(count4 ?? quote.count) || 1),
+      suggested: from === "oneoffs" ? quote.count : null,
+      from,
+      unit: { cash: quote.cash, net: quote.net, price: quote.sell?.price ?? null, priceFrom: quote.sell?.from ?? null, hours: quote.hours, tv: timeValue2 },
+      parts: parts.filter(([, n8]) => n8 > 0).map(([hrid, n8, price]) => [hrid, round(n8), price ?? null]),
+      sells: {},
+      done: null,
+      end: null
+    };
+  }
+  var round = (n8) => Math.round(n8 * 1e4) / 1e4;
+  function addJob(log3, job) {
+    log3.jobs.push(job);
+    const all = [...log3.jobs].sort((a, b) => a.at - b.at);
+    while (all.length > MAX_JOBS) {
+      const i = all.findIndex((j2) => j2.done);
+      all.splice(i >= 0 ? i : 0, 1);
+    }
+    log3.jobs = all;
+    return job;
+  }
+  var findJob = (log3, char, item, level) => log3.jobs.find((j2) => !j2.done && j2.char === String(char) && j2.item === item && j2.level === (Number(level) || 0)) || null;
+  function placedAt(listing) {
+    const raw = listing.createdTimestamp ?? listing.createdAt ?? listing.created;
+    const time2 = typeof raw === "number" ? raw < 1e12 ? raw * 1e3 : raw : Date.parse(raw ?? "");
+    return Number.isFinite(time2) ? time2 : null;
+  }
+  var soldOf = (job) => Object.values(job.sells).reduce((s4, o2) => s4 + o2.n, 0);
+  function noteSells(log3, char, listings, now2 = Date.now()) {
+    let changed3 = false;
+    const mine2 = log3.jobs.filter((j2) => j2.char === String(char)).sort((a, b) => a.at - b.at);
+    for (const l2 of listings || []) {
+      if (!l2?.isSell || l2.id === void 0 || l2.id === null) continue;
+      const id = String(l2.id);
+      const level = Number(l2.enhancementLevel) || 0;
+      const filled = Number(l2.filledQuantity) || 0;
+      let job = mine2.find((j2) => j2.sells[id]);
+      if (!job) {
+        if (!(filled > 0)) continue;
+        const placed = placedAt(l2);
+        job = mine2.find((j2) => !j2.done && j2.item === l2.itemHrid && j2.level === level && (placed === null || placed >= j2.at - SLACK_MS) && soldOf(j2) < j2.count);
+        if (!job) continue;
+      }
+      const was = job.sells[id];
+      const price = Number(l2.price) || 0;
+      const net = Math.max(was?.net || 0, filled * price * (1 - MARKET_TAX), Number(l2.unclaimedCoinCount) || 0);
+      if (was && was.n === filled && was.net === net) continue;
+      job.sells[id] = { n: filled, net: Math.round(net), at: was && was.n === filled ? was.at : now2 };
+      if (!job.done && soldOf(job) >= job.count) {
+        job.done = Math.max(...Object.values(job.sells).map((o2) => o2.at));
+        job.end = "sold";
+      }
+      changed3 = true;
+    }
+    return changed3;
+  }
+  function boughtFor(jobs2, purchases) {
+    const lots = Object.values(purchases || {}).filter((p2) => p2.filled > 0 && p2.key).map((p2) => ({ key: p2.key, at: p2.at, left: p2.filled, unit: p2.cost / p2.filled })).sort((a, b) => a.at - b.at);
+    const out = /* @__PURE__ */ new Map();
+    for (const job of [...jobs2].sort((a, b) => a.at - b.at)) {
+      const list = [];
+      for (const [hrid, perUnit, price] of job.parts) {
+        let need = perUnit * job.count;
+        let qty3 = 0;
+        let paid = 0;
+        for (const lot of lots) {
+          if (need <= 1e-9) break;
+          if (lot.key !== pk(hrid) || lot.left <= 1e-9 || lot.at < job.at - SLACK_MS || job.done && lot.at > job.done) continue;
+          const take = Math.min(need, lot.left);
+          lot.left -= take;
+          need -= take;
+          qty3 += take;
+          paid += take * lot.unit;
+        }
+        if (qty3 > 0) list.push({ hrid, qty: qty3, paid, planned: qty3 * (price ?? lot0(paid, qty3)) });
+      }
+      out.set(job.id, list);
+    }
+    return out;
+  }
+  var lot0 = (paid, qty3) => paid / qty3;
+  function outcome(job, bought = []) {
+    const f = job.final;
+    const sold = Math.min(soldOf(job), job.count);
+    const allSold = soldOf(job);
+    const soldNet = allSold > 0 ? Object.values(job.sells).reduce((s4, o2) => s4 + o2.net, 0) * sold / allSold : 0;
+    const paid = f ? f.paid : bought.reduce((s4, b) => s4 + b.paid, 0);
+    const plannedBought = f ? f.planned : bought.reduce((s4, b) => s4 + b.planned, 0);
+    const kinds = f ? f.kinds : bought.length;
+    const cost = job.unit.cash * job.count - plannedBought + paid;
+    const unitCost = cost / job.count;
+    const profit = soldNet - unitCost * sold;
+    const planned = (job.unit.net - job.unit.cash) * sold;
+    return {
+      sold,
+      soldNet,
+      cost,
+      unitCost,
+      paid,
+      plannedBought,
+      kinds,
+      profit,
+      planned,
+      // Where the difference came from: the sale price, what the bought parts cost.
+      diff: { sale: soldNet - job.unit.net * sold, parts: -(paid - plannedBought) * (sold / job.count) }
+    };
+  }
+  function finish2(job, bought, now2 = Date.now(), end = "stopped") {
+    if (job.done) return;
+    job.done = now2;
+    job.end = end;
+    freeze(job, bought);
+  }
+  function freeze(job, bought = []) {
+    if (job.final) return;
+    job.final = { paid: Math.round(bought.reduce((s4, b) => s4 + b.paid, 0)), planned: Math.round(bought.reduce((s4, b) => s4 + b.planned, 0)), kinds: bought.length };
+  }
+  function totals2(jobs2, results) {
+    const done2 = jobs2.filter((j2) => j2.done && results.get(j2.id)?.sold > 0);
+    const sum = (f) => done2.reduce((s4, j2) => s4 + f(results.get(j2.id)), 0);
+    return { jobs: done2.length, profit: sum((r2) => r2.profit), planned: sum((r2) => r2.planned), sold: sum((r2) => r2.sold) };
+  }
+  function validLog(doc) {
+    if (!doc || typeof doc !== "object" || !Array.isArray(doc.jobs)) return null;
+    const jobs2 = doc.jobs.filter((j2) => j2 && typeof j2.id === "string" && typeof j2.item === "string" && Number.isFinite(j2.at) && j2.unit && typeof j2.sells === "object" && Array.isArray(j2.parts));
+    return { jobs: jobs2.slice(-MAX_JOBS) };
+  }
+
   // src/one-offs-ui.js
   var COIN16 = "/items/coin";
   var O = { key: "", result: null, timer: null };
@@ -17757,6 +17924,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const levels3 = (state.character.characterSkills || []).reduce((sum, s4) => sum + (s4.level || 0), 0);
     return [pricesStamp(), historyVersion(), settings2.skillingSellAt, settings2.skillingTeas, timeValue().perHour, coinStep, levels3].join("|");
   }
+  var costsFor = (settings2, time2, who, data, market) => makeCosts(who, data, market, { timeValue: time2.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings2)) || who.drinks?.[action.type] || [] });
   function rankAll(settings2, key3) {
     const started = Date.now();
     const data = getClientData();
@@ -17764,9 +17932,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const have6 = heldStock(state.character, state.items, COIN16).inventory;
     const { who, market } = makeContext();
     const items = [...makeSources(data).keys()].filter((hrid) => hasRecipe(data, hrid)).map((hrid) => ({ itemHrid: hrid, levels: [.../* @__PURE__ */ new Set([0, ...marketListings(hrid).map((l2) => l2.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
+    const costs = costsFor(settings2, time2, who, data, market);
     const result = oneOffJobs({
       items,
-      costs: makeCosts(who, data, market, { timeValue: time2.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings2)) || who.drinks?.[action.type] || [] }),
+      costs,
       enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]),
       market: marketOf(settings2.skillingSellAt),
       sellAt: settings2.skillingSellAt === "bid" ? "bid" : "ask",
@@ -17774,6 +17943,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       timeValue: time2.perHour
     });
     O.key = key3;
+    O.costs = costs;
     O.result = { ...result, time: time2, coins: have6, ms: Date.now() - started };
     noteFirstSeen(O.result.jobs);
     return O.result;
@@ -17842,7 +18012,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const key3 = `oneoff|${j2.itemHrid}|${j2.level}`;
     const summary2 = `${esc(skillName4(j2))} \xB7 ${coins9(j2.spend)} in \xB7 sells ${coins9(j2.sell.price)}${j2.spike ? " \u26A1" : ""} \xB7 ${dur2(j2.jobHours)}${j2.level ? " incl. \u2692" : ""}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${summary2}</summary>${detailLines(j2, r2).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
-    const button3 = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j2.itemHrid)}" data-level="${j2.level}" data-count="${j2.count}" title="Into the \u{1F528} Make tab: the parts to buy (\u{1F6D2}) and make (\u{1F682})${j2.level ? ", then \u2692 enhance" : ""}">\u{1F528}</button>`;
+    const button3 = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j2.itemHrid)}" data-level="${j2.level}" data-count="${j2.count}" title="Into the \u{1F528} Make tab: the parts to buy (\u{1F6D2}) and make (\u{1F682})${j2.level ? ", then \u2692 enhance" : ""} \u2013 and followed under \u{1F4D2} here: what it really sells for">\u{1F528}</button>`;
     return listRow(`${nameOf2(j2)} \xD7${j2.count}`, `<b class="mwia-ok">+${coins9(j2.total)}</b>`, more, button3);
   }
   function oneOffsHtml(settings2) {
@@ -17853,10 +18023,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       const box = document.querySelector(".mwia-oneoffs");
       if (box) box.outerHTML = sectionHtml(O.result);
     });
-    return `<section class="mwia-oneoffs mwia-pending"><h3>\u{1F48E} One-offs</h3><p class="mwia-dim">Working out\u2026</p></section>`;
+    return `<section class="mwia-oneoffs mwia-pending"><h3>\u{1F48E} Worth making now</h3><p class="mwia-dim">Working out\u2026</p></section>`;
   }
   function sectionHtml(r2) {
-    let html = `<section class="mwia-oneoffs" data-ms="${r2.ms ?? ""}"><h3>\u{1F48E} One-offs</h3>`;
+    let html = `<section class="mwia-oneoffs" data-ms="${r2.ms ?? ""}"><h3>\u{1F48E} Worth making now</h3>`;
     if (r2.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r2.error)}</p></section>`;
     const shown2 = r2.jobs.slice(0, ONE_OFF.shown);
     if (!shown2.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins9(r2.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins9(r2.time.perHour)}/h) right now.</p>`;
@@ -17864,6 +18034,201 @@ i.mwia-history-bid { background: #7ee2b0; }
     const o2 = r2.outOfReach;
     if (o2) html += `<p class="mwia-dim" title="${esc(detailLines(o2, r2).join(" ").replace(/<[^>]+>/g, ""))}">\u{1F4B0} With ${coins9(o2.needs)}: ${nameOf2(o2)} \xD7${o2.count} +${coins9(o2.total)}</p>`;
     return html + `</section>`;
+  }
+  var LOG_KEY = "mwia-oneoff-log";
+  var L = { log: null, deps: null };
+  var charId2 = () => String(state.character?.character?.id ?? "unknown");
+  function log2() {
+    if (L.log) return L.log;
+    try {
+      L.log = validLog(JSON.parse(localStorage.getItem(LOG_KEY) || "null"));
+    } catch {
+      L.log = null;
+    }
+    return L.log || (L.log = emptyLog());
+  }
+  function saveLog(shared = true) {
+    try {
+      localStorage.setItem(LOG_KEY, JSON.stringify(log2()));
+    } catch {
+    }
+    if (shared) prefsChanged();
+  }
+  function startOneOffLog(deps) {
+    L.deps = deps;
+    onStateChange((type, data) => {
+      if (type !== "init_character_data" && type !== "market_listings_updated") return;
+      try {
+        const listings = data.myMarketListings ?? data.marketListings ?? data.endMarketListings ?? [];
+        if (noteSells(log2(), charId2(), listings)) {
+          saveLog();
+          L.deps?.rerender();
+        }
+      } catch (error) {
+        console.warn("[MWI Advisor] one-off log", error);
+      }
+    });
+    if (state.character && noteSells(log2(), charId2(), state.character.myMarketListings || [])) saveLog();
+    onPrefsApplied((what) => {
+      if (!what.has("oneOffLog")) return;
+      L.log = null;
+      L.deps?.rerender();
+    });
+  }
+  function partsOf(costs, quote) {
+    const demand = /* @__PURE__ */ new Map();
+    for (const input of quote.make.inputs || []) demand.set(input.itemHrid, (demand.get(input.itemHrid) || 0) + input.count * 100);
+    const parts = /* @__PURE__ */ new Map();
+    const add2 = (hrid, n8, price) => {
+      if (!hrid || hrid === COIN16 || !(n8 > 0)) return;
+      const had = parts.get(hrid) || [hrid, 0, price ?? null];
+      had[1] += n8;
+      parts.set(hrid, had);
+    };
+    for (const [hrid, n8] of planTree(costs, demand).buy) add2(hrid, n8 / 100, costs(hrid).ask);
+    const e2 = quote.enhance;
+    if (e2) {
+      for (const m2 of e2.materials || []) add2(m2.itemHrid, m2.count * e2.attempts, m2.price);
+      if (e2.protect) add2(e2.protect.itemHrid, e2.protections, e2.protect.price);
+    }
+    return [...parts.values()];
+  }
+  function startFollowing(quote, costs, { count: count4, from, since = null }) {
+    const L0 = log2();
+    const had = findJob(L0, charId2(), quote.itemHrid, quote.level);
+    if (had) {
+      had.count = Math.max(1, Number(count4) || had.count);
+      saveLog();
+      return had;
+    }
+    const job = addJob(L0, newJob(quote, { char: charId2(), count: count4, parts: partsOf(costs, quote), timeValue: timeValue().perHour, from, since }));
+    saveLog();
+    return job;
+  }
+  function followSuggestion(itemHrid, level, count4) {
+    const job = O.result?.jobs?.find((j2) => j2.itemHrid === itemHrid && j2.level === (Number(level) || 0));
+    if (!job || !O.costs) return null;
+    return startFollowing(job, O.costs, { count: count4, from: "oneoffs" });
+  }
+  function followTarget(settings2, itemHrid, level = 0) {
+    const t5 = makeTarget(itemHrid, level);
+    const { who, data, market } = makeContext();
+    const time2 = timeValue();
+    const costs = costsFor(settings2, time2, who, data, market);
+    const quote = oneOffQuote({ itemHrid, level, costs, enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]), market: marketOf(settings2.skillingSellAt), sellAt: settings2.skillingSellAt === "bid" ? "bid" : "ask", timeValue: time2.perHour });
+    if (!quote) return null;
+    return startFollowing(quote, costs, { count: Number(t5?.target) || 1, from: "make", since: t5?.added ?? Date.now() - 24 * 36e5 });
+  }
+  function followTag(t5) {
+    if (t5.kind !== "item" || !getClientData() || !hasRecipe(getClientData(), t5.hrid)) return "";
+    if (findJob(log2(), charId2(), t5.hrid, t5.level || 0)) return ` <span class="mwia-dim" title="Followed in the \u{1F48E} One-offs tab: what it really sells for against what was expected">\xB7 \u{1F4D2} followed</span>`;
+    return ` <button class="mwia-link" data-action="oneoff-follow" data-hrid="${esc(t5.hrid)}" data-level="${t5.level || 0}" title="Follow it in the \u{1F48E} One-offs tab: what it really sells for and costs against what it would give now">\u{1F4D2} follow up</button>`;
+  }
+  function settle(jobs2, bought) {
+    let changed3 = false;
+    for (const job of jobs2) {
+      if (job.done) {
+        if (!job.final) {
+          freeze(job, bought.get(job.id));
+          changed3 = true;
+        }
+        continue;
+      }
+      const t5 = makeTarget(job.item, job.level, job.char);
+      const n8 = Math.max(1, Number(t5?.target) || 0);
+      if (t5 && n8 !== job.count) {
+        job.count = n8;
+        changed3 = true;
+      }
+    }
+    return changed3;
+  }
+  function followAct(target) {
+    const L0 = log2();
+    const job = L0.jobs.find((j2) => j2.id === target.dataset.id);
+    if (!job) return;
+    if (target.dataset.action === "oneoff-done") finish2(job, boughtFor(L0.jobs.filter((j2) => j2.char === job.char), jobPurchases()).get(job.id));
+    else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j2) => j2 !== job);
+    saveLog();
+  }
+  var signed4 = (n8) => (n8 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n8));
+  var ago2 = (ms2) => {
+    const h4 = (Date.now() - ms2) / 36e5;
+    return h4 < 1 ? `${Math.max(1, Math.round(h4 * 60))} min` : h4 < 48 ? `${Math.round(h4)} h` : `${Math.round(h4 / 24)} days`;
+  };
+  var dateOf = (ms2) => new Date(ms2).toLocaleDateString([], { day: "numeric", month: "short" });
+  var jobName2 = (job) => `${esc(itemName(job.item))}${job.level ? ` <span class="mwia-enh">+${job.level}</span>` : ""}`;
+  var heldOf = (hrid, level) => [...state.items.values()].filter((i) => i.itemHrid === hrid && (i.enhancementLevel || 0) === level && i.itemLocationHrid === "/item_locations/inventory").reduce((s4, i) => s4 + (i.count || 0), 0);
+  var listedOf = (job) => (state.character?.myMarketListings || []).filter((l2) => l2.isSell && l2.itemHrid === job.item && (Number(l2.enhancementLevel) || 0) === job.level && (placedAt(l2) ?? Infinity) >= job.at - 3e5 && (Number(l2.orderQuantity) || 0) > (Number(l2.filledQuantity) || 0));
+  function stage(job, r2) {
+    if (job.done) return `${job.end === "sold" ? "\u2713 sold" : "\u2713 done"}${r2.sold ? ` ${r2.sold} for ${coins9(r2.soldNet)}` : ", nothing sold"} \xB7 ${dateOf(job.done)}`;
+    const listed2 = listedOf(job);
+    const left = listed2.reduce((s4, l2) => s4 + (Number(l2.orderQuantity) || 0) - (Number(l2.filledQuantity) || 0), 0);
+    const sold = r2.sold ? ` \xB7 ${r2.sold} sold` : "";
+    if (left) return `\u{1F4CB} ${left} listed at ${coins9(Number(listed2[0].price) || 0)}${sold}`;
+    const held2 = heldOf(job.item, job.level);
+    if (held2 && r2.sold < job.count) return `\u{1F4B0} ready \u2013 you have ${held2}: list it${sold}`;
+    return `\u{1F528} in the making \xB7 ${ago2(job.at)}${sold}`;
+  }
+  function followLines(job, r2, bought) {
+    const u = job.unit;
+    const lines = [];
+    const said = job.suggested && job.suggested !== job.count ? ` \u{1F48E} said \xD7${job.suggested}; the plan makes ${job.count}.` : "";
+    lines.push(`Expected ${dateOf(job.at)}: ${coins9(u.cash)} a unit in, ${dur2(u.hours)} of making${job.level ? " and enhancing" : ""}, sells for ${coins9(u.price)} \u2192 <b>${signed4(u.net - u.cash)}</b> a unit after tax${u.tv > 0 ? ` (${signed4(u.net - u.cash - u.hours * u.tv)} over your skilling then)` : ""}.${said}`);
+    if (r2.kinds) {
+      const list = (bought || []).map((b) => `${qty2(b.qty)} ${esc(itemName(b.hrid))}`).join(", ");
+      lines.push(`\u{1F6D2} Bought for it since: ${list || `${r2.kinds} kind${r2.kinds === 1 ? "" : "s"} of part`} \u2013 ${coins9(r2.paid)} (expected ${coins9(r2.plannedBought)}). The rest \u2013 what you had, teas${job.level ? ", enhancing" : ""} \u2013 at the expected prices.`);
+    } else lines.push(`\u{1F6D2} None of its parts bought by order since: they count at the expected prices.`);
+    if (r2.sold) lines.push(`\u{1F4B0} Sold ${r2.sold} for ${coins9(r2.soldNet)} after tax (expected ${coins9(u.net * r2.sold)}).`);
+    if (r2.sold) {
+      const why = [Math.abs(r2.diff.sale) >= 1 && `sale ${signed4(r2.diff.sale)}`, Math.abs(r2.diff.parts) >= 1 && `parts ${signed4(r2.diff.parts)}`].filter(Boolean).join(", ");
+      lines.push(`= <b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b> on ${r2.sold} sold, expected ${signed4(r2.planned)}${why ? ` (${why})` : ""}.`);
+    }
+    return lines;
+  }
+  var qty2 = (n8) => Math.abs(n8 - Math.round(n8)) < 1e-6 ? Math.round(n8).toLocaleString("en-US") : n8.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  function followRow(job, r2, bought) {
+    const key3 = `follow|${job.id}`;
+    const num2 = r2.sold ? `<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">\u2248 ${signed4((job.unit.net - job.unit.cash) * job.count)}</span>`;
+    const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${stage(job, r2)}</summary>${followLines(job, r2, bought).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
+    const buttons2 = job.done ? `<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>` : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it \u2013 what has sold counts (e.g. you kept the rest)">\u2713</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>`;
+    return listRow(`${jobName2(job)} \xD7${job.count}`, num2, more, buttons2);
+  }
+  function followed() {
+    const L0 = log2();
+    const jobs2 = L0.jobs.filter((j2) => j2.char === charId2());
+    const bought = boughtFor(jobs2, jobPurchases());
+    if (settle(jobs2, bought)) saveLog();
+    const results = new Map(jobs2.map((j2) => [j2.id, outcome(j2, bought.get(j2.id))]));
+    return { jobs: jobs2, results, bought };
+  }
+  function followStatus() {
+    if (!state.character) return { running: 0, ready: [] };
+    const { jobs: jobs2, results } = followed();
+    const running2 = jobs2.filter((j2) => !j2.done);
+    const ready3 = running2.filter((j2) => results.get(j2.id).sold < j2.count && heldOf(j2.item, j2.level) > 0 && !listedOf(j2).length).map((j2) => `${itemName(j2.item)}${j2.level ? ` +${j2.level}` : ""}`);
+    return { running: running2.length, ready: ready3 };
+  }
+  function followHtml(jobs2, results, bought, done2) {
+    const list = jobs2.filter((j2) => !!j2.done === done2).sort((a, b) => done2 ? b.done - a.done : b.at - a.at);
+    if (!list.length) return "";
+    let head4 = "";
+    if (done2) {
+      const t5 = totals2(list, results);
+      if (t5.jobs) {
+        const share2 = t5.planned > 0 ? ` \u2013 ${Math.round(100 * t5.profit / t5.planned)} % of it` : "";
+        head4 = `<p class="mwia-oneoff-sum">${t5.jobs} sold: <b class="${t5.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(t5.profit)}</b> real against ${signed4(t5.planned)} expected${share2}.</p>`;
+      }
+    }
+    return `<section class="mwia-oneoff-log${done2 ? " mwia-oneoff-done" : ""}"><h3>\u{1F4D2} ${done2 ? "How they went" : "On the go"}</h3>${head4}<div class="mwia-rows">${list.map((j2) => followRow(j2, results.get(j2.id), bought.get(j2.id))).join("")}</div></section>`;
+  }
+  function renderOneOffs(settings2) {
+    const { jobs: jobs2, results, bought } = followed();
+    let html = followHtml(jobs2, results, bought, false);
+    html += oneOffsHtml(settings2);
+    html += followHtml(jobs2, results, bought, true);
+    if (!jobs2.length) html += `<p class="mwia-dim">\u{1F528} on one puts it in the Make tab and follows it here (\u{1F4D2}): what it really sold for and cost against what was expected \u2013 make 1 where it says 8 and that is what is followed. An item planned in \u{1F528} Make can be followed too (\u{1F4D2} follow up).</p>`;
+    return `<div class="mwia-oneoffs-tab">${html}</div>`;
   }
 
   // src/enhance-loop.js
@@ -17922,7 +18287,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var ICON_POSITION_KEY2 = "mwia-loop-icon-pos";
   var INVENTORY8 = "/item_locations/inventory";
   var NOT_QUEUED_AFTER_MS2 = 4e3;
-  var L = {
+  var L2 = {
     win: null,
     root: null,
     icon: null,
@@ -17941,26 +18306,26 @@ i.mwia-history-bid { background: #7ee2b0; }
   var storeKey4 = () => STORE_PREFIX4 + (characterId6() ?? "unknown");
   function save8() {
     try {
-      if (L.loop) localStorage.setItem(storeKey4(), JSON.stringify(L.loop));
+      if (L2.loop) localStorage.setItem(storeKey4(), JSON.stringify(L2.loop));
       else localStorage.removeItem(storeKey4());
     } catch {
     }
   }
   function restore2() {
     try {
-      L.loop = JSON.parse(localStorage.getItem(storeKey4()) || "null");
+      L2.loop = JSON.parse(localStorage.getItem(storeKey4()) || "null");
     } catch {
-      L.loop = null;
+      L2.loop = null;
     }
   }
   var heldAt3 = (hrid, level = 0) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY8 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
   var ownedHash = (hrid, level = 0) => hrid && characterId6() !== null && heldAt3(hrid, level) > 0 ? inventoryItemHash(characterId6(), hrid, level) : null;
   function status() {
-    const loop = L.loop;
+    const loop = L2.loop;
     return loopStatus(loop, { inQueue: enhancingInQueue(state.character?.characterActions, loop.itemHrid), heldZero: heldAt3(loop.itemHrid, 0), heldTarget: heldAt3(loop.itemHrid, loop.target) });
   }
   function setMinimized(minimized) {
-    L.minimized = minimized;
+    L2.minimized = minimized;
     try {
       localStorage.setItem(MINIMIZED_KEY, minimized ? "1" : "");
     } catch {
@@ -17968,49 +18333,49 @@ i.mwia-history-bid { background: #7ee2b0; }
     render4();
   }
   function setNotice3(kind, text, diag = "") {
-    L.notice = text ? { kind, text, diag } : null;
+    L2.notice = text ? { kind, text, diag } : null;
     render4();
   }
   function startLoop(options) {
     const total = heldAt3(options.itemHrid, 0);
-    clearTimeout(L.timer);
-    L.loop = newLoop({ ...options, total, heldTarget: heldAt3(options.itemHrid, options.target) });
-    L.notice = null;
-    L.collapsed = false;
+    clearTimeout(L2.timer);
+    L2.loop = newLoop({ ...options, total, heldTarget: heldAt3(options.itemHrid, options.target) });
+    L2.notice = null;
+    L2.collapsed = false;
     setMinimized(false);
     save8();
     render4();
     if (total > 0) openNext();
   }
   async function openNext() {
-    const loop = L.loop;
+    const loop = L2.loop;
     if (!loop) return;
     const hash4 = ownedHash(loop.itemHrid, 0);
     const protect = loop.protect ? { hash: ownedHash(loop.protect.itemHrid, 0), from: loop.protect.from } : null;
     const opened2 = await openEnhancing(hash4, loop.target, protect);
-    if (opened2 === "item") L.notice = null;
-    else if (opened2 === "partial") L.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.protect.itemHrid)} in as protection from +${loop.protect.from} \u2013 do that in the game.`, diag: navDiagnostics() };
-    else L.notice = { kind: "warn", text: `Could not open ${itemName(loop.itemHrid)} in Enhancing${hash4 ? "" : " \u2013 no +0 in the inventory"}. Open it yourself with the target +${loop.target}.`, diag: navDiagnostics() };
+    if (opened2 === "item") L2.notice = null;
+    else if (opened2 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.protect.itemHrid)} in as protection from +${loop.protect.from} \u2013 do that in the game.`, diag: navDiagnostics() };
+    else L2.notice = { kind: "warn", text: `Could not open ${itemName(loop.itemHrid)} in Enhancing${hash4 ? "" : " \u2013 no +0 in the inventory"}. Open it yourself with the target +${loop.target}.`, diag: navDiagnostics() };
     render4();
     scheduleMark();
   }
   async function openDecompose() {
-    const loop = L.loop;
+    const loop = L2.loop;
     if (!loop) return;
     const count4 = heldAt3(loop.itemHrid, loop.target);
     const catalyst = loop.catalyst ? { hash: ownedHash(loop.catalyst, 0) } : null;
     const opened2 = await openAlchemy(ownedHash(loop.itemHrid, loop.target), "Decompose", count4, catalyst);
-    if (opened2 === "item") L.notice = null;
-    else if (opened2 === "partial") L.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
-    else L.notice = { kind: "warn", text: `Could not open Decompose. Pick ${itemName(loop.itemHrid)} +${loop.target} there yourself and enter ${count4}.`, diag: navDiagnostics() };
+    if (opened2 === "item") L2.notice = null;
+    else if (opened2 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
+    else L2.notice = { kind: "warn", text: `Could not open Decompose. Pick ${itemName(loop.itemHrid)} +${loop.target} there yourself and enter ${count4}.`, diag: navDiagnostics() };
     render4();
     scheduleMark();
   }
   function endLoop() {
-    clearTimeout(L.timer);
+    clearTimeout(L2.timer);
     unmark3();
-    L.loop = null;
-    L.notice = null;
+    L2.loop = null;
+    L2.notice = null;
     save8();
     render4();
   }
@@ -18019,9 +18384,9 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function markWindow2() {
     unmark3();
-    if (!L.loop) return;
+    if (!L2.loop) return;
     const st = status();
-    const loop = L.loop;
+    const loop = L2.loop;
     const wanted = st.phase === "queue" ? "enhancing" : st.phase === "decompose" ? "alchemy" : null;
     if (!wanted) return;
     for (const p2 of levelingPanels()) {
@@ -18029,8 +18394,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (p2.kind !== wanted || !p2.buttons || item?.itemHrid !== loop.itemHrid) continue;
       if (wanted === "alchemy" && (p2.tab !== "Decompose" || item.level !== loop.target)) continue;
       p2.buttons.classList.add("mwia-loop-target", "mwia-train-target");
-      if (!L.hooked.has(p2.buttons)) {
-        L.hooked.add(p2.buttons);
+      if (!L2.hooked.has(p2.buttons)) {
+        L2.hooked.add(p2.buttons);
         p2.buttons.addEventListener("click", onGameButton, true);
       }
     }
@@ -18045,11 +18410,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     });
   }
   function onGameButton(event) {
-    if (!L.loop || !event.target.closest?.("button") || !event.currentTarget.classList.contains("mwia-loop-target")) return;
-    const before = `${L.loop.queued}|${!!L.loop.decompose}`;
-    clearTimeout(L.timer);
-    L.timer = setTimeout(() => {
-      if (L.loop && `${L.loop.queued}|${!!L.loop.decompose}` === before) {
+    if (!L2.loop || !event.target.closest?.("button") || !event.currentTarget.classList.contains("mwia-loop-target")) return;
+    const before = `${L2.loop.queued}|${!!L2.loop.decompose}`;
+    clearTimeout(L2.timer);
+    L2.timer = setTimeout(() => {
+      if (L2.loop && `${L2.loop.queued}|${!!L2.loop.decompose}` === before) {
         setNotice3("warn", "Nothing reached the queue yet. If your action queue is full, wait until a job is done and click \u201CAdd to queue\u201D again (or \u25B6 Next).");
       }
     }, NOT_QUEUED_AFTER_MS2);
@@ -18060,10 +18425,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       render4();
       return;
     }
-    if (!L.loop) return;
-    if (type === "actions_updated" && loopActions(L.loop, data?.endCharacterActions)) {
-      clearTimeout(L.timer);
-      if (L.notice?.kind === "warn") L.notice = null;
+    if (!L2.loop) return;
+    if (type === "actions_updated" && loopActions(L2.loop, data?.endCharacterActions)) {
+      clearTimeout(L2.timer);
+      if (L2.notice?.kind === "warn") L2.notice = null;
       save8();
     }
     if (type === "actions_updated" || type === "items_updated") {
@@ -18072,16 +18437,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   function render4() {
-    if (!L.root) return;
-    const loop = L.loop;
-    L.root.classList.toggle("mwia-hidden", !loop || L.minimized);
-    L.icon?.classList.toggle("mwia-hidden", !loop || !L.minimized);
+    if (!L2.root) return;
+    const loop = L2.loop;
+    L2.root.classList.toggle("mwia-hidden", !loop || L2.minimized);
+    L2.icon?.classList.toggle("mwia-hidden", !loop || !L2.minimized);
     if (!loop) return;
     const st = status();
-    if (L.icon) {
-      L.icon.querySelector(".mwia-loop-count").textContent = st.phase === "decompose" || st.phase === "done" ? `+${loop.target}` : `${n6(st.queued)}/${n6(st.total)}`;
-      L.icon.classList.toggle("mwia-has-alert", st.phase === "decompose");
-      L.icon.title = `\u{1F501} ${itemName(loop.itemHrid)} \u2192 +${loop.target}: ${st.phase === "decompose" ? `${n6(st.heldTarget)} ready to decompose` : `${n6(st.queued)}/${n6(st.total)} queued`} \u2013 tap to open`;
+    if (L2.icon) {
+      L2.icon.querySelector(".mwia-loop-count").textContent = st.phase === "decompose" || st.phase === "done" ? `+${loop.target}` : `${n6(st.queued)}/${n6(st.total)}`;
+      L2.icon.classList.toggle("mwia-has-alert", st.phase === "decompose");
+      L2.icon.title = `\u{1F501} ${itemName(loop.itemHrid)} \u2192 +${loop.target}: ${st.phase === "decompose" ? `${n6(st.heldTarget)} ready to decompose` : `${n6(st.queued)}/${n6(st.total)} queued`} \u2013 tap to open`;
     }
     const item = esc(itemName(loop.itemHrid));
     const plus2 = `+${loop.target}`;
@@ -18095,13 +18460,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       done: `\u{1F9EA} Decompose of ${n6(loop.decompose?.count ?? st.heldTarget)} \xD7 ${plus2} queued`
     }[st.phase];
     let html = `<div class="mwia-train-head">
-        <button class="mwia-link" data-loop="toggle" title="Show or hide the details">${L.collapsed ? "\u25B8" : "\u25BE"}</button>
+        <button class="mwia-link" data-loop="toggle" title="Show or hide the details">${L2.collapsed ? "\u25B8" : "\u25BE"}</button>
         <b>\u{1F501} ${item} \u2192 ${plus2} \u{1F9EA}</b>
         <button class="mwia-link" data-loop="minimize" title="Shrink to a \u{1F9EA} icon (tap it to open again)">\u2796</button>
         <button class="mwia-link" data-loop="end" title="End the loop">\u2715</button>
       </div>
       <div class="mwia-train-now">${headline2}</div>`;
-    if (L.notice) html += `<div class="mwia-notice mwia-notice-${L.notice.kind}">${esc(L.notice.text)}${L.notice.diag ? `<div class="mwia-notice-diag">${esc(L.notice.diag)}</div>` : ""}</div>`;
+    if (L2.notice) html += `<div class="mwia-notice mwia-notice-${L2.notice.kind}">${esc(L2.notice.text)}${L2.notice.diag ? `<div class="mwia-notice-diag">${esc(L2.notice.diag)}</div>` : ""}</div>`;
     const buttons2 = [];
     if (st.phase === "queue") buttons2.push(button3("next", `\u25B6 Next ${item}`, `Opens Enhancing with a +0 ${itemName(loop.itemHrid)} and the target ${plus2}`));
     if (st.phase === "decompose") buttons2.push(button3("decompose", `\u{1F9EA} Decompose ${n6(st.heldTarget)} \xD7 ${plus2}`, `Opens Decompose with the ${n6(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus2} you have`));
@@ -18110,7 +18475,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (loop.perItem?.length) buttons2.push(button3("cart", `\u{1F6D2} ${n6(loop.total)} more`, `Adds what ${n6(loop.total)} more take to the \u{1F6D2} cart, less what you have`));
     }
     if (buttons2.length) html += `<div class="mwia-train-buttons">${buttons2.join("")}</div>`;
-    if (!L.collapsed) {
+    if (!L2.collapsed) {
       const help = {
         queue: `Click the game's <b>Add to queue</b> (or <b>Start</b>) \u2013 again for each ${item} while the window stays open. The game stops each one at ${plus2}.`,
         short: `Buy more, or decompose what reached ${plus2} once you have some.`,
@@ -18122,61 +18487,61 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (help) html += `<p class="mwia-dim">${help}</p>`;
       html += `<p class="mwia-dim">In the inventory: ${n6(st.heldZero)} at +0 \xB7 ${n6(st.heldTarget)} at ${plus2}${st.ended ? ` \xB7 ${n6(st.ended)} jobs done` : ""}.</p>`;
     }
-    L.root.innerHTML = html;
+    L2.root.innerHTML = html;
   }
   async function onClick12(event) {
     const button3 = event.target.closest("[data-loop]");
-    if (!button3 || !L.loop) return;
+    if (!button3 || !L2.loop) return;
     const action = button3.dataset.loop;
     if (action === "toggle") {
-      L.collapsed = !L.collapsed;
+      L2.collapsed = !L2.collapsed;
       render4();
     } else if (action === "minimize") setMinimized(true);
     else if (action === "end") endLoop();
     else if (action === "next") openNext();
     else if (action === "decompose") openDecompose();
     else if (action === "again") {
-      const { itemHrid, target, protect, catalyst, perItem } = L.loop;
+      const { itemHrid, target, protect, catalyst, perItem } = L2.loop;
       startLoop({ itemHrid, target, protect, catalyst, perItem });
     } else if (action === "cart") {
-      const items = loopCart(L.loop, L.loop.total, (hrid) => heldAt3(hrid, 0)).map((i) => ({ ...i, enhancementLevel: 0 }));
+      const items = loopCart(L2.loop, L2.loop.total, (hrid) => heldAt3(hrid, 0)).map((i) => ({ ...i, enhancementLevel: 0 }));
       if (!items.length) return setNotice3("ok", "You already have what the next round takes.");
       try {
-        const outcome = await addToCart(L.win, items);
+        const outcome2 = await addToCart(L2.win, items);
         const parts = [];
-        if (outcome.added.length) parts.push(`${outcome.added.length} added`);
-        if (outcome.updated.length) parts.push(`${outcome.updated.length} topped up`);
-        if (outcome.present.length) parts.push(`${outcome.present.length} already there`);
-        if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
-        setNotice3(outcome.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
+        if (outcome2.added.length) parts.push(`${outcome2.added.length} added`);
+        if (outcome2.updated.length) parts.push(`${outcome2.updated.length} topped up`);
+        if (outcome2.present.length) parts.push(`${outcome2.present.length} already there`);
+        if (outcome2.failed.length) parts.push(`${outcome2.failed.length} failed`);
+        setNotice3(outcome2.failed.length ? "warn" : "ok", "Shopping cart: " + parts.join(", ") + ".");
       } catch (error) {
         setNotice3("bad", error.message);
       }
     }
   }
   function mountEnhanceLoop(win2) {
-    L.win = win2;
-    L.root = document.createElement("div");
-    L.root.className = "mwia-train mwia-loop mwia-hidden";
-    L.root.addEventListener("click", onClick12);
-    enableTapTips(L.root);
-    document.body.appendChild(L.root);
-    L.icon = document.createElement("button");
-    L.icon.className = "mwia-launcher mwia-loop-icon mwia-hidden";
-    L.icon.setAttribute("aria-label", "Enhance loop");
-    L.icon.innerHTML = `\u{1F9EA}<span class="mwia-loop-count"></span>`;
-    L.icon.addEventListener("click", () => setMinimized(false));
-    document.body.appendChild(L.icon);
-    makeDraggable(L.icon, ICON_POSITION_KEY2);
+    L2.win = win2;
+    L2.root = document.createElement("div");
+    L2.root.className = "mwia-train mwia-loop mwia-hidden";
+    L2.root.addEventListener("click", onClick12);
+    enableTapTips(L2.root);
+    document.body.appendChild(L2.root);
+    L2.icon = document.createElement("button");
+    L2.icon.className = "mwia-launcher mwia-loop-icon mwia-hidden";
+    L2.icon.setAttribute("aria-label", "Enhance loop");
+    L2.icon.innerHTML = `\u{1F9EA}<span class="mwia-loop-count"></span>`;
+    L2.icon.addEventListener("click", () => setMinimized(false));
+    document.body.appendChild(L2.icon);
+    makeDraggable(L2.icon, ICON_POSITION_KEY2);
     try {
-      L.minimized = !!localStorage.getItem(MINIMIZED_KEY);
+      L2.minimized = !!localStorage.getItem(MINIMIZED_KEY);
     } catch {
-      L.minimized = false;
+      L2.minimized = false;
     }
     restore2();
     render4();
     onStateChange(onGameMessage3);
-    new MutationObserver(() => L.loop && scheduleMark()).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => L2.loop && scheduleMark()).observe(document.body, { childList: true, subtree: true });
   }
 
   // src/alchemy-run.js
@@ -18517,7 +18882,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     else if (action === "cart") {
       const item = { hrid: button3.dataset.item, quantity: Number(button3.dataset.count) || 0, enhancementLevel: 0 };
       if (!(item.quantity > 0)) return;
-      addToCart(R.win, [item]).then((outcome) => setNotice4(outcome.failed.length ? "warn" : "ok", outcome.failed.length ? "Couldn't add it to the \u{1F6D2} cart." : `Cart: ${n7(item.quantity)} ${itemName(item.hrid)}.`)).catch((error) => setNotice4("bad", error.message));
+      addToCart(R.win, [item]).then((outcome2) => setNotice4(outcome2.failed.length ? "warn" : "ok", outcome2.failed.length ? "Couldn't add it to the \u{1F6D2} cart." : `Cart: ${n7(item.quantity)} ${itemName(item.hrid)}.`)).catch((error) => setNotice4("bad", error.message));
     } else if (action === "market") {
       if (!openMarketplace(R.win, button3.dataset.item, 0)) setNotice4("warn", "Could not open the marketplace \u2013 open it yourself.");
     }
@@ -18892,7 +19257,7 @@ ${triggerWindowReport()}`, false);
   };
   var HOUR2 = 36e5;
   var remaining = (listing) => Math.max(0, (Number(listing.orderQuantity) || 0) - (Number(listing.filledQuantity) || 0));
-  function placedAt(listing) {
+  function placedAt2(listing) {
     const raw = listing.createdTimestamp ?? listing.createdAt ?? listing.created;
     const time2 = typeof raw === "number" ? raw < 1e12 ? raw * 1e3 : raw : Date.parse(raw ?? "");
     return Number.isFinite(time2) ? time2 : null;
@@ -18903,7 +19268,7 @@ ${triggerWindowReport()}`, false);
       if (listing.id === void 0 || listing.id === null) continue;
       const filled = Number(listing.filledQuantity) || 0;
       const before = store6[listing.id];
-      if (!before) out[listing.id] = { filled, at: Math.min(now2, placedAt(listing) ?? now2) };
+      if (!before) out[listing.id] = { filled, at: Math.min(now2, placedAt2(listing) ?? now2) };
       else out[listing.id] = before.filled === filled ? before : { filled, at: now2 };
     }
     return out;
@@ -19602,14 +19967,14 @@ ${triggerWindowReport()}`, false);
     return `{${entries.slice(0, 30).map(([k, v]) => `${k}: ${shapeOf(v, depth + 1)}`).join(", ")}${entries.length > 30 ? ", \u2026" : ""}}`;
   }
   function messageLines(lines) {
-    const log2 = labyrinthMessages();
-    if (!log2.length) {
+    const log3 = labyrinthMessages();
+    if (!log3.length) {
       lines.push("messages: none mentioning the Labyrinth yet \u2013 open the Labyrinth (and a run, if you can) with the script on, then read again");
       return;
     }
-    lines.push(`messages: ${log2.length} kept (${[...new Set(log2.map((m2) => m2.type))].join(", ")})`);
+    lines.push(`messages: ${log3.length} kept (${[...new Set(log3.map((m2) => m2.type))].join(", ")})`);
     const latest = /* @__PURE__ */ new Map();
-    for (const m2 of log2) latest.set(m2.type, m2);
+    for (const m2 of log3) latest.set(m2.type, m2);
     for (const m2 of latest.values()) {
       const data = attempt3(() => JSON.parse(m2.raw));
       lines.push(`\u2014 ${m2.type} (${m2.size} chars, ${new Date(m2.at).toISOString().slice(0, 16)}Z)`);
@@ -19909,7 +20274,7 @@ ${triggerWindowReport()}`, false);
   // src/labyrinth-run-ui.js
   var cap5 = (s4) => s4 ? s4[0].toUpperCase() + s4.slice(1) : "";
   var pct6 = (x) => `${Math.round(100 * x)}%`;
-  var signed4 = (x) => `${x > 0 ? "+" : x < 0 ? "\u2212" : ""}${Math.abs(x).toFixed(2)}`;
+  var signed5 = (x) => `${x > 0 ? "+" : x < 0 ? "\u2212" : ""}${Math.abs(x).toFixed(2)}`;
   var short4 = (n8) => n8 >= 1e9 ? `${(n8 / 1e9).toFixed(1)}B` : n8 >= 1e6 ? `${(n8 / 1e6).toFixed(1)}M` : n8 >= 1e3 ? `${Math.round(n8 / 1e3)}k` : String(Math.round(n8));
   var when2 = (at2) => new Date(at2).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   var roomName2 = (r2) => r2.type === "combat" ? monsterName(`/monsters/${r2.what}`) : cap5(r2.what);
@@ -19949,7 +20314,7 @@ ${triggerWindowReport()}`, false);
       for (const c4 of list) {
         const further = c4.sure && c4.floors >= WORTH;
         const per = further && c4.kind === "shop" && c4.tokens ? ` <span class="mwia-dim" title="Floors more per 100 tokens">(${(100 * c4.floors / c4.tokens).toFixed(2)} / 100 tokens)</span>` : "";
-        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed4(c4.floors) + per : "\u2013"}</td><td>${further ? pct6(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
+        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed5(c4.floors) + per : "\u2013"}</td><td>${further ? pct6(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
       }
     }
     return { html, hidden };
@@ -20000,7 +20365,7 @@ ${triggerWindowReport()}`, false);
       the way down is in the bottom right corner; a floor has as many treasure rooms as its number. Assumed where not recorded: room levels 20 \xD7 floor \u2026 + 20, every room type as likely.
       Floors by hand are played as the advisor would \u2013 the cheapest way down, trying again or going around, a shroud where it saves the most \u2013 so they show what careful play gets, not what you did.
       Beacons, the shop's combat upgrades and rewards aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
-    const line = `floor ${result.target} in ${pct6(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed4(best.floors)}` : ""}`;
+    const line = `floor ${result.target} in ${pct6(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed5(best.floors)}` : ""}`;
     return labySection("runs", title, line, html);
   }
   function runsExportLines(result) {
@@ -20009,7 +20374,7 @@ ${triggerWindowReport()}`, false);
     const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours(result.now.minutes)}, floor ${result.target} reached in ${pct6(result.now.reach)}, ${pct6(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
     if (result.calibration?.tries) lines.push(`Skilling formula against ${result.calibration.tries} tries: expected ${result.calibration.expected} wins of ${result.calibration.open} open ones, won ${result.calibration.won}; fitted penalty ${(100 * result.calibration.best).toFixed(2)}% a level${result.calibration.applied ? " (used)" : ""}`);
     lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct6(f.share)}`).join(", ")}`);
-    for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed4(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short4(c4.xp)} XP` : ""}`);
+    for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed5(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short4(c4.xp)} XP` : ""}`);
     return lines;
   }
 
@@ -20430,7 +20795,7 @@ ${triggerWindowReport()}`, false);
   var DAY_CHOICES = [7, 14, 30, 60, 90];
   var LEVEL_DAY_CHOICES = [0, 3, 7, 14, 30];
   var coins11 = (n8) => (n8 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n8));
-  var signed5 = (n8) => (n8 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n8));
+  var signed6 = (n8) => (n8 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n8));
   var skillLabel5 = (hrid) => {
     const name = String(hrid || "").split("/").pop();
     return name.charAt(0).toUpperCase() + name.slice(1);
@@ -20441,7 +20806,7 @@ ${triggerWindowReport()}`, false);
     const third = Math.round((rounded - whole4) * 3);
     return third ? `${whole4}${third === 1 ? "\u2153" : "\u2154"}` : String(whole4);
   };
-  function ago2(ms2) {
+  function ago3(ms2) {
     if (!ms2) return "\u2014";
     const minutes = Math.round((Date.now() - ms2) / 6e4);
     if (minutes < 1) return "just now";
@@ -20483,7 +20848,7 @@ ${triggerWindowReport()}`, false);
     if (plan2) {
       const o2 = horizonOptions(settings2);
       const changed3 = plan2.options && (plan2.options.days !== o2.days || plan2.options.levelDays !== o2.levelDays);
-      lines.push(`Worked out ${ago2(plan2.at)} (${Math.round((plan2.ms || 0) / 100) / 10} s on the Pi, ${plan2.weighed ? `${plan2.weighed.toLocaleString("en-US")} plans weighed, ${plan2.tried} simulated` : `${plan2.tried} plans tried`}) from your character as it was ${ago2(plan2.snapshotAt)}${changed3 ? ` \u2013 <b>with other settings</b> (${plan2.options.days} days, levels worth ${plan2.options.levelDays} days): tap \u25B6 Plan now` : ""}.`);
+      lines.push(`Worked out ${ago3(plan2.at)} (${Math.round((plan2.ms || 0) / 100) / 10} s on the Pi, ${plan2.weighed ? `${plan2.weighed.toLocaleString("en-US")} plans weighed, ${plan2.tried} simulated` : `${plan2.tried} plans tried`}) from your character as it was ${ago3(plan2.snapshotAt)}${changed3 ? ` \u2013 <b>with other settings</b> (${plan2.options.days} days, levels worth ${plan2.options.levelDays} days): tap \u25B6 Plan now` : ""}.`);
     }
     if (st.waiting) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out\u2026</span>`);
     else if (st.status?.running) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out\u2026</span>`);
@@ -20516,7 +20881,7 @@ ${triggerWindowReport()}`, false);
     if (plan2.cautiousBest !== null && plan2.cautiousBest !== void 0) out.push(`<span class="mwia-warn">With cautious prices (buying at the week's upper quartile, selling at its lower) <i>${esc(plan2.plans[plan2.cautiousBest].name)}</i> does best \u2013 the choice is close.</span>`);
     if (best.noCommunity) {
       const lost = best.gain - best.noCommunity.gain;
-      out.push(`Without the community buffs it would be ${signed5(best.noCommunity.gain)} (${coins11(lost)} less, ${Math.round(lost / Math.max(1, Math.abs(best.gain)) * 100)}%).`);
+      out.push(`Without the community buffs it would be ${signed6(best.noCommunity.gain)} (${coins11(lost)} less, ${Math.round(lost / Math.max(1, Math.abs(best.gain)) * 100)}%).`);
     }
     if (plan2.noCommunityBest !== null && plan2.noCommunityBest !== void 0) out.push(`<span class="mwia-warn">Without the community buffs <i>${esc(plan2.plans[plan2.noCommunityBest].name)}</i> would do best \u2013 this plan leans on them.</span>`);
     return out.length ? `<ul>${out.map((line) => `<li>${line}</li>`).join("")}</ul>` : "";
@@ -20547,9 +20912,9 @@ ${triggerWindowReport()}`, false);
   function plansHtml(plan2) {
     return plan2.plans.map((p2, i) => {
       const tags = [i === plan2.best ? "\u{1F4C8} best" : "", i === plan2.baseline ? "earn the most" : "", i === plan2.only ? "what earns now" : ""].filter(Boolean).join(" \xB7 ");
-      const cautious = [p2.cautious ? `cautious ${signed5(p2.cautious.gain)}` : "", p2.noCommunity ? `no community buffs ${signed5(p2.noCommunity.gain)}` : ""].filter(Boolean).join(" \xB7 ");
+      const cautious = [p2.cautious ? `cautious ${signed6(p2.cautious.gain)}` : "", p2.noCommunity ? `no community buffs ${signed6(p2.noCommunity.gain)}` : ""].filter(Boolean).join(" \xB7 ");
       return `<details class="mwia-horizon-plan" ${i === plan2.best ? "open" : ""}><summary><b>${esc(p2.name)}</b>${tags ? ` <span class="mwia-dim">${tags}</span>` : ""}<br>
-          <span class="mwia-num">${signed5(p2.gain)}</span> in ${plan2.options.days} days \xB7 ${coins11(p2.endRate)}/day at the end \xB7 score ${coins11(p2.score)}${cautious ? ` \xB7 <span class="mwia-dim">${cautious}</span>` : ""}</summary>
+          <span class="mwia-num">${signed6(p2.gain)}</span> in ${plan2.options.days} days \xB7 ${coins11(p2.endRate)}/day at the end \xB7 score ${coins11(p2.score)}${cautious ? ` \xB7 <span class="mwia-dim">${cautious}</span>` : ""}</summary>
           ${stepsHtml(p2)}</details>`;
     }).join("");
   }
@@ -20578,7 +20943,7 @@ ${triggerWindowReport()}`, false);
     if (!plan2?.plans?.length) return html + `<p>No plan yet. ${st.makesPlans ? "Your character goes to the Pi with the next sync (every 15 minutes) and the plan comes 10 minutes later \u2013 or tap <b>\u25B6 Plan now</b>." : "Waiting for the Pi\u2026"}</p>`;
     markHorizonSeen();
     const best = plan2.plans[plan2.best];
-    html += `<div class="mwia-horizon-best"><p>\u{1F4C8} <b>${esc(best.name)}</b>: ${signed5(best.gain)} in ${plan2.options.days} days, then ${coins11(best.endRate)}/day.</p>${firstHtml(plan2, best)}${compareHtml(plan2)}</div>`;
+    html += `<div class="mwia-horizon-best"><p>\u{1F4C8} <b>${esc(best.name)}</b>: ${signed6(best.gain)} in ${plan2.options.days} days, then ${coins11(best.endRate)}/day.</p>${firstHtml(plan2, best)}${compareHtml(plan2)}</div>`;
     html += `<h3>Plans</h3>${plansHtml(plan2)}${aboutHtml(plan2)}`;
     return html;
   }
@@ -20763,7 +21128,7 @@ ${triggerWindowReport()}`, false);
     return text ? `<span class="mwia-cp-gain" title="What this change alone gives, as a share of the plan's rate (levels) without it">${text}</span> ` : "";
   };
   var row = (good, html, delta = null) => `<li class="${good ? "mwia-cp-green" : "mwia-cp-red"}">${ok(good)} ${gainTag(delta)}${html}</li>`;
-  function ago3(ms2) {
+  function ago4(ms2) {
     if (!ms2) return "\u2014";
     const minutes = Math.round((Date.now() - ms2) / 6e4);
     if (minutes < 1) return "just now";
@@ -20954,7 +21319,7 @@ ${triggerWindowReport()}`, false);
   function statusHtml4(st) {
     const lines = [];
     const r2 = st.result;
-    if (r2) lines.push(`Worked out ${ago3(r2.finishedAt || r2.at)} (${Math.round((r2.ms || 0) / 6e4)} min on the Pi, from your loadouts as they were ${ago3(r2.loadoutsAt)}).`);
+    if (r2) lines.push(`Worked out ${ago4(r2.finishedAt || r2.at)} (${Math.round((r2.ms || 0) / 6e4)} min on the Pi, from your loadouts as they were ${ago4(r2.loadoutsAt)}).`);
     if (st.stale) lines.push(`<span class="mwia-warn">Made with other settings \u2013 tap \u25B6 Work it out now (or wait for the night).</span>`);
     const p2 = st.status?.progress;
     if (st.status?.running) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out${p2 ? ` \u2013 ${esc(p2.stage)} ${p2.done}/${p2.total}` : ""}\u2026</span>`);
@@ -21140,7 +21505,7 @@ ${triggerWindowReport()}`, false);
     if (deaths === 0) return '<span class="mwia-ok" title="Never died in the simulation">\u2714 safe</span>';
     return `<span class="mwia-warn" title="Deaths per hour \u2013 each costs 150 s of waiting, already counted in XP/h and profit">\u2620 ${dec3(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
   }
-  var signed6 = (text, n8) => (n8 >= 0 ? "+" : "\u2212") + text(Math.abs(n8));
+  var signed7 = (text, n8) => (n8 >= 0 ? "+" : "\u2212") + text(Math.abs(n8));
   var focusText = (gold) => gold === 0 ? "XP only" : gold === 100 ? "Gold only" : `${100 - gold}% XP \xB7 ${gold}% gold`;
   var countingLevels = () => !!ui.settings.countLevels && Array.isArray(getClientData()?.levelExperienceTable);
   var xpLabel = () => countingLevels() ? "Levels/day" : "Combat XP/h";
@@ -21226,10 +21591,10 @@ ${triggerWindowReport()}`, false);
     await runTask(async () => {
       const profile = loadoutProfile(loadout);
       if (!profile) throw new Error("No character data yet.");
-      const label3 = (round) => `Loadout ${loadout.name || ""} for ${actionName(zone.zoneHrid) || zone.zoneHrid}, round ${round}`;
-      result = await analyzeLoadout(ui.pool, profile, zone, { ...ui.settings, ...runSettings(), ...ACCURACY.fast }, (done2, total, round) => {
-        progress(label3(round))(done2, total);
-        onProgress(done2, total, round);
+      const label3 = (round2) => `Loadout ${loadout.name || ""} for ${actionName(zone.zoneHrid) || zone.zoneHrid}, round ${round2}`;
+      result = await analyzeLoadout(ui.pool, profile, zone, { ...ui.settings, ...runSettings(), ...ACCURACY.fast }, (done2, total, round2) => {
+        progress(label3(round2))(done2, total);
+        onProgress(done2, total, round2);
       });
     });
     if (!result) throw new Error(ui.error || "Cancelled");
@@ -21412,9 +21777,9 @@ ${triggerWindowReport()}`, false);
   async function addPlanToCart(items) {
     if (!items.length) return;
     try {
-      const outcome = await addToCart(ui.win, items);
-      const n8 = outcome.added.length + outcome.updated.length;
-      ui.notice = { level: outcome.failed.length ? "warn" : "info", text: `${n8} added to the \u{1F6D2} cart${outcome.present.length ? `, ${outcome.present.length} already there` : ""}${outcome.failed.length ? `, ${outcome.failed.length} failed` : ""}.` };
+      const outcome2 = await addToCart(ui.win, items);
+      const n8 = outcome2.added.length + outcome2.updated.length;
+      ui.notice = { level: outcome2.failed.length ? "warn" : "info", text: `${n8} added to the \u{1F6D2} cart${outcome2.present.length ? `, ${outcome2.present.length} already there` : ""}${outcome2.failed.length ? `, ${outcome2.failed.length} failed` : ""}.` };
     } catch (error) {
       ui.notice = { level: "warn", text: error.message || String(error) };
     }
@@ -21485,7 +21850,7 @@ ${triggerWindowReport()}`, false);
     ui.cartItems = /* @__PURE__ */ new Map();
     let html = "";
     if (ui.error) html += `<div class="mwia-error">${esc(ui.error)}</div>`;
-    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan"].includes(ui.tab)) html += noticeHtml(ui.notice);
+    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan", "make", "oneoffs"].includes(ui.tab)) html += noticeHtml(ui.notice);
     if (ui.busy) html += progressHtml();
     if (ui.tab === "home") html += renderHome();
     else if (ui.tab === "overview") html += renderOverview();
@@ -21497,6 +21862,7 @@ ${triggerWindowReport()}`, false);
     else if (ui.tab === "cplan") html += renderCombatPlan(ui.settings, labyrinthSetups());
     else if (ui.tab === "progress") html += renderProgress();
     else if (ui.tab === "make") html += renderMake();
+    else if (ui.tab === "oneoffs") html += renderOneOffsTab();
     else if (ui.tab === "market") html += renderMarketTab();
     else if (ui.tab === "labyrinth") html += renderLabyrinthTab();
     else html += renderGuide();
@@ -21530,10 +21896,13 @@ ${triggerWindowReport()}`, false);
     st.market = alerts ? { text: `${alerts} behind \xB7 ${orders}`, kind: "bad", badge: "red" } : { text: orders ? `${orders} order${orders === 1 ? "" : "s"}` : "" };
     if (alerts) now2.push({ kind: "red", icon: "\u{1F534}", text: `${alerts} market order${alerts === 1 ? "" : "s"} behind a wall`, tab: "market" });
     const oneOff = state.character ? quiet(() => oneOffHighlight(ui.settings, () => ui.tab === "home" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6())) : null;
+    const follow2 = quiet(() => followStatus()) || { running: 0, ready: [] };
+    st.oneoffs = { text: [oneOff ? `+${shortCoins(oneOff.total)}` : "", follow2.running ? `\u{1F4D2} ${follow2.running}` : ""].filter(Boolean).join(" \xB7 "), why: [oneOff ? `Best now: ${oneOffText(oneOff)}` : "Nothing made one at a time beats your skilling now", follow2.running ? `${follow2.running} you follow on the go` : ""].filter(Boolean).join(" \xB7 ") };
+    if (follow2.ready.length) now2.push({ kind: "red", icon: "\u{1F4B0}", text: `Ready to sell: ${follow2.ready.join(", ")}`, tab: "oneoffs" });
     if (oneOff) {
-      const fresh = isNew("skilling", oneOff.since);
-      st.skilling = { ...st.skilling, badge: fresh ? "new" : st.skilling.badge, why: `${st.skilling.why || ""} \xB7 \u{1F48E} One-off: ${oneOffText(oneOff)}` };
-      now2.push({ kind: fresh ? "new" : "ok", icon: "\u{1F48E}", text: `One-off: ${oneOffText(oneOff)}`, tab: "skilling" });
+      const fresh = isNew("oneoffs", oneOff.since);
+      if (fresh) st.oneoffs.badge = "new";
+      now2.push({ kind: fresh ? "new" : "ok", icon: "\u{1F48E}", text: `One-off: ${oneOffText(oneOff)}`, tab: "oneoffs" });
     }
     const hz = quiet(() => horizonState()) || {};
     const best = hz.plan ? typeof hz.plan.best === "number" ? hz.plan.plans?.[hz.plan.best] : hz.plan.best : null;
@@ -21550,14 +21919,14 @@ ${triggerWindowReport()}`, false);
     const lab = quiet(() => combatState()) || {};
     const ls = lab.status || {};
     const labAt = lab.result?.finishedAt || lab.result?.at;
-    st.labyrinth = ls.running ? { text: `\u23F3 ${ls.progress ? Math.round(100 * ls.progress.done / Math.max(1, ls.progress.total)) : 0} %`, badge: "run" } : { text: ls.startsAt ? `\u23F3 ${hhmm(ls.startsAt)}` : labAt ? `\u{1F967} ${ago3(labAt)}` : "", badge: ls.startsAt || ls.queued ? "wait" : labAt && isNew("labyrinth", labAt) ? "new" : "" };
+    st.labyrinth = ls.running ? { text: `\u23F3 ${ls.progress ? Math.round(100 * ls.progress.done / Math.max(1, ls.progress.total)) : 0} %`, badge: "run" } : { text: ls.startsAt ? `\u23F3 ${hhmm(ls.startsAt)}` : labAt ? `\u{1F967} ${ago4(labAt)}` : "", badge: ls.startsAt || ls.queued ? "wait" : labAt && isNew("labyrinth", labAt) ? "new" : "" };
     if (ls.running) pi.push(`\u{1F300} ${st.labyrinth.text.replace("\u23F3 ", "")}`);
     else if (ls.startsAt) pi.push(`\u{1F300} at ${hhmm(ls.startsAt)}`);
     const tr = quiet(() => trialHealerState()) || {};
     const ts = tr.status || {};
     const trAt = tr.result?.finishedAt || tr.result?.at;
     const trial = ui.upgradeResult?.role === "trial" ? ui.upgradeResult : null;
-    const trialText = trial ? `${dec3(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` \xB7 ${ui.plan.picks.length} buy` : ""}` : trAt ? `\u{1F967} ${ago3(trAt)}` : "";
+    const trialText = trial ? `${dec3(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` \xB7 ${ui.plan.picks.length} buy` : ""}` : trAt ? `\u{1F967} ${ago4(trAt)}` : "";
     st.trial = ts.running ? { text: ts.progress ? `\u23F3 ${ts.progress.done}/${ts.progress.total}` : "\u23F3", badge: "run" } : { text: ts.startsAt ? `\u23F3 ${hhmm(ts.startsAt)}` : trialText, badge: ts.startsAt || ts.queued ? "wait" : trAt && isNew("trial", trAt) ? "new" : "" };
     if (ts.running) pi.push(`\u{1FA79} ${ts.progress ? Math.round(100 * ts.progress.done / Math.max(1, ts.progress.total)) + " %" : ""}`.trim());
     else if (ts.startsAt) pi.push(`\u{1FA79} at ${hhmm(ts.startsAt)}`);
@@ -21945,14 +22314,14 @@ ${triggerWindowReport()}`, false);
   }
   async function sendItemsToCart(items) {
     try {
-      const outcome = await addToCart(ui.win, items);
+      const outcome2 = await addToCart(ui.win, items);
       const names2 = (list) => list.map(cartLabel).join(", ");
       const parts = [];
-      if (outcome.added.length) parts.push(`added ${names2(outcome.added)}`);
-      if (outcome.updated.length) parts.push(`topped up ${names2(outcome.updated)}`);
-      if (outcome.present.length) parts.push(`${names2(outcome.present)} already in the cart`);
-      if (outcome.failed.length) parts.push(`could not add ${names2(outcome.failed)}`);
-      ui.notice = { level: outcome.failed.length ? "warn" : "ok", text: "Shopping cart: " + parts.join("; ") + "." };
+      if (outcome2.added.length) parts.push(`added ${names2(outcome2.added)}`);
+      if (outcome2.updated.length) parts.push(`topped up ${names2(outcome2.updated)}`);
+      if (outcome2.present.length) parts.push(`${names2(outcome2.present)} already in the cart`);
+      if (outcome2.failed.length) parts.push(`could not add ${names2(outcome2.failed)}`);
+      ui.notice = { level: outcome2.failed.length ? "warn" : "ok", text: "Shopping cart: " + parts.join("; ") + "." };
     } catch (error) {
       ui.notice = { level: "bad", text: error.message };
     }
@@ -22123,8 +22492,8 @@ ${triggerWindowReport()}`, false);
     const pi = trialHealerState();
     const s4 = pi.status || {};
     const r2 = pi.result;
-    const why = [r2 ? `Worked out on the Pi ${ago3(r2.finishedAt || r2.at)}: ${r2.tested ?? "?"} changes tried, ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min${r2.skipped ? `; ${r2.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
-    let text = r2 ? `\u{1F967} ${ago3(r2.finishedAt || r2.at)}` : "\u2013";
+    const why = [r2 ? `Worked out on the Pi ${ago4(r2.finishedAt || r2.at)}: ${r2.tested ?? "?"} changes tried, ${r2.repeats} attempts a run, ${Math.round((r2.ms || 0) / 6e4)} min${r2.skipped ? `; ${r2.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: \u25B6 runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r2 && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    let text = r2 ? `\u{1F967} ${ago4(r2.finishedAt || r2.at)}` : "\u2013";
     if (s4.running) text = `\u23F3 ${s4.progress ? `${s4.progress.done}/${s4.progress.total}` : "\u2026"}`;
     else if (s4.queued) text += s4.startsAt ? ` \xB7 next ${inTime2(s4.startsAt)}` : " \xB7 \u23F3 queued";
     else if (r2 && !pi.current) text += " \xB7 changed";
@@ -22339,10 +22708,10 @@ ${triggerWindowReport()}`, false);
       return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct7(c4.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct7(c4.deltaPct)} healing`;
     }
     const gold = ui.upgradeResult.goal.gold;
-    const profit = `${signed6(coins13, perDay2(c4.profitDelta))} profit/day`;
+    const profit = `${signed7(coins13, perDay2(c4.profitDelta))} profit/day`;
     if (gold === 0) return `${pct7(c4.deltaPct)} ${xpLabel()}`;
     if (gold === 1) return profit;
-    return `${pct7(c4.deltaPct)} gain (${signed6(xpNum, c4.xpDelta)} ${xpLabel()}, ${profit})`;
+    return `${pct7(c4.deltaPct)} gain (${signed7(xpNum, c4.xpDelta)} ${xpLabel()}, ${profit})`;
   }
   function confidenceCell(c4) {
     const value = Math.round(c4.confidence * 100);
@@ -22362,7 +22731,7 @@ ${triggerWindowReport()}`, false);
     for (const c4 of shown2) {
       const efficiency = c4.cost > 0 ? pct7(c4.delta / c4.cost * 1e6) : "\u221E";
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${slotText(c4)}</td><td>${nameHtml(c4)}</td><td>${replacesHtml(c4)}</td>
-          <td class="mwia-num"${c4.resale ? ` title="${coins13(c4.price)} \u2212 ${coins13(c4.resale)} for what it replaces"` : ""}>${c4.cost ? coins13(c4.cost) : "0"}${c4.resale ? '<span class="mwia-dim">*</span>' : ""}</td><td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed6(coins13, perDay2(c4.profitDelta))}</td>
+          <td class="mwia-num"${c4.resale ? ` title="${coins13(c4.price)} \u2212 ${coins13(c4.resale)} for what it replaces"` : ""}>${c4.cost ? coins13(c4.cost) : "0"}${c4.resale ? '<span class="mwia-dim">*</span>' : ""}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td>
           <td class="mwia-num">${pct7(c4.deltaPct)}</td><td class="mwia-num">${efficiency}</td><td class="mwia-num">${confidenceCell(c4)}</td>
           <td>${upgradeNotes(c4, base)}</td><td>${cartButton4(cartItems3(c4))}</td></tr>`;
     }
@@ -22380,7 +22749,7 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th></th></tr></thead><tbody>`;
     for (const c4 of shown2) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${c4.order.map((h4) => esc(abilityName(h4))).join(" \u2192 ")}</td>
-          <td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed6(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td>${upgradeNotes(c4, ui.upgradeResult.base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -22401,7 +22770,7 @@ ${triggerWindowReport()}`, false);
     for (const c4 of shown2) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${esc(triggerTargetName(c4))}</td><td>${esc(describeTriggers(c4.triggers, data))}</td>
           <td class="mwia-dim">${esc(describeTriggers(c4.was, data))}</td>
-          <td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed6(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td>${upgradeNotes(c4, ui.upgradeResult.base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -22414,7 +22783,7 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP an hour the skill gets now">Time</th><th></th></tr></thead><tbody>`;
     for (const c4 of list) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${SKILL_NAMES[c4.hrid] || esc(c4.hrid)}</td><td>${c4.fromLevel} \u2192 ${c4.level}</td>
-          <td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed6(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td class="mwia-num">${hoursText4(c4.hoursToReach)}</td><td>${upgradeNotes(c4, base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -22431,8 +22800,8 @@ ${triggerWindowReport()}`, false);
       const per1000 = c4.xpDelta > 0 ? coins13(c4.costPerHourDelta / c4.xpDelta * unit2) : c4.remove && c4.xpDelta < 0 ? `saves ${coins13(c4.costPerHourDelta / c4.xpDelta * unit2)}` : "\u2013";
       const name = (c4.remove ? `<i>Stop using</i> ${esc(itemName(c4.hrid))}` : esc(itemName(c4.hrid))) + (dropsHpFood(c4) ? ' <span class="mwia-warn" title="Leaves you without HP food \u2013 fine in this zone, risky in harder ones">\u26A0 no HP food</span>' : "");
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${name}</td><td>${c4.replaces ? esc(itemName(c4.replaces)) : "\u2013"}</td>
-          <td class="mwia-num">${c4.remove ? "\u2013" : coins13(askPrice(c4.hrid))}</td><td class="mwia-num">${coins13(perDay2(c4.costPerHourDelta))}</td><td class="mwia-num">${signed6(xpNum, c4.xpDelta)}</td>
-          <td class="mwia-num">${signed6(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td><td class="mwia-num">${confidenceCell(c4)}</td>
+          <td class="mwia-num">${c4.remove ? "\u2013" : coins13(askPrice(c4.hrid))}</td><td class="mwia-num">${coins13(perDay2(c4.costPerHourDelta))}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td>
+          <td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct7(c4.deltaPct)}</td><td class="mwia-num">${confidenceCell(c4)}</td>
           <td class="mwia-num ${c4.safe ? "" : "mwia-bad"}">${dec3(c4.result.deaths, 2)}${c4.safe ? "" : " \u2716"}</td><td class="mwia-num">${per1000}</td>
           <td>${cartButton4(cartItems3(c4), "\u{1F6D2} 1 day")}</td></tr>`;
     }
@@ -22485,16 +22854,20 @@ ${triggerWindowReport()}`, false);
     if (!state.character) {
       return `<p>The script hasn't seen your character yet. It reads it when the game connects, so <b>reload the page (F5)</b> with the script enabled.</p>`;
     }
-    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings, oneOffsHtml(ui.settings));
+    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings);
     const load5 = ui.skillingLoad;
     if (load5?.error) {
       return `<div class="mwia-error">${esc(load5.error)}</div><button class="mwia-btn" data-action="skilling-load">Try again</button>`;
     }
     if (!load5?.loading) {
       ui.skillingLoad = { loading: true };
-      Promise.all([loadClientData(ui.win), loadPrices()]).then(() => ui.skillingLoad = null).catch((error) => ui.skillingLoad = { error: error.message || String(error) }).finally(() => ui.tab === "skilling" && render6());
+      Promise.all([loadClientData(ui.win), loadPrices()]).then(() => ui.skillingLoad = null).catch((error) => ui.skillingLoad = { error: error.message || String(error) }).finally(() => ["skilling", "oneoffs"].includes(ui.tab) && render6());
     }
     return `<p class="mwia-dim">Loading game data and market prices\u2026</p>`;
+  }
+  function renderOneOffsTab() {
+    if (!state.character || !(getClientData() && pricesAge() !== null)) return renderSkillingTab();
+    return renderOneOffs(ui.settings);
   }
   function returnAfterMarket() {
     clearInterval(ui.marketWatch);
@@ -22583,7 +22956,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.144.0" : "dev";
+  var VERSION4 = true ? "0.145.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -22751,7 +23124,19 @@ ${triggerWindowReport()}`, false);
         break;
       }
       case "oneoff-plan":
+        followSuggestion(target.dataset.hrid, Number(target.dataset.level) || 0, Number(target.dataset.count) || 1);
         planMake(target.dataset.hrid, Number(target.dataset.count) || 1, { level: Number(target.dataset.level) || 0, extra: true, route: Number(target.dataset.level) > 0 ? "make" : null });
+        break;
+      case "oneoff-follow":
+        if (!followTarget(ui.settings, target.dataset.hrid, Number(target.dataset.level) || 0)) {
+          ui.notice = { level: "warn", text: "Couldn't follow it: nothing says what it sells for, or you can't make it." };
+        }
+        render6();
+        break;
+      case "oneoff-done":
+      case "oneoff-forget":
+        followAct(target);
+        render6();
         break;
       case "skilling-cart":
         if (target.dataset.job) preferBuyLimits(target.dataset.job);
@@ -22957,8 +23342,10 @@ ${triggerWindowReport()}`, false);
         return startTrain(plan2);
       },
       hide: () => ui.root.classList.add("mwia-hidden"),
-      rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6()
+      rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6(),
+      followTag
     });
+    startOneOffLog({ rerender: () => ["oneoffs", "home"].includes(ui.tab) && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6() });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
@@ -23012,7 +23399,7 @@ ${triggerWindowReport()}`, false);
       showPanel();
     });
     onHistoryChange(() => {
-      if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render6();
+      if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "skilling" || ui.tab === "oneoffs")) render6();
     });
     onAttemptsChanged(() => {
       if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render6();
@@ -23485,7 +23872,7 @@ ${triggerWindowReport()}`, false);
   var BADGES = '[class*="Item_markBadges"]';
   var MENU6 = '[class*="Item_actionMenu"]';
   var SCAN_MS16 = 300;
-  var L2 = { win: null, timer: null, needs: /* @__PURE__ */ new Map(), levels: null, loading: null };
+  var L3 = { win: null, timer: null, needs: /* @__PURE__ */ new Map(), levels: null, loading: null };
   function levelBadge(needs, levels3) {
     if (!needs) return null;
     const top = Math.max(...needs.map((r2) => r2.level));
@@ -23497,20 +23884,20 @@ ${triggerWindowReport()}`, false);
     return s4.charAt(0).toUpperCase() + s4.slice(1);
   };
   function levels() {
-    if (L2.levels) return L2.levels;
+    if (L3.levels) return L3.levels;
     const out = {};
     for (const s4 of state.character?.characterSkills || []) out[s4.skillHrid] = Number(s4.level) || 0;
-    L2.levels = state.character ? out : null;
-    return L2.levels;
+    L3.levels = state.character ? out : null;
+    return L3.levels;
   }
   function needsOf(hrid) {
-    if (!L2.needs.has(hrid)) L2.needs.set(hrid, itemNeeds(getClientData()?.itemDetailMap?.[hrid]));
-    return L2.needs.get(hrid);
+    if (!L3.needs.has(hrid)) L3.needs.set(hrid, itemNeeds(getClientData()?.itemDetailMap?.[hrid]));
+    return L3.needs.get(hrid);
   }
   function scan16() {
-    L2.timer = null;
+    L3.timer = null;
     if (!getClientData()) {
-      L2.loading || (L2.loading = loadClientData(L2.win).then(() => schedule5()).catch(() => setTimeout(() => L2.loading = null, 5e3)));
+      L3.loading || (L3.loading = loadClientData(L3.win).then(() => schedule5()).catch(() => setTimeout(() => L3.loading = null, 5e3)));
       return;
     }
     const lv = levels();
@@ -23553,17 +23940,17 @@ ${triggerWindowReport()}`, false);
     }
   }
   function schedule5() {
-    if (L2.timer) return;
-    L2.timer = setTimeout(scan16, SCAN_MS16);
+    if (L3.timer) return;
+    L3.timer = setTimeout(scan16, SCAN_MS16);
   }
   function startItemLevels(win2) {
-    L2.win = win2;
+    L3.win = win2;
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-lvl, .mwia-lvl-why"))) return;
       schedule5();
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange(() => {
-      L2.levels = null;
+      L3.levels = null;
       schedule5();
     });
     schedule5();
@@ -23694,9 +24081,9 @@ ${triggerWindowReport()}`, false);
   var SUGGESTED_MAX = 8;
   var zoneTierKey = (zoneHrid, tier) => `${zoneHrid}|${Number(tier) || 0}`;
   function combatLevelFromSkills(levels3) {
-    const L3 = (s4) => Number(levels3[s4]) || 0;
-    const style = Math.max(L3("melee"), L3("ranged"), L3("magic"));
-    return Math.floor(0.1 * (L3("stamina") + L3("intelligence") + L3("attack") + L3("defense") + style) + 0.5 * Math.max(L3("attack"), L3("defense"), style));
+    const L4 = (s4) => Number(levels3[s4]) || 0;
+    const style = Math.max(L4("melee"), L4("ranged"), L4("magic"));
+    return Math.floor(0.1 * (L4("stamina") + L4("intelligence") + L4("attack") + L4("defense") + style) + 0.5 * Math.max(L4("attack"), L4("defense"), style));
   }
   function combatLevelOf2(character) {
     const sent = Number(character?.combatUnit?.combatDetails?.combatLevel);
@@ -24209,9 +24596,9 @@ ${triggerWindowReport()}`, false);
     if (type === "init_character_data") return type;
     return type && TRIAL_TYPES.has(type) ? type : null;
   }
-  function push(log2, entry) {
-    log2.entries.push(entry);
-    if (log2.entries.length > KEEP_MAX) log2.entries.splice(0, log2.entries.length - KEEP_MAX);
+  function push(log3, entry) {
+    log3.entries.push(entry);
+    if (log3.entries.length > KEEP_MAX) log3.entries.splice(0, log3.entries.length - KEEP_MAX);
   }
   var cut = (raw) => raw.length > RAW_MAX ? raw.slice(0, RAW_MAX) : raw;
   function guildPart(init) {
@@ -24223,35 +24610,35 @@ ${triggerWindowReport()}`, false);
     return out;
   }
   var unit = (u) => [u.cHP, u.mHP, u.cMP, u.mMP];
-  function noteTrialMessage(log2, raw, now2 = Date.now(), data = null) {
+  function noteTrialMessage(log3, raw, now2 = Date.now(), data = null) {
     const type = trialType(raw);
     if (!type) return false;
     const parsed = () => data || (data = JSON.parse(raw));
     if (type === "init_character_data") {
       const init = parsed();
       if (!init.guild && !init.guildCharacterMap) return false;
-      push(log2, { at: now2, type: "guild_init", data: guildPart(init) });
+      push(log3, { at: now2, type: "guild_init", data: guildPart(init) });
       return true;
     }
     if (type === "guild_skilling_updated") {
       const msg = parsed();
-      const last = log2.skilling;
+      const last = log3.skilling;
       const newTier = !last || msg.tier !== last.tier || msg.trialHrid !== last.trialHrid;
       if (!newTier && now2 - last.at < SKILLING_EVERY_MS) {
-        log2.skilling = { ...last, pending: raw };
+        log3.skilling = { ...last, pending: raw };
         return false;
       }
-      log2.skilling = { at: now2, tier: msg.tier, trialHrid: msg.trialHrid, pending: null };
-      push(log2, { at: now2, type, raw: cut(raw) });
+      log3.skilling = { at: now2, tier: msg.tier, trialHrid: msg.trialHrid, pending: null };
+      push(log3, { at: now2, type, raw: cut(raw) });
       return true;
     }
-    if (type === "end_guild_skilling" && log2.skilling?.pending) {
-      push(log2, { at: now2, type: "guild_skilling_updated", raw: cut(log2.skilling.pending), last: true });
-      log2.skilling = null;
+    if (type === "end_guild_skilling" && log3.skilling?.pending) {
+      push(log3, { at: now2, type: "guild_skilling_updated", raw: cut(log3.skilling.pending), last: true });
+      log3.skilling = null;
     }
     if (type === "new_guild_battle") {
       const msg = parsed();
-      log2.battle = {
+      log3.battle = {
         at: now2,
         tier: msg.tier,
         p: Object.fromEntries((msg.players || []).map((u, i) => [i, [u.currentHitpoints, u.maxHitpoints, u.currentManapoints, u.maxManapoints]])),
@@ -24261,7 +24648,7 @@ ${triggerWindowReport()}`, false);
     }
     if (type === "guild_battle_updated") {
       const msg = parsed();
-      const b = log2.battle || (log2.battle = { at: 0, tier: msg.tier, p: {}, m: {}, dirty: false });
+      const b = log3.battle || (log3.battle = { at: 0, tier: msg.tier, p: {}, m: {}, dirty: false });
       let fell = false;
       const tierChanged = msg.tier != null && msg.tier !== b.tier;
       if (tierChanged) Object.assign(b, { tier: msg.tier, p: {}, m: {} });
@@ -24276,29 +24663,29 @@ ${triggerWindowReport()}`, false);
       if (!tierChanged && !fell && now2 - b.at < BATTLE_EVERY_MS) return false;
       b.at = now2;
       b.dirty = false;
-      push(log2, { at: now2, type: "guild_battle_hp", data: { tier: b.tier, battleId: msg.battleId ?? null, p: { ...b.p }, m: { ...b.m }, ...fell ? { fell: true } : {} } });
+      push(log3, { at: now2, type: "guild_battle_hp", data: { tier: b.tier, battleId: msg.battleId ?? null, p: { ...b.p }, m: { ...b.m }, ...fell ? { fell: true } : {} } });
       return true;
     }
-    if (type === "end_guild_battle" && log2.battle?.dirty) {
-      push(log2, { at: now2, type: "guild_battle_hp", data: { tier: log2.battle.tier, p: { ...log2.battle.p }, m: { ...log2.battle.m }, last: true } });
-      log2.battle.dirty = false;
+    if (type === "end_guild_battle" && log3.battle?.dirty) {
+      push(log3, { at: now2, type: "guild_battle_hp", data: { tier: log3.battle.tier, p: { ...log3.battle.p }, m: { ...log3.battle.m }, last: true } });
+      log3.battle.dirty = false;
     }
-    push(log2, { at: now2, type, raw: cut(raw) });
+    push(log3, { at: now2, type, raw: cut(raw) });
     return true;
   }
-  function takeBatch(log2, count4 = 300, maxBytes = 1.5 * 1024 * 1024) {
+  function takeBatch(log3, count4 = 300, maxBytes = 1.5 * 1024 * 1024) {
     let bytes = 0, n8 = 0;
-    while (n8 < log2.entries.length && n8 < count4) {
-      const size = (log2.entries[n8].raw?.length || 0) + (log2.entries[n8].data ? JSON.stringify(log2.entries[n8].data).length : 0) + 60;
+    while (n8 < log3.entries.length && n8 < count4) {
+      const size = (log3.entries[n8].raw?.length || 0) + (log3.entries[n8].data ? JSON.stringify(log3.entries[n8].data).length : 0) + 60;
       if (n8 > 0 && bytes + size > maxBytes) break;
       bytes += size;
       n8++;
     }
-    return log2.entries.slice(0, n8);
+    return log3.entries.slice(0, n8);
   }
-  function dropSent(log2, sent) {
+  function dropSent(log3, sent) {
     const gone = new Set(sent);
-    log2.entries = log2.entries.filter((e2) => !gone.has(e2));
+    log3.entries = log3.entries.filter((e2) => !gone.has(e2));
   }
 
   // src/trial-log-ui.js

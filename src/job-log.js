@@ -177,6 +177,8 @@ export function useJobSync(sync) {
 export function onJobsChanged(listener) {
     j.changed.add(listener);
 }
+// Your buy orders' fills as the ledger keeps them (a month): { uid: { key, filled, cost, at } } – 📒 One-offs' parts.
+export const jobPurchases = () => j.ledger?.purchases || {};
 export const jobsPiSeq = () => j.ledger?.piSeq || 0;
 export const jobsForPi = () => (j.ledger ? unsentForPi(j.ledger) : { reports: [], purchases: [] });
 export function jobsSentToPi(sent) {

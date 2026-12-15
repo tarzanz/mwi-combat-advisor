@@ -7,6 +7,7 @@
 export const PANELS = [
     { tab: "home", icon: "🏠", name: "Home" },
     { tab: "skilling", icon: "🌿", name: "Skilling", group: "Earn" },
+    { tab: "oneoffs", icon: "💎", name: "One-offs", group: "Earn" },
     { tab: "make", icon: "🔨", name: "Make", group: "Earn" },
     { tab: "market", icon: "💰", name: "Market", group: "Earn" },
     { tab: "horizon", icon: "📈", name: "Coins", title: "📈 Coin plan", group: "Plan" },
@@ -71,8 +72,10 @@ export function homeHtml(status, now) {
     }
     const groups = [...new Set(PANELS.filter((p) => p.group).map((p) => p.group))];
     for (const group of groups) {
-        html += `<div class="mwia-home-group">${esc(group)}</div><div class="mwia-home-grid">`;
-        for (const p of PANELS.filter((x) => x.group === group)) {
+        const panels = PANELS.filter((x) => x.group === group);
+        // A group of four in one row of narrower tiles: the page still fits one screen.
+        html += `<div class="mwia-home-group">${esc(group)}</div><div class="mwia-home-grid${panels.length === 4 ? " mwia-home-grid4" : ""}">`;
+        for (const p of panels) {
             const s = status[p.tab] || {};
             const badge = s.badge === "run" ? `<span class="mwia-home-spin"></span>` : s.badge === "wait" ? `<span class="mwia-home-clock">🕓</span>` : s.badge ? `<span class="mwia-home-dot mwia-home-${s.badge}"></span>` : "";
             html += `<button class="mwia-home-tile" data-tab="${p.tab}" title="${esc(s.why || p.title || p.name)}">${badge}<span class="mwia-home-top"><span class="mwia-home-i">${p.icon}</span><span class="mwia-home-n">${esc(p.name)}</span></span><span class="mwia-home-s${s.kind ? ` mwia-${s.kind}` : ""}">${esc(s.text || "")}</span></button>`;

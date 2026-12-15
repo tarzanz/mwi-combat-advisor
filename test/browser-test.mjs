@@ -136,7 +136,7 @@ try {
         tabs: [...document.querySelectorAll(".mwia-tab")].map((t) => t.textContent.trim()),
         active: document.querySelector(".mwia-tab.mwia-active")?.dataset.tab,
     }));
-    check("🏠 opens on the start page: a tile for every panel, the tabs icons only", home.active === "home" && home.tiles.length === 12 && home.tabs.length === 13 && home.tabs.every((t) => t.length <= 3), JSON.stringify(home));
+    check("🏠 opens on the start page: a tile for every panel, the tabs icons only", home.active === "home" && home.tiles.length === 13 && home.tabs.length === 14 && home.tabs.every((t) => t.length <= 3), JSON.stringify(home));
     const iphone = page.viewport();
     await page.setViewport({ width: 390, height: 660 });
     await new Promise((r) => setTimeout(r, 300));

@@ -53,6 +53,8 @@ export const CSS = `
 .mwia-home-run { border-left-color: #7d8fe0; }
 .mwia-home-group { margin: 7px 2px 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8790b8; font-weight: 600; }
 .mwia-home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mwia-home-grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.mwia-home-grid4 .mwia-home-tile { padding: 7px 5px 6px; }
 .mwia-home-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: 62px; overflow: hidden; box-sizing: border-box; padding: 7px 7px 6px; text-align: left; background: #232a4f; color: #e8ebff; border: 1px solid #333c6b; border-radius: 10px; font: inherit; cursor: pointer; }
 .mwia-home-top { display: flex; align-items: center; gap: 5px; padding-right: 9px; min-width: 0; }
 .mwia-home-i { font-size: 17px; line-height: 1; }
@@ -90,6 +92,9 @@ export const CSS = `
 .mwia-oneoff-more summary::-webkit-details-marker { display: none; }
 .mwia-oneoff-more[open] summary { margin-bottom: 2px; }
 .mwia-oneoff-more p { margin: 2px 0 0; text-indent: 0; color: #c9cfee; }
+.mwia-oneoffs-tab section + section { margin-top: 10px; }
+.mwia-oneoff-sum { margin: 2px 0 6px; }
+.mwia-oneoff-done .mwia-row-name { opacity: .85; }
 .mwia-row.mwia-alert-row { background: rgba(229,72,77,.08); }
 .mwia-row.mwia-faded { opacity: .55; }
 .mwia-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }

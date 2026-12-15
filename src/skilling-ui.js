@@ -289,7 +289,7 @@ export function toggleShowAll() {
     view.showAll = !view.showAll;
 }
 
-// afterBest: HTML put under Best now (ui.js: 💎 One-offs).
+// afterBest: HTML put under Best now (none now: 💎 One-offs has its own tab).
 export function renderSkilling(settings, afterBest = "") {
     const { available, upcoming } = ranking(settings);
     setBuyLimits(

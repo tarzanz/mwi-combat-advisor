@@ -386,9 +386,15 @@ function addTarget(kind, hrid, count = null, level = 0, extra = false) {
     if (had && extra) had.extra = true;
     if (!had) {
         const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count > 0 ? count : 1;
-        p.targets.push({ kind, hrid, target, ...(kind === "item" && level > 0 ? { level } : {}), ...(kind === "item" && extra ? { extra: true } : {}) });
+        p.targets.push({ kind, hrid, target, ...(kind === "item" && level > 0 ? { level } : {}), ...(kind === "item" && extra ? { extra: true } : {}), added: Date.now() });
     }
     save();
+}
+
+// An item in the plan at a +level (📒 One-offs follows its count), or null.
+export function makeTarget(hrid, level = 0, char = charId()) {
+    if (String(char) !== String(charId())) return null;
+    return plan().targets.find((t) => t.kind === "item" && t.hrid === hrid && (t.level || 0) === (Number(level) || 0)) || null;
 }
 
 const houseLevel = (hrid) => state.character?.characterHouseRoomMap?.[hrid]?.level || 0;
@@ -538,7 +544,8 @@ function targetHtml(t, i, costs, chosen) {
     const plus = enhanceable(t.hrid) ? ` +<input type="number" class="mwia-make-level" min="0" max="${MAX_TARGET}" value="${level}" data-make-level="${i}" title="The +level you want it at: 0 is the item as made">` : "";
     const held = heldAt(t.hrid, level);
     const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have – for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t.extra ? " checked" : ""}> on top of the ${held.toLocaleString("en-US")} you have</label>`;
-    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}</div>`;
+    const follow = M.deps.followTag?.(t) || "";
+    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow}</div>`;
     if (level > 0) {
         const c = chosen.find((x) => x.t === t);
         if (!c?.rt?.routes.length) return `<div class="mwia-make-target">${head}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;

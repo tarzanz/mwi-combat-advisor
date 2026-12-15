@@ -95,6 +95,22 @@ function bestPerItem(list) {
 // The one your coins can't pay for, when it would give more than the best you can.
 const reachFor = (jobs, missed) => (missed[0] && (!jobs.length || missed[0].total > jobs[0].total) ? missed[0] : null);
 
+// One item at a +level made (and enhanced) once, whatever it gives – for a job
+// you follow from 🔨 Make: what it costs, sells for and takes. null when it
+// can't be made or nothing says what it sells for.
+export function oneOffQuote({ itemHrid, level = 0, costs, enhance, market, sellAt = "ask", timeValue = 0 }) {
+    const m = market(itemHrid, level);
+    const sell = sellPrice(m, sellAt);
+    const make = costs(itemHrid)?.make;
+    if (!sell || !make || !(make.cash > 0)) return null;
+    const e = level > 0 ? enhance(itemHrid)(0, level) : null;
+    if (level > 0 && !e) return null;
+    const cash = make.cash + (e?.cost || 0);
+    const hours = make.hours + (e?.hours || 0);
+    const net = sell.price * (1 - MARKET_TAX);
+    return { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold ?? null, profit: net - cash - hours * timeValue, gain: net - cash, count: 1 };
+}
+
 // What it sells for, before tax, and why: listed, no higher than its usual ask
 // or what it has really sold for this week; or sold now to the best bid.
 export function sellPrice(m, sellAt = "ask") {

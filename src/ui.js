@@ -74,7 +74,7 @@ import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlc
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
-import { oneOffHighlight, oneOffText, oneOffsHtml } from "./one-offs-ui.js";
+import { followAct, followStatus, followSuggestion, followTag, followTarget, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -635,7 +635,7 @@ function render() {
     ui.cartItems = new Map();
     let html = "";
     if (ui.error) html += `<div class="mwia-error">${esc(ui.error)}</div>`;
-    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan"].includes(ui.tab)) html += noticeHtml(ui.notice);
+    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan", "make", "oneoffs"].includes(ui.tab)) html += noticeHtml(ui.notice);
     if (ui.busy) html += progressHtml();
     if (ui.tab === "home") html += renderHome();
     else if (ui.tab === "overview") html += renderOverview();
@@ -647,6 +647,7 @@ function render() {
     else if (ui.tab === "cplan") html += renderCombatPlan(ui.settings, labyrinthSetups());
     else if (ui.tab === "progress") html += renderProgressTab();
     else if (ui.tab === "make") html += renderMake();
+    else if (ui.tab === "oneoffs") html += renderOneOffsTab();
     else if (ui.tab === "market") html += renderMarketTab();
     else if (ui.tab === "labyrinth") html += renderLabyrinthTab();
     else html += renderGuide();
@@ -684,12 +685,16 @@ function renderHome() {
     const orders = (state.character?.myMarketListings || []).length;
     st.market = alerts ? { text: `${alerts} behind · ${orders}`, kind: "bad", badge: "red" } : { text: orders ? `${orders} order${orders === 1 ? "" : "s"}` : "" };
     if (alerts) now.push({ kind: "red", icon: "🔴", text: `${alerts} market order${alerts === 1 ? "" : "s"} behind a wall`, tab: "market" });
-    // 💎 A one-off that beats your skilling: a line in Now, a dot on Skilling until you have looked.
+    // 💎 A one-off that beats your skilling: a line in Now, a dot on One-offs until you have looked;
+    // 📒 one you follow made and waiting to be listed: a line too.
     const oneOff = state.character ? quiet(() => oneOffHighlight(ui.settings, () => ui.tab === "home" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render())) : null;
+    const follow = quiet(() => followStatus()) || { running: 0, ready: [] };
+    st.oneoffs = { text: [oneOff ? `+${shortCoins(oneOff.total)}` : "", follow.running ? `📒 ${follow.running}` : ""].filter(Boolean).join(" · "), why: [oneOff ? `Best now: ${oneOffText(oneOff)}` : "Nothing made one at a time beats your skilling now", follow.running ? `${follow.running} you follow on the go` : ""].filter(Boolean).join(" · ") };
+    if (follow.ready.length) now.push({ kind: "red", icon: "💰", text: `Ready to sell: ${follow.ready.join(", ")}`, tab: "oneoffs" });
     if (oneOff) {
-        const fresh = isNew("skilling", oneOff.since);
-        st.skilling = { ...st.skilling, badge: fresh ? "new" : st.skilling.badge, why: `${st.skilling.why || ""} · 💎 One-off: ${oneOffText(oneOff)}` };
-        now.push({ kind: fresh ? "new" : "ok", icon: "💎", text: `One-off: ${oneOffText(oneOff)}`, tab: "skilling" });
+        const fresh = isNew("oneoffs", oneOff.since);
+        if (fresh) st.oneoffs.badge = "new";
+        now.push({ kind: fresh ? "new" : "ok", icon: "💎", text: `One-off: ${oneOffText(oneOff)}`, tab: "oneoffs" });
     }
     // Plan
     const hz = quiet(() => horizonState()) || {};
@@ -1804,7 +1809,7 @@ function renderSkillingTab() {
     if (!state.character) {
         return `<p>The script hasn't seen your character yet. It reads it when the game connects, so <b>reload the page (F5)</b> with the script enabled.</p>`;
     }
-    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings, oneOffsHtml(ui.settings));
+    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings);
     const load = ui.skillingLoad;
     if (load?.error) {
         return `<div class="mwia-error">${esc(load.error)}</div><button class="mwia-btn" data-action="skilling-load">Try again</button>`;
@@ -1814,9 +1819,15 @@ function renderSkillingTab() {
         Promise.all([loadClientData(ui.win), loadPrices()])
             .then(() => (ui.skillingLoad = null))
             .catch((error) => (ui.skillingLoad = { error: error.message || String(error) }))
-            .finally(() => ui.tab === "skilling" && render());
+            .finally(() => ["skilling", "oneoffs"].includes(ui.tab) && render());
     }
     return `<p class="mwia-dim">Loading game data and market prices…</p>`;
+}
+
+// 💎 One-offs: the same data as Skilling (loaded the same way).
+function renderOneOffsTab() {
+    if (!state.character || !(getClientData() && pricesAge() !== null)) return renderSkillingTab();
+    return renderOneOffs(ui.settings);
 }
 
 // The panel comes back by itself when the marketplace it opened is closed,
@@ -2115,7 +2126,20 @@ function act(target) {
         }
         case "oneoff-plan":
             // 💎 One-offs: made n more (and enhanced to the +level), into the 🔨 Make tab.
+            // 📒 followed from now: what 💎 expected, the count the Make plan's (first: the Make tab shows it followed).
+            followSuggestion(target.dataset.hrid, Number(target.dataset.level) || 0, Number(target.dataset.count) || 1);
             planMake(target.dataset.hrid, Number(target.dataset.count) || 1, { level: Number(target.dataset.level) || 0, extra: true, route: Number(target.dataset.level) > 0 ? "make" : null });
+            break;
+        case "oneoff-follow":
+            if (!followTarget(ui.settings, target.dataset.hrid, Number(target.dataset.level) || 0)) {
+                ui.notice = { level: "warn", text: "Couldn't follow it: nothing says what it sells for, or you can't make it." };
+            }
+            render();
+            break;
+        case "oneoff-done":
+        case "oneoff-forget":
+            followAct(target);
+            render();
             break;
         case "skilling-cart":
             if (target.dataset.job) preferBuyLimits(target.dataset.job);
@@ -2335,7 +2359,9 @@ export function mountUI(win, workerSource) {
         },
         hide: () => ui.root.classList.add("mwia-hidden"),
         rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render(),
+        followTag,
     });
+    startOneOffLog({ rerender: () => ["oneoffs", "home"].includes(ui.tab) && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render() });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
@@ -2392,7 +2418,7 @@ export function mountUI(win, workerSource) {
     });
     // New price history can change the Skilling tab's price warnings.
     onHistoryChange(() => {
-        if (!root.classList.contains("mwia-hidden") && !ui.busy && ui.tab === "skilling") render();
+        if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "skilling" || ui.tab === "oneoffs")) render();
     });
     onAttemptsChanged(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "labyrinth" || ui.tab === "home")) render();

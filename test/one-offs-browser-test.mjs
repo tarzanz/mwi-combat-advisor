@@ -1,6 +1,7 @@
-// 💎 One-offs in the Skilling tab: an expensive item made a few at a time,
+// 💎 One-offs, a tab of its own: an expensive item made a few at a time,
 // enhanced first when that pays, priced from what it sold for lately (a recent
-// rise marked ⚡), and 🔨 into the Make tab.
+// rise marked ⚡), 🔨 into the Make tab – and 📒 followed: the Make plan's
+// count, the parts bought for it, what it sold for against what was expected.
 // Usage: node test/one-offs-browser-test.mjs <screenshot-dir>  (MOBILE=1: 390 px)
 // BROWSER_PATH picks another browser (Chromium).
 import { readFileSync, readdirSync } from "node:fs";
@@ -65,7 +66,11 @@ const server = http.createServer((req, res) => {
         res.end();
     }
 });
-new WebSocketServer({ server }).on("connection", (s) => s.send(JSON.stringify(character)));
+const sockets = [];
+new WebSocketServer({ server }).on("connection", (s) => {
+    sockets.push(s);
+    s.send(JSON.stringify(character));
+});
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
@@ -118,14 +123,19 @@ try {
     await page.waitForFunction(() => window.lastType === "init_character_data");
 
     await page.click(".mwia-launcher");
-    await page.click('[data-tab="skilling"]');
-    await page.waitForSelector(".mwia-skill-row", { timeout: 60000 });
-    await page.select('[data-setting="skillingSkill"]', "tailoring");
-    check("💎 One-offs under Best now", await wait(page, () => {
-        const h = [...document.querySelectorAll(".mwia-panel h3")].map((x) => x.textContent);
-        return h.indexOf("💎 One-offs") === h.indexOf("Best now") + 1;
-    }, null, 60000), await page.evaluate(() => [...document.querySelectorAll(".mwia-panel h3")].map((x) => x.textContent).join(" | ")));
-    check("…worked out after the list shows, then filled in", await wait(page, () => !document.querySelector(".mwia-oneoffs.mwia-pending") && !!document.querySelector(".mwia-oneoffs .mwia-row"), null, 60000));
+    await page.click('[data-tab="oneoffs"]');
+    const send = async (message) => {
+        await page.evaluate(() => { window.lastType = undefined; });
+        for (const socket of sockets) socket.send(JSON.stringify(message));
+        await page.waitForFunction((type) => window.lastType === type, {}, message.type);
+    };
+    const tab = async (name) => {
+        await page.click(`[data-tab="${name}"]`);
+        await new Promise((r) => setTimeout(r, 200));
+    };
+    check("💎 its own tab: Worth making now", await wait(page, () => [...document.querySelectorAll(".mwia-panel h3")].some((x) => x.textContent === "💎 Worth making now"), null, 60000), await page.evaluate(() => [...document.querySelectorAll(".mwia-panel h3")].map((x) => x.textContent).join(" | ")));
+    check("…nothing followed yet: how it works", await page.evaluate(() => !document.querySelector(".mwia-oneoff-log") && /follows it here \(📒\)/.test(document.querySelector(".mwia-oneoffs-tab")?.textContent || "")));
+    check("…worked out after the tab shows, then filled in", await wait(page, () => !document.querySelector(".mwia-oneoffs.mwia-pending") && !!document.querySelector(".mwia-oneoffs .mwia-row"), null, 60000));
     console.log("worked out in", await page.$eval(".mwia-oneoffs", (s) => s.dataset.ms), "ms");
     const row = await page.evaluate(() => {
         const r = document.querySelector(".mwia-oneoffs .mwia-row");
@@ -133,40 +143,82 @@ try {
     });
     check("a row for the robe: name ×count, +profit", /^Cotton Robe Top( \+5)? ×\d+$/.test(row?.name || "") && /^\+[\d.]+[kMB]?$/.test(row?.num || ""), JSON.stringify(row) + " " + (await page.evaluate(() => document.querySelector(".mwia-oneoffs")?.textContent.replace(/\s+/g, " "))));
     if (!row) throw new Error("no row");
+    const level = Number(row.button.level) || 0;
     check("…its second line: skill · in · sells ⚡ (a recent rise) · time", /^Tailoring · [\d.]+[kMB]? in · sells [\d.]+[kMB]? ⚡ · \d+ (s|min|h)/.test(row?.line || ""), row?.line);
     // Sold over the last ~10–20 hours (the recent rise), never above the ask now.
     const sells = Number((row?.line || "").match(/sells ([\d.]+)M/)?.[1]);
-    check("…priced from what it sold for lately (3.5M / 9.4M), not the week's (2.8M / 7.5M)", row?.name.includes("+5") ? Math.abs(sells - 9.38) < 0.1 : Math.abs(sells - 3.5) < 0.05, String(sells));
+    check("…priced from what it sold for lately (3.5M / 9.4M), not the week's (2.8M / 7.5M)", level ? Math.abs(sells - 9.38) < 0.1 : Math.abs(sells - 3.5) < 0.05, String(sells));
     await page.click(".mwia-oneoffs .mwia-oneoff-more summary");
     const detail = await page.$eval(".mwia-oneoffs .mwia-oneoff-more", (d) => d.textContent.replace(/\s+/g, " "));
     check("tap: how it is made, sold, and against skilling", /🔨 Made for .+ in .+\./.test(detail) && /💰 Sells for .+ \(prices of the last \d+ h\)\. About [\d.]+ sell a day/.test(detail) && /⚡ \d+% above its week – perhaps a short-lived shortage\./.test(detail) && /more than .+ \(.+\/h\) in the same time/.test(detail), detail);
-    if (row?.name.includes("+5")) check("…+5: the enhancing attempts", /⚒ \+0 → \+5: ~\d+ attempts/.test(detail), detail);
-    // For gold, not a skill: the same row whichever skill the tab shows (Enhancing too).
-    for (const other of ["foraging", "enhancing"]) {
-        await page.select('[data-setting="skillingSkill"]', other);
-        check(`…the same row with ${other} picked`, await wait(page, (name) => document.querySelector(".mwia-oneoffs .mwia-row-name")?.textContent === name, row.name, 60000), await page.evaluate(() => document.querySelector(".mwia-oneoffs")?.textContent.slice(0, 120)));
-    }
-    await page.select('[data-setting="skillingSkill"]', "tailoring");
-    await wait(page, () => !!document.querySelector(".mwia-oneoffs .mwia-oneoff-more"), null, 60000);
-    await page.evaluate(() => { const d = document.querySelector(".mwia-oneoffs .mwia-oneoff-more"); if (!d.open) d.querySelector("summary").click(); });
-    const fits = await page.evaluate(() => { const s = document.querySelector(".mwia-oneoffs"); return s.scrollWidth <= s.clientWidth + 1; });
-    check("the section fits its width", fits);
-    await page.evaluate(() => document.querySelector(".mwia-oneoffs").scrollIntoView());
+    if (level) check("…+5: the enhancing attempts", /⚒ \+0 → \+5: ~\d+ attempts/.test(detail), detail);
+    const fits = await page.evaluate(() => { const s = document.querySelector(".mwia-oneoffs-tab"); return s.scrollWidth <= s.clientWidth + 1; });
+    check("the tab fits its width", fits);
     await page.screenshot({ path: path.join(shotDir, `oneoffs-1${process.env.MOBILE ? "-mobile" : ""}.png`) });
+    // Not in the Skilling tab any more.
+    await tab("skilling");
+    await page.waitForSelector(".mwia-skill-row", { timeout: 60000 });
+    check("…and gone from the Skilling tab", await page.evaluate(() => !document.querySelector(".mwia-oneoffs")));
 
-    // 🏠: the one-off as a line in Now, opening Skilling.
-    await page.click('[data-tab="home"]');
-    check("🏠 Now: a 💎 line for the one-off", await wait(page, (name) => [...document.querySelectorAll(".mwia-home-line")].some((l) => l.textContent.includes("💎") && l.textContent.includes(`One-off: ${name}`) && l.dataset.tab === "skilling"), row.name, 60000), await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].map((l) => l.textContent).join(" | ")));
+    // 🏠: a 💎 tile among Earn's four, and the one-off as a line in Now, opening the tab.
+    await tab("home");
+    check("🏠 Now: a 💎 line for the one-off", await wait(page, (name) => [...document.querySelectorAll(".mwia-home-line")].some((l) => l.textContent.includes("💎") && l.textContent.includes(`One-off: ${name}`) && l.dataset.tab === "oneoffs"), row.name, 60000), await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].map((l) => l.textContent).join(" | ")));
+    const tile = await page.evaluate(() => { const t = document.querySelector('.mwia-home-tile[data-tab="oneoffs"]'); const g = t?.closest(".mwia-home-grid"); return t && { text: t.querySelector(".mwia-home-s").textContent, four: g.classList.contains("mwia-home-grid4"), row: new Set([...g.children].map((c) => Math.round(c.getBoundingClientRect().top))).size }; });
+    check("…the 💎 tile: the best one-off, Earn in one row of four", /^\+[\d.]+[kMB]?$/.test(tile?.text || "") && tile.four && tile.row === 1, JSON.stringify(tile));
     await page.screenshot({ path: path.join(shotDir, `oneoffs-0-home${process.env.MOBILE ? "-mobile" : ""}.png`) });
     await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].find((l) => l.textContent.includes("💎")).click());
     await wait(page, () => !!document.querySelector('.mwia-oneoffs [data-action="oneoff-plan"]'), null, 60000);
 
-    // 🔨: into the Make tab, made on top of what you have, at the +level by making and enhancing.
+    // 🔨: into the Make tab, made on top of what you have, at the +level by making and enhancing – and followed.
     await page.click('.mwia-oneoffs [data-action="oneoff-plan"]');
     check("🔨 opens the Make tab with the robe and the count", await wait(page, (n) => document.querySelector(".mwia-tab.mwia-active")?.dataset.tab === "make" && document.querySelector(".mwia-make-target")?.textContent.includes("Cotton Robe Top") && document.querySelector("[data-make-count]")?.value === n, row?.button?.count), await page.evaluate(() => document.querySelector(".mwia-make-target")?.textContent.replace(/\s+/g, " ")));
     check("…on top of what you have", await page.evaluate(() => !!document.querySelector("[data-make-extra]")?.checked));
-    if (row?.button?.level === "5") check("…+5 by make & enhance", await page.evaluate(() => /make & enhance .*✓|make & enhance/.test(document.querySelector(".mwia-make-chosen")?.textContent || "")), await page.evaluate(() => document.querySelector(".mwia-make-chosen")?.textContent));
+    check("…📒 followed", await page.evaluate(() => /📒 followed/.test(document.querySelector(".mwia-make-target")?.textContent || "")));
+    if (level) check("…+5 by make & enhance", await page.evaluate(() => /make & enhance/.test(document.querySelector(".mwia-make-chosen")?.textContent || "")), await page.evaluate(() => document.querySelector(".mwia-make-chosen")?.textContent));
     await page.screenshot({ path: path.join(shotDir, `oneoffs-2-make${process.env.MOBILE ? "-mobile" : ""}.png`) });
+    // You make just one to see how it goes: the plan's count is the one followed.
+    await page.evaluate(() => { const n = document.querySelector("[data-make-count]"); n.value = "1"; n.dispatchEvent(new Event("change", { bubbles: true })); });
+    // Fabric bought for it by order (at 120k, 100k expected).
+    await send({ type: "market_listings_updated", endMarketListings: [{ id: 5001, itemHrid: "/items/cotton_fabric", enhancementLevel: 0, isSell: false, price: 120000, orderQuantity: 10, filledQuantity: 10, createdTimestamp: new Date().toISOString() }] });
+
+    await tab("oneoffs");
+    const going = await page.evaluate(() => {
+        const sec = document.querySelector(".mwia-oneoff-log:not(.mwia-oneoff-done)");
+        const r = sec?.querySelector(".mwia-row");
+        if (!r) return null;
+        r.querySelector("details").open = true;
+        return { h: sec.querySelector("h3").textContent, name: r.querySelector(".mwia-row-name").textContent, num: r.querySelector(".mwia-row-num").textContent, line: r.querySelector("summary").textContent, detail: r.querySelector("details").textContent.replace(/\s+/g, " "), first: sec === document.querySelector(".mwia-oneoffs-tab section") };
+    });
+    check("📒 On the go, first in the tab: the robe ×1 (the plan's count), ≈ expected", going?.h === "📒 On the go" && going.first && /^Cotton Robe Top( \+5)? ×1$/.test(going.name) && /^≈ \+[\d.]+[kMB]?$/.test(going.num) && /^🔨 in the making/.test(going.line), JSON.stringify(going));
+    check("…what was expected, 💎's count against yours", /Expected .+: .+ a unit in, .+ sells for .+ a unit after tax/.test(going?.detail || "") && (row.button.count === "1" || going.detail.includes(`💎 said ×${row.button.count}; the plan makes 1.`)), going?.detail);
+    check("…the fabric bought for it since", /🛒 Bought for it since: 10 Cotton Fabric – 1\.20?M \(expected 1[\d.]*M\)/.test(going?.detail || ""), going?.detail);
+
+    // Made: ready to sell – on the tab and in 🏠 Now.
+    const robeItem = (count) => ({ type: "items_updated", endCharacterItems: [{ itemHrid: ROBE, itemLocationHrid: INV, count, enhancementLevel: level, hash: `1::${INV}::${ROBE}::${level}` }] });
+    await send(robeItem(1));
+    await tab("home");
+    check("🏠 Now: 💰 ready to sell", await wait(page, () => [...document.querySelectorAll(".mwia-home-line")].some((l) => /Ready to sell: Cotton Robe Top/.test(l.textContent) && l.dataset.tab === "oneoffs")), await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].map((l) => l.textContent).join(" | ")));
+    await tab("oneoffs");
+    check("…and on the row", await page.evaluate(() => /^💰 ready – you have 1: list it/.test(document.querySelector(".mwia-oneoff-log summary")?.textContent || "")), await page.evaluate(() => document.querySelector(".mwia-oneoff-log summary")?.textContent));
+
+    // Sold: listed at a price, filled; the item gone.
+    const price = level ? 9.2e6 : 3.4e6;
+    await send({ type: "market_listings_updated", endMarketListings: [{ id: 5002, itemHrid: ROBE, enhancementLevel: level, isSell: true, price, orderQuantity: 1, filledQuantity: 1, createdTimestamp: new Date().toISOString() }] });
+    await send(robeItem(0));
+    await tab("oneoffs");
+    const done = await page.evaluate(() => {
+        const sec = document.querySelector(".mwia-oneoff-done");
+        const r = sec?.querySelector(".mwia-row");
+        if (!r) return null;
+        r.querySelector("details").open = true;
+        return { going: !!document.querySelector(".mwia-oneoff-log:not(.mwia-oneoff-done)"), h: sec.querySelector("h3").textContent, sum: sec.querySelector(".mwia-oneoff-sum")?.textContent, num: r.querySelector(".mwia-row-num").textContent, line: r.querySelector("summary").textContent, detail: r.querySelector("details").textContent.replace(/\s+/g, " ") };
+    });
+    check("📒 How they went: sold, the real result", done && !done.going && done.h === "📒 How they went" && /^[+−][\d.]+[kMB]?$/.test(done.num) && /^✓ sold 1 for [\d.]+M · /.test(done.line), JSON.stringify(done));
+    check("…against the expected, and why", /^1 sold: [+−][\d.]+[kMB]? real against \+[\d.]+[kMB]? expected/.test(done?.sum || "") && /💰 Sold 1 for .+ after tax \(expected .+\)\./.test(done.detail) && /= [+−][\d.]+[kMB]? on 1 sold, expected \+[\d.]+[kMB]? \(sale [+−].+, parts −.+\)\./.test(done.detail), done?.detail);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-oneoff-log") || "null"));
+    check("…kept (and synced) with what its parts cost", kept?.jobs?.length === 1 && kept.jobs[0].done && kept.jobs[0].end === "sold" && kept.jobs[0].final?.paid === 1.2e6, JSON.stringify(kept?.jobs?.[0]?.final));
+    await page.evaluate(() => document.querySelector(".mwia-oneoff-done")?.scrollIntoView());
+    await page.screenshot({ path: path.join(shotDir, `oneoffs-3-followed${process.env.MOBILE ? "-mobile" : ""}.png`) });
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

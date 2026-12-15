@@ -6,7 +6,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 
 - **🏠 Home** – where the panel opens the first time after the game is loaded (then where you left it): a *Now*
   strip (at most three lines – 🔴 what needs you, ⏳ what the Pi or this page is working on, ✨ what is new since you
-  last opened that panel) over a grid of every panel in four groups – Earn (🌿 Skilling, 🔨 Make, 💰 Market), Plan
+  last opened that panel) over a grid of every panel in four groups – Earn (🌿 Skilling, 💎 One-offs, 🔨 Make, 💰 Market – four in one row of narrower tiles), Plan
   (📈 Coins, ⚔️ Combat, 🗺️ Zones), Fight (⬆️ Upgrades, 🌀 Labyrinth, 🩹 Trial healer), Track (📊 Progress,
   🛡️ Character – the Overview –, 📖 Guide) – each with one short status (*Jungle T0 · 9.3/d*, *2 behind · 5*,
   *⏳ 40 %*) and a dot for something to do (red) or new (gold), a spinner while it is worked out, 🕓 while it waits.
@@ -177,18 +177,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   splits between the steps; a row says when it beats buying. When the chain pays at least as well as buying, **🚂 Train
   N** starts an advisor train for it: the raw materials gathered, the crafted materials made, then the item – N sized
   so the whole chain takes about the planned hours (less what you hold), with what it still buys within the coin
-  share of its thinnest market. **💎 One-offs** (under *Best now*, whichever skill is picked – they are for gold,
-  not a skill's XP): expensive items (1M and up to make) worth making one or a few at a time – also made and then
-  enhanced to a +level the market has, when that pays more. The parts are made or bought as 🔨 Make has it (your time
-  at your best skilling's gold an hour, the teas picked for gold whatever your Focus); the item is sold at the least of
-  its ask now, its usual ask and what it really sold for lately, read back until about 10 sales are seen (6 hours for a
-  busy item, up to the week for a slow one), so a price lifted by a shortage counts and is marked ⚡ (half a day's sales
-  at most). Only items that sell (a fifth a day or more), with a 5% margin. However long it takes – weeks of making the
-  parts – a job is listed when it beats your skilling over those hours; the row says how long, and it is yours to
-  decide. How many: 80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same time;
-  a tap shows how it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and
-  enhanced) for 🛒, 🚂 and ⚒. When your coins are what stops a better one: *💰 With 274M: Cheesemaker's Bottoms +5 ×1
-  +36M*. On 🏠 the best one is a 💎 line in *Now*, with a dot on Skilling until you have looked. **Upgrades that pay back** (pick a skill): every tool,
+  share of its thinnest market.   **Upgrades that pay back** (pick a skill): every tool,
   skilling top/bottoms, necklace, earrings, ring, charm, cape and pouch your levels allow – also +N copies for sale and
   ones in your inventory – tried in place of what you wear, plus the skill's house room one level up (a pouch with
   more drink slots is measured with the best teas for both the old and the new number of slots); ranked by days
@@ -821,6 +810,32 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     data – to paste into the chat.
     It only reads.
 - **Guide** – short explanation of how combat XP, skills, abilities and consumables work.
+- **💎 One-offs** – a tab of its own (it was under *Best now* in Skilling). They are for gold, not a skill's XP:
+  expensive items (1M and up to make) worth making one or a few at a time – also made and then enhanced to a +level
+  the market has, when that pays more. The parts are made or bought as 🔨 Make has it (your time at your best
+  skilling's gold an hour, the teas picked for gold whatever your Focus); the item is sold at the least of its ask
+  now, its usual ask and what it really sold for lately, read back until about 10 sales are seen (6 hours for a busy
+  item, up to the week for a slow one), so a price lifted by a shortage counts and is marked ⚡ (half a day's sales at
+  most). Only items that sell (a fifth a day or more), with a 5% margin. However long it takes – weeks of making the
+  parts – a job is listed when it beats your skilling over those hours; the row says how long, and it is yours to
+  decide. How many: 80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same
+  time; a tap shows how it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and
+  enhanced) for 🛒, 🚂 and ⚒. When your coins are what stops a better one: *💰 With 274M: Cheesemaker's Bottoms +5 ×1
+  +36M*. On 🏠 the tile shows the best one and how many you follow; the best is a 💎 line in *Now*, with a dot until
+  you have looked.
+  - **📒 Followed: how they really went.** 🔨 also starts following the job here (*On the go* first in the tab, *How
+    they went* last), with what was expected then: a unit's cost, its sale price after tax, its hours, the parts to
+    buy. The count is the Make plan's while the item is in it – make 1 where 💎 said 8 and 1 is followed (*💎 said
+    ×8; the plan makes 1*). Your buy orders for its parts filled since (the Loot log's purchases, each counted once,
+    the oldest job first) are its cost at what you paid; the rest – parts you had, teas, enhancing – at the expected
+    prices. Your sell orders for the item at its +level placed since are its sales (at their price less the tax, or the
+    coins waiting to be collected when more). A row says where it stands – *🔨 in the making*, *💰 ready – you have 1:
+    list it* (a 💰 line in 🏠 *Now* too), *📋 1 listed at 12M*, *✓ sold 1 for 11.5M* – and a tap what was expected,
+    bought and sold, and the real result against the expected (*sale −0.5M, parts −0.8M*). Sold out, it is done;
+    ✓ stops one early (what sold counts), ✕ forgets it. *How they went* sums the sold ones: *3 sold: +3.1M real
+    against +4.2M expected – 74 % of it*. An item you planned in 🔨 Make yourself can be followed too (*📒 follow up*
+    under it: what it would give now, since it was planned). Kept for every character, synced between your devices
+    through the Pi; the latest 25.
 - **🔨 Make** – make or buy, counting your time. An hour spent making parts is an hour not spent on your best
   skilling, so a part made yourself costs its materials and teas (less the essences, rare drops and extra it gives,
   at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; as the list

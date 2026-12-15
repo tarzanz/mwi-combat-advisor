@@ -1,19 +1,23 @@
-// 💎 One-offs in the Skilling tab: expensive items worth making one or a few
-// at a time (enhanced first when that pays), under Best now. One row each –
-// what it gives over your skilling, then what goes in and what it sells for;
-// the sums behind a tap. 🔨 puts it in the Make tab (🛒 the parts, 🚂 make
-// them, ⚒ enhance). The sums: one-offs.js.
+// 💎 One-offs, a tab of its own: expensive items worth making one or a few at
+// a time (enhanced first when that pays) – one row each, what it gives over
+// your skilling, the sums behind a tap; 🔨 puts it in the Make tab (🛒 the
+// parts, 🚂 make them, ⚒ enhance) and follows it here (📒): what it really
+// sold for and cost against what was expected. The sums: one-offs.js; the
+// follow-up: one-off-log.js.
 
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
-import { state } from "./game-state.js";
+import { onStateChange, state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
-import { hasRecipe, makeCosts, makeSources } from "./make-cost.js";
+import { hasRecipe, makeCosts, makeSources, planTree } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { heldStock } from "./skilling.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
-import { makeContext, timeValue } from "./make-ui.js";
+import { makeContext, makeTarget, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
-import { ONE_OFF, oneOffJobs, recentMarket } from "./one-offs.js";
+import { ONE_OFF, oneOffJobs, oneOffQuote, recentMarket } from "./one-offs.js";
+import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells, outcome, placedAt, soldOf, totals, validLog } from "./one-off-log.js";
+import { jobPurchases } from "./job-log.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { goldOnly } from "./tea-focus.js";
 
 const COIN = "/items/coin";
@@ -69,6 +73,9 @@ function rankingKey(settings) {
     return [pricesStamp(), historyVersion(), settings.skillingSellAt, settings.skillingTeas, timeValue().perHour, coinStep, levels].join("|");
 }
 
+// What a part costs made or bought, its teas picked for gold.
+const costsFor = (settings, time, who, data, market) => makeCosts(who, data, market, { timeValue: time.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings)) || who.drinks?.[action.type] || [] });
+
 // Every skill's one-offs, worked out again when prices, your character or the settings change.
 function rankAll(settings, key) {
     const started = Date.now();
@@ -79,9 +86,10 @@ function rankAll(settings, key) {
     const items = [...makeSources(data).keys()]
         .filter((hrid) => hasRecipe(data, hrid))
         .map((hrid) => ({ itemHrid: hrid, levels: [...new Set([0, ...marketListings(hrid).map((l) => l.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
+    const costs = costsFor(settings, time, who, data, market);
     const result = oneOffJobs({
         items,
-        costs: makeCosts(who, data, market, { timeValue: time.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings)) || who.drinks?.[action.type] || [] }),
+        costs,
         enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]),
         market: marketOf(settings.skillingSellAt),
         sellAt: settings.skillingSellAt === "bid" ? "bid" : "ask",
@@ -89,6 +97,7 @@ function rankAll(settings, key) {
         timeValue: time.perHour,
     });
     O.key = key;
+    O.costs = costs;
     O.result = { ...result, time, coins: have, ms: Date.now() - started };
     noteFirstSeen(O.result.jobs);
     return O.result;
@@ -177,13 +186,12 @@ function rowHtml(j, r) {
     const key = `oneoff|${j.itemHrid}|${j.level}`;
     const summary = `${esc(skillName(j))} · ${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${summary}</summary>${detailLines(j, r).map((l) => `<p>${l}</p>`).join("")}</details>`;
-    const button = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" data-count="${j.count}" title="Into the 🔨 Make tab: the parts to buy (🛒) and make (🚂)${j.level ? ", then ⚒ enhance" : ""}">🔨</button>`;
+    const button = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" data-count="${j.count}" title="Into the 🔨 Make tab: the parts to buy (🛒) and make (🚂)${j.level ? ", then ⚒ enhance" : ""} – and followed under 📒 here: what it really sells for">🔨</button>`;
     return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, more, button);
 }
 
-// The section (empty for Enhancing and Alchemy, and before the data is in). It
-// takes a moment to work out, so the Skilling list shows first: "Working out…",
-// then the section is filled in where it stands.
+// The suggestions (empty before the data is in). They take a moment to work
+// out, so the tab shows first: "Working out…", then the section is filled in where it stands.
 export function oneOffsHtml(settings) {
     const key = rankingKey(settings);
     if (key === null) return "";
@@ -192,11 +200,11 @@ export function oneOffsHtml(settings) {
         const box = document.querySelector(".mwia-oneoffs");
         if (box) box.outerHTML = sectionHtml(O.result);
     });
-    return `<section class="mwia-oneoffs mwia-pending"><h3>💎 One-offs</h3><p class="mwia-dim">Working out…</p></section>`;
+    return `<section class="mwia-oneoffs mwia-pending"><h3>💎 Worth making now</h3><p class="mwia-dim">Working out…</p></section>`;
 }
 
 function sectionHtml(r) {
-    let html = `<section class="mwia-oneoffs" data-ms="${r.ms ?? ""}"><h3>💎 One-offs</h3>`;
+    let html = `<section class="mwia-oneoffs" data-ms="${r.ms ?? ""}"><h3>💎 Worth making now</h3>`;
     if (r.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r.error)}</p></section>`;
     const shown = r.jobs.slice(0, ONE_OFF.shown);
     if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour)}/h) right now.</p>`;
@@ -204,4 +212,237 @@ function sectionHtml(r) {
     const o = r.outOfReach;
     if (o) html += `<p class="mwia-dim" title="${esc(detailLines(o, r).join(" ").replace(/<[^>]+>/g, ""))}">💰 With ${coins(o.needs)}: ${nameOf(o)} ×${o.count} +${coins(o.total)}</p>`;
     return html + `</section>`;
+}
+
+// ---------- 📒 the follow-up: how the jobs you started went ----------
+
+const LOG_KEY = "mwia-oneoff-log";
+const L = { log: null, deps: null };
+const charId = () => String(state.character?.character?.id ?? "unknown");
+
+function log() {
+    if (L.log) return L.log;
+    try {
+        L.log = validLog(JSON.parse(localStorage.getItem(LOG_KEY) || "null"));
+    } catch {
+        L.log = null;
+    }
+    return (L.log ||= emptyLog());
+}
+
+function saveLog(shared = true) {
+    try {
+        localStorage.setItem(LOG_KEY, JSON.stringify(log()));
+    } catch {
+        // kept for this page
+    }
+    if (shared) prefsChanged(); // to your other devices through the Pi (synced-prefs.js: "oneOffLog")
+}
+
+// deps: { rerender } – the tab drawn again when a sale comes in or another device's log arrives.
+export function startOneOffLog(deps) {
+    L.deps = deps;
+    onStateChange((type, data) => {
+        if (type !== "init_character_data" && type !== "market_listings_updated") return;
+        try {
+            const listings = data.myMarketListings ?? data.marketListings ?? data.endMarketListings ?? [];
+            if (noteSells(log(), charId(), listings)) {
+                saveLog();
+                L.deps?.rerender();
+            }
+        } catch (error) {
+            console.warn("[MWI Advisor] one-off log", error);
+        }
+    });
+    if (state.character && noteSells(log(), charId(), state.character.myMarketListings || [])) saveLog();
+    onPrefsApplied((what) => {
+        if (!what.has("oneOffLog")) return;
+        L.log = null;
+        L.deps?.rerender();
+    });
+}
+
+// What a unit buys: the parts the tree buys (100 made, so a part used a little
+// at a time isn't rounded up), and what enhancing it uses. [[hrid, a unit, price]]
+function partsOf(costs, quote) {
+    const demand = new Map();
+    for (const input of quote.make.inputs || []) demand.set(input.itemHrid, (demand.get(input.itemHrid) || 0) + input.count * 100);
+    const parts = new Map();
+    const add = (hrid, n, price) => {
+        if (!hrid || hrid === COIN || !(n > 0)) return;
+        const had = parts.get(hrid) || [hrid, 0, price ?? null];
+        had[1] += n;
+        parts.set(hrid, had);
+    };
+    for (const [hrid, n] of planTree(costs, demand).buy) add(hrid, n / 100, costs(hrid).ask);
+    const e = quote.enhance;
+    if (e) {
+        for (const m of e.materials || []) add(m.itemHrid, m.count * e.attempts, m.price);
+        if (e.protect) add(e.protect.itemHrid, e.protections, e.protect.price);
+    }
+    return [...parts.values()];
+}
+
+function startFollowing(quote, costs, { count, from, since = null }) {
+    const L0 = log();
+    const had = findJob(L0, charId(), quote.itemHrid, quote.level);
+    if (had) {
+        had.count = Math.max(1, Number(count) || had.count);
+        saveLog();
+        return had;
+    }
+    const job = addJob(L0, newJob(quote, { char: charId(), count, parts: partsOf(costs, quote), timeValue: timeValue().perHour, from, since }));
+    saveLog();
+    return job;
+}
+
+// 🔨 on a suggestion: followed from now, with what 💎 expected (the count: the Make plan's).
+export function followSuggestion(itemHrid, level, count) {
+    const job = O.result?.jobs?.find((j) => j.itemHrid === itemHrid && j.level === (Number(level) || 0));
+    if (!job || !O.costs) return null;
+    return startFollowing(job, O.costs, { count, from: "oneoffs" });
+}
+
+// 📒 on an item in the Make tab: followed with what it would give now, since it was planned (else the last day).
+export function followTarget(settings, itemHrid, level = 0) {
+    const t = makeTarget(itemHrid, level);
+    const { who, data, market } = makeContext();
+    const time = timeValue();
+    const costs = costsFor(settings, time, who, data, market);
+    const quote = oneOffQuote({ itemHrid, level, costs, enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]), market: marketOf(settings.skillingSellAt), sellAt: settings.skillingSellAt === "bid" ? "bid" : "ask", timeValue: time.perHour });
+    if (!quote) return null;
+    return startFollowing(quote, costs, { count: Number(t?.target) || 1, from: "make", since: t?.added ?? Date.now() - 24 * 3600e3 });
+}
+
+// The Make tab's line under an item: followed, or a link to follow it.
+export function followTag(t) {
+    if (t.kind !== "item" || !getClientData() || !hasRecipe(getClientData(), t.hrid)) return "";
+    if (findJob(log(), charId(), t.hrid, t.level || 0)) return ` <span class="mwia-dim" title="Followed in the 💎 One-offs tab: what it really sells for against what was expected">· 📒 followed</span>`;
+    return ` <button class="mwia-link" data-action="oneoff-follow" data-hrid="${esc(t.hrid)}" data-level="${t.level || 0}" title="Follow it in the 💎 One-offs tab: what it really sells for and costs against what it would give now">📒 follow up</button>`;
+}
+
+// The Make plan's count leads while the item is in it; done jobs keep what their parts cost.
+function settle(jobs, bought) {
+    let changed = false;
+    for (const job of jobs) {
+        if (job.done) {
+            if (!job.final) {
+                freeze(job, bought.get(job.id));
+                changed = true;
+            }
+            continue;
+        }
+        const t = makeTarget(job.item, job.level, job.char);
+        const n = Math.max(1, Number(t?.target) || 0);
+        if (t && n !== job.count) {
+            job.count = n;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+export function followAct(target) {
+    const L0 = log();
+    const job = L0.jobs.find((j) => j.id === target.dataset.id);
+    if (!job) return;
+    if (target.dataset.action === "oneoff-done") finish(job, boughtFor(L0.jobs.filter((j) => j.char === job.char), jobPurchases()).get(job.id));
+    else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j) => j !== job);
+    saveLog();
+}
+
+const signed = (n) => (n >= 0 ? "+" : "−") + shortCoins(Math.abs(n));
+const ago = (ms) => {
+    const h = (Date.now() - ms) / 3600e3;
+    return h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`;
+};
+const dateOf = (ms) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+const jobName = (job) => `${esc(itemName(job.item))}${job.level ? ` <span class="mwia-enh">+${job.level}</span>` : ""}`;
+const heldOf = (hrid, level) => [...state.items.values()].filter((i) => i.itemHrid === hrid && (i.enhancementLevel || 0) === level && i.itemLocationHrid === "/item_locations/inventory").reduce((s, i) => s + (i.count || 0), 0);
+// Your open sell orders for it placed since the job started.
+const listedOf = (job) =>
+    (state.character?.myMarketListings || []).filter((l) => l.isSell && l.itemHrid === job.item && (Number(l.enhancementLevel) || 0) === job.level && (placedAt(l) ?? Infinity) >= job.at - 300e3 && (Number(l.orderQuantity) || 0) > (Number(l.filledQuantity) || 0));
+
+// Where a running job stands, in a few words.
+function stage(job, r) {
+    if (job.done) return `${job.end === "sold" ? "✓ sold" : "✓ done"}${r.sold ? ` ${r.sold} for ${coins(r.soldNet)}` : ", nothing sold"} · ${dateOf(job.done)}`;
+    const listed = listedOf(job);
+    const left = listed.reduce((s, l) => s + (Number(l.orderQuantity) || 0) - (Number(l.filledQuantity) || 0), 0);
+    const sold = r.sold ? ` · ${r.sold} sold` : "";
+    if (left) return `📋 ${left} listed at ${coins(Number(listed[0].price) || 0)}${sold}`;
+    const held = heldOf(job.item, job.level);
+    if (held && r.sold < job.count) return `💰 ready – you have ${held}: list it${sold}`;
+    return `🔨 in the making · ${ago(job.at)}${sold}`;
+}
+
+function followLines(job, r, bought) {
+    const u = job.unit;
+    const lines = [];
+    const said = job.suggested && job.suggested !== job.count ? ` 💎 said ×${job.suggested}; the plan makes ${job.count}.` : "";
+    lines.push(`Expected ${dateOf(job.at)}: ${coins(u.cash)} a unit in, ${dur(u.hours)} of making${job.level ? " and enhancing" : ""}, sells for ${coins(u.price)} → <b>${signed(u.net - u.cash)}</b> a unit after tax${u.tv > 0 ? ` (${signed(u.net - u.cash - u.hours * u.tv)} over your skilling then)` : ""}.${said}`);
+    if (r.kinds) {
+        const list = (bought || []).map((b) => `${qty(b.qty)} ${esc(itemName(b.hrid))}`).join(", ");
+        lines.push(`🛒 Bought for it since: ${list || `${r.kinds} kind${r.kinds === 1 ? "" : "s"} of part`} – ${coins(r.paid)} (expected ${coins(r.plannedBought)}). The rest – what you had, teas${job.level ? ", enhancing" : ""} – at the expected prices.`);
+    } else lines.push(`🛒 None of its parts bought by order since: they count at the expected prices.`);
+    if (r.sold) lines.push(`💰 Sold ${r.sold} for ${coins(r.soldNet)} after tax (expected ${coins(u.net * r.sold)}).`);
+    if (r.sold) {
+        const why = [Math.abs(r.diff.sale) >= 1 && `sale ${signed(r.diff.sale)}`, Math.abs(r.diff.parts) >= 1 && `parts ${signed(r.diff.parts)}`].filter(Boolean).join(", ");
+        lines.push(`= <b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b> on ${r.sold} sold, expected ${signed(r.planned)}${why ? ` (${why})` : ""}.`);
+    }
+    return lines;
+}
+
+const qty = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 1 }));
+
+function followRow(job, r, bought) {
+    const key = `follow|${job.id}`;
+    const num = r.sold ? `<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">≈ ${signed((job.unit.net - job.unit.cash) * job.count)}</span>`;
+    const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${stage(job, r)}</summary>${followLines(job, r, bought).map((l) => `<p>${l}</p>`).join("")}</details>`;
+    const buttons = job.done
+        ? `<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`
+        : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it – what has sold counts (e.g. you kept the rest)">✓</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`;
+    return listRow(`${jobName(job)} ×${job.count}`, num, more, buttons);
+}
+
+// The character's jobs with how they went: { jobs, results, bought }.
+function followed() {
+    const L0 = log();
+    const jobs = L0.jobs.filter((j) => j.char === charId());
+    const bought = boughtFor(jobs, jobPurchases());
+    if (settle(jobs, bought)) saveLog();
+    const results = new Map(jobs.map((j) => [j.id, outcome(j, bought.get(j.id))]));
+    return { jobs, results, bought };
+}
+
+// 🏠: { running, ready: [names] } – jobs on the go, and those made and waiting to be listed.
+export function followStatus() {
+    if (!state.character) return { running: 0, ready: [] };
+    const { jobs, results } = followed();
+    const running = jobs.filter((j) => !j.done);
+    const ready = running.filter((j) => results.get(j.id).sold < j.count && heldOf(j.item, j.level) > 0 && !listedOf(j).length).map((j) => `${itemName(j.item)}${j.level ? ` +${j.level}` : ""}`);
+    return { running: running.length, ready };
+}
+
+function followHtml(jobs, results, bought, done) {
+    const list = jobs.filter((j) => !!j.done === done).sort((a, b) => (done ? b.done - a.done : b.at - a.at));
+    if (!list.length) return "";
+    let head = "";
+    if (done) {
+        const t = totals(list, results);
+        if (t.jobs) {
+            const share = t.planned > 0 ? ` – ${Math.round((100 * t.profit) / t.planned)} % of it` : "";
+            head = `<p class="mwia-oneoff-sum">${t.jobs} sold: <b class="${t.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(t.profit)}</b> real against ${signed(t.planned)} expected${share}.</p>`;
+        }
+    }
+    return `<section class="mwia-oneoff-log${done ? " mwia-oneoff-done" : ""}"><h3>📒 ${done ? "How they went" : "On the go"}</h3>${head}<div class="mwia-rows">${list.map((j) => followRow(j, results.get(j.id), bought.get(j.id))).join("")}</div></section>`;
+}
+
+// The 💎 One-offs tab: the jobs on the go, what is worth making now, how the earlier ones went.
+export function renderOneOffs(settings) {
+    const { jobs, results, bought } = followed();
+    let html = followHtml(jobs, results, bought, false);
+    html += oneOffsHtml(settings);
+    html += followHtml(jobs, results, bought, true);
+    if (!jobs.length) html += `<p class="mwia-dim">🔨 on one puts it in the Make tab and follows it here (📒): what it really sold for and cost against what was expected – make 1 where it says 8 and that is what is followed. An item planned in 🔨 Make can be followed too (📒 follow up).</p>`;
+    return `<div class="mwia-oneoffs-tab">${html}</div>`;
 }

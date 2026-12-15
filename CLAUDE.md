@@ -3,7 +3,12 @@
 - Commit and push directly to `main`. Do not create feature branches or pull requests unless asked.
 - Each release bumps `version` in `package.json`, rebuilds `dist/` (`npm run build`) and updates `README.md`;
   the commit message ends with the version, e.g. `(v0.35.1)`.
-- Before pushing, run the unit tests (`node test/*-test.mjs`) and the browser test of what changed
+- Tests run on GitHub Actions (`.github/workflows/tests.yml`: every browser test its own job with Chrome, the unit
+  tests, the simulator with `test/fixtures/marketplace.json`), not on the Pi – it is slow, short of memory and busy
+  with the Labyrinth and planner runs. Push the release to a `ci/<topic>` branch first, watch it
+  (`gh run watch <id> --exit-status`), and when it is green push the same commit to `main`
+  (`git push origin HEAD:main`), then delete the branch. A failed job's screenshots are its `shots-<test>` artifact.
+  A single quick test may still be run locally while working
   (`BROWSER_PATH=<chromium> node test/<name>-browser-test.mjs <screenshot-dir>`).
 
 ## Principles for the advisor

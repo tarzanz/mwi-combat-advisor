@@ -2,7 +2,7 @@
 // src/prefs.js merges): the advisor's settings – Skilling's XP/gold focus (and
 // per skill), sell at, teas, the plan, the combat and Labyrinth choices, the ⚔
 // and 📈 plans' settings … –, the items you keep (🔒 Keep in the sell list),
-// which loadouts are for the Labyrinth, the inventory's sort, the shrine planner's levels and the 🔨 Make plans. Not shared:
+// which loadouts are for the Labyrinth, the inventory's sort, the shrine planner's levels, the 🔨 Make plans and the 📒 one-offs you follow. Not shared:
 // what only suits a device – the skill shown, the simulation's accuracy
 // (a phone is slower), where buttons sit, what is open.
 //
@@ -15,7 +15,7 @@ import { emptyPrefs, notePrefs, prefsToApply } from "./prefs.js";
 const SHADOW_KEY = "mwia-prefs-synced"; // the document as last synced
 // Settings that stay on the device.
 const LOCAL_SETTINGS = new Set(["skillingSkill", "accuracy", "labyFloor"]);
-const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter" };
+const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log" };
 
 const s = { settings: null, listeners: new Set(), applied: new Set(), status: { linked: false, at: null, error: "" } };
 
@@ -79,6 +79,9 @@ export function currentPrefs() {
     // The Marketplace's role / level filter.
     const market = readJson(STORED.marketFilter);
     out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
+    // 📒 The one-offs you follow: what was expected, what sold (a few small entries, every character's).
+    const oneOffs = readJson(STORED.oneOffLog);
+    out.oneOffLog = oneOffs && typeof oneOffs === "object" && Array.isArray(oneOffs.jobs) ? oneOffs : { jobs: [] };
     // The 🔨 Make tab's plan of each character this device has one for: "makePlan.<id>".
     for (const [id, plan] of makePlans()) out[`makePlan.${id}`] = plan;
     return out;
