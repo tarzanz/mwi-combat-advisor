@@ -2,7 +2,7 @@
 // src/prefs.js merges): the advisor's settings – Skilling's XP/gold focus (and
 // per skill), sell at, teas, the plan, the combat and Labyrinth choices, the ⚔
 // and 📈 plans' settings … –, the items you keep (🔒 Keep in the sell list),
-// which loadouts are for the Labyrinth, the inventory's sort and the shrine planner's levels. Not shared:
+// which loadouts are for the Labyrinth, the inventory's sort, the shrine planner's levels and the 🔨 Make plans. Not shared:
 // what only suits a device – the skill shown, the simulation's accuracy
 // (a phone is slower), where buttons sit, what is open.
 //
@@ -79,6 +79,26 @@ export function currentPrefs() {
     // The Marketplace's role / level filter.
     const market = readJson(STORED.marketFilter);
     out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
+    // The 🔨 Make tab's plan of each character this device has one for: "makePlan.<id>".
+    for (const [id, plan] of makePlans()) out[`makePlan.${id}`] = plan;
+    return out;
+}
+
+// The Make plans kept here ("mwia-make:<character id>"): [[id, plan]].
+const MAKE_PREFIX = "mwia-make:";
+function makePlans() {
+    const out = [];
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            const id = key?.startsWith(MAKE_PREFIX) ? key.slice(MAKE_PREFIX.length) : null;
+            if (!id || !/^\d+$/.test(id)) continue;
+            const plan = readJson(key);
+            if (plan && typeof plan === "object" && !Array.isArray(plan)) out.push([id, plan]);
+        }
+    } catch {
+        // none
+    }
     return out;
 }
 
@@ -100,6 +120,8 @@ export function prefsFromPi(merged, before) {
     if (!merged?.v || !merged?.at) return false;
     const now = currentPrefs();
     const changes = prefsToApply(merged, now, before);
+    // A character's Make plan this device has none of yet: taken as it is.
+    for (const [key, value] of Object.entries(merged.v)) if (/^makePlan\.\d+$/.test(key) && !(key in now)) changes[key] = value;
     const settings = {};
     const what = new Set();
     for (const [key, value] of Object.entries(changes)) {
@@ -110,8 +132,9 @@ export function prefsFromPi(merged, before) {
             } catch {
                 // not kept
             }
-        } else if (STORED[key]) writeJson(STORED[key], value);
-        what.add(key.startsWith("s.") ? "settings" : key);
+        } else if (key.startsWith("makePlan.")) writeJson(MAKE_PREFIX + key.slice("makePlan.".length), value);
+        else if (STORED[key]) writeJson(STORED[key], value);
+        what.add(key.startsWith("s.") ? "settings" : key.startsWith("makePlan.") ? "makePlan" : key);
     }
     if (Object.keys(settings).length) s.settings.apply(settings);
     writeJson(SHADOW_KEY, merged);

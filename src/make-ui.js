@@ -18,6 +18,7 @@ import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
 import { advisedTeas, bestSkillingGold, skillingMarket } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { inventoryItemHash, openActionPanels, openEnhancing, panelCount, visible } from "./game-nav.js";
 
 const KEY = "mwia-make:";
@@ -64,6 +65,7 @@ function save() {
     } catch {
         // kept for this visit only
     }
+    prefsChanged(); // to your other devices through the Pi (synced-prefs.js: "makePlan.<id>")
 }
 
 // ---------- your time ----------
@@ -697,6 +699,12 @@ export function startMake(deps) {
     // A menu already open when the character or the prices come in.
     onStateChange((type) => type === "init_character_data" && schedule());
     onPricesLoaded(schedule);
+    // Another device's plan, through the Pi: read again.
+    onPrefsApplied((what) => {
+        if (!what.has("makePlan")) return;
+        M.plan = null;
+        M.deps.rerender();
+    });
     document.addEventListener("change", onChange, true);
     document.addEventListener("input", onInput, true);
     // The item menu's 🔨: the item into the tab. In capture, before the game's menu closes on the click.

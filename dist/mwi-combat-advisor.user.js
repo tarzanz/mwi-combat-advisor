@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.140.0
+// @version      0.141.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6815,7 +6815,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.140.0" : "dev";
+  var VERSION = true ? "0.141.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10090,6 +10090,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     out.trialCalibration = fit && typeof fit === "object" ? fit : null;
     const market = readJson3(STORED.marketFilter);
     out.marketFilter = market && typeof market === "object" && !Array.isArray(market) ? market : null;
+    for (const [id, plan2] of makePlans()) out[`makePlan.${id}`] = plan2;
+    return out;
+  }
+  var MAKE_PREFIX = "mwia-make:";
+  function makePlans() {
+    const out = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key3 = localStorage.key(i);
+        const id = key3?.startsWith(MAKE_PREFIX) ? key3.slice(MAKE_PREFIX.length) : null;
+        if (!id || !/^\d+$/.test(id)) continue;
+        const plan2 = readJson3(key3);
+        if (plan2 && typeof plan2 === "object" && !Array.isArray(plan2)) out.push([id, plan2]);
+      }
+    } catch {
+    }
     return out;
   }
   var shadow = () => {
@@ -10105,6 +10121,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!merged?.v || !merged?.at) return false;
     const now2 = currentPrefs();
     const changes = prefsToApply(merged, now2, before);
+    for (const [key3, value] of Object.entries(merged.v)) if (/^makePlan\.\d+$/.test(key3) && !(key3 in now2)) changes[key3] = value;
     const settings2 = {};
     const what = /* @__PURE__ */ new Set();
     for (const [key3, value] of Object.entries(changes)) {
@@ -10114,8 +10131,9 @@ i.mwia-history-bid { background: #7ee2b0; }
           localStorage.setItem(STORED.invSort, String(value));
         } catch {
         }
-      } else if (STORED[key3]) writeJson2(STORED[key3], value);
-      what.add(key3.startsWith("s.") ? "settings" : key3);
+      } else if (key3.startsWith("makePlan.")) writeJson2(MAKE_PREFIX + key3.slice("makePlan.".length), value);
+      else if (STORED[key3]) writeJson2(STORED[key3], value);
+      what.add(key3.startsWith("s.") ? "settings" : key3.startsWith("makePlan.") ? "makePlan" : key3);
     }
     if (Object.keys(settings2).length) s3.settings.apply(settings2);
     writeJson2(SHADOW_KEY, merged);
@@ -15590,6 +15608,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       localStorage.setItem(KEY5 + charId(), JSON.stringify(plan()));
     } catch {
     }
+    prefsChanged();
   }
   function timeValue(fresh = false) {
     const p2 = plan();
@@ -16119,6 +16138,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     }).observe(document.body, { childList: true, subtree: true });
     onStateChange((type) => type === "init_character_data" && schedule2());
     onPricesLoaded(schedule2);
+    onPrefsApplied((what) => {
+      if (!what.has("makePlan")) return;
+      M.plan = null;
+      M.deps.rerender();
+    });
     document.addEventListener("change", onChange2, true);
     document.addEventListener("input", onInput, true);
     document.addEventListener(
@@ -22191,7 +22215,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.140.0" : "dev";
+  var VERSION4 = true ? "0.141.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

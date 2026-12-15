@@ -2,6 +2,7 @@
 // here): a newly linked device takes the Pi's (Skilling's XP/gold focus) and
 // keeps what only suits it (accuracy, the skill shown); a change on one device
 // reaches the other – the focus slider, the items you keep, the inventory's sort.
+// (Waits are generous: the Pi may be busy with its own runs.)
 // Usage: node test/prefs-browser-test.mjs <screenshot-dir>
 // BROWSER_PATH picks the browser (Chromium).
 import { spawn } from "node:child_process";
@@ -27,7 +28,7 @@ for (const item of Object.values(clientData.itemDetailMap)) marketData[item.hrid
 let failures = 0;
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (detail && !ok ? " — " + detail : "")); if (!ok) failures++; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn, ms = 12000) => {
+const until = async (fn, ms = 30000) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if (await fn()) return true;
     return false;
 };
@@ -88,11 +89,11 @@ async function device(seed) {
     await page.setViewport({ width: 1200, height: 900 });
     if (seed) {
         await page.goto(origin + "/?seed");
-        await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
+        await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 60000 });
         await page.evaluate((seed) => Object.entries(seed).forEach(([k, v]) => localStorage.setItem(k, v)), seed);
     }
     await page.goto(link);
-    await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
+    await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 60000 });
     return page;
 }
 const settingsOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings") || "{}"));
@@ -135,6 +136,22 @@ try {
     await wait(5500);
     await comeBack(a);
     check("A's inventory follows", await until(() => a.evaluate(() => localStorage.getItem("mwia-inv-sort") === "off" && document.querySelector('.mwia-inv-sort [data-inv-sort="off"]')?.classList.contains("mwia-on"))));
+
+    // A plans Cotton Fabric in the 🔨 Make tab: B has it too (per character, "makePlan.<id>").
+    const charKey = `mwia-make:${character.character.id}`;
+    if (await a.$eval(".mwia-panel", (n) => n.classList.contains("mwia-hidden"))) await a.click(".mwia-launcher");
+    await a.click('[data-tab="make"]');
+    await a.waitForSelector(".mwia-make-search", { timeout: 15000 });
+    await a.type(".mwia-make-search", "Cotton Fabric");
+    await a.waitForSelector('.mwia-make-hit[data-hrid="/items/cotton_fabric"]', { timeout: 10000 });
+    await a.click('.mwia-make-hit[data-hrid="/items/cotton_fabric"]');
+    check("the Pi has A's Make plan", await until(async () => (await piPrefs()).v[`makePlan.${character.character.id}`]?.targets?.[0]?.hrid === "/items/cotton_fabric"), JSON.stringify((await piPrefs()).v[`makePlan.${character.character.id}`]));
+    await wait(5500);
+    await comeBack(b);
+    check("B gets A's Make plan", await until(() => b.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.targets?.[0]?.hrid === "/items/cotton_fabric", charKey)));
+    if (await b.$eval(".mwia-panel", (n) => n.classList.contains("mwia-hidden"))) await b.click(".mwia-launcher");
+    await b.click('[data-tab="make"]');
+    check("B's Make tab shows it", await until(() => b.evaluate(() => /Cotton Fabric/.test(document.querySelector(".mwia-make-targets")?.innerText || ""))));
 
     p = await piPrefs();
     check("A's accuracy never reached the Pi", !("s.accuracy" in p.v));

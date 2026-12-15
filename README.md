@@ -116,8 +116,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   seconds, and opening the cart fetches the other devices' changes (the later change of an item wins).
 - **Settings shared through the Pi** – with a linked Pi (`MWIA_ORDERS=1`) your settings are the Pi's: Skilling's XP/gold
   focus (and each skill's own), sell at, teas, the plan, counting levels, the combat and Labyrinth choices, budget and
-  spending, the 📈 and ⚔ plans' settings, the items you keep (🔒 Keep), which loadouts are for the Labyrinth and the
-  inventory's sort. A change on any device goes to the Pi a few seconds later and the others take it when the page
+  spending, the 📈 and ⚔ plans' settings, the items you keep (🔒 Keep), which loadouts are for the Labyrinth, the
+  inventory's sort and the 🔨 Make tab's plan (each character's: what to make, your make/buy choices, your time). A change on any device goes to the Pi a few seconds later and the others take it when the page
   comes back to the front (or within 15 minutes); a device linked anew takes the Pi's rather than overriding them. What
   only suits one device stays on it: the skill shown, the simulation's accuracy, where buttons sit, what is open.
 - **Skilling** – every gathering and production action your levels allow (milking, foraging, woodcutting,
