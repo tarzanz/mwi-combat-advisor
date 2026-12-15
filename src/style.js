@@ -563,6 +563,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
 .mwia-make-row { margin: 3px 0; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
+.mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }
 .mwia-make-choice.mwia-make-made { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-choice.mwia-make-own { font-weight: 700; }

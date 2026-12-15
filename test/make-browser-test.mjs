@@ -98,7 +98,7 @@ try {
     const lit = await wait(page, () => document.querySelector(".mwia-make-menu.mwia-make-worth")?.textContent.includes("Make or buy"), null, 60000);
     check("item menu: 🔨 Make or buy, lit", lit, await page.evaluate(() => document.querySelector(".mwia-make-menu")?.outerHTML || document.querySelector(".Item_actionMenu__x").outerHTML));
     const menuText = await page.evaluate(() => document.querySelector(".mwia-make-menu small")?.textContent);
-    check("item menu: make + time · buy 1M ✓", /^make .+ \+ .+ · buy 1(\.00)?M ✓$/.test(menuText || ""), menuText);
+    check("item menu: buy 1M · make ✓ (materials + time)", /^buy 1(\.00)?M · make [^ ]+ ✓ \(.+ \+ .+ for .+\)$/.test(menuText || ""), menuText);
 
     // The game's own tooltip: one line added.
     await page.evaluate(() => window.showTooltip("Cotton Robe Top"));
@@ -117,13 +117,13 @@ try {
     });
     check("tooltip: the line doesn't widen it (it wraps)", Math.abs(widths.before - widths.after) < 0.5 && widths.lines > 1, JSON.stringify(widths));
     check("tooltip: in the text box, at the size of its lines", sizes.line === "11px" && /itemTooltipText/.test(sizes.inBox), JSON.stringify(sizes));
-    check("tooltip: the time's worth in coins", /\+ \d+ s \(≈.+\) · buy/.test(tipText), tipText);
+    check("tooltip: the time's worth in coins", /^🔨 buy .+ · make .+ \(.+ \+ .+ for \d+ s\)/.test(tipText), tipText);
     await page.evaluate(() => window.showTooltip("Milk"));
     await new Promise((r) => setTimeout(r, 600));
     check("tooltip: nothing on a gathered item (no recipe)", await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper")][1].querySelector(".mwia-make-tip") === null));
     // Out of reach (Bamboo Robe Bottoms: Tailoring 44, you have 20): how many levels short, and what it would cost there.
     await page.evaluate(() => window.showTooltip("Bamboo Robe Bottoms"));
-    check("tooltip: a locked recipe says how many levels short, priced at that level", await wait(page, () => /^🔨 🔒 \d+ levels short · make .+ · buy /.test([...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent || "")), await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent));
+    check("tooltip: a locked recipe says how many levels short, priced at that level", await wait(page, () => /^🔨 🔒 \d+ levels short · buy .+ · make .+ \(/.test([...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent || "")), await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent));
     await page.screenshot({ path: path.join(shotDir, "make-1-menu-tooltip.png") });
 
     // The production window: the line and 🔨 Plan with the window's count.
@@ -230,6 +230,15 @@ try {
     await page.evaluate(() => [...document.querySelectorAll(".mwia-make-hit")].find((b) => b.textContent.includes("Workshop")).click());
     check("a house room target", await wait(page, () => [...document.querySelectorAll(".mwia-make-target")].some((t) => t.textContent.includes("Workshop") && t.querySelector("input"))));
     await page.screenshot({ path: path.join(shotDir, "make-3-plan.png"), fullPage: true });
+    {
+        // The same plan on an iPhone.
+        const desk = page.viewport();
+        await page.setViewport({ width: 390, height: 844 });
+        await new Promise((r) => setTimeout(r, 300));
+        await (await page.$(".mwia-make"))?.screenshot({ path: path.join(shotDir, "make-3-plan-mobile.png") });
+        await page.setViewport(desk);
+        await new Promise((r) => setTimeout(r, 300));
+    }
 
     // +N: the robe at +5 – bought ready, bought at +3 or +0 and enhanced, or made and enhanced.
     await page.evaluate(() => {

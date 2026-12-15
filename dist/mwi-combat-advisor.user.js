@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.139.0
+// @version      0.140.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5339,6 +5339,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
 .mwia-make-row { margin: 3px 0; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
+.mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }
 .mwia-make-choice.mwia-make-made { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-choice.mwia-make-own { font-weight: 700; }
@@ -6814,7 +6815,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.139.0" : "dev";
+  var VERSION = true ? "0.140.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15673,17 +15674,22 @@ i.mwia-history-bid { background: #7ee2b0; }
   var levelsShort = (n8) => `${n8} level${n8 === 1 ? "" : "s"} short`;
   var levelTeas = (teas) => (teas || []).filter((hrid) => (getClientData()?.itemDetailMap[hrid]?.consumableDetail?.buffs || []).some((b) => /_level$/.test(b.typeHrid) && b.typeHrid !== "/buff_types/action_level"));
   var wouldPay = (q2) => !!q2.locked?.option && (q2.ask === null || q2.locked.option.unitCost < q2.ask);
-  function quoteText(q2) {
-    const t5 = timeValue().perHour;
-    const made = (m2) => `make ${coins8(m2.cash)} + ${dur(m2.hours)}${t5 > 0 ? ` (\u2248${coins8(m2.hours * t5)})` : ""}`;
+  function vsText(ask, m2, mark3 = true) {
+    const time2 = Math.max(0, m2.unitCost - m2.cash);
+    const makeWins = ask === null || ask === void 0 || m2.unitCost < ask;
+    const tick3 = (yes) => mark3 && yes ? " \u2713" : "";
+    const how = time2 >= 0.5 ? `${coins8(m2.cash)} + ${coins8(time2)} for ${dur(m2.hours)}` : `${coins8(m2.cash)}, ${dur(m2.hours)}`;
+    return `buy ${ask === null || ask === void 0 ? "\u2013 (nobody sells)" : coins8(ask)}${tick3(!makeWins)} \xB7 ${m2.gather ? "gather" : "make"} ${coins8(m2.unitCost)}${tick3(makeWins)} (${how})`;
+  }
+  function quoteText(q2, mark3 = true) {
     if (q2.locked) {
       const l2 = q2.locked;
       if (!l2.option) return `\u{1F512} ${levelsShort(l2.short)} (${skillName3(l2.skillHrid)} ${l2.level}) \xB7 buy ${coins8(q2.ask)}`;
-      return `\u{1F512} ${levelsShort(l2.short)} \xB7 ${made(l2.option)} \xB7 buy ${coins8(q2.ask)}`;
+      return `\u{1F512} ${levelsShort(l2.short)} \xB7 ${vsText(q2.ask, l2.option, false)}`;
     }
-    return `${made(q2.make)} \xB7 buy ${coins8(q2.ask)}`;
+    return vsText(q2.ask, q2.make, mark3);
   }
-  var quoteHtml = (q2) => `\u{1F528} ${esc(quoteText(q2))}${q2.worth ? ` <span class="mwia-make-yes">\u2713 make</span>` : wouldPay(q2) ? ` <span class="mwia-make-locked">would pay</span>` : ""}`;
+  var quoteHtml = (q2) => `\u{1F528} ${esc(quoteText(q2, false))}${q2.worth ? ` <span class="mwia-make-yes">\u2713 make</span>` : wouldPay(q2) ? ` <span class="mwia-make-locked">would pay</span>` : ""}`;
   function quoteTip(q2) {
     const t5 = timeValue();
     if (q2.locked) {
@@ -15757,7 +15763,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return;
     }
     button3.classList.toggle("mwia-make-worth", !!q2.worth);
-    button3.innerHTML = `\u{1F528} Make or buy<small>${esc(quoteText(q2))}${q2.worth ? " \u2713" : ""}</small>`;
+    button3.innerHTML = `\u{1F528} Make or buy<small>${esc(quoteText(q2))}</small>`;
     button3.title = quoteTip(q2) + " Tap to plan it in the advisor's \u{1F528} Make tab.";
   }
   function decorateAction({ panel, name, buttons: buttons2 }) {
@@ -15888,7 +15894,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       ...rooms.map((room) => `<button class="mwia-make-hit" data-action="make-add" data-kind="house" data-hrid="${esc(room.hrid)}">\u{1F3E0} ${esc(room.name)} <span class="mwia-dim">level ${houseLevel(room.hrid)} \u2192 ${Math.min(houseLevel(room.hrid) + 1, maxHouse(room.hrid))}</span></button>`),
       ...items.map((item) => {
         const qt = quoteFor(item.hrid);
-        return `<button class="mwia-make-hit${qt?.worth ? " mwia-make-worth" : ""}" data-action="make-add" data-kind="item" data-hrid="${esc(item.hrid)}">${esc(item.name)} <span class="mwia-dim">${qt ? esc(quoteText(qt)) : ""}${qt?.worth ? " \u2713" : ""}</span></button>`;
+        return `<button class="mwia-make-hit${qt?.worth ? " mwia-make-worth" : ""}" data-action="make-add" data-kind="item" data-hrid="${esc(item.hrid)}">${esc(item.name)} <span class="mwia-dim">${qt ? esc(quoteText(qt)) : ""}</span></button>`;
       })
     ];
     return rows.length ? rows.join("") : `<span class="mwia-dim">Nothing with a recipe or a house room by that name.</span>`;
@@ -15913,16 +15919,17 @@ i.mwia-history-bid { background: #7ee2b0; }
     const c4 = row2.cost;
     const name = row2.itemHrid === COIN15 ? "Coins" : itemName(row2.itemHrid);
     const amounts = row2.itemHrid === COIN15 ? `${coins8(row2.need)}` : `${Math.ceil(row2.need).toLocaleString("en-US")}${row2.have ? ` <span class="mwia-dim">(have ${row2.have.toLocaleString("en-US")})</span>` : ""}`;
+    let todo = "";
     let detail = "";
     if (row2.itemHrid !== COIN15) {
-      const parts = [`ask ${coins8(c4.ask)}`];
-      if (c4.make) parts.push(`${c4.make.gather ? "gather" : "make"} ${coins8(c4.make.cash)} + ${dur(c4.make.hours)}${c4.whatIf ? ` at ${skillName3(c4.locked.skillHrid)} ${c4.locked.at}` : ""}`);
-      else if (c4.locked?.option) parts.push(`\u{1F512} ${levelsShort(c4.locked.short)}: make ${coins8(c4.locked.option.cash)} + ${dur(c4.locked.option.hours)}`);
-      if (row2.choice === "make") parts.push(`${row2.actions.toLocaleString("en-US")} action${row2.actions === 1 ? "" : "s"}, ${dur(row2.hours)}`);
-      else if (row2.short > 0) parts.push(`buy ${Math.ceil(row2.short).toLocaleString("en-US")} = ${coins8(Math.ceil(row2.short) * (c4.ask || 0))}`);
-      detail = parts.join(" \xB7 ");
+      if (row2.choice === "make") todo = `${row2.actions.toLocaleString("en-US")} action${row2.actions === 1 ? "" : "s"}, ${dur(row2.hours)}`;
+      else if (row2.short > 0) todo = `buy ${Math.ceil(row2.short).toLocaleString("en-US")} = ${coins8(Math.ceil(row2.short) * (c4.ask || 0))}`;
+      if (c4.make) detail = `${vsText(c4.ask, c4.make)}${c4.whatIf ? ` at ${skillName3(c4.locked.skillHrid)} ${c4.locked.at}` : ""}`;
+      else if (c4.locked?.option) detail = `\u{1F512} ${levelsShort(c4.locked.short)} \xB7 ${vsText(c4.ask, c4.locked.option, false)}`;
+      else detail = `buy ${coins8(c4.ask)}`;
+      detail = `a unit: ${esc(detail)}`;
     }
-    return `<div class="mwia-make-row" style="padding-left:${row2.depth * 14}px">${choiceButton(row2, p2)} <b>${esc(name)}</b> ${amounts}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
+    return `<div class="mwia-make-row" style="padding-left:${row2.depth * 14}px">${choiceButton(row2, p2)} <b>${esc(name)}</b> ${amounts}${todo ? ` <span class="mwia-make-todo">\u2192 ${todo}</span>` : ""}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
   }
   function targetHtml(t5, i, costs, chosen) {
     const remove = `<button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">\u2715</button>`;
@@ -15948,7 +15955,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       return `<div class="mwia-make-target">${head4}${held2 ? ` <span class="mwia-dim">(have ${held2})</span>` : ""}<div class="mwia-make-routes">${routes}</div>${how}</div>`;
     }
     const q2 = hasRecipe(getClientData(), t5.hrid) ? makeQuote(costs, t5.hrid) : null;
-    return `<div class="mwia-make-target">${head4}${q2?.make || q2?.locked ? `<div class="mwia-dim" title="${esc(quoteTip(q2))}">${esc(quoteText(q2))} a unit \u2013 ${q2.locked ? wouldPay(q2) ? "making it would pay once you have the level" : "buy it" : q2.worth ? "making it pays \u2713" : "buying it is cheaper"}</div>` : ""}</div>`;
+    return `<div class="mwia-make-target">${head4}${q2?.make || q2?.locked ? `<div class="mwia-dim" title="${esc(quoteTip(q2))}">A unit: ${esc(quoteText(q2))}${q2.locked ? ` \u2013 ${wouldPay(q2) ? "making it would pay once you have the level" : "buy it"}` : ""}</div>` : ""}</div>`;
   }
   function enhanceButton(t5, route) {
     const held2 = heldAt2(t5.hrid, route.start);
@@ -22184,7 +22191,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.139.0" : "dev";
+  var VERSION4 = true ? "0.140.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
