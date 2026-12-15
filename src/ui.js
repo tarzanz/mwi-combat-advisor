@@ -73,7 +73,8 @@ import { allyProfile, classLabel } from "./allies.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
-import { makeAct, makeOpened, renderMake, startMake } from "./make-ui.js";
+import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
+import { oneOffsHtml } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -1796,7 +1797,7 @@ function renderSkillingTab() {
     if (!state.character) {
         return `<p>The script hasn't seen your character yet. It reads it when the game connects, so <b>reload the page (F5)</b> with the script enabled.</p>`;
     }
-    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings);
+    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings, oneOffsHtml(ui.settings));
     const load = ui.skillingLoad;
     if (load?.error) {
         return `<div class="mwia-error">${esc(load.error)}</div><button class="mwia-btn" data-action="skilling-load">Try again</button>`;
@@ -2105,6 +2106,10 @@ function act(target) {
             startTrain({ goals: [{ kind: "item", hrid: plan.product, target: plan.target }], policies: new Map(plan.made.map((hrid) => [hrid, "chain"])), title: plan.title });
             break;
         }
+        case "oneoff-plan":
+            // 💎 One-offs: made n more (and enhanced to the +level), into the 🔨 Make tab.
+            planMake(target.dataset.hrid, Number(target.dataset.count) || 1, { level: Number(target.dataset.level) || 0, extra: true, route: Number(target.dataset.level) > 0 ? "make" : null });
+            break;
         case "skilling-cart":
             if (target.dataset.job) preferBuyLimits(target.dataset.job);
             sendItemsToCart(JSON.parse(target.dataset.teas || "[]"));

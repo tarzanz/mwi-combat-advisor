@@ -1,0 +1,151 @@
+// 💎 One-offs: an expensive item made one or a few at a time – and, if it
+// pays, enhanced to a +level before it is sold – when its price now leaves
+// more than your skilling would earn in the same hours.
+//
+// The parts are made or bought as 🔨 Make has it (your time at your best
+// skilling's gold an hour); the item is sold at the least of its ask now, its
+// usual ask and what it has actually sold for this week, the tax off. Only
+// items that sell (sales seen in the price history) count: a big buy must come
+// back. How many: what your coins, a day of its sales and the plan's hours allow.
+//
+// Pure: costs (makeCosts), enhance (selfEnhanceCosts per item) and market are passed in.
+
+import { MARKET_TAX } from "./skilling.js";
+
+export const ONE_OFF = {
+    // Cheaper items are the Skilling list's: made by the batch.
+    minCost: 1e6,
+    // Of your coins, at most this share goes into one job.
+    coinShare: 0.8,
+    // Make no more than this many days of its sales.
+    salesDays: 1,
+    // Sold a day at least (fewer: you may wait a week for a buyer).
+    minSold: 0.2,
+    // The price must clear the cost by this share of it (or by the price's usual swing).
+    minMargin: 0.05,
+    // A price lifted lately (a shortage, see recentMarket): half the batch, sold while it lasts.
+    spikeShare: 0.5,
+    shown: 5,
+};
+
+// items: [{ itemHrid, levels: [+levels the market has, 0 included] }]
+// costs(itemHrid) -> makeCosts' row; enhance(itemHrid) -> (start, target) -> { cost, hours, … } | null
+// market(itemHrid, level) -> { ask, bid, usualAsk, sold (a day, null: unknown), salePrice, swing, spike,
+//   window (hours the prices were read over) } – usualAsk and salePrice over recentMarket's window
+// sellAt "ask" | "bid"; coins; timeValue: coins an hour of your time; maxHours: the plan's hours;
+// skill: "/action_types/…" or null (all).
+// Returns { jobs (best first), outOfReach (the best one your coins can't pay for, or null) }.
+export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coins = 0, timeValue = 0, maxHours = Infinity, skill = null, options = {} }) {
+    const o = { ...ONE_OFF, ...options };
+    const jobs = [];
+    let outOfReach = null;
+    for (const { itemHrid, levels } of items) {
+        // Cheap test first: no level of it sells for the least it could cost.
+        const quotes = levels.map((level) => ({ level, m: market(itemHrid, level) })).map((q) => ({ ...q, sell: sellPrice(q.m, sellAt) })).filter((q) => q.sell && q.sell.price * (1 - MARKET_TAX) >= o.minCost);
+        if (!quotes.length) continue;
+        const base = costs(itemHrid);
+        const make = base?.make;
+        if (!make || base.locked || make.gather || !(make.cash > 0)) continue;
+        if (skill && make.action.type !== skill) continue;
+        let lookup = null;
+        for (const { level, m, sell } of quotes) {
+            if (!(m.sold >= o.minSold)) continue;
+            const net = sell.price * (1 - MARKET_TAX);
+            if (net <= make.cash) continue;
+            let e = null;
+            if (level > 0) {
+                lookup ||= enhance(itemHrid);
+                e = lookup(0, level);
+                if (!e) continue;
+            }
+            const cash = make.cash + (e?.cost || 0);
+            if (cash < o.minCost) continue;
+            const hours = make.hours + (e?.hours || 0);
+            const margin = (net - cash) / net;
+            if (margin < Math.max(o.minMargin, m.swing || 0)) continue;
+            const profit = net - cash - hours * timeValue;
+            if (!(profit > 0)) continue;
+            const byCoins = Math.floor((coins * o.coinShare) / cash + 1e-9);
+            const bySales = Math.max(1, Math.floor(m.sold * o.salesDays * (m.spike ? o.spikeShare : 1) + 1e-9));
+            const byTime = hours > 0 ? Math.floor(maxHours / hours + 1e-9) : Infinity;
+            const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, margin, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
+            const count = Math.min(byCoins, bySales, byTime);
+            if (byTime < 1) continue;
+            if (count < 1) {
+                // Your coins are what stops it: the most it would give with them.
+                const n = Math.min(bySales, byTime);
+                if (!outOfReach || n * profit > outOfReach.total) outOfReach = { ...job, count: n, total: n * profit, needs: n * cash };
+                continue;
+            }
+            const limit = count === byCoins ? "coins" : count === bySales ? "sales" : "time";
+            jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, sellDays: count / m.sold, limit });
+        }
+    }
+    jobs.sort((a, b) => b.total - a.total);
+    // One row per item: its best +level.
+    const seen = new Set();
+    const best = jobs.filter((j) => !seen.has(j.itemHrid) && seen.add(j.itemHrid));
+    return { jobs: best, outOfReach: outOfReach && (!best.length || outOfReach.total > best[0].total) ? outOfReach : null };
+}
+
+// What it sells for, before tax, and why: listed, no higher than its usual ask
+// or what it has really sold for this week; or sold now to the best bid.
+export function sellPrice(m, sellAt = "ask") {
+    if (!m) return null;
+    if (sellAt === "bid") return m.bid > 0 ? { price: m.bid, from: "bid" } : null;
+    const options = [
+        m.ask > 0 && { price: m.ask, from: "ask" },
+        m.usualAsk > 0 && { price: m.usualAsk, from: "usual" },
+        m.salePrice > 0 && { price: m.salePrice, from: "sold" },
+    ].filter(Boolean);
+    // Nobody lists it: the usual ask or the sale price; a bid alone is a floor.
+    if (!options.length) return m.bid > 0 ? { price: m.bid, from: "bid" } : null;
+    const low = options.reduce((a, b) => (b.price < a.price ? b : a));
+    return m.bid > low.price ? { price: m.bid, from: "bid" } : low;
+}
+
+// The window the price is read over: back from the newest hour until about
+// `trades` sales are seen (a busy item: the last hours; a slow one: up to the
+// week) – a shortage that lifted the price lately shows, the week's average
+// doesn't hide it. rows: one item's hours, oldest first ({ hour, a, b, p, v, sold }
+// as recentHours gives them; sold: the file said what sold that hour).
+// Returns { hours, trades, salePrice, usualAsk, weekSalePrice, spike } or null
+// without sales. spike: the window's sale price over the week's, when it is
+// SPIKE_BAND or more above it (a shortage that may not last).
+export const RECENT = { trades: 10, minHours: 6, maxHours: 7 * 24, spikeBand: 0.1 };
+export function recentMarket(rows, options = {}) {
+    const o = { ...RECENT, ...options };
+    if (!rows?.length) return null;
+    const newest = rows[rows.length - 1].hour;
+    const fin = (x) => Number.isFinite(x) && x > 0;
+    let trades = 0;
+    let start = newest;
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i];
+        if (newest - r.hour >= o.maxHours) break;
+        start = r.hour;
+        if (r.sold && fin(r.v)) trades += r.v;
+        if (trades >= o.trades && newest - r.hour + 1 >= o.minHours) break;
+    }
+    const inWindow = rows.filter((r) => r.hour >= start && newest - r.hour < o.maxHours);
+    const week = rows.filter((r) => newest - r.hour < o.maxHours);
+    const salePriceOf = (list) => weightedMedian(list.filter((r) => r.sold && fin(r.v) && fin(r.p)).map((r) => [r.p, r.v]));
+    const salePrice = salePriceOf(inWindow);
+    if (salePrice === null) return null;
+    const weekSalePrice = salePriceOf(week);
+    const usualAsk = weightedMedian(inWindow.filter((r) => fin(r.a)).map((r) => [r.a, 1]));
+    const up = weekSalePrice > 0 ? salePrice / weekSalePrice - 1 : 0;
+    return { hours: newest - start + 1, trades, salePrice, usualAsk, weekSalePrice, spike: up >= o.spikeBand ? up : null };
+}
+
+function weightedMedian(pairs) {
+    if (!pairs.length) return null;
+    const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
+    const half = sorted.reduce((s, [, w]) => s + w, 0) / 2;
+    let acc = 0;
+    for (const [v, w] of sorted) {
+        acc += w;
+        if (acc >= half) return v;
+    }
+    return sorted[sorted.length - 1][0];
+}

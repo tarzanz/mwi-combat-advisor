@@ -1,0 +1,108 @@
+// 💎 One-offs (src/one-offs.js): expensive items made one or a few at a time,
+// enhanced first when that pays, sold at what they really sell for.
+// Usage: node test/one-offs-test.mjs
+import { oneOffJobs, recentMarket, sellPrice } from "../src/one-offs.js";
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""));
+    if (!ok) failures++;
+};
+
+const TAILOR = { type: "/action_types/tailoring" };
+const CRAFT = { type: "/action_types/crafting" };
+const make = (cash, hours, action = TAILOR) => ({ make: { action, cash, hours, gather: false, inputs: [] }, locked: null });
+const costs = {
+    "/items/robe": make(10e6, 0.5),
+    "/items/charm": make(40e6, 0.01, CRAFT),
+    "/items/slow": make(5e6, 30),
+    "/items/cheap": make(0.2e6, 0.1),
+    "/items/locked": { make: null, locked: { short: 3 } },
+};
+// The robe +5 costs 4M more to enhance, in an hour.
+const enhance = () => (start, target) => (target === 5 ? { cost: 4e6, hours: 1, attempts: 30, protections: 0, protect: null } : null);
+const markets = {
+    "/items/robe#0": { ask: 12e6, bid: 11e6, usualAsk: 12.5e6, salePrice: 11.8e6, sold: 3 },
+    "/items/robe#5": { ask: 30e6, bid: 20e6, usualAsk: 28e6, salePrice: 27e6, sold: 0.5 },
+    "/items/charm#0": { ask: 47e6, bid: 42e6, usualAsk: 47e6, salePrice: 46e6, sold: 2 },
+    "/items/slow#0": { ask: 50e6, usualAsk: 50e6, salePrice: 50e6, sold: 5 },
+    "/items/cheap#0": { ask: 0.5e6, salePrice: 0.5e6, sold: 100 },
+    "/items/locked#0": { ask: 90e6, salePrice: 90e6, sold: 5 },
+};
+const market = (hrid, level) => markets[`${hrid}#${level}`] || null;
+const items = [
+    { itemHrid: "/items/robe", levels: [0, 5] },
+    { itemHrid: "/items/charm", levels: [0] },
+    { itemHrid: "/items/slow", levels: [0] },
+    { itemHrid: "/items/cheap", levels: [0] },
+    { itemHrid: "/items/locked", levels: [0] },
+];
+const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, market, coins: 100e6, timeValue: 0, maxHours: 8, ...o });
+
+{
+    check("sold at the least of ask, usual ask and what it sold for", sellPrice({ ask: 12e6, usualAsk: 12.5e6, salePrice: 11.8e6 }).price === 11.8e6);
+    check("a bid above that: the bid", sellPrice({ ask: 12e6, bid: 12.2e6, salePrice: 11.8e6 }).from === "bid");
+    check("Sell at bid: only the bid", sellPrice({ ask: 12e6, bid: 11e6 }, "bid").price === 11e6 && sellPrice({ ask: 12e6 }, "bid") === null);
+}
+
+{
+    const r = run();
+    const names = r.jobs.map((j) => `${j.itemHrid}+${j.level}`);
+    check("the robe at +5 (made, then enhanced) beats it at +0: one row an item", names.includes("/items/robe+5") && !names.includes("/items/robe+0"), names.join());
+    const robe = r.jobs.find((j) => j.itemHrid === "/items/robe");
+    // 27M × 0.96 = 25.92M − 14M = 11.92M; half a sale a day → 1.
+    check("robe +5: 14M in, 25.92M back after tax, 1 (half a sale a day)", robe.cash === 14e6 && Math.abs(robe.net - 25.92e6) < 1 && robe.count === 1 && robe.limit === "sales", JSON.stringify({ cash: robe.cash, net: robe.net, count: robe.count, limit: robe.limit }));
+    check("a recipe out of your reach and a cheap item are left out", !names.some((n) => n.includes("locked") || n.includes("cheap")));
+    check("30 h to make doesn't fit the plan's 8 h", !names.some((n) => n.includes("slow")));
+    check("with 24 h it does", run({ maxHours: 30 }).jobs.some((j) => j.itemHrid === "/items/slow"));
+    const charm = r.jobs.find((j) => j.itemHrid === "/items/charm");
+    // 46M × 0.96 = 44.16M − 40M = 4.16M a unit, 2 a day, 80M of 100M: 2.
+    check("charm: 2 (a day of sales, within 80% of the coins)", charm?.count === 2 && Math.abs(charm.total - 8.32e6) < 1, JSON.stringify(charm && { count: charm.count, total: charm.total }));
+    check("best first", r.jobs[0].total >= r.jobs[r.jobs.length - 1].total);
+}
+
+{
+    const r = run({ coins: 24e6 });
+    const robe = r.jobs.find((j) => j.itemHrid === "/items/robe");
+    check("24M: the charm (40M) is out of reach, the robe +5 (14M) fits", !r.jobs.some((j) => j.itemHrid === "/items/charm") && robe?.count === 1);
+    check("…and the charm isn't named: it would give less than the robe", r.outOfReach === null);
+    const poor = run({ coins: 10e6 });
+    check("10M: nothing fits; the best out of reach is named with what it needs (the robe +5, 14M)", !poor.jobs.length && poor.outOfReach?.itemHrid === "/items/robe" && poor.outOfReach.needs === 14e6, JSON.stringify(poor.outOfReach && { item: poor.outOfReach.itemHrid, needs: poor.outOfReach.needs }));
+}
+
+{
+    // Time at 10M/h: the robe +5 (1.5 h) gives 11.92M − 15M < 0; the charm (36 s) still pays.
+    const r = run({ timeValue: 10e6 });
+    check("your time counted: the robe no longer beats skilling, the charm does", !r.jobs.some((j) => j.itemHrid === "/items/robe") && r.jobs.some((j) => j.itemHrid === "/items/charm"), r.jobs.map((j) => j.itemHrid).join());
+}
+
+{
+    // Too little turnover: under a fifth of a sale a day.
+    markets["/items/charm#0"] = { ...markets["/items/charm#0"], sold: 0.1 };
+    check("an item hardly anyone buys is left out", !run().jobs.some((j) => j.itemHrid === "/items/charm"));
+    markets["/items/charm#0"] = { ...markets["/items/charm#0"], sold: null };
+    check("…and one whose sales aren't known", !run().jobs.some((j) => j.itemHrid === "/items/charm"));
+    // A thin margin (under 5%) is left out.
+    markets["/items/charm#0"] = { ask: 41.5e6, salePrice: 41.5e6, sold: 2 };
+    check("a margin under 5% is left out", !run().jobs.some((j) => j.itemHrid === "/items/charm"));
+    // A shortage: 6 sell a day, but the price is up: half a day's batch (and within the coins: 2).
+    markets["/items/charm#0"] = { ask: 50e6, salePrice: 50e6, sold: 6, spike: 0.2 };
+    const charm = run({ coins: 1e9 }).jobs.find((j) => j.itemHrid === "/items/charm");
+    check("a price lifted by a shortage: half a day's sales (3)", charm?.count === 3 && charm.spike === 0.2, JSON.stringify(charm && { count: charm.count, spike: charm.spike }));
+}
+
+{
+    // Hours, oldest first; 2 sold an hour at 100 for the week, the last 6 hours 12 sold at 130.
+    const rows = [];
+    for (let h = 0; h < 168; h++) rows.push({ hour: h, a: h >= 162 ? 135 : 105, b: 95, p: h >= 162 ? 130 : 100, v: 2, sold: true });
+    const m = recentMarket(rows);
+    check("a busy item: the price over the last hours (10 sales → 6 h, the least)", m.hours === 6 && m.salePrice === 130 && m.usualAsk === 135, JSON.stringify(m));
+    check("…30% above its week: a spike", Math.abs(m.spike - 0.3) < 1e-9, String(m.spike));
+    const slow = rows.map((r) => ({ ...r, v: r.hour % 24 === 0 ? 1 : 0, p: r.hour % 24 === 0 ? 100 : NaN }));
+    const s = recentMarket(slow);
+    check("a slow item: the whole week (7 sales seen)", s.hours === 168 && s.salePrice === 100 && s.spike === null, JSON.stringify(s));
+    check("no sales: null", recentMarket(rows.map((r) => ({ ...r, sold: false }))) === null);
+}
+
+console.log(failures ? `\n${failures} failed` : "\nall passed");
+process.exit(failures ? 1 : 0);

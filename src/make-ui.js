@@ -98,6 +98,10 @@ export function timeValue(fresh = false) {
 
 const ready = () => !!(state.character && getClientData() && pricesAge() !== null);
 
+export function makeContext() {
+    return context();
+}
+
 function context() {
     const data = getClientData();
     return { data, who: skillingCharacter(state.character, state.items, data), market: skillingMarket(M.deps.settings().skillingSellAt) };
@@ -107,8 +111,8 @@ function context() {
 // window's 🍵 box), not what happens to be in your slots; your slots' where it has none.
 const teasOf = (who, settings) => (action) => advisedTeas(action.hrid, settings) || who.drinks?.[action.type] || [];
 
-// Every part at its best choice: the tooltip and the item menu.
-function autoCosts() {
+// Every part at its best choice: the tooltip, the item menu and 💎 One-offs.
+export function autoCosts() {
     const time = timeValue().perHour;
     const settings = M.deps.settings();
     const key = [state.updatedAt, pricesStamp(), time, JSON.stringify(settings)].join("|");
@@ -347,13 +351,15 @@ function schedule() {
 // ---------- the tab ----------
 
 // count: how many (the action window's count); an item already planned gets it, else keeps its own.
-function addTarget(kind, hrid, count = null, level = 0) {
+// extra: count is on top of what you have (💎 One-offs: make n more).
+function addTarget(kind, hrid, count = null, level = 0, extra = false) {
     const p = plan();
     const had = p.targets.find((t) => t.kind === kind && t.hrid === hrid && (t.level || 0) === level);
     if (had && count > 0) had.target = count;
+    if (had && extra) had.extra = true;
     if (!had) {
         const target = kind === "house" ? Math.min(houseLevel(hrid) + 1, maxHouse(hrid)) : count > 0 ? count : 1;
-        p.targets.push({ kind, hrid, target, ...(kind === "item" && level > 0 ? { level } : {}) });
+        p.targets.push({ kind, hrid, target, ...(kind === "item" && level > 0 ? { level } : {}), ...(kind === "item" && extra ? { extra: true } : {}) });
     }
     save();
 }
@@ -723,10 +729,18 @@ export function startMake(deps) {
     );
 }
 
-// Another panel's 🔨 (the guild credits box): count of the item into the tab, and the tab opened.
-export function planMake(hrid, count = null) {
+// Another panel's 🔨 (the guild credits box, 💎 One-offs): count of the item
+// (at a +level; extra: on top of what you have) into the tab, and the tab opened.
+// route: the way to the +level to take ("make": made and enhanced yourself).
+export function planMake(hrid, count = null, { level = 0, extra = false, route = null } = {}) {
     if (!M.deps) return;
-    addTarget("item", hrid, count > 0 ? count : null);
+    addTarget("item", hrid, count > 0 ? count : null, level > 0 ? level : 0, extra);
+    if (route && level > 0) {
+        const p = plan();
+        p.routes ||= {};
+        p.routes[`${hrid}#${level}`] = route;
+        save();
+    }
     M.deps.show();
 }
 

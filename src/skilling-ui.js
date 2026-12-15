@@ -271,11 +271,15 @@ export function rememberToggle(event) {
     else view.open.delete(key);
 }
 
+// Whether a row or heading kept by data-open is open (💎 One-offs keeps its rows the same way).
+export const isOpen = (key) => view.open.has(key);
+
 export function toggleShowAll() {
     view.showAll = !view.showAll;
 }
 
-export function renderSkilling(settings) {
+// afterBest: HTML put under Best now (ui.js: 💎 One-offs).
+export function renderSkilling(settings, afterBest = "") {
     const { available, upcoming } = ranking(settings);
     setBuyLimits(
         available
@@ -303,6 +307,7 @@ export function renderSkilling(settings) {
         html += `<button class="mwia-link" data-action="skilling-all">${view.showAll ? "Show fewer" : `Show all ${available.length}${hidden}`}</button>`;
     }
     html += `</section>`;
+    html += afterBest;
     html += upgradesHtml(settings);
     if (upcoming.length) {
         html += `<section><h3>Unlocks soon</h3><p class="mwia-dim">Within ${NEAR_LEVELS} levels, worked out at the level it unlocks. The time assumes you train the skill with its fastest XP action you have now.</p>

@@ -86,6 +86,10 @@ export const CSS = `
 .mwia-row-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mwia-row-l2 { font-size: 12px; line-height: 1.35; margin-top: 1px; }
 .mwia-row-btns { display: flex; gap: 4px; flex: none; }
+.mwia-oneoff-more summary { cursor: pointer; list-style: none; color: #aab3d9; }
+.mwia-oneoff-more summary::-webkit-details-marker { display: none; }
+.mwia-oneoff-more[open] summary { margin-bottom: 2px; }
+.mwia-oneoff-more p { margin: 2px 0 0; text-indent: 0; color: #c9cfee; }
 .mwia-row.mwia-alert-row { background: rgba(229,72,77,.08); }
 .mwia-row.mwia-faded { opacity: .55; }
 .mwia-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
