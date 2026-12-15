@@ -147,7 +147,8 @@ try {
     await page.goto(origin + "/?again");
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
     let onPi = null;
-    for (let k = 0; k < 120; k++) {
+    // The point is taken ~20 s after the game loads and goes once the first sync with the Pi has said it takes points.
+    for (let k = 0; k < 300; k++) {
         onPi = await fetch(`${piUrl}/progress?character=${CHAR}`, { headers: { Authorization: `Bearer ${KEY}` } }).then((r) => r.json());
         if (onPi.points.some((p) => p.at > now)) break;
         await wait(500);

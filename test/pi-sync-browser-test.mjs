@@ -344,17 +344,21 @@ try {
     await page.waitForFunction(() => /can't be reached/.test(document.querySelector(".mwia-history")?.textContent || ""), { timeout: 8000 }).catch(() => null);
     const down = await page.$eval(".mwia-history", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
     check("the Pi down: the box says so", /Your Pi can't be reached \(.+\); last read \d\d?:\d\d( [AP]M)?\. Prices saved on this device fill in meanwhile\./.test(down), down.slice(-200));
-    // Opening the Skilling tab fetches the market file, as always.
-    await page.click(".mwia-launcher");
-    await page.click('[data-tab="skilling"]');
-    await page.waitForSelector(".mwia-skill-row", { timeout: 8000 }).catch(() => null);
+    // The prices are kept 30 min, so the browser's own fetch is the one a while after the game loads
+    // (every 30 min after): a new visit, the market opened again.
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
+    await page.evaluate(() => {
+        document.getElementById("market").innerHTML = '<div class="MarketplacePanel_marketplacePanel__x" style="width:360px"><div class="row" style="display:flex"><button>+ New Sell Listing</button><div class="MarketplacePanel_currentItem__x"><svg><use href="/sprites/items.svg#linen_boots"></use></svg></div><button>+ New Buy Listing</button></div></div>';
+    });
     await page.waitForFunction(async (want) => {
         const req = indexedDB.open("mwia-price-history", 1);
         return await new Promise((resolve) => (req.onsuccess = () => {
             const get = req.result.transaction("hourly").objectStore("hourly").get(want);
             get.onsuccess = () => resolve(!!get.result);
         }));
-    }, { timeout: 8000, polling: 300 }, H + 2).catch(() => null);
+    }, { timeout: 40000, polling: 500 }, H + 2).catch(() => null);
+    await page.waitForSelector(".mwia-history", { timeout: 10000 }).catch(() => null);
     st = await decoded(page);
     check("while the Pi is down this browser saves the hour itself", st.price(BOOTS, H + 2) === 702 && st.pi?.hour === H + 1, JSON.stringify({ h2: st.price(BOOTS, H + 2), h1: st.price(BOOTS, H + 1), piHour: st.pi?.hour, H }));
     await page.click(".mwia-header [data-action=close]").catch(() => null);

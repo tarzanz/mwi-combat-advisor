@@ -123,6 +123,9 @@ try {
     await page.waitForSelector(".mwia-skill-row", { timeout: 8000 });
     await page.select('[data-setting="skillingSkill"]', "tailoring");
     await new Promise((r) => setTimeout(r, 300));
+    // Linen Boots' price is capped at its usual one, which leaves a thin margin: Away lists it under Show all.
+    await page.$eval('[data-action="skilling-all"]', (b) => b.click()).catch(() => null);
+    await page.waitForSelector('.mwia-skill-row[data-hrid="/actions/tailoring/linen_boots"]', { timeout: 8000 }).catch(() => null);
     const warn = await page.$eval('.mwia-skill-row[data-hrid="/actions/tailoring/linen_boots"] .mwia-skill-name .mwia-warn', (n) => n.title).catch(() => "");
     const bootsRow = await page.evaluate(() => { const r = document.querySelector('.mwia-skill-row[data-hrid="/actions/tailoring/linen_boots"]'); return r ? r.querySelector(".mwia-skill-name")?.textContent.slice(0, 120) + " | warns: " + [...r.querySelectorAll(".mwia-warn")].map((w) => w.title || w.textContent).join(" / ") : "no Linen Boots row; rows: " + [...document.querySelectorAll(".mwia-skill-row")].map((x) => x.dataset.hrid.split("/").pop()).join(","); });
     check("Skilling warns when the selling price is above usual", /Linen Boots sells 30% above its usual price \(7-day median /.test(warn), warn || bootsRow);
