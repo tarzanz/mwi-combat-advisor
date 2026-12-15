@@ -8,6 +8,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { latestOrders } from "./sale-watch.mjs";
 
 // One event at most this long as JSON, and this many in one request.
 export const MAX_EVENT_BYTES = 16 * 1024;
@@ -21,12 +22,15 @@ export function openOrderStore(dataDir) {
     const uids = new Set();
     let count = 0;
     let newest = null;
+    // Each order as last seen (for the 🔔 sale watch).
+    const latest = new Map();
     for (const file of readdirSync(dir).filter((f) => MONTH_FILE.test(f)).sort()) {
         for (const line of readFileSync(path.join(dir, file), "utf8").split("\n")) {
             if (!line) continue;
             try {
                 const event = JSON.parse(line);
                 uids.add(event.uid);
+                latestOrders([event], latest);
                 count++;
                 newest = event.received ?? newest;
             } catch {
@@ -52,6 +56,7 @@ export function openOrderStore(dataDir) {
             else if (uids.has(event.uid)) out.duplicates++;
             else {
                 uids.add(event.uid);
+                latestOrders([event], latest);
                 lines.push(line);
                 out.accepted++;
             }
@@ -65,5 +70,5 @@ export function openOrderStore(dataDir) {
     }
 
     const status = () => ({ events: count, newest: newest ? new Date(newest).toISOString() : null });
-    return { add, status };
+    return { add, status, latest: () => latest };
 }

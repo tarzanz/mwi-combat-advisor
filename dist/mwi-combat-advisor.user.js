@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.145.0
+// @version      0.146.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6856,7 +6856,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.145.0" : "dev";
+  var VERSION = true ? "0.146.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -17862,6 +17862,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     job.end = end;
     freeze(job, bought);
   }
+  function reopen(job) {
+    if (!job.done || job.end === "sold") return;
+    job.done = null;
+    job.end = null;
+    delete job.final;
+  }
   function freeze(job, bought = []) {
     if (job.final) return;
     job.final = { paid: Math.round(bought.reduce((s4, b) => s4 + b.paid, 0)), planned: Math.round(bought.reduce((s4, b) => s4 + b.planned, 0)), kinds: bought.length };
@@ -18148,7 +18154,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const job = L0.jobs.find((j2) => j2.id === target.dataset.id);
     if (!job) return;
     if (target.dataset.action === "oneoff-done") finish2(job, boughtFor(L0.jobs.filter((j2) => j2.char === job.char), jobPurchases()).get(job.id));
-    else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j2) => j2 !== job);
+    else if (target.dataset.action === "oneoff-reopen") {
+      if (findJob(L0, job.char, job.item, job.level)) return;
+      reopen(job);
+      noteSells(L0, job.char, state.character?.myMarketListings || []);
+    } else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j2) => j2 !== job);
     saveLog();
   }
   var signed4 = (n8) => (n8 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n8));
@@ -18165,7 +18175,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const listed2 = listedOf(job);
     const left = listed2.reduce((s4, l2) => s4 + (Number(l2.orderQuantity) || 0) - (Number(l2.filledQuantity) || 0), 0);
     const sold = r2.sold ? ` \xB7 ${r2.sold} sold` : "";
-    if (left) return `\u{1F4CB} ${left} listed at ${coins9(Number(listed2[0].price) || 0)}${sold}`;
+    if (left) {
+      const price = Number(listed2[0].price) || 0;
+      const expected = job.unit.price > 0 && Math.abs(price - job.unit.price) >= 5e-3 * job.unit.price ? ` (\u{1F48E} ${coins9(job.unit.price)})` : "";
+      return `\u{1F4CB} ${left} listed at ${coins9(price)}${expected}${sold}`;
+    }
     const held2 = heldOf(job.item, job.level);
     if (held2 && r2.sold < job.count) return `\u{1F4B0} ready \u2013 you have ${held2}: list it${sold}`;
     return `\u{1F528} in the making \xB7 ${ago2(job.at)}${sold}`;
@@ -18191,7 +18205,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const key3 = `follow|${job.id}`;
     const num2 = r2.sold ? `<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">\u2248 ${signed4((job.unit.net - job.unit.cash) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${stage(job, r2)}</summary>${followLines(job, r2, bought).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
-    const buttons2 = job.done ? `<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>` : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it \u2013 what has sold counts (e.g. you kept the rest)">\u2713</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>`;
+    const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">\u21BA</button>` : "";
+    const buttons2 = job.done ? `${reopenBtn}<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>` : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it \u2013 what has sold counts (e.g. you kept the rest)">\u2713</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>`;
     return listRow(`${jobName2(job)} \xD7${job.count}`, num2, more, buttons2);
   }
   function followed() {
@@ -22956,7 +22971,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.145.0" : "dev";
+  var VERSION4 = true ? "0.146.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -23135,6 +23150,7 @@ ${triggerWindowReport()}`, false);
         break;
       case "oneoff-done":
       case "oneoff-forget":
+      case "oneoff-reopen":
         followAct(target);
         render6();
         break;

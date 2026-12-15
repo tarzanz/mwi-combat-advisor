@@ -162,6 +162,17 @@ device takes. A device's first sync stamps its values 0, so the Pi's lead. `GET 
 reads it. Kept in `data/prefs.json`; to change a value by hand, stop the server and give
 it an `at` later than now.
 
+## 🔔 Your one-offs sold
+
+Switched on with the orders and `MWIA_NOTIFY_URL` in `.env`. The Pi watches the sell
+orders of the one-offs you follow (📒 in the 💎 tab, from your settings) and POSTs a
+notice there – JSON `{ title, message, kind, item, level, price, ask }` – when one has
+sold (a device saw it filled, or the hourly market file's lowest ask for it is above
+your price) or is undercut (a lower ask), each once per order (`data/sale-watch.json`).
+With Home Assistant: an automation with a webhook trigger (`local_only` is fine when the
+container reaches Home Assistant on your network) that sends `trigger.json.title` and
+`trigger.json.message` to your phone; `MWIA_NOTIFY_URL=http://<home assistant>:8123/api/webhook/<id>`.
+
 ## 📊 Progress
 
 Switched on with the orders (`MWIA_ORDERS=1`). Each linked device sends a point an

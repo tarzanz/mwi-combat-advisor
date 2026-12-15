@@ -15,7 +15,7 @@ import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-hi
 import { makeContext, makeTarget, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
 import { ONE_OFF, oneOffJobs, oneOffQuote, recentMarket } from "./one-offs.js";
-import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells, outcome, placedAt, soldOf, totals, validLog } from "./one-off-log.js";
+import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { goldOnly } from "./tea-focus.js";
@@ -347,7 +347,12 @@ export function followAct(target) {
     const job = L0.jobs.find((j) => j.id === target.dataset.id);
     if (!job) return;
     if (target.dataset.action === "oneoff-done") finish(job, boughtFor(L0.jobs.filter((j) => j.char === job.char), jobPurchases()).get(job.id));
-    else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j) => j !== job);
+    else if (target.dataset.action === "oneoff-reopen") {
+        // Followed again – unless the same item is followed already.
+        if (findJob(L0, job.char, job.item, job.level)) return;
+        reopen(job);
+        noteSells(L0, job.char, state.character?.myMarketListings || []);
+    } else if (target.dataset.action === "oneoff-forget") L0.jobs = L0.jobs.filter((j) => j !== job);
     saveLog();
 }
 
@@ -369,7 +374,11 @@ function stage(job, r) {
     const listed = listedOf(job);
     const left = listed.reduce((s, l) => s + (Number(l.orderQuantity) || 0) - (Number(l.filledQuantity) || 0), 0);
     const sold = r.sold ? ` · ${r.sold} sold` : "";
-    if (left) return `📋 ${left} listed at ${coins(Number(listed[0].price) || 0)}${sold}`;
+    if (left) {
+        const price = Number(listed[0].price) || 0;
+        const expected = job.unit.price > 0 && Math.abs(price - job.unit.price) >= 0.005 * job.unit.price ? ` (💎 ${coins(job.unit.price)})` : "";
+        return `📋 ${left} listed at ${coins(price)}${expected}${sold}`;
+    }
     const held = heldOf(job.item, job.level);
     if (held && r.sold < job.count) return `💰 ready – you have ${held}: list it${sold}`;
     return `🔨 in the making · ${ago(job.at)}${sold}`;
@@ -398,8 +407,9 @@ function followRow(job, r, bought) {
     const key = `follow|${job.id}`;
     const num = r.sold ? `<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">≈ ${signed((job.unit.net - job.unit.cash) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${stage(job, r)}</summary>${followLines(job, r, bought).map((l) => `<p>${l}</p>`).join("")}</details>`;
+    const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">↺</button>` : "";
     const buttons = job.done
-        ? `<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`
+        ? `${reopenBtn}<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`
         : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it – what has sold counts (e.g. you kept the rest)">✓</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`;
     return listRow(`${jobName(job)} ×${job.count}`, num, more, buttons);
 }

@@ -2,7 +2,7 @@
 // (your sell orders since), the parts bought for it (your buy orders since), and
 // the real result against the expected.
 // Usage: node test/one-off-log-test.mjs
-import { MAX_JOBS, addJob, boughtFor, emptyLog, findJob, finish, newJob, noteSells, outcome, soldOf, totals, validLog } from "../src/one-off-log.js";
+import { MAX_JOBS, addJob, boughtFor, emptyLog, findJob, finish, newJob, noteSells, outcome, reopen, soldOf, totals, validLog } from "../src/one-off-log.js";
 import { oneOffQuote } from "../src/one-offs.js";
 
 let failures = 0;
@@ -73,6 +73,17 @@ finish(j3, boughtFor(log3.jobs, purchases).get(j3.id), T0 + 4 * H);
 r = outcome(j3, []);
 check("stopped: done with the parts kept", j3.done === T0 + 4 * H && j3.end === "stopped" && j3.final.kinds === 1, JSON.stringify(j3.final));
 check("…the profit on the one sold, the cost a unit", r.sold === 1 && near(r.unitCost, (3 * 10e6 - 50 * 3 * 0 + 0) / 3, 1e6) && near(r.planned, 2e6), JSON.stringify(r));
+
+const listing2 = { id: 32, itemHrid: CHARM, isSell: true, price: 12.5e6, orderQuantity: 1, filledQuantity: 0, createdTimestamp: T0 + 3 * H };
+check("stopped: a later sale doesn't count", !noteSells(log3, 7, [{ ...listing2, filledQuantity: 1 }], T0 + 5 * H) && soldOf(j3) === 1);
+reopen(j3);
+check("↺ followed again: running, its parts no longer frozen", !j3.done && !j3.end && !j3.final);
+check("…and the next sale counts", noteSells(log3, 7, [{ ...listing2, filledQuantity: 1 }], T0 + 5 * H) && soldOf(j3) === 2 && !j3.done);
+const sold3 = addJob(emptyLog(), newJob(quote, { char: 7, now: T0, count: 1, parts }));
+sold3.done = T0;
+sold3.end = "sold";
+reopen(sold3);
+check("a sold-out job isn't reopened", sold3.done === T0 && sold3.end === "sold");
 
 // Two jobs for the same item: an order goes to the older still selling.
 const log4 = emptyLog();

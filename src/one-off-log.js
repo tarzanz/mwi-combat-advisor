@@ -171,6 +171,13 @@ export function finish(job, bought, now = Date.now(), end = "stopped") {
     job.end = end;
     freeze(job, bought);
 }
+// Followed again (✓ pressed too soon): its sales from now on count.
+export function reopen(job) {
+    if (!job.done || job.end === "sold") return;
+    job.done = null;
+    job.end = null;
+    delete job.final;
+}
 // Done jobs keep what their parts cost (the ledger's purchases are dropped after a month).
 export function freeze(job, bought = []) {
     if (job.final) return;

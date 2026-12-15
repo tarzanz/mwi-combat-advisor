@@ -34,6 +34,7 @@ import { MAX_COMBAT_BYTES, MAX_COMBAT_DATA_BYTES, openLabyrinthCombat } from "./
 import { oneAtATime } from "./one-at-a-time.mjs";
 import { MAX_CART_BYTES, openCartStore } from "./cart-store.mjs";
 import { MAX_PREFS_BYTES, openPrefsStore } from "./prefs-store.mjs";
+import { openSaleWatch } from "./sale-watch.mjs";
 import { MAX_PROGRESS_BYTES, openProgressStore } from "./progress-store.mjs";
 import { MAX_FIGHTS_BYTES, openFightsStore } from "./fights-store.mjs";
 import { MAX_TRIALS_BYTES, openTrialsStore } from "./trials-store.mjs";
@@ -108,6 +109,9 @@ function serve() {
     const labyrinth = ORDERS ? openLabyrinthStore(DATA) : null;
     const carts = ORDERS ? openCartStore(DATA) : null;
     const prefs = ORDERS ? openPrefsStore(DATA) : null;
+    // 🔔 Your one-offs' sell orders: a notice when one sells or is undercut (MWIA_NOTIFY_URL, e.g. a Home Assistant webhook).
+    const saleWatch = ORDERS && process.env.MWIA_NOTIFY_URL ? openSaleWatch(DATA, { orders, prefs, url: process.env.MWIA_NOTIFY_URL, log }) : null;
+    const watchSales = (...args) => saleWatch?.check(...args).catch((error) => log("sale watch failed:", String(error.message || error)));
     const progress = ORDERS ? openProgressStore(DATA) : null;
     const fights = ORDERS ? openFightsStore(DATA) : null;
     const trials = ORDERS ? openTrialsStore(DATA) : null;
@@ -126,10 +130,15 @@ function serve() {
         try {
             const response = await fetch(MARKET_URL, { cache: "no-store", signal: AbortSignal.timeout(60000) });
             if (!response.ok) throw new Error(`market file: HTTP ${response.status}`);
-            const added = store.addFile(await response.text());
+            const text = await response.text();
+            const added = store.addFile(text);
             health.lastFetch = new Date().toISOString();
             health.lastError = null;
             if (added) log("new market file", store.status());
+            if (saleWatch) {
+                const json = JSON.parse(text);
+                watchSales(json.marketData, Number(json.timestamp) * 1000);
+            }
         } catch (error) {
             health.lastError = String(error.message || error);
             log("fetch failed:", health.lastError);
@@ -201,6 +210,7 @@ function serve() {
                 if (!body) return send(413, { error: "too big" });
                 if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return send(400, { error: `events: a list of at most ${MAX_EVENTS}` });
                 const result = orders.add(body.device, body.events);
+                if (result.accepted) watchSales();
                 res.mwiaEvents = `${result.accepted}+${result.duplicates}dup${result.rejected ? `+${result.rejected}bad` : ""}`;
                 return send(200, result);
             }
@@ -296,6 +306,7 @@ function serve() {
                 const body = await readJson(req, MAX_PREFS_BYTES);
                 if (!body) return send(413, { error: "too big" });
                 const result = prefs.put(body);
+                if (result.changed) watchSales();
                 res.mwiaEvents = result.ok ? `prefs${result.changed ? " changed" : ""}` : "bad";
                 return send(result.ok ? 200 : 400, result);
             }
@@ -398,7 +409,7 @@ function serve() {
             if (url.pathname === "/status") return send(200, { ok: true, newest: store.status().newest, lastError: health.lastError });
             if (url.pathname !== "/history") return send(404, { error: "not found" });
             if (!authorized(req)) return send(401, { error: "wrong or missing key" });
-            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, trialHealer: !!trialHealer, cart: !!carts, prefs: !!prefs, progress: !!progress, fights: !!fights, trials: !!trials, allies: !!allies, plan: plans ? plans.status() : null } });
+            return send(200, { ...store.since(Object.fromEntries(url.searchParams)), status: { ...store.status(), ...health, orders: orders ? orders.status() : null, jobs: jobs ? jobs.status() : null, labyrinth: labyrinth ? { ...labyrinth.status(), sim: true, combat: labyrinthCombat ? { dataHash: labyrinthCombat.dataHash(), hour: combatHour } : null } : null, combatPlan: !!combatPlan, trialHealer: !!trialHealer, cart: !!carts, prefs: !!prefs, saleWatch: saleWatch ? saleWatch.status() : null, progress: !!progress, fights: !!fights, trials: !!trials, allies: !!allies, plan: plans ? plans.status() : null } });
         } catch (error) {
             if (error.status === 400) return send(400, { error: "not JSON" });
             log("request failed:", error);

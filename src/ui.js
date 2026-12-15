@@ -2138,6 +2138,7 @@ function act(target) {
             break;
         case "oneoff-done":
         case "oneoff-forget":
+        case "oneoff-reopen":
             followAct(target);
             render();
             break;

@@ -11,6 +11,7 @@
 !src/enhancing.js
 !pi/history-store.mjs
 !pi/order-store.mjs
+!pi/sale-watch.mjs
 !pi/job-store.mjs
 !pi/labyrinth-store.mjs
 !pi/plan-store.mjs

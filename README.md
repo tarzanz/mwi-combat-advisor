@@ -830,12 +830,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the oldest job first) are its cost at what you paid; the rest – parts you had, teas, enhancing – at the expected
     prices. Your sell orders for the item at its +level placed since are its sales (at their price less the tax, or the
     coins waiting to be collected when more). A row says where it stands – *🔨 in the making*, *💰 ready – you have 1:
-    list it* (a 💰 line in 🏠 *Now* too), *📋 1 listed at 12M*, *✓ sold 1 for 11.5M* – and a tap what was expected,
+    list it* (a 💰 line in 🏠 *Now* too), *📋 1 listed at 12M (💎 12.5M)* (the price 💎 counted with, when yours differs), *✓ sold 1 for 11.5M* – and a tap what was expected,
     bought and sold, and the real result against the expected (*sale −0.5M, parts −0.8M*). Sold out, it is done;
-    ✓ stops one early (what sold counts), ✕ forgets it. *How they went* sums the sold ones: *3 sold: +3.1M real
+    ✓ stops one early (what sold counts), ↺ follows a stopped one again (its sales from then on count), ✕ forgets it. *How they went* sums the sold ones: *3 sold: +3.1M real
     against +4.2M expected – 74 % of it*. An item you planned in 🔨 Make yourself can be followed too (*📒 follow up*
     under it: what it would give now, since it was planned). Kept for every character, synced between your devices
-    through the Pi; the latest 25.
+    through the Pi; the latest 25. With your Pi set up for it (`MWIA_NOTIFY_URL`, see `pi/README.md`) you get a
+    notice on your phone when a followed job's sell order has sold – *💎 Expert Magic Charm has probably sold* – or
+    someone lists it cheaper, while the game is closed, so the coins can go into the next one.
 - **🔨 Make** – make or buy, counting your time. An hour spent making parts is an hour not spent on your best
   skilling, so a part made yourself costs its materials and teas (less the essences, rare drops and extra it gives,
   at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; as the list
