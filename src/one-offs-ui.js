@@ -14,6 +14,7 @@ import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-hi
 import { makeContext, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
 import { ONE_OFF, oneOffJobs, recentMarket } from "./one-offs.js";
+import { goldOnly } from "./tea-focus.js";
 
 const COIN = "/items/coin";
 const O = { key: "", result: null, timer: null };
@@ -67,9 +68,6 @@ function rankingKey(settings) {
     const levels = (state.character.characterSkills || []).reduce((sum, s) => sum + (s.level || 0), 0);
     return [pricesStamp(), historyVersion(), settings.skillingSellAt, settings.skillingTeas, timeValue().perHour, coinStep, levels].join("|");
 }
-
-// The tab's settings with the focus on gold (the teas a job is counted with).
-const goldOnly = (settings) => ({ ...settings, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
 
 // Every skill's one-offs, worked out again when prices, your character or the settings change.
 function rankAll(settings, key) {

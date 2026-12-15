@@ -242,15 +242,17 @@ function skillingHtml(entry, count = null) {
     const plan = entry.teaPlan;
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have(hrid) < perDay).map((hrid) => ({ hrid, quantity: perDay - have(hrid) }));
     const label = plan?.items.length ? `🛒 ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "🛒 1 day";
-    const focus = focusFor(settings, String(entry.skill || "").split("/").pop());
+    // A 🔨 plan's job: its teas for gold, whatever the tab's focus (tea-focus.js).
+    const focus = entry.teaFocus?.focus === "gold" ? 100 : focusFor(settings, String(entry.skill || "").split("/").pop());
+    const planTag = entry.teaFocus ? ` <span class="mwia-guide-dim" title="Part of your 🔨 Make plan, so its teas are picked for gold whatever the Skilling tab's focus (the Make tab's 🍵 Teas setting)">· ${esc(entry.teaFocus.by)}: gold</span>` : "";
     // What it rests on, for a long press / hover.
     const why = [
-        `MWI Advisor · ${entry.action.itemHrid ? `${adviceName(entry)} · ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}`,
+        `MWI Advisor · ${entry.action.itemHrid ? `${adviceName(entry)} · ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}${entry.teaFocus ? ` (${entry.teaFocus.by})` : ""}`,
         ...best.map((hrid) => `${itemName(hrid)}: ${n(have(hrid))} in inventory (${n(perDay)} a day)${gain(hrid)}`),
         slotsLine(entry).replace(/<[^>]+>/g, ""),
     ].join("\n");
     return (
-        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
+        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${planTag}${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
         (count ? materialsHtml(entry, count) : "")
     );

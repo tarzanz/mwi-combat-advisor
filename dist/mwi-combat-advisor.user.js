@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.143.0
+// @version      0.144.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3280,6 +3280,26 @@
     return { jobs: jobs2.length, materials: list, missing, next: missing[0] || null, oldest: read2.length ? Math.min(...read2) : null };
   }
 
+  // src/tea-focus.js
+  var provider = () => null;
+  var version = 0;
+  function setTeaFocus(fn) {
+    provider = fn;
+    version++;
+  }
+  function teaFocusChanged() {
+    version++;
+  }
+  var teaFocusKey = () => version;
+  function teaFocusOf(actionHrid) {
+    try {
+      return provider(actionHrid) || null;
+    } catch {
+      return null;
+    }
+  }
+  var goldOnly = (settings2) => ({ ...settings2, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
+
   // src/skilling-ui.js
   var SHORT_LIST = 25;
   var RATING = { stable: "\u{1F7E2} stable market", ok: "\u{1F7E1} ok market", thin: "\u{1F534} thin market" };
@@ -3333,6 +3353,14 @@
     return rankings.get(key3);
   }
   function skillingAdvice(actionHrid, settings2, job = null) {
+    const focus = teaFocusOf(actionHrid);
+    if (focus?.focus === "gold") {
+      const entry = skillingAdviceFor(actionHrid, goldOnly(settings2), job);
+      return entry && { ...entry, teaFocus: focus };
+    }
+    return skillingAdviceFor(actionHrid, settings2, job);
+  }
+  function skillingAdviceFor(actionHrid, settings2, job) {
     const skill = actionHrid.split("/")[2];
     if (LEVELING_SKILLS.includes(skill)) {
       if (!job?.itemHrid) return null;
@@ -4025,7 +4053,7 @@
     }
     return best ? { perHour: day2(best) / 24, name: adviceName(best) } : null;
   }
-  var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion()].join("|");
+  var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion(), teaFocusKey()].join("|");
   var topLevelingEntry = (settings2, skill) => ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid) || null;
   function upgradeRanking(settings2) {
     var _a;
@@ -5949,13 +5977,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     const plan2 = entry.teaPlan;
     const items = plan2?.items.length ? plan2.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have2(hrid) < perDay3).map((hrid) => ({ hrid, quantity: perDay3 - have2(hrid) }));
     const label3 = plan2?.items.length ? `\u{1F6D2} ${plan2.hours < 1 ? Math.max(1, Math.round(plan2.hours * 60)) + " min" : Math.round(plan2.hours * 10) / 10 + " h"}` : "\u{1F6D2} 1 day";
-    const focus = focusFor(settings2, String(entry.skill || "").split("/").pop());
+    const focus = entry.teaFocus?.focus === "gold" ? 100 : focusFor(settings2, String(entry.skill || "").split("/").pop());
+    const planTag = entry.teaFocus ? ` <span class="mwia-guide-dim" title="Part of your \u{1F528} Make plan, so its teas are picked for gold whatever the Skilling tab's focus (the Make tab's \u{1F375} Teas setting)">\xB7 ${esc(entry.teaFocus.by)}: gold</span>` : "";
     const why = [
-      `MWI Advisor \xB7 ${entry.action.itemHrid ? `${adviceName(entry)} \xB7 ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}`,
+      `MWI Advisor \xB7 ${entry.action.itemHrid ? `${adviceName(entry)} \xB7 ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP \xB7 ${focus}% gold`}${entry.teaFocus ? ` (${entry.teaFocus.by})` : ""}`,
       ...best.map((hrid) => `${itemName(hrid)}: ${n8(have2(hrid))} in inventory (${n8(perDay3)} a day)${gain(hrid)}`),
       slotsLine(entry).replace(/<[^>]+>/g, "")
     ].join("\n");
-    return `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>\u{1F375} ${verdict3}</b>${kept4.length ? ` <span>${kept4.join(" \xB7 ")}</span>` : ""}${count4 ? "" : cartButton(items, label3)}</div>` + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + (count4 ? materialsHtml(entry, count4) : "");
+    return `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>\u{1F375} ${verdict3}</b>${planTag}${kept4.length ? ` <span>${kept4.join(" \xB7 ")}</span>` : ""}${count4 ? "" : cartButton(items, label3)}</div>` + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + (count4 ? materialsHtml(entry, count4) : "");
   }
   function panelTier(panel) {
     const select = [...panel.querySelectorAll("select")].find((el) => /^T\d+$/.test(el.selectedOptions?.[0]?.textContent.trim() || ""));
@@ -6821,7 +6850,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.143.0" : "dev";
+  var VERSION = true ? "0.144.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15198,6 +15227,23 @@ i.mwia-history-bid { background: #7ee2b0; }
     return sources;
   }
   var hasRecipe = (data, itemHrid) => (makeSources(data).get(itemHrid) || []).some((a) => a.function === "/action_functions/production");
+  function planActions(data, items) {
+    const sources = makeSources(data);
+    const actions2 = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
+    const walk = (itemHrid) => {
+      if (seen.has(itemHrid) || itemHrid === COIN15) return;
+      seen.add(itemHrid);
+      for (const action of sources.get(itemHrid) || []) {
+        actions2.add(action.hrid);
+        if (action.function !== "/action_functions/production") continue;
+        for (const input of action.inputItems || []) walk(input.itemHrid);
+        if (action.upgradeItemHrid) walk(action.upgradeItemHrid);
+      }
+    };
+    items.forEach(walk);
+    return actions2;
+  }
   function makeCosts(who, data, market, { timeValue: timeValue2 = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [] } = {}) {
     const sources = makeSources(data);
     const runs = /* @__PURE__ */ new Map();
@@ -15591,6 +15637,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     search: "",
     auto: { key: "", costs: null },
     enhance: { key: "", map: /* @__PURE__ */ new Map() },
+    chain: null,
+    // { owner, actions: Set } – the plan's jobs, for their teas
     timer: null,
     byName: null
   };
@@ -15610,11 +15658,28 @@ i.mwia-history-bid { background: #7ee2b0; }
     return M.plan;
   }
   function save6() {
+    M.chain = null;
+    teaFocusChanged();
     try {
       localStorage.setItem(KEY5 + charId(), JSON.stringify(plan()));
     } catch {
     }
     prefsChanged();
+  }
+  var goldTeas = (p2 = plan()) => p2.teas !== "tab";
+  function chainActions() {
+    const p2 = plan();
+    const data = getClientData();
+    if (!data || !state.character || !p2.targets.length) return null;
+    if (M.chain?.owner === charId()) return M.chain.actions;
+    const goals = p2.targets.map((t5) => ({ kind: t5.kind, hrid: t5.hrid, target: Math.max(1, Number(t5.target) || 1) }));
+    const { demand } = goalDemand(goals, data, houseLevels());
+    M.chain = { owner: charId(), actions: planActions(data, [...demand.keys()]) };
+    return M.chain.actions;
+  }
+  function planTeaFocus(actionHrid) {
+    if (!goldTeas()) return null;
+    return chainActions()?.has(actionHrid) ? { focus: "gold", by: "\u{1F528} plan" } : null;
   }
   function timeValue(fresh = false) {
     const p2 = plan();
@@ -15647,7 +15712,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function autoCosts() {
     const time2 = timeValue().perHour;
     const settings2 = M.deps.settings();
-    const key3 = [state.updatedAt, pricesStamp(), time2, JSON.stringify(settings2)].join("|");
+    const key3 = [state.updatedAt, pricesStamp(), time2, JSON.stringify(settings2), teaFocusKey()].join("|");
     if (M.auto.key !== key3) {
       const { data, who, market } = context2();
       M.auto = { key: key3, costs: makeCosts(who, data, market, { timeValue: time2, teas: teasOf(who, settings2) }) };
@@ -16002,6 +16067,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let html = `<div class="mwia-make">
       <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold an hour; the rest goes in \u{1F6D2}. Tap a part's make/buy to choose yourself.</p>
       <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value (e.g. 500k) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins8(time2.perHour))}/h" value="${time2.manual ? esc(coins8(time2.perHour)) : ""}"> <span class="mwia-dim">${time2.manual ? "set by you" : `${coins8(time2.perHour)}/h${time2.name ? ` \u2013 ${esc(time2.name)}` : ""}`}</span></label>
+      <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with \u2013 in the game's action window (\u{1F375}), the tea icons, \u{1F682} and the costs here. For gold: the most gold whatever the Skilling tab's XP\u2013gold focus for that skill. As Skilling: the tab's focus.">\u{1F375} Teas: <select data-make-teas><option value="gold" ${goldTeas(p2) ? "selected" : ""}>for gold (this plan)</option><option value="tab" ${goldTeas(p2) ? "" : "selected"}>as the Skilling tab</option></select></label>
       <input type="search" class="mwia-make-search" placeholder="\u{1F50D} Find an item or a house room" value="${esc(M.search)}">
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
     if (!p2.targets.length) return html + `<p class="mwia-dim">Nothing planned yet: find something above, or tap \u{1F528} Make or buy in an item's menu.</p></div>`;
@@ -16077,7 +16143,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         return openEnhancing(inventoryItemHash(state.character?.character?.id, hrid, start2), Number(target.dataset.target) || 1);
       }
       case "make-clear":
-        M.plan = { targets: [], overrides: {}, routes: {}, time: p2.time };
+        M.plan = { targets: [], overrides: {}, routes: {}, time: p2.time, ...p2.teas ? { teas: p2.teas } : {} };
         save6();
         return M.deps.rerender();
       case "make-cart": {
@@ -16124,6 +16190,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       else delete t5.level;
       save6();
       M.deps.rerender();
+    } else if (el.dataset.makeTeas !== void 0) {
+      if (el.value === "tab") p2.teas = "tab";
+      else delete p2.teas;
+      save6();
+      M.deps.rerender();
     } else if (el.dataset.makeTime !== void 0) {
       const text = el.value.trim();
       const value = text === "" ? null : parseCoins(text.replace(/\/h$/i, ""));
@@ -16142,6 +16213,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function startMake(deps) {
     M.deps = deps;
+    setTeaFocus(planTeaFocus);
     new MutationObserver((records) => {
       if (records.every((r2) => r2.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-make-action, .mwia-panel"))) return;
       schedule2();
@@ -16151,6 +16223,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     onPrefsApplied((what) => {
       if (!what.has("makePlan")) return;
       M.plan = null;
+      M.chain = null;
+      teaFocusChanged();
       M.deps.rerender();
     });
     document.addEventListener("change", onChange2, true);
@@ -17683,7 +17757,6 @@ i.mwia-history-bid { background: #7ee2b0; }
     const levels3 = (state.character.characterSkills || []).reduce((sum, s4) => sum + (s4.level || 0), 0);
     return [pricesStamp(), historyVersion(), settings2.skillingSellAt, settings2.skillingTeas, timeValue().perHour, coinStep, levels3].join("|");
   }
-  var goldOnly = (settings2) => ({ ...settings2, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
   function rankAll(settings2, key3) {
     const started = Date.now();
     const data = getClientData();
@@ -22510,7 +22583,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.143.0" : "dev";
+  var VERSION4 = true ? "0.144.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

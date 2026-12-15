@@ -11,6 +11,7 @@ import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor,
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
 import { MIN_HOURS, historyVersion, priceSummary, versusUsual } from "./price-history.js";
 import { booksToCheck } from "./book-check.js";
+import { goldOnly, teaFocusKey, teaFocusOf } from "./tea-focus.js";
 
 const SHORT_LIST = 25;
 const RATING = { stable: "🟢 stable market", ok: "🟡 ok market", thin: "🔴 thin market" };
@@ -84,6 +85,16 @@ function ranking(settings, fixed = null) {
 // and Alchemy also need the item (job: { itemHrid, target }): the row for it,
 // at the target set in the game.
 export function skillingAdvice(actionHrid, settings, job = null) {
+    // A 🔨 plan's job: its teas for gold, whatever the tab's focus (tea-focus.js).
+    const focus = teaFocusOf(actionHrid);
+    if (focus?.focus === "gold") {
+        const entry = skillingAdviceFor(actionHrid, goldOnly(settings), job);
+        return entry && { ...entry, teaFocus: focus };
+    }
+    return skillingAdviceFor(actionHrid, settings, job);
+}
+
+function skillingAdviceFor(actionHrid, settings, job) {
     const skill = actionHrid.split("/")[2];
     if (LEVELING_SKILLS.includes(skill)) {
         if (!job?.itemHrid) return null;
@@ -965,7 +976,7 @@ export function bestSkillingGold(settings) {
 }
 
 // What the top action depends on, for caches.
-export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, historyVersion()].join("|");
+export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, historyVersion(), teaFocusKey()].join("|");
 
 // Enhancing and Alchemy: the top row of the list, earning gold or not.
 const topLevelingEntry = (settings, skill) => ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid) || null;

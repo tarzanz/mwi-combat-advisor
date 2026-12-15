@@ -1,0 +1,91 @@
+# Every test on GitHub's machines instead of the Pi: each browser test its own job
+# (in parallel, with Chrome), the unit tests and the simulator alongside.
+# A change is pushed to a ci/… branch first; once it is green the same commit goes to main.
+name: tests
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      browser: ${{ steps.files.outputs.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: files
+        run: echo "browser=$(ls test/*-browser-test.mjs | xargs -n1 basename | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: |
+          failed=""
+          for f in $(ls test/*-test.mjs | grep -v -- '-browser-test.mjs$'); do
+            echo "::group::$f"
+            start=$(date +%s)
+            if node --max-old-space-size=2048 "$f"; then status=ok; else status=FAILED; failed="$failed $f"; fi
+            echo "::endgroup::"
+            echo "$status $f ($(( $(date +%s) - start )) s)"
+          done
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
+
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -- engine/data test/fixtures/marketplace.json
+
+  browser:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJson(needs.list.outputs.browser) }}
+    env:
+      BROWSER_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the userscript from this commit
+        run: npm run build
+      - name: ${{ matrix.test }}
+        run: |
+          mkdir -p shots
+          case "${{ matrix.test }}" in
+            browser-test.mjs|trial-healer-pi-browser-test.mjs) node "test/${{ matrix.test }}" test/fixtures/marketplace.json shots ;;
+            *) node "test/${{ matrix.test }}" shots ;;
+          esac
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.test }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7

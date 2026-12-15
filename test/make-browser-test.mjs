@@ -137,6 +137,32 @@ try {
     await page.screenshot({ path: path.join(shotDir, "make-0-window.png") });
     await page.click(".mwia-make-plan");
     check("🔨 Plan: the tab with the window's count", await wait(page, () => document.querySelector('.mwia-tab.mwia-active')?.dataset.tab === "make" && document.querySelector("[data-make-count]")?.value === "4"));
+    // The robe is now the plan's job: the window's 🍵 box picks its teas for gold and says so;
+    // set to "as the Skilling tab", the tab's focus again.
+    const teaHead = () => page.evaluate(() => document.querySelector(".modal .mwia-guide-box")?.textContent.replace(/\s+/g, " ") || "");
+    // The Skilling tab set to XP only: a plan's job still gets teas for gold.
+    await page.click('[data-tab="skilling"]');
+    await page.waitForSelector('[data-setting="skillingGold"]', { timeout: 60000 });
+    await page.evaluate(() => { const r = document.querySelector('[data-setting="skillingGold"]'); r.value = "0"; r.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.click('[data-tab="make"]');
+    check("🍵 in the window: the plan's job, teas for gold", await wait(page, () => /🔨 plan: gold/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000), await teaHead());
+    check("the Make tab: 🍵 Teas for gold (this plan) by default", await page.$eval("[data-make-teas]", (el) => el.value) === "gold");
+    await page.select("[data-make-teas]", "tab");
+    check("…as the Skilling tab: the window's box follows the tab again", await wait(page, () => { const h = document.querySelector(".modal .mwia-guide-head")?.textContent || ""; return /🍵/.test(h) && !/🔨 plan/.test(h); }, null, 30000), await teaHead());
+    // What each was worked out for (the box's tap text): the tab's XP, against the plan's gold.
+    const why = () => page.evaluate(() => document.querySelector(".modal .mwia-guide-head")?.title.split("\n")[0] || "");
+    const xpWhy = await why();
+    await page.select("[data-make-teas]", "gold");
+    await wait(page, () => /🔨 plan: gold/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000);
+    const goldWhy = await why();
+    check("…worked out for the tab's XP focus, the plan's for gold", / · XP$/.test(xpWhy) && / · gold \(🔨 plan\)$/.test(goldWhy), `tab: ${xpWhy} | plan: ${goldWhy}`);
+    check("…and back to gold", await wait(page, () => /🔨 plan: gold/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000), await teaHead());
+    await page.screenshot({ path: path.join(shotDir, "make-0b-plan-teas.png") });
+    // The Skilling tab back to gold for the rest.
+    await page.click('[data-tab="skilling"]');
+    await page.waitForSelector('[data-setting="skillingGold"]', { timeout: 60000 });
+    await page.evaluate(() => { const r = document.querySelector('[data-setting="skillingGold"]'); r.value = "100"; r.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.click('[data-tab="make"]');
     await page.evaluate(() => {
         document.querySelector(".modal").remove();
         document.querySelector(".mwia-panel").classList.add("mwia-hidden");

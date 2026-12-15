@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer, skillingCharacter, unlockLevel } from "../src/skilling.js";
-import { hasRecipe, makeCosts, makeQuote, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
+import { hasRecipe, makeCosts, makeQuote, planActions, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -148,6 +148,14 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     check("+5, time at 400/h: bought at +3 and enhanced", mid.best.key === "from+3", JSON.stringify(mid.routes.map((r) => [r.key, Math.round(r.total)])));
     const mats = routeMaterials(mid.best, 2);
     check("its materials for 2: cotton 2×4×2, a protection each, the tea's drinks; no coins", JSON.stringify(mats) === JSON.stringify([{ itemHrid: "/items/cotton", count: 16, price: 10 }, { itemHrid: "/items/mirror_of_protection", count: 2, price: 50 }, { itemHrid: "/items/blessed_tea", count: 7, price: null }]), JSON.stringify(mats));
+}
+
+{
+    // The plan's chain, for its teas: the robe, the fabric, the cotton gathered – not other jobs.
+    const acts = planActions(data, [ROBE]);
+    check("planActions: the robe's chain down to the cotton gathered", acts.has("/actions/tailoring/cotton_robe_top") && acts.has("/actions/tailoring/cotton_fabric") && acts.has("/actions/foraging/cotton"), [...acts].join());
+    // Farmland gathers cotton among other things: in it too.
+    check("…Farmland (which gathers cotton too), and nothing else", acts.has("/actions/foraging/farmland") && !acts.has("/actions/tailoring/linen_fabric") && !acts.has("/actions/foraging/flax") && acts.size === 4, [...acts].join());
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

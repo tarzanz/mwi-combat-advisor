@@ -856,6 +856,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     tab with the window's count.
   - **In an item's menu** a **🔨 Make or buy** button with the same line, lit green when making pays: a tap puts
     the item in the 🔨 Make tab.
+  - **🍵 Teas for gold (this plan)** (the Make tab's setting, the default; or *as the Skilling tab*): the jobs of the
+    plan's chain – the items, their parts and what is gathered for them – pick their teas for gold whatever the
+    Skilling tab's XP–gold focus for that skill: in the game's action window (the 🍵 box says *· 🔨 plan: gold*), the
+    tea icons, 🚂 and the plan's own costs, as 💎 One-offs counts them. It holds while the plan has targets.
   - **The 🔨 Make tab** keeps what you plan to make (per character): items with a count, or house rooms to a level,
     found by name. What you have of an item counts towards its count, unless you tick **on top of the N you have**
     under it (off by default): then the count is made on top – for a task that wants N made. The parts you have are

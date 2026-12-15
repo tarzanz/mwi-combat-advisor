@@ -34,6 +34,27 @@ export function makeSources(data) {
 // True when an item has a production recipe (gathered items don't count: Milk is "made" by milking).
 export const hasRecipe = (data, itemHrid) => (makeSources(data).get(itemHrid) || []).some((a) => a.function === "/action_functions/production");
 
+// The jobs of a plan's chain: every action that makes or gathers an item the
+// goals need, down through the recipes (made or bought – the teas don't decide
+// which here, so the tea advice can follow from it). items: the goals' items.
+export function planActions(data, items) {
+    const sources = makeSources(data);
+    const actions = new Set();
+    const seen = new Set();
+    const walk = (itemHrid) => {
+        if (seen.has(itemHrid) || itemHrid === COIN) return;
+        seen.add(itemHrid);
+        for (const action of sources.get(itemHrid) || []) {
+            actions.add(action.hrid);
+            if (action.function !== "/action_functions/production") continue;
+            for (const input of action.inputItems || []) walk(input.itemHrid);
+            if (action.upgradeItemHrid) walk(action.upgradeItemHrid);
+        }
+    };
+    items.forEach(walk);
+    return actions;
+}
+
 // costs(itemHrid) -> {
 //   itemHrid, ask (null: nobody sells it),
 //   make: null | { action, gather, unitCost – coins a unit counting your time, cash – coins a unit

@@ -12,7 +12,8 @@
 import { getClientData, itemName, marketEntry, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
-import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
+import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planActions, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
+import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
@@ -37,6 +38,7 @@ const M = {
     search: "",
     auto: { key: "", costs: null },
     enhance: { key: "", map: new Map() },
+    chain: null, // { owner, actions: Set } – the plan's jobs, for their teas
     timer: null,
     byName: null,
 };
@@ -60,12 +62,37 @@ function plan() {
 }
 
 function save() {
+    M.chain = null;
+    teaFocusChanged();
     try {
         localStorage.setItem(KEY + charId(), JSON.stringify(plan()));
     } catch {
         // kept for this visit only
     }
     prefsChanged(); // to your other devices through the Pi (synced-prefs.js: "makePlan.<id>")
+}
+
+// ---------- the plan's teas ----------
+
+// The plan's jobs pick their teas for gold (p.teas "gold", the default) or as the
+// Skilling tab does ("tab"): the action window's 🍵 box, the tea icons, 🚂 and the costs here.
+const goldTeas = (p = plan()) => p.teas !== "tab";
+
+// The actions of the plan's chain (cached until the plan changes).
+function chainActions() {
+    const p = plan();
+    const data = getClientData();
+    if (!data || !state.character || !p.targets.length) return null;
+    if (M.chain?.owner === charId()) return M.chain.actions;
+    const goals = p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Math.max(1, Number(t.target) || 1) }));
+    const { demand } = goalDemand(goals, data, houseLevels());
+    M.chain = { owner: charId(), actions: planActions(data, [...demand.keys()]) };
+    return M.chain.actions;
+}
+
+function planTeaFocus(actionHrid) {
+    if (!goldTeas()) return null;
+    return chainActions()?.has(actionHrid) ? { focus: "gold", by: "🔨 plan" } : null;
 }
 
 // ---------- your time ----------
@@ -115,7 +142,7 @@ const teasOf = (who, settings) => (action) => advisedTeas(action.hrid, settings)
 export function autoCosts() {
     const time = timeValue().perHour;
     const settings = M.deps.settings();
-    const key = [state.updatedAt, pricesStamp(), time, JSON.stringify(settings)].join("|");
+    const key = [state.updatedAt, pricesStamp(), time, JSON.stringify(settings), teaFocusKey()].join("|");
     if (M.auto.key !== key) {
         const { data, who, market } = context();
         M.auto = { key, costs: makeCosts(who, data, market, { timeValue: time, teas: teasOf(who, settings) }) };
@@ -549,6 +576,7 @@ export function renderMake() {
     let html = `<div class="mwia-make">
       <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold an hour; the rest goes in 🛒. Tap a part's make/buy to choose yourself.</p>
       <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value (e.g. 500k) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins(time.perHour))}/h" value="${time.manual ? esc(coins(time.perHour)) : ""}"> <span class="mwia-dim">${time.manual ? "set by you" : `${coins(time.perHour)}/h${time.name ? ` – ${esc(time.name)}` : ""}`}</span></label>
+      <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with – in the game's action window (🍵), the tea icons, 🚂 and the costs here. For gold: the most gold whatever the Skilling tab's XP–gold focus for that skill. As Skilling: the tab's focus.">🍵 Teas: <select data-make-teas><option value="gold" ${goldTeas(p) ? "selected" : ""}>for gold (this plan)</option><option value="tab" ${goldTeas(p) ? "" : "selected"}>as the Skilling tab</option></select></label>
       <input type="search" class="mwia-make-search" placeholder="🔍 Find an item or a house room" value="${esc(M.search)}">
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
     if (!p.targets.length) return html + `<p class="mwia-dim">Nothing planned yet: find something above, or tap 🔨 Make or buy in an item's menu.</p></div>`;
@@ -628,7 +656,7 @@ export function makeAct(target) {
             return openEnhancing(inventoryItemHash(state.character?.character?.id, hrid, start), Number(target.dataset.target) || 1);
         }
         case "make-clear":
-            M.plan = { targets: [], overrides: {}, routes: {}, time: p.time };
+            M.plan = { targets: [], overrides: {}, routes: {}, time: p.time, ...(p.teas ? { teas: p.teas } : {}) };
             save();
             return M.deps.rerender();
         case "make-cart": {
@@ -677,6 +705,11 @@ function onChange(event) {
         else delete t.level;
         save();
         M.deps.rerender();
+    } else if (el.dataset.makeTeas !== undefined) {
+        if (el.value === "tab") p.teas = "tab";
+        else delete p.teas;
+        save();
+        M.deps.rerender();
     } else if (el.dataset.makeTime !== undefined) {
         const text = el.value.trim();
         const value = text === "" ? null : parseCoins(text.replace(/\/h$/i, ""));
@@ -698,6 +731,7 @@ function onInput(event) {
 // deps: { settings(), prepare(), addToCart(items), show() – opens the tab, startTrain(plan), rerender() }.
 export function startMake(deps) {
     M.deps = deps;
+    setTeaFocus(planTeaFocus);
     new MutationObserver((records) => {
         if (records.every((r) => r.target.closest?.(".mwia-make-menu, .mwia-make-tip, .mwia-make-action, .mwia-panel"))) return;
         schedule();
@@ -709,6 +743,8 @@ export function startMake(deps) {
     onPrefsApplied((what) => {
         if (!what.has("makePlan")) return;
         M.plan = null;
+        M.chain = null;
+        teaFocusChanged();
         M.deps.rerender();
     });
     document.addEventListener("change", onChange, true);
