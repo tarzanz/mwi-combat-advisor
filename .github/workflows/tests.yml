@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: files
-        run: echo "browser=$(ls test/*-browser-test.mjs | xargs -n1 basename | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+        run: echo "browser=$(ls test/*browser-test.mjs | xargs -n1 basename | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   unit:
     runs-on: ubuntu-latest
@@ -34,7 +34,7 @@ jobs:
       - name: Unit tests
         run: |
           failed=""
-          for f in $(ls test/*-test.mjs | grep -v -- '-browser-test.mjs$'); do
+          for f in $(ls test/*-test.mjs | grep -v 'browser-test.mjs$'); do
             echo "::group::$f"
             start=$(date +%s)
             if node --max-old-space-size=2048 "$f"; then status=ok; else status=FAILED; failed="$failed $f"; fi

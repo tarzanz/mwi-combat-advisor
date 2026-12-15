@@ -153,6 +153,7 @@ try {
         await wait(500);
     }
     const mine = onPi.points.find((p) => p.at > now);
+    if (!mine) console.log("now:", now, "newest on the Pi:", onPi.points.slice(-3).map((p) => p.at - now), "local points:", await page.evaluate((c) => JSON.stringify(JSON.parse(localStorage.getItem("mwia-progress:" + c) || "{}").points?.map((p) => p.at)), CHAR));
     if (!mine) console.log("local:", await page.evaluate((c) => localStorage.getItem("mwia-progress:" + c)?.slice(-120) + " | pi=" + localStorage.getItem("mwia-pi")?.slice(0, 40), CHAR), "pi points:", onPi.points.length, "last:", onPi.points.at(-1)?.at - now);
     check("this page's point reaches the Pi, with the character's skills and coins", mine && mine.lv.milking === character.characterSkills.find((s) => s.skillHrid === "/skills/milking")?.level && mine.w.coins >= 0 && Object.keys(mine.lv).length >= 5, JSON.stringify(mine));
     check("the browser keeps its own points", await page.evaluate((c) => JSON.parse(localStorage.getItem("mwia-progress:" + c) || "{}").points?.length >= 1, CHAR));

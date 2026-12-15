@@ -319,8 +319,10 @@ try {
 
     await page.$eval('[data-train="cart"]', (b) => b.scrollIntoView());
     await page.click('[data-train="cart"]');
-    await page.waitForFunction(() => document.querySelector(".mwia-train .mwia-notice-bad"), { timeout: 5000 });
-    check("cart without MWITools explains", /cart was not found/.test(await page.$eval(".mwia-train .mwia-notice", (n) => n.textContent)));
+    // The advisor's own 🛒 (since v0.98.0, not MWITools'): the missing materials go in it.
+    await page.waitForFunction(() => /Shopping cart: /.test(document.querySelector(".mwia-train .mwia-notice")?.textContent || ""), { timeout: 10000 }).catch(() => null);
+    const cartNotice = await page.$eval(".mwia-train .mwia-notice", (n) => n.textContent).catch(() => "");
+    check("🛒 puts the missing materials in the advisor's cart", /Shopping cart: \d+ added/.test(cartNotice) && !/failed/.test(cartNotice), cartNotice);
     await page.$eval('[data-train="end"]', (b) => b.scrollIntoView());
     await page.click('[data-train="end"]');
     check("ending hides the panel", await page.$eval(".mwia-train", (n) => n.classList.contains("mwia-hidden")));

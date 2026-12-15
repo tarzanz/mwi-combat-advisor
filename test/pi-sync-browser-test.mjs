@@ -356,7 +356,7 @@ try {
         }));
     }, { timeout: 8000, polling: 300 }, H + 2).catch(() => null);
     st = await decoded(page);
-    check("while the Pi is down this browser saves the hour itself", st.price(BOOTS, H + 2) === 702 && st.pi?.hour === H + 1);
+    check("while the Pi is down this browser saves the hour itself", st.price(BOOTS, H + 2) === 702 && st.pi?.hour === H + 1, JSON.stringify({ h2: st.price(BOOTS, H + 2), h1: st.price(BOOTS, H + 1), piHour: st.pi?.hour, H }));
     await page.click(".mwia-header [data-action=close]").catch(() => null);
 
     // Unlinked: the link is forgotten, the history stays.

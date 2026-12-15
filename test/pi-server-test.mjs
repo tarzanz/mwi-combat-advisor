@@ -202,7 +202,8 @@ try {
     check("labyrinth combat: a request without loadouts and data that isn't the game's are refused", (await postCombat({ request: { character: { id: 31 }, setups: [] } })).status === 400 && (await postCombatData(gzipSync(JSON.stringify({ hash: "x", data: {} })))).status === 400);
     const combatTook = await postCombat({ request: combatRequest }).then((r) => r.json());
     const combatRead = await fetch(base + "/labyrinth/combat?character=31", { headers: { Authorization: `Bearer ${KEY}` } }).then((r) => r.json());
-    check("labyrinth combat: a request kept, waiting for the game's data; read back with the next night", combatTook.ok && combatTook.dataHash === null && combatTook.started === false && combatRead.result === null && combatRead.status.requestAt === 99 && combatRead.status.next > Date.now() && combatRead.hour === 3, JSON.stringify({ combatTook, combatRead }));
+    // No nightly run any more (Auto or ▶ runs it): nothing is due by itself.
+    check("labyrinth combat: a request kept, waiting for the game's data and for Auto or ▶", combatTook.ok && combatTook.dataHash === null && combatTook.started === false && combatRead.result === null && combatRead.status.requestAt === 99 && combatRead.status.next === null, JSON.stringify({ combatTook, combatRead }));
     const withLab = await fetch(base + "/history?epoch=" + all.epoch, { headers: { Authorization: `Bearer ${KEY}` } }).then((r) => r.json());
     check("the history says Labyrinth attempts and states are taken", withLab.status.labyrinth?.attempts === 3 && withLab.status.labyrinth.states === 3 && withLab.status.labyrinth.sim === true && withLab.status.labyrinth.combat?.hour === 3 && withLab.status.labyrinth.combat.dataHash === null, JSON.stringify(withLab.status));
 

@@ -287,7 +287,7 @@ const synthGoal = { gold: 0, xpRef: 1, goldRef: 1 };
     check("plan: a too-small first step no longer hides a good bigger one", fb?.level === 21, fb ? `picked level ${fb.level}` : "fireball skipped");
 }
 
-// "Accept rare deaths": a zone with an occasional death may win, a dangerous one never.
+// Deaths are only waiting time, already in the XP an hour (v0.105.0 removed "accept rare deaths"): the top XP wins.
 {
     const r = (xpTotal, deaths) => ({ xp: { magic: xpTotal * 0.44 }, xpTotal, deaths, loot: 1000, profit: 1000 });
     const zs = [
@@ -295,8 +295,7 @@ const synthGoal = { gold: 0, xpRef: 1, goldRef: 1 };
         { zone: { zoneHrid: "rare", tier: 1 }, result: r(12000, 0.25) },
         { zone: { zoneHrid: "deadly", tier: 2 }, result: r(20000, 3) },
     ];
-    check("deaths not accepted: the safe zone wins", pickBestZone(zs, settings).zone.zoneHrid === "safe");
-    check("rare deaths accepted: the rare-death zone wins, not the deadly one", pickBestZone(zs, { ...settings, acceptRareDeaths: true }).zone.zoneHrid === "rare");
+    check("deaths are waiting time: the zone with the most XP an hour wins", pickBestZone(zs, settings).zone.zoneHrid === "deadly");
 }
 
 // Real report: "Orange Gummy instead of Blueberry Cake" (+0 XP, saves the cake's cost) won over

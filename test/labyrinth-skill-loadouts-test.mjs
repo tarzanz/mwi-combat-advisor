@@ -64,7 +64,7 @@ check("the Pi (no character) takes the shop from the settings", chosenCrates({ l
 const fightBuffs = crateBuffs(data, crates);
 check("a room fight: the crate's buffs and the shop's", fightBuffs.some((b) => b.uniqueHrid.endsWith("#coffee")) && fightBuffs.some((b) => b.uniqueHrid === "/buff_uniques/labyrinth_shop_critRate"));
 
-const profile = { levels: { stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1 }, abilities: [], learnedAbilities: {} };
+const profile = { levels: { stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1 }, equipment: {}, abilities: [], learnedAbilities: {} };
 const shopCandidates = improvementCandidates(profile, { abilityDetailMap: {} }, crates).filter((c) => c.kind === "shop");
 const crit = shopCandidates.find((c) => c.id === "shop:critRate");
 check("improve: +3 levels of each shop upgrade, priced", shopCandidates.length === 4 && crit.crates.shop.critRate === 6 && crit.crates.shop.attackSpeed === 2 && crit.tokens === 40 * (4 + 5 + 6) && /\+3% critical rate/.test(crit.label), crit && crit.label);

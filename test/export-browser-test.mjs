@@ -76,6 +76,8 @@ try {
     await page.setViewport({ width: 390, height: 844 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    // Tailoring picked in the Skilling tab: its top rows are crafts, with the job's sums ("make N …, you hold …").
+    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem("mwia-settings")) localStorage.setItem("mwia-settings", JSON.stringify({ skillingSkill: "tailoring" })); });
     await page.goto(url);
     await page.waitForFunction(() => window.lastType === "init_character_data");
 
@@ -107,7 +109,7 @@ try {
     check("inventory with ask, bid and worth", /Linen Fabric ×268 · ask [\d.kM]+ · bid [\d.kM]+ · worth [\d.kM]+/.test(text), text.match(/## Inventory.*\n.*/)?.[0]);
     check("market orders", /## Market orders\nSell Linen Fabric ×10 @ 120 \(7 filled\)/.test(text), text.match(/## Market orders\n.*/)?.[0]);
     check("the settings", /## Settings\n\{.*"skillingMode"/.test(text));
-    check("the top Skilling rows with what they were worked out from", /## Skilling: best now\nSkill all · sell at ask .*\n1\. .+ – \w+ \d+ · ranked on .+\/day/.test(text) && /make [\d,]+ \([^)]+ of 8 h/.test(text) && /you hold [\d,]+ \([\d,]+ inventory, [\d,]+ listed\)/.test(text), text.match(/## Skilling[\s\S]{0,600}/)?.[0]);
+    check("the top Skilling rows with what they were worked out from", /## Skilling: best now\nSkill tailoring · sell at ask .*\n1\. .+ – \w+ \d+ · ranked on .+\/day/.test(text) && /make [\d,]+ \([^)]+ of 8 h/.test(text) && /you hold [\d,]+ \([\d,]+ inventory, [\d,]+ listed\)/.test(text), text.match(/## Skilling[\s\S]{0,600}/)?.[0]);
     check("no errors", errors.length === 0, errors.join(" | "));
 
     // The game redraws the inventory: one button again, not two.
