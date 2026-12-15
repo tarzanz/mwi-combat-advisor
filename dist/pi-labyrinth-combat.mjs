@@ -2578,7 +2578,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.147.0" : "dev";
+    VERSION = true ? "0.148.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3114,6 +3114,35 @@ var init_analysis = __esm({
   }
 });
 
+// src/labyrinth-shop.js
+function shopCost(key, bought) {
+  const u = SHOP_UPGRADES[key];
+  if (!u || bought >= u.max) return null;
+  return u.cost ? u.cost(bought) : u.per * (bought + 1);
+}
+var COOLDOWN_COSTS, SHOP_UPGRADES;
+var init_labyrinth_shop = __esm({
+  "src/labyrinth-shop.js"() {
+    COOLDOWN_COSTS = [800, 1200, 1800, 2600, 3600, 4800];
+    SHOP_UPGRADES = {
+      torchCap: { name: "Torch capacity", field: "TorchCap", max: 15, per: 100, kind: "supply", step: "+20 torches", level: (v) => Math.floor(((v ?? 100) - 100) / 20) },
+      shroudCap: { name: "Shroud capacity", field: "ShroudCap", max: 8, per: 80, kind: "supply", step: "+1 shroud", level: (v) => Math.floor((v ?? 4) - 4) },
+      beaconCap: { name: "Beacon capacity", field: "BeaconCap", max: 10, per: 60, kind: "supply", step: "+1 beacon", level: (v) => Math.floor((v ?? 5) - 5) },
+      cooldown: { name: "Entry cooldown", field: "CooldownHours", max: 6, cost: (b) => COOLDOWN_COSTS[b] ?? null, kind: "runs", step: "\u22124 h between entries", level: (v) => Math.floor((72 - (v ?? 72)) / 4) },
+      fullAuto: { name: "Full automation", field: "FullAutoLevel", max: 15, per: 30, kind: "auto", step: "+1 floor automated" },
+      speed: { name: "Skilling speed", field: "SkillActionSpeedLevel", max: 12, per: 40, kind: "skilling", step: "+1% action speed", run: "speed" },
+      efficiency: { name: "Skilling efficiency", field: "SkillingEfficiencyLevel", max: 12, per: 40, kind: "skilling", step: "+1% efficiency", run: "efficiency" },
+      success: { name: "Skilling success", field: "SkillingSuccessLevel", max: 12, per: 40, kind: "skilling", step: "+0.5% success", run: "success" },
+      double: { name: "Skilling double progress", field: "SkillingDoubleProgressLevel", max: 12, per: 40, kind: "skilling", step: "+1% double progress", run: "double" },
+      damage: { name: "Combat damage", field: "CombatDamageLevel", max: 12, per: 40, kind: "combat", step: "+1% damage" },
+      attackSpeed: { name: "Attack speed", field: "AttackSpeedLevel", max: 12, per: 40, kind: "combat", step: "+1% attack speed" },
+      castSpeed: { name: "Cast speed", field: "CastSpeedLevel", max: 12, per: 40, kind: "combat", step: "+1% cast speed" },
+      critRate: { name: "Critical rate", field: "CriticalRateLevel", max: 12, per: 40, kind: "combat", step: "+1% critical rate" },
+      experience: { name: "Labyrinth XP", field: "ExperienceLevel", max: 12, per: 80, kind: "xp", step: "+1% XP in the Labyrinth" }
+    };
+  }
+});
+
 // src/labyrinth.js
 function labyrinthMonsters(data) {
   return Object.values(data.combatMonsterDetailMap || {}).filter((m) => m.isLabyrinthMonster).sort((a, b) => a.name.localeCompare(b.name)).map((m) => m.hrid);
@@ -3319,11 +3348,9 @@ function improvementCandidates(profile, data, crates) {
   }
   for (const [key, x] of Object.entries(SHOP_COMBAT)) {
     const now2 = crates.shop?.[key] || 0;
-    const step = Math.min(SHOP_STEP, SHOP_COMBAT_MAX - now2);
-    if (step <= 0) continue;
-    let tokens = 0;
-    for (let k = 1; k <= step; k++) tokens += SHOP_COMBAT_TOKENS * (now2 + k);
-    list.push({ id: `shop:${key}`, kind: "shop", tokens, label: `${x.label.replace("1%", `${step}%`)} (Labyrinth shop, ${tokens} tokens)`, crates: { ...crates, shop: { ...crates.shop || {}, [key]: now2 + step } }, profile });
+    const tokens = shopCost(key, now2);
+    if (tokens === null) continue;
+    list.push({ id: `shop:${key}`, kind: "shop", shopKey: key, from: now2, to: now2 + 1, tokens, repeat: SHOP_REPEAT, label: `${x.label} (Labyrinth shop, level ${now2} \u2192 ${now2 + 1}, ${tokens} tokens)`, crates: { ...crates, shop: { ...crates.shop || {}, [key]: now2 + 1 } }, profile });
   }
   for (const skill of Object.keys(SKILL_LABEL)) {
     const changed = cloneProfile(profile);
@@ -3403,7 +3430,7 @@ async function analyzeImprovements(pool, setups, data, settings, lab, onProgress
   const runs = [];
   for (const group of groups.values()) {
     runs.push({ profile: group.setup.profile, crates: lab.crates, edges: group.edges, repeat: BASE_REPEAT });
-    for (const c of group.candidates) runs.push({ profile: c.profile, crates: c.crates, edges: group.edges });
+    for (const c of group.candidates) runs.push({ profile: c.profile, crates: c.crates, edges: group.edges, ...c.repeat ? { repeat: c.repeat } : {} });
   }
   const results = await atEdges(pool, data, runs, accuracy.improveRooms, 0, onProgress);
   const combined = /* @__PURE__ */ new Map();
@@ -3415,7 +3442,7 @@ async function analyzeImprovements(pool, setups, data, settings, lab, onProgress
     for (const c of group.candidates) {
       const theirs = results[r++];
       const id = c.kind === "swap" ? `${group.setup.id}:${c.id}` : c.id;
-      const { profile: _p, crates: _c, ...rest } = c;
+      const { profile: _p, crates: _c, repeat: _r, ...rest } = c;
       if (!combined.has(id)) combined.set(id, { ...rest, setupName: group.setup.name, perMonster: [] });
       group.edges.forEach((edge, i) => {
         const gain = rate(theirs[i]) - rate(own[i]);
@@ -3603,7 +3630,7 @@ async function buildLoadout(pool, profile, data, settings, opts, onProgress) {
     profile: built
   };
 }
-var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, SHOP_COMBAT, SHOP_COMBAT_MAX, SHOP_COMBAT_TOKENS, SHOP_STEP, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
+var SAFE_WIN, RISKY_WIN, MIN_LEVEL, MAX_LEVEL, COARSE_LEVELS, FINE_STEP, MAX_FINE, LAB_ACCURACY, CRATE_TIERS, CRATE_KINDS, crateHrid, LABYRINTH, seedFor, SHOP_COMBAT, SHOP_REPEAT, DAMAGE_TYPES, RESISTANCE_STAT, ATTACK_STYLES, STYLE_TYPES, THORNS_BELOW, rate, SKILL_STEP, ABILITY_STEP, SKILL_LABEL, BASE_REPEAT, SCREEN_SHARE, PER_SLOT, ROUNDS2, MIN_LEVELS, LEVELS_PER_MILLION, ROUND_ROOMS, CONFIRM_TRIES, TUNE_ROUNDS;
 var init_labyrinth = __esm({
   "src/labyrinth.js"() {
     init_market_filter();
@@ -3611,6 +3638,7 @@ var init_labyrinth = __esm({
     init_game_data();
     init_profile();
     init_sim_cache();
+    init_labyrinth_shop();
     init_triggers();
     SAFE_WIN = 0.9;
     RISKY_WIN = 0.5;
@@ -3635,9 +3663,7 @@ var init_labyrinth = __esm({
       castSpeed: { field: "CastSpeedLevel", typeHrid: "/buff_types/cast_speed", ratio: false, label: "+1% cast speed" },
       critRate: { field: "CriticalRateLevel", typeHrid: "/buff_types/critical_rate", ratio: false, label: "+1% critical rate" }
     };
-    SHOP_COMBAT_MAX = 12;
-    SHOP_COMBAT_TOKENS = 40;
-    SHOP_STEP = 3;
+    SHOP_REPEAT = 4;
     DAMAGE_TYPES = ["physical", "water", "nature", "fire"];
     RESISTANCE_STAT = { physical: "armor", water: "waterResistance", nature: "natureResistance", fire: "fireResistance" };
     ATTACK_STYLES = ["stab", "slash", "smash", "ranged", "magic"];

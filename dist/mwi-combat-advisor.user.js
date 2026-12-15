@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.147.0
+// @version      0.148.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6859,7 +6859,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.147.0" : "dev";
+  var VERSION = true ? "0.148.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12685,6 +12685,49 @@ i.mwia-history-bid { background: #7ee2b0; }
     scheduleScan9();
   }
 
+  // src/labyrinth-shop.js
+  var COOLDOWN_COSTS = [800, 1200, 1800, 2600, 3600, 4800];
+  var SHOP_UPGRADES = {
+    torchCap: { name: "Torch capacity", field: "TorchCap", max: 15, per: 100, kind: "supply", step: "+20 torches", level: (v) => Math.floor(((v ?? 100) - 100) / 20) },
+    shroudCap: { name: "Shroud capacity", field: "ShroudCap", max: 8, per: 80, kind: "supply", step: "+1 shroud", level: (v) => Math.floor((v ?? 4) - 4) },
+    beaconCap: { name: "Beacon capacity", field: "BeaconCap", max: 10, per: 60, kind: "supply", step: "+1 beacon", level: (v) => Math.floor((v ?? 5) - 5) },
+    cooldown: { name: "Entry cooldown", field: "CooldownHours", max: 6, cost: (b) => COOLDOWN_COSTS[b] ?? null, kind: "runs", step: "\u22124 h between entries", level: (v) => Math.floor((72 - (v ?? 72)) / 4) },
+    fullAuto: { name: "Full automation", field: "FullAutoLevel", max: 15, per: 30, kind: "auto", step: "+1 floor automated" },
+    speed: { name: "Skilling speed", field: "SkillActionSpeedLevel", max: 12, per: 40, kind: "skilling", step: "+1% action speed", run: "speed" },
+    efficiency: { name: "Skilling efficiency", field: "SkillingEfficiencyLevel", max: 12, per: 40, kind: "skilling", step: "+1% efficiency", run: "efficiency" },
+    success: { name: "Skilling success", field: "SkillingSuccessLevel", max: 12, per: 40, kind: "skilling", step: "+0.5% success", run: "success" },
+    double: { name: "Skilling double progress", field: "SkillingDoubleProgressLevel", max: 12, per: 40, kind: "skilling", step: "+1% double progress", run: "double" },
+    damage: { name: "Combat damage", field: "CombatDamageLevel", max: 12, per: 40, kind: "combat", step: "+1% damage" },
+    attackSpeed: { name: "Attack speed", field: "AttackSpeedLevel", max: 12, per: 40, kind: "combat", step: "+1% attack speed" },
+    castSpeed: { name: "Cast speed", field: "CastSpeedLevel", max: 12, per: 40, kind: "combat", step: "+1% cast speed" },
+    critRate: { name: "Critical rate", field: "CriticalRateLevel", max: 12, per: 40, kind: "combat", step: "+1% critical rate" },
+    experience: { name: "Labyrinth XP", field: "ExperienceLevel", max: 12, per: 80, kind: "xp", step: "+1% XP in the Labyrinth" }
+  };
+  function shopLevels(info = {}) {
+    const out = {};
+    for (const [key3, u] of Object.entries(SHOP_UPGRADES)) {
+      const raw = info[`labyrinth${u.field}`] ?? info[u.field];
+      const value = Number.isFinite(Number(raw)) ? Number(raw) : void 0;
+      out[key3] = Math.max(0, Math.min(u.max, u.level ? u.level(value) : Math.round(value || 0)));
+    }
+    return out;
+  }
+  function shopCost(key3, bought) {
+    const u = SHOP_UPGRADES[key3];
+    if (!u || bought >= u.max) return null;
+    return u.cost ? u.cost(bought) : u.per * (bought + 1);
+  }
+  function shopSteps(levels3) {
+    const out = [];
+    for (const [key3, u] of Object.entries(SHOP_UPGRADES)) {
+      const from = levels3?.[key3] || 0;
+      const tokens = shopCost(key3, from);
+      if (tokens === null) continue;
+      out.push({ key: key3, name: u.name, kind: u.kind, step: u.step, from, to: from + 1, max: u.max, tokens });
+    }
+    return out;
+  }
+
   // src/labyrinth.js
   var SAFE_WIN = 0.9;
   var RISKY_WIN = 0.5;
@@ -12734,9 +12777,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return Object.keys(out).length ? out : null;
   }
-  var SHOP_COMBAT_MAX = 12;
-  var SHOP_COMBAT_TOKENS = 40;
-  var SHOP_STEP = 3;
+  var SHOP_REPEAT = 4;
   function shopCombatBuffs(shop) {
     const buffs = [];
     for (const [key3, level] of Object.entries(shop || {})) {
@@ -12963,11 +13004,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     for (const [key3, x] of Object.entries(SHOP_COMBAT)) {
       const now2 = crates.shop?.[key3] || 0;
-      const step2 = Math.min(SHOP_STEP, SHOP_COMBAT_MAX - now2);
-      if (step2 <= 0) continue;
-      let tokens = 0;
-      for (let k = 1; k <= step2; k++) tokens += SHOP_COMBAT_TOKENS * (now2 + k);
-      list.push({ id: `shop:${key3}`, kind: "shop", tokens, label: `${x.label.replace("1%", `${step2}%`)} (Labyrinth shop, ${tokens} tokens)`, crates: { ...crates, shop: { ...crates.shop || {}, [key3]: now2 + step2 } }, profile });
+      const tokens = shopCost(key3, now2);
+      if (tokens === null) continue;
+      list.push({ id: `shop:${key3}`, kind: "shop", shopKey: key3, from: now2, to: now2 + 1, tokens, repeat: SHOP_REPEAT, label: `${x.label} (Labyrinth shop, level ${now2} \u2192 ${now2 + 1}, ${tokens} tokens)`, crates: { ...crates, shop: { ...crates.shop || {}, [key3]: now2 + 1 } }, profile });
     }
     for (const skill of Object.keys(SKILL_LABEL)) {
       const changed3 = cloneProfile(profile);
@@ -13048,7 +13087,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const runs = [];
     for (const group of groups.values()) {
       runs.push({ profile: group.setup.profile, crates: lab.crates, edges: group.edges, repeat: BASE_REPEAT });
-      for (const c4 of group.candidates) runs.push({ profile: c4.profile, crates: c4.crates, edges: group.edges });
+      for (const c4 of group.candidates) runs.push({ profile: c4.profile, crates: c4.crates, edges: group.edges, ...c4.repeat ? { repeat: c4.repeat } : {} });
     }
     const results = await atEdges(pool, data, runs, accuracy.improveRooms, 0, onProgress);
     const combined = /* @__PURE__ */ new Map();
@@ -13060,7 +13099,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (const c4 of group.candidates) {
         const theirs = results[r2++];
         const id = c4.kind === "swap" ? `${group.setup.id}:${c4.id}` : c4.id;
-        const { profile: _p, crates: _c, ...rest } = c4;
+        const { profile: _p, crates: _c, repeat: _r, ...rest } = c4;
         if (!combined.has(id)) combined.set(id, { ...rest, setupName: group.setup.name, perMonster: [] });
         group.edges.forEach((edge, i) => {
           const gain = rate(theirs[i]) - rate(own[i]);
@@ -19908,8 +19947,201 @@ ${triggerWindowReport()}`, false);
     }, TICK_MS);
   }
 
-  // src/labyrinth-ui.js
+  // src/labyrinth-run-ui.js
   var cap4 = (s4) => s4 ? s4[0].toUpperCase() + s4.slice(1) : "";
+  var pct7 = (x) => `${Math.round(100 * x)}%`;
+  var signed5 = (x) => `${x > 0 ? "+" : x < 0 ? "\u2212" : ""}${Math.abs(x).toFixed(2)}`;
+  var short3 = (n8) => n8 >= 1e9 ? `${(n8 / 1e9).toFixed(1)}B` : n8 >= 1e6 ? `${(n8 / 1e6).toFixed(1)}M` : n8 >= 1e3 ? `${Math.round(n8 / 1e3)}k` : String(Math.round(n8));
+  var when2 = (at2) => new Date(at2).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  var roomName2 = (r2) => r2.type === "combat" ? monsterName(`/monsters/${r2.what}`) : cap4(r2.what);
+  var GROUPS = [
+    ["skill", "Skills"],
+    ["supply", "Supplies"],
+    ["setting", "How you play, and the game's automation"],
+    ["combat", "Combat rooms"]
+  ];
+  var WORTH = 0.01;
+  function numberInput(key3, value, min, max, label3, title) {
+    return `<label title="${esc(title)}">${label3} <input data-setting="${key3}" type="number" min="${min}" max="${max}" step="1" size="3" value="${value}"></label>`;
+  }
+  var hours = (minutes) => minutes >= 90 ? `${(minutes / 60).toFixed(1)} h` : `${Math.round(minutes)} min`;
+  var signedMinutes = (minutes) => Math.abs(minutes) < 1 ? "" : `${minutes > 0 ? "+" : "\u2212"}${hours(Math.abs(minutes))}`;
+  function costText2(c4, result) {
+    if (c4.kind === "shop") {
+      const can = c4.affordable === null ? "" : c4.affordable ? ` <span class="mwia-ok" title="You have ${result.setup.tokens} tokens">\u2713</span>` : ` <span class="mwia-dim" title="You have ${result.setup.tokens} tokens">(you have ${result.setup.tokens})</span>`;
+      return `${c4.tokens} tokens${can}`;
+    }
+    if (c4.kind === "skill") return c4.xp === null || c4.xp === void 0 ? "\u2013" : `${short3(c4.xp)} XP`;
+    if (c4.kind === "combat") return `<span class="mwia-dim" title="How to get them: What should I improve? and Build a loadout, above and below">${c4.loadout ? esc(c4.loadout) : ""}</span>`;
+    return c4.note ? `<span class="mwia-dim">${esc(c4.note)}</span>` : "";
+  }
+  var listed = (c4) => c4.sure && c4.floors >= WORTH || c4.minutes <= -3 && c4.floors > -WORTH;
+  function candidateRows(result) {
+    let html = "";
+    let hidden = 0;
+    for (const [kind, title] of GROUPS) {
+      const all = result.candidates.filter((c4) => c4.kind === kind);
+      const list = all.filter(listed);
+      hidden += all.length - list.length;
+      if (!list.length) continue;
+      const extra = kind === "shop" && result.setup.tokens !== null ? ` <span class="mwia-dim">(you have ${result.setup.tokens} tokens)</span>` : "";
+      html += `<tr><th colspan="5">${title}${extra}</th></tr>`;
+      for (const c4 of list) {
+        const further = c4.sure && c4.floors >= WORTH;
+        const per = further && c4.kind === "shop" && c4.tokens ? ` <span class="mwia-dim" title="Floors more per 100 tokens">(${(100 * c4.floors / c4.tokens).toFixed(2)} / 100 tokens)</span>` : "";
+        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed5(c4.floors) + per : "\u2013"}</td><td>${further ? pct7(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
+      }
+    }
+    return { html, hidden };
+  }
+  function calibrationHtml(c4) {
+    if (!c4?.tries) return "";
+    const formula = `In the ${c4.open} tries at skilling rooms that could go either way the formula expected ${c4.expected} wins; you won ${c4.won}.`;
+    if (c4.applied) return `<p><b>Fitted to your ${c4.tries} logged skilling tries:</b> ${formula} They fit best with <b>${(100 * c4.penalty).toFixed(2)}% success lost per level below the room</b> instead of the formula's 1% \u2013 used here and for the map's marks from now on, and fitted again with every run.</p>`;
+    return `<p class="mwia-dim">${formula} ${c4.open < 15 ? "Too few yet to tell whether the formula is off." : `They would fit ${(100 * c4.best).toFixed(2)}% success lost per level below the room slightly better than the formula's 1%, not surely enough to use it.`}</p>`;
+  }
+  function runsHtml({ run, setup }) {
+    const title = "How far do you get?";
+    let html = labyInfo("runs", `Whole runs, simulated on your Pi: floor after floor \u2013 a torch for each room entered, a lost try costs 2 minutes but no torch \u2013 with the skilling rooms'
+      chance worked out and the combat rooms' taken from your last <b>Check the rooms</b>; then the same runs again with one thing changed at a time: a level of each
+      shop upgrade, +5 and +10 in each skill, better crates, torches and shrouds, other settings, and room levels gained against the monsters.`);
+    if (!run.linked) return labySection("runs", title, "needs your own Pi", html + `<p class="mwia-dim">Needs your own Pi with <code>MWIA_ORDERS=1</code> (see pi/README.md): the runs are worked out there, not in the browser.</p>`);
+    const auto = setup.autoFloors ? `full automation up to floor ${setup.autoFloors}${setup.rushFloors ? `, rushing for the exit up to floor ${setup.rushFloors}` : ""}, ${setup.maxAttempts} attempt${setup.maxAttempts === 1 ? "" : "s"} a room, shrouds ${setup.shroudWhenStuck ? "when stuck" : "not used by it"}` : "no full automation";
+    html += `<div class="mwia-settings">
+      ${numberInput("labyPatience", setup.patience, 1, 99, "Tries a room by hand", "How many lost tries (2 minutes each) you give a room before you go another way. On the floors you play by hand a room can be tried again without a new torch.")}
+      </div>
+      <p class="mwia-dim">As set in the game: ${auto}; ${cap4(setup.torchTier)} torches, ${cap4(setup.shroudTier)} shrouds, ${setup.teaCrate ? `${cap4(setup.teaCrate)} tea crate` : "no tea crate"}.</p>
+      <button class="mwia-btn" data-action="laby-runs" ${run.waiting || !run.checked ? "disabled" : ""}>\u25B6 Simulate runs</button>`;
+    if (!run.checked) html += ` <span class="mwia-dim">Tap <b>Check the rooms</b> first: the combat rooms' chances come from it.</span>`;
+    else if (run.waiting) html += ` <span class="mwia-dim">Your Pi is working on it (a minute or two; longer when it is busy with the \u{1F4C8} plan)\u2026</span>`;
+    if (run.error) html += `<p class="mwia-bad">${esc(run.error)}</p>`;
+    const result = run.result;
+    if (!result || result.now?.minutes === void 0) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "\u25B6 simulate whole runs on your Pi", html);
+    const s4 = result.setup;
+    const gets = result.now.tokens !== void 0 ? ` A run brings ${result.now.chests.toFixed(1)} treasure rooms and about ${Math.round(result.now.tokens)} tokens, with ${result.now.torchesLeft.toFixed(0)} torches left.` : "";
+    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct7(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
+      <span class="mwia-dim">${result.runs} runs with ${s4.torches} ${s4.torchTier} torches, ${s4.shrouds} ${s4.shroudTier} shrouds, ${s4.teaCrate ? `${cap4(s4.teaCrate)} tea crate` : "no tea crate"}, up to ${s4.patience} tries a room by hand. ${when2(result.at)}${result.checkedAt ? `, rooms checked ${when2(result.checkedAt)}` : ""}.</span></p>`;
+    const rec = result.recorded;
+    if (rec && result.now.tokens !== void 0) html += `<p class="mwia-dim">Your ${rec.runs} recorded run${rec.runs === 1 ? "" : "s"} past floor 1: ${rec.floors.toFixed(1)} floors cleared, ${rec.chests.toFixed(1)} treasure rooms, ${Math.round(rec.tokens)} tokens, ${Math.round(rec.torchesLeft)} torches left on average \u2013 the simulation: ${result.now.floors.toFixed(1)}, ${result.now.chests.toFixed(1)}, ${Math.round(result.now.tokens)}, ${Math.round(result.now.torchesLeft)}.${result.now.torchesLeft - rec.torchesLeft > 15 ? " It ends with more torches than you do: by hand you spend them on rooms it gives up on, so what saves torches may be worth more than it shows." : ""}</p>`;
+    if (result.now.walled >= 0.05) html += `<p>In <b>${pct7(result.now.walled)}</b> of the runs you end with torches left (${result.now.left.toFixed(0)} on average): no way down is left but through rooms you don't get past in ${s4.patience} tries, and no shroud that works on them. More torches don't help then \u2013 shrouds, levels and combat do.</p>`;
+    if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct7(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
+    html += calibrationHtml(result.calibration);
+    html += `<table class="mwia-table"><thead><tr><th>Floor</th><th title="Rooms on the floor, and their room levels${result.model.learnedFloors.length ? " (\u2713: as your recorded runs showed them)" : ""}">Rooms</th><th title="Share of the runs that get to this floor">Reached</th><th title="Torches spent on the floor, on average: one for each room entered">Torches</th><th title="Time spent on the floor, on average: 2 minutes a lost try, about a minute a won room">Time</th></tr></thead><tbody>
+      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct7(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
+    html += rulesHtml(result);
+    const rows = candidateRows(result);
+    html += `<p><b>What takes you further</b> (whole runs)</p>`;
+    html += rows.html ? `<table class="mwia-table"><thead><tr><th>Change</th><th title="Floors cleared more on average, on the same floors with the same luck">Floors more</th><th title="Share of the runs that then reach floor ${result.target}">Reach floor ${result.target}</th><th title="Time a run takes more or less">Time</th><th>Costs</th></tr></thead><tbody>${rows.html}</tbody></table>` : `<p class="mwia-dim">Nothing tried takes you measurably further.</p>`;
+    if (rows.hidden) html += `<p class="mwia-dim">${rows.hidden} other changes made no difference that is sure (under ${WORTH} floors, or within the luck of ${result.runs} runs) and saved no time.</p>`;
+    const seen = result.shroudsSeen;
+    if (seen?.used) html += `<p class="mwia-dim">Better shrouds are counted by the wiki's rule (a shroud fails 2% per room level above its cap). In your recorded runs ${seen.used} shroud${seen.used === 1 ? " was" : "s were"} used above the cap and ${seen.worked} worked, where the rule expected about ${seen.expected}${seen.worked > seen.expected + 1 ? " \u2013 they may fail less than the rule says, and better shrouds then give less than shown" : ""}.</p>`;
+    html += `<details class="mwia-skill-sec"><summary>Room by room</summary><table class="mwia-table"><thead><tr><th>Room</th><th title="The highest room level where you get past it at least half the time within your tries">Passed up to</th><th title="Tries a run">Tries</th><th title="Tries lost a run: 2 minutes each">Lost</th><th title="Shrouds used on it a run">\u{1F32B}</th><th title="Rooms a run given up after your tries">Given up</th></tr></thead><tbody>
+      ${result.rooms.map((x) => `<tr><td>${esc(roomName2(x))}${x.loadout ? ` <span class="mwia-dim">${esc(x.loadout)}</span>` : ""}</td><td>Lv.${x.passes}</td><td>${x.tries.toFixed(1)}</td><td>${x.lost.toFixed(1)}</td><td>${x.shrouds ? x.shrouds.toFixed(1) : ""}</td><td>${x.gaveUp ? x.gaveUp.toFixed(2) : ""}</td></tr>`).join("")}</tbody></table>
+      <p class="mwia-dim">The weakest first. A room type far below a floor's levels shows few tries: it is gone around or shrouded.</p></details>`;
+    const best = result.candidates.filter((c4) => c4.sure && c4.floors >= WORTH).sort((a, b) => b.floors - a.floors)[0];
+    const learned = result.model.rooms ? `${result.model.rooms} rooms of ${result.model.runs} recorded run${result.model.runs === 1 ? "" : "s"}${result.model.learnedFloors.length ? ` (floor${result.model.learnedFloors.length > 1 ? "s" : ""} ${result.model.learnedFloors.join(", ")} as recorded)` : " (too few yet to replace the assumed levels)"}` : "none recorded yet";
+    html += `<p class="mwia-dim">As your recorded runs showed the game (${learned}): a torch for each room entered \u2013 treasure rooms and the way down too \u2013 and none for trying a room again; a shroud clears a room without a torch;
+      the way down is in the bottom right corner; a floor has as many treasure rooms as its number. Assumed where not recorded: room levels 20 \xD7 floor \u2026 + 20, every room type as likely.
+      Floors by hand are played as the advisor would \u2013 a treasure room in reach or a few rooms out of the way first, then the cheapest way down, trying again or going around, a shroud where it saves the most, and with no way down the torches left on the rooms in reach \u2013 so they show what careful play gets, not what you did.
+      Rewards: 5 \xD7 the floor in tokens for each way down and the floor's number for each treasure room (Purdora's boxes not counted). Floors under full automation skip
+      rooms as your skip levels in the game say. Beacons aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
+    const line = `floor ${result.target} in ${pct7(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed5(best.floors)}` : ""}`;
+    return labySection("runs", title, line, html);
+  }
+  var ruleKey = (target, tries) => `${target === null ? "never" : Math.round(1e3 * target)}:${tries}`;
+  function bestRule(result) {
+    const rules = (result?.candidates || []).filter((c4) => c4.kind === "rule");
+    if (!rules.length) return null;
+    const best = [...rules].sort((a, b) => b.tokensMore - a.tokensMore || a.minutes - b.minutes)[0];
+    const now2 = result.rule ? ruleKey(result.rule.target, result.rule.tries) : null;
+    const mine2 = now2 ? rules.find((c4) => ruleKey(c4.target, c4.tries) === now2) || null : null;
+    const better2 = best.tokensMore > 2 * (best.tokensError || 0) && (!mine2 || best.tokensMore - mine2.tokensMore > 2 * (best.tokensError || 0)) && best !== mine2;
+    return { best, mine: mine2, better: better2 };
+  }
+  function rulesHtml(result) {
+    const rules = (result.candidates || []).filter((c4) => c4.kind === "rule");
+    if (!rules.length) return "";
+    const now2 = result.rule ? ruleKey(result.rule.target, result.rule.tries) : null;
+    const sorted = [...rules].sort((a, b) => b.tokensMore - a.tokensMore || a.minutes - b.minutes);
+    const best = sorted[0];
+    const sure = (c4) => c4.tokensMore > 2 * (c4.tokensError || 0);
+    let html = `<p><b>Skip rule for the automation</b> <span class="mwia-dim">(floors under full automation: the rooms it tries, and Max attempts per room = the tries; against your skip levels as set in the game now${result.skipSent ? "" : " \u2013 not sent: none set"})</span></p><div class="mwia-rows">`;
+    for (const c4 of sorted.slice(0, 8)) {
+      const mine2 = now2 && ruleKey(c4.target, c4.tries) === now2;
+      const tokens = `<b>${c4.tokensMore >= 0 ? "+" : "\u2212"}${Math.abs(c4.tokensMore).toFixed(1)}</b> tokens`;
+      const line = `${c4.chests >= 0 ? "+" : "\u2212"}${Math.abs(c4.chests).toFixed(2)} treasure rooms \xB7 ${signed5(c4.floors)} floors \xB7 torches left ${c4.torchesLeft >= 0 ? "+" : "\u2212"}${Math.abs(c4.torchesLeft).toFixed(0)}${signedMinutes(c4.minutes) ? ` \xB7 ${signedMinutes(c4.minutes)}` : ""}${sure(c4) ? "" : ` <span class="mwia-dim">(within the luck: \xB1${(2 * (c4.tokensError || 0)).toFixed(1)})</span>`}`;
+      const use = c4.target === null ? "" : mine2 ? `<span class="mwia-dim">set</span>` : `<button class="mwia-btn" data-action="laby-rule" data-target="${Math.round(1e3 * c4.target) / 10}" data-tries="${c4.tries}" title="Make this the rule the skip levels are set by (then \u270E Fill in the skip levels and set Max attempts per room to ${c4.tries} in the game)">Use</button>`;
+      html += listRow(`${esc(c4.label)}${mine2 ? " \u2713" : ""}`, `${tokens} <span class="mwia-dim">a run</span>`, line, use, c4 === best && sure(c4) ? "mwia-ok" : "");
+    }
+    html += `</div>`;
+    const mineRow = now2 ? rules.find((c4) => ruleKey(c4.target, c4.tries) === now2) : null;
+    if (best && sure(best) && (!mineRow || best.tokensMore - mineRow.tokensMore > 2 * (best.tokensError || 0))) {
+      const how = best.target === null ? `Set every skip level to ${100} (never skip) and Max attempts per room to ${best.tries} in the game.` : `<b>Use</b> it, then \u270E Fill in the skip levels and set Max attempts per room to ${best.tries} in the game.`;
+      html += `<p>\u{1F449} <b>${esc(best.label)}</b> brings the most: about ${best.tokensMore.toFixed(1)} tokens and ${best.chests.toFixed(1)} treasure rooms a run more than the skip levels you have now. ${how}</p>`;
+    } else html += `<p class="mwia-dim">No rule brings surely more than the skip levels you have now.</p>`;
+    return html;
+  }
+  var perHundred = (c4) => c4.tokens ? 100 * c4.tokensMore / c4.tokens : 0;
+  var shopSure = (c4) => c4.tokensMore > 0 && c4.tokensMore > 2 * (c4.tokensError || 0);
+  function shopHtml({ run, info, tokens }) {
+    const title = "\u{1F6D2} Labyrinth shop";
+    const steps = shopSteps(shopLevels(info || {}));
+    let html = labyInfo("shop", `Every upgrade of the game's Labyrinth shop, <b>one level up</b> at a time, for the tokens that level costs. What it is worth is what a run brings
+      more \u2013 tokens (5 \xD7 the floor for each way down, the floor's number for each treasure room, as your recorded runs show), treasure rooms and floors \u2013 from whole runs
+      simulated on your Pi (<b>\u25B6 Simulate runs</b> under How far do you get?): a skilling upgrade worked out, more torches and shrouds as runs with them, a combat
+      upgrade with the room levels against each monster that <b>What should I improve?</b> measured for that level (the Pi's nightly combat check). They are listed
+      by tokens back per 100 spent; <i>pays back</i> is the runs until it has brought its own cost. Those runs don't show \u2013 a shorter cooldown, more floors automated,
+      beacons, XP \u2013 are listed below with what they give.`);
+    if (!steps.length) return labySection("shop", title, "everything bought", html + `<p>Every upgrade is at its most.</p>`);
+    const result = run?.result?.now?.tokens !== void 0 ? run.result : null;
+    const byKey = new Map((result?.candidates || []).filter((c4) => c4.kind === "shop").map((c4) => [c4.what, c4]));
+    const notRun = new Map((result?.shopNotRun || []).map((c4) => [c4.what, c4]));
+    const have6 = Number.isFinite(tokens) ? tokens : null;
+    const rows = steps.map((step2) => {
+      const c4 = byKey.get(step2.key);
+      const fresh = c4 && c4.from === step2.from;
+      return { step: step2, c: fresh ? c4 : null, why: !result ? null : !c4 && notRun.get(step2.key)?.from === step2.from ? notRun.get(step2.key).why : c4 && !fresh ? "bought since the runs were simulated \u2013 \u25B6 Simulate runs again" : !c4 ? "not in the last simulation \u2013 \u25B6 Simulate runs again" : null };
+    });
+    const ranked = rows.filter((r2) => r2.c && shopSure(r2.c)).sort((a, b) => perHundred(b.c) - perHundred(a.c));
+    const flat = rows.filter((r2) => r2.c && !shopSure(r2.c));
+    const other = rows.filter((r2) => !r2.c);
+    const cost = (step2) => {
+      const afford = have6 === null ? "" : have6 >= step2.tokens ? ` <span class="mwia-ok" title="You have ${have6}">\u2713</span>` : "";
+      return `${step2.tokens} tokens${afford}`;
+    };
+    const name = (step2) => `${esc(step2.name)} ${step2.from} \u2192 ${step2.to} <span class="mwia-dim">${esc(step2.step)}</span>`;
+    html += `<p class="mwia-dim">${have6 !== null ? `You have ${have6} tokens. ` : ""}${result ? `Runs simulated ${when2(result.at)}.` : "\u25B6 Simulate runs (How far do you get?) to see what each is worth."}</p>`;
+    if (ranked.length) {
+      html += `<div class="mwia-rows">`;
+      for (const { step: step2, c: c4 } of ranked) {
+        const back = c4.tokensMore > 0 ? Math.ceil(step2.tokens / c4.tokensMore) : null;
+        const combat = c4.roomLevels !== void 0 ? ` \xB7 \u2248 +${c4.roomLevels.toFixed(1)} room levels in fights` : "";
+        html += listRow(name(step2), cost(step2), `<b>+${c4.tokensMore.toFixed(2)}</b> tokens a run (${perHundred(c4).toFixed(2)} per 100 spent${back ? `, pays back in ${back} runs` : ""}) \xB7 +${c4.chests.toFixed(2)} treasure rooms \xB7 ${signed5(c4.floors)} floors${combat}`);
+      }
+      html += `</div>`;
+    } else if (result) html += `<p>No upgrade brings surely more tokens a run.</p>`;
+    if (flat.length) html += `<p class="mwia-dim">No sure gain in ${result.runs} runs: ${flat.map(({ step: step2, c: c4 }) => `${esc(step2.name)} ${step2.from} \u2192 ${step2.to} (${step2.tokens} tokens; ${c4.tokensMore >= 0 ? "+" : "\u2212"}${Math.abs(c4.tokensMore).toFixed(2)} \xB1 ${(2 * (c4.tokensError || 0)).toFixed(2)} a run${c4.roomLevels !== void 0 ? `, \u2248 ${c4.roomLevels >= 0 ? "+" : ""}${c4.roomLevels.toFixed(1)} room levels in fights` : ""})`).join(", ")}.</p>`;
+    if (other.length) {
+      html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each:"}</p><div class="mwia-rows">`;
+      for (const { step: step2, why } of other) html += listRow(name(step2), cost(step2), why ? `<span class="mwia-dim">${esc(why)}</span>` : "");
+      html += `</div>`;
+    }
+    const top = ranked[0];
+    const line = top ? `best for its tokens: ${esc(top.step.name)} ${top.step.from} \u2192 ${top.step.to} (${top.step.tokens} tokens)` : result ? "no upgrade brings surely more" : `${steps.length} upgrades, one level up each \u2013 \u25B6 Simulate runs to rank them`;
+    return labySection("shop", title, line, html);
+  }
+  function runsExportLines(result) {
+    if (!result) return [];
+    if (result.now?.minutes === void 0) return [];
+    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours(result.now.minutes)}, floor ${result.target} reached in ${pct7(result.now.reach)}, ${pct7(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
+    if (result.calibration?.tries) lines.push(`Skilling formula against ${result.calibration.tries} tries: expected ${result.calibration.expected} wins of ${result.calibration.open} open ones, won ${result.calibration.won}; fitted penalty ${(100 * result.calibration.best).toFixed(2)}% a level${result.calibration.applied ? " (used)" : ""}`);
+    lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct7(f.share)}`).join(", ")}`);
+    for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed5(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short3(c4.xp)} XP` : ""}`);
+    return lines;
+  }
+
+  // src/labyrinth-ui.js
+  var cap5 = (s4) => s4 ? s4[0].toUpperCase() + s4.slice(1) : "";
   var pctText = (x) => `${Math.round(100 * x)}%`;
   var lvl = (x) => x === null || x === void 0 ? "\u2013" : String(Math.round(x));
   var FLOORS = 10;
@@ -19918,7 +20150,7 @@ ${triggerWindowReport()}`, false);
   function crateSelect(settings2, kind, slotted) {
     const key3 = kind === "coffee" ? "labyCoffee" : "labyFood";
     const value = settings2[key3] || "slots";
-    const options = [["slots", `As chosen in the game (${slotted ? cap4(slotted) : "none"})`], ["none", "None"], ...CRATE_TIERS.map((t5) => [t5, cap4(t5)])];
+    const options = [["slots", `As chosen in the game (${slotted ? cap5(slotted) : "none"})`], ["none", "None"], ...CRATE_TIERS.map((t5) => [t5, cap5(t5)])];
     return `<label title="Opened when you enter the Labyrinth; its buffs last the whole run">${CRATE_KINDS[kind]}
       <select data-setting="${key3}">${options.map(([k, v]) => `<option value="${k}" ${value === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
   }
@@ -19941,13 +20173,13 @@ ${triggerWindowReport()}`, false);
   function weakText(data, hrid) {
     const weak = weakTo(data, hrid);
     if (weak.thorns) return `<span title="It dodges every style and attacks very fast: the wiki says damage back when it hits you beats it">Thorns / Retaliation</span>`;
-    return weak.styles.map((s4) => s4.types.length === 1 && s4.types[0] === "physical" ? cap4(s4.style) : `${cap4(s4.style)} <span class="mwia-dim">(${s4.types.join(", ")})</span>`).join(" \xB7 ");
+    return weak.styles.map((s4) => s4.types.length === 1 && s4.types[0] === "physical" ? cap5(s4.style) : `${cap5(s4.style)} <span class="mwia-dim">(${s4.types.join(", ")})</span>`).join(" \xB7 ");
   }
   function matchHtml(profile, data, hrid) {
     const m2 = profile && yourMatch(profile, data, hrid);
     if (!m2) return "\u2013";
     const what = m2.what.startsWith("/abilities/") ? abilityName(m2.what) : m2.what.startsWith("/items/") ? itemName(m2.what) : m2.what;
-    const label3 = `${cap4(m2.style)} \xB7 ${m2.type}`;
+    const label3 = `${cap5(m2.style)} \xB7 ${m2.type}`;
     if (m2.share >= 0.5) return `<span class="mwia-ok" title="Your best hit against it: ${esc(what)}">${label3} \u2713</span>`;
     return `<span class="mwia-bad" title="Your best hit (${esc(what)}) does about ${Math.max(1, Math.round(1 / Math.max(1e-3, m2.share)))}\xD7 worse than its weakness">${label3} \u2717</span>`;
   }
@@ -19991,7 +20223,7 @@ ${triggerWindowReport()}`, false);
       const half = m2.half === null ? '<span class="mwia-bad">below 5</span>' : `<b>${lvl(m2.half)}</b>`;
       const numbers = `<span class="mwia-dim">safe</span> ${col("safe", safe)} <span class="mwia-dim">\xB7 50%</span> ${col("half", half)}`;
       const now2 = [col("verdict", verdict2(winAt(m2.curve, level), point)), time2 ? col("time", `${Math.round(time2)} s`) : "", `${several ? `${col("loadout", esc(m2.setupName))} \u2192 ` : ""}${col("hit", matchHtml(profileOf(m2.setupId), data, m2.hrid))}`].filter(Boolean).join(" \xB7 ");
-      const about = `<span class="mwia-dim">attacks ${col("attacks", `${cap4(attack.style)} \xB7 ${attack.type}`)} \xB7 weak to</span> ${col("weak", weakText(data, m2.hrid))}`;
+      const about = `<span class="mwia-dim">attacks ${col("attacks", `${cap5(attack.style)} \xB7 ${attack.type}`)} \xB7 weak to</span> ${col("weak", weakText(data, m2.hrid))}`;
       const better2 = swaps.get(m2.hrid);
       html += listRow(col("name", esc(monsterName(m2.hrid))), numbers, [now2, about, better2 ? `\u{1F4A1} ${col("better", better2)}` : ""]);
     }
@@ -20025,19 +20257,21 @@ ${triggerWindowReport()}`, false);
     }
     return new Map([...out].map(([hrid, s4]) => [hrid, `${esc(s4.label)} <span class="mwia-dim">(\u2248 +${s4.levels.toFixed(1)} levels)</span>`]));
   }
+  var improvable = (c4) => c4.kind !== "swap" && c4.kind !== "shop";
   function improveLine(improve) {
-    if (!improve) return "tests crates, shop upgrades, skill and ability levels";
-    const best = improve.candidates.filter((c4) => c4.kind !== "swap" && c4.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
+    if (!improve) return "tests crates, skill and ability levels";
+    const best = improve.candidates.filter((c4) => improvable(c4) && c4.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
     return best.length ? best.map((c4) => `${esc(c4.label)} +${c4.levels.toFixed(1)}`).join(", ") : "nothing tested takes you clearly further";
   }
   function improveHtml(improve) {
-    const general = improve.candidates.filter((c4) => c4.kind !== "swap").sort((a, b) => b.levels - a.levels);
+    const general = improve.candidates.filter(improvable).sort((a, b) => b.levels - a.levels);
     const useful = general.filter((c4) => c4.levels >= 0.5);
     let html = labyInfo("improve", `Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
       all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
-      \u{1F4A1} in the room list: an ability you know in place of one that monster's loadout uses.`);
-    if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
+      \u{1F4A1} in the room list: an ability you know in place of one that monster's loadout uses. The Labyrinth shop's upgrades are measured here too, one level up each,
+      and listed by what they are worth for their tokens in \u{1F6D2} Labyrinth shop.`);
+    if (!useful.length) html += `<p>None of the crates, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
       html += `<p class="mwia-dim" style="margin-bottom:0">Work on \u2013 \u2248 room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;
       for (const c4 of useful) {
@@ -20058,7 +20292,7 @@ ${triggerWindowReport()}`, false);
     const price = p2.cost ? coins14(p2.cost) : p2.owned ? '<span class="mwia-ok">you own it</span>' : "free";
     if (p2.kind === "gear") {
       const how = p2.enhance ? ` <span class="mwia-dim">(\u{1F528} enhance it yourself)</span>` : "";
-      return `${cap4(p2.slot.replace("_", " "))}: <b>${gear(p2.hrid, p2.enhancementLevel)}</b>${p2.replaces ? ` instead of ${gear(p2.replaces.hrid, p2.replaces.enhancementLevel)}` : ""}${how} \u2013 ${price} \xB7 ${levels3}`;
+      return `${cap5(p2.slot.replace("_", " "))}: <b>${gear(p2.hrid, p2.enhancementLevel)}</b>${p2.replaces ? ` instead of ${gear(p2.replaces.hrid, p2.replaces.enhancementLevel)}` : ""}${how} \u2013 ${price} \xB7 ${levels3}`;
     }
     if (p2.kind === "ability") return `Ability: <b>${esc(abilityName(p2.hrid))}</b>${p2.replaces ? ` instead of ${esc(abilityName(p2.replaces))}` : " in an empty slot"}${p2.cost ? " (book)" : ""} \u2013 ${price} \xB7 ${levels3}`;
     if (p2.kind === "abilityLevel") return `Level <b>${esc(abilityName(p2.hrid))}</b> ${p2.fromLevel} \u2192 ${p2.level} (${p2.books} book${p2.books === 1 ? "" : "s"}) \u2013 ${price} \xB7 ${levels3}`;
@@ -20085,13 +20319,13 @@ ${triggerWindowReport()}`, false);
       (new, or levelled with books), taking abilities off and running them without triggers \u2013 and at the end their order and triggers \u2013 against the room types weak to that style, at the room level where you now
       win about half. Ranked by room levels per coin \u2013 for winning 2-minute duels, not for XP or loot.`)}
       <div class="mwia-settings"><label title="The attack style to build for; the room types weak to it are the targets">Fight as
-        <select data-setting="labyStyle">${ATTACK_STYLES.map((s4) => `<option value="${s4}" ${s4 === style ? "selected" : ""}>${cap4(s4)}</option>`).join("")}</select></label></div>
+        <select data-setting="labyStyle">${ATTACK_STYLES.map((s4) => `<option value="${s4}" ${s4 === style ? "selected" : ""}>${cap5(s4)}</option>`).join("")}</select></label></div>
       ${settingsHtml4(["gear", "budget", "spending"])}
       <p class="mwia-dim">For: ${targets.join(", ") || "no room type"}.</p>
       <button class="mwia-btn" data-action="laby-build" ${busy ? "disabled" : ""}>Build loadout</button>`;
     const done2 = build && build.style === style;
-    if (done2) html += builtHtml(build, `<b>${cap4(build.style)} loadout</b>`, cartButton5, coins14, "own");
-    const line = done2 ? `${cap4(style)}: ${buildLine(build, coins14)}` : `for one attack style (${cap4(style)}: ${targets.join(", ") || "no room type"})`;
+    if (done2) html += builtHtml(build, `<b>${cap5(build.style)} loadout</b>`, cartButton5, coins14, "own");
+    const line = done2 ? `${cap5(style)}: ${buildLine(build, coins14)}` : `for one attack style (${cap5(style)}: ${targets.join(", ") || "no room type"})`;
     return labySection("build", "Build a loadout yourself", line, html);
   }
   function buildLine(build, coins14) {
@@ -20146,7 +20380,7 @@ ${triggerWindowReport()}`, false);
     let html = labyInfo("pi-builds", `For every loadout the check picks for some room type \u2013 one per attack style, a \u{1F300} Labyrinth loadout standing in for the others of its style: starting from what it wears, every piece of gear, ability and book within your
       budget (${coins14(result.builds.find((b) => b.build)?.build.budget || 0)}) tried against the room types weak to its attack style \u2013 as <b>Build a loadout yourself</b> does. Worked out ${whenText(result.at)}.`);
     for (const b of result.builds) {
-      const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap4(b.style)}: ${monstersFor(data, b.style).map((h4) => esc(monsterName(h4))).join(", ") || "no room type"})</span>`;
+      const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap5(b.style)}: ${monstersFor(data, b.style).map((h4) => esc(monsterName(h4))).join(", ") || "no room type"})</span>`;
       if (b.error || !b.build) html += `<div class="mwia-reco">${title}: <span class="mwia-bad">${esc(b.error || "no result")}</span></div>`;
       else html += builtHtml(b.build, title, cartButton5, coins14, b.setupId);
     }
@@ -20155,7 +20389,7 @@ ${triggerWindowReport()}`, false);
   }
   var OUTCOME = { win: "\u2705 won", loss: "\u2716 lost", shroud: "\u{1F32B} shrouded", cleared: "cleared" };
   function attemptName(a) {
-    return a.type === "combat" ? monsterName(`/monsters/${a.what}`) : cap4(a.what);
+    return a.type === "combat" ? monsterName(`/monsters/${a.what}`) : cap5(a.what);
   }
   var xpText2 = (x) => x >= 1e4 ? `${(x / 1e3).toFixed(1)}k` : String(Math.round(x));
   function attemptsHtml(summary2, recent) {
@@ -20174,8 +20408,9 @@ ${triggerWindowReport()}`, false);
     const wins = summary2.reduce((sum, x) => sum + (x.wins || 0), 0);
     return labySection("attempts", "Your attempts", `${tries} tr${tries === 1 ? "y" : "ies"} logged, ${tries ? pctText(wins / tries) : "\u2013"} won`, html);
   }
-  function skipHtml(advice, settings2, maxAttempts) {
+  function skipHtml(advice, settings2, maxAttempts, runs = null) {
     const rule = advice?.rule;
+    const fromRuns = bestRule(runs);
     let html = `${labyInfo("skip", `The game's automation skips a room whose level is above yours by the value set for its room type. Set so it only tries rooms you
       clear at least <b>this often within this many tries</b> \u2013 the rest it goes around or shrouds \u2013 then <b>Max attempts per room</b> can go up without wasting
       time on rooms you don't get past. On the game's Labyrinth \u2192 Automation tab each row gets \u{1F449} the value to set (\u2713 when it is set), and
@@ -20186,9 +20421,14 @@ ${triggerWindowReport()}`, false);
         <label title="A skip level set this close to the advice is left as it is \u2013 a level or so is mostly the simulation's noise. 0: always the exact value">leave values within \xB1<input data-setting="labySkipSlack" type="number" min="0" max="20" step="1" size="2" value="${rule ? rule.slack : SKIP_SLACK}"></label></div>`;
     const title = "Skip levels for the automation";
     if (!advice) return labySection("skip", title, "needs the game's Labyrinth", html + `<p class="mwia-dim">Needs the game's data and your character \u2013 open the game's Labyrinth once.</p>`);
+    if (fromRuns?.better) {
+      const b = fromRuns.best;
+      const how = b.target === null ? `Set every skip level to ${SKIP_NEVER} and Max attempts per room to ${b.tries} in the game.` : `<button class="mwia-btn" data-action="laby-rule" data-target="${Math.round(1e3 * b.target) / 10}" data-tries="${b.tries}">Use it</button>`;
+      html += `<p>\u{1F3AF} For your torches, <b>${esc(b.label)}</b> brings about ${b.tokensMore.toFixed(1)} tokens and ${b.chests.toFixed(1)} treasure rooms a run more than the skip levels you have now (whole runs on your Pi). ${how}</p>`;
+    }
     const fewTries = maxAttempts !== null && maxAttempts !== void 0 && maxAttempts < rule.tries;
     if (fewTries) html += `<p class="mwia-warn">\u26A0 The automation gives a room ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"} (Max attempts per room in the game); these levels count on ${rule.tries} \u2013 raise it to ${rule.tries}.</p>`;
-    const name = (r2) => r2.type === "combat" ? monsterName(r2.hrid) : cap4(r2.skill);
+    const name = (r2) => r2.type === "combat" ? monsterName(r2.hrid) : cap5(r2.skill);
     const levelCell = (r2) => r2.baseLevel !== void 0 && r2.baseLevel !== r2.myLevel ? `<span title="${r2.baseLevel} + ${r2.myLevel - r2.baseLevel} from the crate">${r2.myLevel}</span>` : `${r2.myLevel}`;
     const rows = advice.rows.map((r2) => `<tr><td>${esc(name(r2))}${r2.loadout ? ` <span class="mwia-dim">${esc(r2.loadout)}</span>` : ""}</td><td>${levelCell(r2)}</td>
       <td>${r2.highest === null ? "\u2013" : `Lv.${r2.highest}`}</td><td><b>\u2265 ${r2.value}</b></td></tr>`);
@@ -20203,7 +20443,7 @@ ${triggerWindowReport()}`, false);
     const line = fewTries ? `<span class="mwia-warn">\u26A0 Max attempts per room is ${maxAttempts} \u2013 raise it to ${rule.tries}</span>` : `clear ${Math.round(1e3 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
     return labySection("skip", title, line, html);
   }
-  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton5, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", pi = "", piBuilds = "" }) {
+  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton5, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
     const level = roomLevelSetting(settings2);
     let html = `<div class="mwia-laby-top"><button class="mwia-link" data-action="laby-sections" title="Show or fold every section">${allOpen() ? "\u25B8 Fold all" : "\u25BE Open all"}</button>
       ${labyInfo("about", `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
@@ -20219,9 +20459,9 @@ ${triggerWindowReport()}`, false);
         <input data-setting="labyLevel" type="number" min="1" max="300" step="1" size="4" value="${level}"></label></div>
       <button class="mwia-btn" data-action="laby-check" ${busy ? "disabled" : ""}>Check the rooms</button>`;
     if (lab) {
-      const crates = Object.entries(lab.crates).filter(([k, t5]) => t5 && CRATE_KINDS[k]).map(([k, t5]) => `${cap4(t5)} ${CRATE_KINDS[k]}`);
-      const shop = Object.entries(lab.crates.shop || {}).map(([k, level2]) => `${SHOP_COMBAT[k]?.label.replace("1%", `${level2}%`) || k}`);
-      if (shop.length) crates.push(`the shop's ${shop.join(", ")}`);
+      const crates = Object.entries(lab.crates).filter(([k, t5]) => t5 && CRATE_KINDS[k]).map(([k, t5]) => `${cap5(t5)} ${CRATE_KINDS[k]}`);
+      const shop2 = Object.entries(lab.crates.shop || {}).map(([k, level2]) => `${SHOP_COMBAT[k]?.label.replace("1%", `${level2}%`) || k}`);
+      if (shop2.length) crates.push(`the shop's ${shop2.join(", ")}`);
       html += `<p class="mwia-dim">Simulated with ${crates.length ? crates.join(" and ") : "no crates"}, ${lab.rooms} rooms per monster and room level, ${lab.setups.length} loadout${lab.setups.length === 1 ? "" : "s"}${lab.fromPi ? ` \u2013 worked out on your Pi ${whenText(lab.fromPi)}` : ""}.</p>`;
       html += summaryHtml3(lab, level);
       html += roomGuide(lab, data, level);
@@ -20231,6 +20471,7 @@ ${triggerWindowReport()}`, false);
     }
     html += piBuilds;
     html += skip;
+    html += shop;
     html += runs;
     html += buildHtml(build, data, settings2, busy, settingsHtml4, cartButton5, coins14);
     html += attempts;
@@ -20248,7 +20489,7 @@ ${triggerWindowReport()}`, false);
         lines.push(`${monsterName(m2.hrid)} (${m2.setupName}): safe up to ${m2.safe ?? "<5"} \xB7 50% at ${m2.half === null ? "<5" : Math.round(m2.half)} \xB7 at ${level}: ${pctText(winAt(m2.curve, level))}`);
       }
     }
-    if (improve) for (const c4 of improve.candidates.filter((c5) => c5.kind !== "swap" && c5.levels >= 0.5).sort((a, b) => b.levels - a.levels)) lines.push(`Work on: ${c4.label} \u2248 +${c4.levels.toFixed(1)} room levels`);
+    if (improve) for (const c4 of improve.candidates.filter((c5) => improvable(c5) && c5.levels >= 0.5).sort((a, b) => b.levels - a.levels)) lines.push(`Work on: ${c4.label} \u2248 +${c4.levels.toFixed(1)} room levels`);
     if (build) {
       lines.push(`Built ${build.style} loadout for ${shortCoins(build.spent)}${build.starter ? ` with ${itemName(build.starter.hrid)}` : ""}: ${build.picks.map((p2) => p2.kind === "triggers" ? "no triggers" : p2.kind === "abilityOrder" ? "order " + p2.order.map(abilityName).join(">") : p2.kind === "trigger" ? `${abilityName(p2.hrid)} triggers ${triggerText(p2.triggers)}` : p2.kind === "dropAll" ? "no abilities" : p2.kind === "drop" ? "without " + abilityName(p2.hrid) : p2.kind === "gear" ? itemName(p2.hrid) + (p2.enhancementLevel ? " +" + p2.enhancementLevel : "") : abilityName(p2.hrid) + (p2.kind === "abilityLevel" ? ` ${p2.level}` : "")).join(", ") || "nothing"}`);
       for (const m2 of build.after) lines.push(`  ${monsterName(m2.hrid)}: 50% at ${m2.half === null ? "<5" : Math.round(m2.half)}`);
@@ -20266,16 +20507,16 @@ ${triggerWindowReport()}`, false);
     }
   };
   var clean5 = (text) => String(text || "").replace(/\s+/g, " ").trim();
-  var short3 = (text, n8 = 60) => text.length > n8 ? text.slice(0, n8) + "\u2026" : text;
+  var short4 = (text, n8 = 60) => text.length > n8 ? text.slice(0, n8) + "\u2026" : text;
   var LAB_WORDS = /labyrinth|maze|room|floor|beacon|torch|shroud|crate|automation/i;
   function shapeOf(value, depth = 0) {
     if (value === null || value === void 0) return String(value);
-    if (typeof value === "string") return JSON.stringify(short3(value, 40));
+    if (typeof value === "string") return JSON.stringify(short4(value, 40));
     if (typeof value !== "object") return String(value);
     if (depth >= 5) return Array.isArray(value) ? `[${value.length}]` : "{\u2026}";
     if (Array.isArray(value)) return value.length ? `[${value.length}\xD7 ${shapeOf(value[0], depth + 1)}]` : "[]";
     const entries = Object.entries(value);
-    if (entries.length > 12 && entries.every(([, v]) => v && typeof v === "object")) return `{${entries.length} keys like ${JSON.stringify(short3(entries[0][0], 40))}: ${shapeOf(entries[0][1], depth + 1)}}`;
+    if (entries.length > 12 && entries.every(([, v]) => v && typeof v === "object")) return `{${entries.length} keys like ${JSON.stringify(short4(entries[0][0], 40))}: ${shapeOf(entries[0][1], depth + 1)}}`;
     return `{${entries.slice(0, 30).map(([k, v]) => `${k}: ${shapeOf(v, depth + 1)}`).join(", ")}${entries.length > 30 ? ", \u2026" : ""}}`;
   }
   function messageLines(lines) {
@@ -20291,7 +20532,7 @@ ${triggerWindowReport()}`, false);
       const data = attempt3(() => JSON.parse(m2.raw));
       lines.push(`\u2014 ${m2.type} (${m2.size} chars, ${new Date(m2.at).toISOString().slice(0, 16)}Z)`);
       lines.push(`  shape: ${data ? shapeOf(data) : "(cut \u2013 not whole JSON)"}`);
-      lines.push(`  text: ${short3(m2.raw, 1500)}`);
+      lines.push(`  text: ${short4(m2.raw, 1500)}`);
     }
   }
   function characterLines(lines) {
@@ -20302,10 +20543,10 @@ ${triggerWindowReport()}`, false);
     }
     const fields = Object.keys(character).filter((k) => /labyrinth|maze/i.test(k));
     lines.push(`character fields: ${fields.join(", ") || "none with labyrinth in the name"}`);
-    for (const key3 of fields) lines.push(`  ${key3}: ${short3(shapeOf(character[key3]), 1200)}`);
+    for (const key3 of fields) lines.push(`  ${key3}: ${short4(shapeOf(character[key3]), 1200)}`);
     const setting = character.characterSetting || {};
     const own = Object.keys(setting).filter((k) => /labyrinth|maze/i.test(k));
-    lines.push(`settings: ${own.length ? own.map((k) => `${k}=${short3(JSON.stringify(setting[k]) ?? "undefined", 80)}`).join(", ") : "none with labyrinth in the name"}`);
+    lines.push(`settings: ${own.length ? own.map((k) => `${k}=${short4(JSON.stringify(setting[k]) ?? "undefined", 80)}`).join(", ") : "none with labyrinth in the name"}`);
   }
   function ownText4(el) {
     return clean5([...el.childNodes].filter((n8) => n8.nodeType === 3).map((n8) => n8.textContent).join(" "));
@@ -20320,7 +20561,7 @@ ${triggerWindowReport()}`, false);
       const title = el.getAttribute("title") || el.getAttribute("aria-label");
       const icons = el.tagName.toLowerCase() === "use" ? ` #${(el.getAttribute("href") || el.getAttribute("xlink:href") || "").split("#")[1] || ""}` : "";
       const style = el.getAttribute("style");
-      lines.push(`${"  ".repeat(depth + 1)}${describe(el)}${text ? ` "${short3(text, 40)}"` : ""}${title ? ` title="${short3(title, 40)}"` : ""}${style && /grid|left|top/.test(style) ? ` style="${short3(style, 60)}"` : ""}${icons}`);
+      lines.push(`${"  ".repeat(depth + 1)}${describe(el)}${text ? ` "${short4(text, 40)}"` : ""}${title ? ` title="${short4(title, 40)}"` : ""}${style && /grid|left|top/.test(style) ? ` style="${short4(style, 60)}"` : ""}${icons}`);
       const children = [...el.children];
       children.slice(0, 6).forEach((child) => walk(child, depth + 1));
       if (children.length > 6) lines.push(`${"  ".repeat(depth + 2)}\u2026 ${children.length - 6} more like ${describe(children[6])}`);
@@ -20329,9 +20570,9 @@ ${triggerWindowReport()}`, false);
   }
   var CONTROLS = 'select, input, button, [role="button"], [role="combobox"], [aria-haspopup], [class*="elect"]';
   function controlText(el) {
-    const value = el.tagName === "SELECT" ? ` value="${el.value}" options: ${[...el.options].map((o2) => clean5(o2.textContent)).join(" / ")}` : "value" in el && el.value ? ` value="${short3(String(el.value), 40)}"` : "";
+    const value = el.tagName === "SELECT" ? ` value="${el.value}" options: ${[...el.options].map((o2) => clean5(o2.textContent)).join(" / ")}` : "value" in el && el.value ? ` value="${short4(String(el.value), 40)}"` : "";
     const role = el.getAttribute("role") ? ` role=${el.getAttribute("role")}` : "";
-    return `${describe(el)}${role}${value} "${short3(clean5(el.textContent), 30)}"`;
+    return `${describe(el)}${role}${value} "${short4(clean5(el.textContent), 30)}"`;
   }
   function tableLines(lines) {
     const inLab = (el) => el.closest('[class*="abyrinth"]') || /Room Type/i.test(el.textContent);
@@ -20349,13 +20590,13 @@ ${triggerWindowReport()}`, false);
         return copy;
       });
       rows.slice(0, 30).forEach((row2, i) => {
-        const cells = [...row2.querySelectorAll('td, [role="cell"]')].map((c4) => short3(clean5(c4.textContent), 30));
+        const cells = [...row2.querySelectorAll('td, [role="cell"]')].map((c4) => short4(clean5(c4.textContent), 30));
         const controls3 = [...row2.querySelectorAll(CONTROLS)].filter((c4, _, all) => !all.some((o2) => o2 !== c4 && o2.contains(c4)));
         lines.push(`  row ${i + 1}: ${cells.join(" | ")}${controls3.length ? ` \u27F6 ${controls3.map(controlText).join(" ; ")}` : ""}`);
       });
       if (rows.length > 30) lines.push(`  \u2026 ${rows.length - 30} more rows`);
       const last = rows[rows.length - 1];
-      if (last) lines.push(`  last row html: ${short3(last.outerHTML.replace(/\s(d|points)="[^"]{40,}"/g, ' $1="\u2026"').replace(/\s+/g, " "), 2e3)}`);
+      if (last) lines.push(`  last row html: ${short4(last.outerHTML.replace(/\s(d|points)="[^"]{40,}"/g, ' $1="\u2026"').replace(/\s+/g, " "), 2e3)}`);
     }
   }
   var typeName2 = (f) => attempt3(() => typeof f.type === "string" ? f.type : f.type?.displayName || f.type?.name || "?", "?");
@@ -20374,7 +20615,7 @@ ${triggerWindowReport()}`, false);
       if (seen.has(id)) return false;
       seen.add(id);
       count4++;
-      lines.push(`component ${name}: ${[...keys.map((k) => `${k}=${short3(shapeOf(props[k]), 400)}`), ...stateKeys.map((k) => `state.${k}=${short3(shapeOf(f.stateNode.state[k]), 400)}`)].join("; ")}`);
+      lines.push(`component ${name}: ${[...keys.map((k) => `${k}=${short4(shapeOf(props[k]), 400)}`), ...stateKeys.map((k) => `state.${k}=${short4(shapeOf(f.stateNode.state[k]), 400)}`)].join("; ")}`);
       return false;
     });
     if (!count4) lines.push("components: none with labyrinth/room/floor data in their props");
@@ -20399,7 +20640,7 @@ ${triggerWindowReport()}`, false);
   var INVENTORY11 = "/item_locations/inventory";
   var TOKEN = "/items/labyrinth_token";
   var GAME_DATA_CHARS = 150 * 1e3;
-  var r = { result: null, status: null, error: "", asked: 0, polls: 0, sending: null, reading: null, prepare: null, listeners: /* @__PURE__ */ new Set() };
+  var r = { result: null, status: null, error: "", asked: 0, polls: 0, sending: null, reading: null, prepare: null, improve: null, listeners: /* @__PURE__ */ new Set() };
   var characterId8 = () => state.character?.character?.id ?? null;
   function kept() {
     try {
@@ -20419,8 +20660,9 @@ ${triggerWindowReport()}`, false);
   var onRunsChange = (listener) => r.listeners.add(listener);
   var notify3 = () => r.listeners.forEach((listener) => listener());
   function startLabyrinthRuns({ prepare = async () => {
-  } } = {}) {
+  }, improve = () => null } = {}) {
     r.prepare = prepare;
+    r.improve = improve;
     onPiSync(() => {
       if (piStatus().labyrinth?.sim && characterId8() !== null && !r.asked) readRuns();
     });
@@ -20430,6 +20672,7 @@ ${triggerWindowReport()}`, false);
     for (const item of state.items.values()) if (item.itemHrid === name && item.itemLocationHrid === INVENTORY11) count4 += item.count || 0;
     return count4;
   }
+  var heldTokens = () => held(TOKEN);
   function heldTier(kind) {
     let best = null;
     for (const tier of TIERS) {
@@ -20437,6 +20680,38 @@ ${triggerWindowReport()}`, false);
       if (count4 > 0 && (!best || count4 >= best.count)) best = { tier, count: count4 };
     }
     return best?.tier || null;
+  }
+  function skipLimits(character, data, teaCrate, monsters) {
+    const setting = character?.characterSetting || {};
+    const lab = state.labyrinth;
+    const tea = teaCrate ? `/items/${teaCrate}_tea_crate` : null;
+    const coffeeTier = lab?.isActive && lab.coffeeCrateItemHrid ? null : slottedCrate(character, "coffee");
+    const coffee = lab?.isActive && lab.coffeeCrateItemHrid ? lab.coffeeCrateItemHrid : coffeeTier ? `/items/${coffeeTier}_coffee_crate` : null;
+    const boosts = crateLevelBoosts([tea && data?.labyrinthCrateDetailMap?.[tea], coffee && data?.labyrinthCrateDetailMap?.[coffee]]);
+    const camel = (name) => name.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+    const level = (skill) => (character?.characterSkills || []).find((x) => x.skillHrid === `/skills/${skill}`)?.level || 1;
+    const out = {};
+    const put3 = (key3, name, mine2) => {
+      const n8 = Number(setting[`labyrinthSkip${camel(name)}`]);
+      if (Number.isFinite(n8)) out[key3] = mine2 + n8 - 1;
+    };
+    for (const skill of SKILLS2) put3(`skill:${skill}`, skill, level(skill) + (boosts[skill] || 0));
+    const combat = combatLevelOf(character, boosts);
+    for (const hrid of monsters) {
+      const name = hrid.split("/").pop();
+      put3(`monster:${name}`, name, combat);
+    }
+    return out;
+  }
+  function combatShopGains(improve) {
+    const out = {};
+    for (const c4 of improve?.candidates || []) {
+      if (c4.kind !== "shop" || !c4.shopKey || c4.to !== c4.from + 1) continue;
+      const perMonster = {};
+      for (const m2 of c4.perMonster || []) perMonster[m2.hrid.split("/").pop()] = Math.round(100 * m2.levels) / 100;
+      out[c4.shopKey] = { from: c4.from, levels: Math.round(100 * c4.levels) / 100, perMonster };
+    }
+    return out;
   }
   function runSetup(settings2, character = state.character) {
     const info = character?.characterInfo || {};
@@ -20496,6 +20771,9 @@ ${triggerWindowReport()}`, false);
         shop,
         tokens: held(TOKEN),
         options: { autoFloors: setup.autoFloors, rushFloors: setup.rushFloors, maxAttempts: setup.maxAttempts, shroudWhenStuck: setup.shroudWhenStuck, patience: setup.patience },
+        skip: skipLimits(character, data, setup.teaCrate, check2.monsters.map((m2) => m2.hrid)),
+        rule: (({ target, tries }) => ({ target, tries }))(skipRule(settings2)),
+        combatShop: combatShopGains(r.improve?.()),
         game
       }
     };
@@ -20581,113 +20859,6 @@ ${triggerWindowReport()}`, false);
   function fittedPenalty() {
     const calibration = runsState().result?.calibration;
     return calibration?.applied ? calibration.penalty : void 0;
-  }
-
-  // src/labyrinth-run-ui.js
-  var cap5 = (s4) => s4 ? s4[0].toUpperCase() + s4.slice(1) : "";
-  var pct7 = (x) => `${Math.round(100 * x)}%`;
-  var signed5 = (x) => `${x > 0 ? "+" : x < 0 ? "\u2212" : ""}${Math.abs(x).toFixed(2)}`;
-  var short4 = (n8) => n8 >= 1e9 ? `${(n8 / 1e9).toFixed(1)}B` : n8 >= 1e6 ? `${(n8 / 1e6).toFixed(1)}M` : n8 >= 1e3 ? `${Math.round(n8 / 1e3)}k` : String(Math.round(n8));
-  var when2 = (at2) => new Date(at2).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  var roomName2 = (r2) => r2.type === "combat" ? monsterName(`/monsters/${r2.what}`) : cap5(r2.what);
-  var GROUPS = [
-    ["shop", "Labyrinth shop"],
-    ["skill", "Skills"],
-    ["supply", "Supplies"],
-    ["setting", "How you play, and the game's automation"],
-    ["combat", "Combat rooms"]
-  ];
-  var WORTH = 0.01;
-  function numberInput(key3, value, min, max, label3, title) {
-    return `<label title="${esc(title)}">${label3} <input data-setting="${key3}" type="number" min="${min}" max="${max}" step="1" size="3" value="${value}"></label>`;
-  }
-  var hours = (minutes) => minutes >= 90 ? `${(minutes / 60).toFixed(1)} h` : `${Math.round(minutes)} min`;
-  var signedMinutes = (minutes) => Math.abs(minutes) < 1 ? "" : `${minutes > 0 ? "+" : "\u2212"}${hours(Math.abs(minutes))}`;
-  function costText2(c4, result) {
-    if (c4.kind === "shop") {
-      const can = c4.affordable === null ? "" : c4.affordable ? ` <span class="mwia-ok" title="You have ${result.setup.tokens} tokens">\u2713</span>` : ` <span class="mwia-dim" title="You have ${result.setup.tokens} tokens">(you have ${result.setup.tokens})</span>`;
-      return `${c4.tokens} tokens${can}`;
-    }
-    if (c4.kind === "skill") return c4.xp === null || c4.xp === void 0 ? "\u2013" : `${short4(c4.xp)} XP`;
-    if (c4.kind === "combat") return `<span class="mwia-dim" title="How to get them: What should I improve? and Build a loadout, above and below">${c4.loadout ? esc(c4.loadout) : ""}</span>`;
-    return c4.note ? `<span class="mwia-dim">${esc(c4.note)}</span>` : "";
-  }
-  var listed = (c4) => c4.sure && c4.floors >= WORTH || c4.minutes <= -3 && c4.floors > -WORTH;
-  function candidateRows(result) {
-    let html = "";
-    let hidden = 0;
-    for (const [kind, title] of GROUPS) {
-      const all = result.candidates.filter((c4) => c4.kind === kind);
-      const list = all.filter(listed);
-      hidden += all.length - list.length;
-      if (!list.length) continue;
-      const extra = kind === "shop" && result.setup.tokens !== null ? ` <span class="mwia-dim">(you have ${result.setup.tokens} tokens)</span>` : "";
-      html += `<tr><th colspan="5">${title}${extra}</th></tr>`;
-      for (const c4 of list) {
-        const further = c4.sure && c4.floors >= WORTH;
-        const per = further && c4.kind === "shop" && c4.tokens ? ` <span class="mwia-dim" title="Floors more per 100 tokens">(${(100 * c4.floors / c4.tokens).toFixed(2)} / 100 tokens)</span>` : "";
-        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed5(c4.floors) + per : "\u2013"}</td><td>${further ? pct7(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
-      }
-    }
-    return { html, hidden };
-  }
-  function calibrationHtml(c4) {
-    if (!c4?.tries) return "";
-    const formula = `In the ${c4.open} tries at skilling rooms that could go either way the formula expected ${c4.expected} wins; you won ${c4.won}.`;
-    if (c4.applied) return `<p><b>Fitted to your ${c4.tries} logged skilling tries:</b> ${formula} They fit best with <b>${(100 * c4.penalty).toFixed(2)}% success lost per level below the room</b> instead of the formula's 1% \u2013 used here and for the map's marks from now on, and fitted again with every run.</p>`;
-    return `<p class="mwia-dim">${formula} ${c4.open < 15 ? "Too few yet to tell whether the formula is off." : `They would fit ${(100 * c4.best).toFixed(2)}% success lost per level below the room slightly better than the formula's 1%, not surely enough to use it.`}</p>`;
-  }
-  function runsHtml({ run, setup }) {
-    const title = "How far do you get?";
-    let html = labyInfo("runs", `Whole runs, simulated on your Pi: floor after floor \u2013 a torch for each room entered, a lost try costs 2 minutes but no torch \u2013 with the skilling rooms'
-      chance worked out and the combat rooms' taken from your last <b>Check the rooms</b>; then the same runs again with one thing changed at a time: a level of each
-      shop upgrade, +5 and +10 in each skill, better crates, torches and shrouds, other settings, and room levels gained against the monsters.`);
-    if (!run.linked) return labySection("runs", title, "needs your own Pi", html + `<p class="mwia-dim">Needs your own Pi with <code>MWIA_ORDERS=1</code> (see pi/README.md): the runs are worked out there, not in the browser.</p>`);
-    const auto = setup.autoFloors ? `full automation up to floor ${setup.autoFloors}${setup.rushFloors ? `, rushing for the exit up to floor ${setup.rushFloors}` : ""}, ${setup.maxAttempts} attempt${setup.maxAttempts === 1 ? "" : "s"} a room, shrouds ${setup.shroudWhenStuck ? "when stuck" : "not used by it"}` : "no full automation";
-    html += `<div class="mwia-settings">
-      ${numberInput("labyPatience", setup.patience, 1, 99, "Tries a room by hand", "How many lost tries (2 minutes each) you give a room before you go another way. On the floors you play by hand a room can be tried again without a new torch.")}
-      </div>
-      <p class="mwia-dim">As set in the game: ${auto}; ${cap5(setup.torchTier)} torches, ${cap5(setup.shroudTier)} shrouds, ${setup.teaCrate ? `${cap5(setup.teaCrate)} tea crate` : "no tea crate"}.</p>
-      <button class="mwia-btn" data-action="laby-runs" ${run.waiting || !run.checked ? "disabled" : ""}>\u25B6 Simulate runs</button>`;
-    if (!run.checked) html += ` <span class="mwia-dim">Tap <b>Check the rooms</b> first: the combat rooms' chances come from it.</span>`;
-    else if (run.waiting) html += ` <span class="mwia-dim">Your Pi is working on it (a minute or two; longer when it is busy with the \u{1F4C8} plan)\u2026</span>`;
-    if (run.error) html += `<p class="mwia-bad">${esc(run.error)}</p>`;
-    const result = run.result;
-    if (!result || result.now?.minutes === void 0) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "\u25B6 simulate whole runs on your Pi", html);
-    const s4 = result.setup;
-    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct7(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.
-      <span class="mwia-dim">${result.runs} runs with ${s4.torches} ${s4.torchTier} torches, ${s4.shrouds} ${s4.shroudTier} shrouds, ${s4.teaCrate ? `${cap5(s4.teaCrate)} tea crate` : "no tea crate"}, up to ${s4.patience} tries a room by hand. ${when2(result.at)}${result.checkedAt ? `, rooms checked ${when2(result.checkedAt)}` : ""}.</span></p>`;
-    if (result.now.walled >= 0.05) html += `<p>In <b>${pct7(result.now.walled)}</b> of the runs you end with torches left (${result.now.left.toFixed(0)} on average): no way down is left but through rooms you don't get past in ${s4.patience} tries, and no shroud that works on them. More torches don't help then \u2013 shrouds, levels and combat do.</p>`;
-    if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct7(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
-    html += calibrationHtml(result.calibration);
-    html += `<table class="mwia-table"><thead><tr><th>Floor</th><th title="Rooms on the floor, and their room levels${result.model.learnedFloors.length ? " (\u2713: as your recorded runs showed them)" : ""}">Rooms</th><th title="Share of the runs that get to this floor">Reached</th><th title="Torches spent on the floor, on average: one for each room entered">Torches</th><th title="Time spent on the floor, on average: 2 minutes a lost try, about a minute a won room">Time</th></tr></thead><tbody>
-      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct7(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
-    const rows = candidateRows(result);
-    html += `<p><b>What takes you further</b> (whole runs)</p>`;
-    html += rows.html ? `<table class="mwia-table"><thead><tr><th>Change</th><th title="Floors cleared more on average, on the same floors with the same luck">Floors more</th><th title="Share of the runs that then reach floor ${result.target}">Reach floor ${result.target}</th><th title="Time a run takes more or less">Time</th><th>Costs</th></tr></thead><tbody>${rows.html}</tbody></table>` : `<p class="mwia-dim">Nothing tried takes you measurably further.</p>`;
-    if (rows.hidden) html += `<p class="mwia-dim">${rows.hidden} other changes made no difference that is sure (under ${WORTH} floors, or within the luck of ${result.runs} runs) and saved no time.</p>`;
-    const seen = result.shroudsSeen;
-    if (seen?.used) html += `<p class="mwia-dim">Better shrouds are counted by the wiki's rule (a shroud fails 2% per room level above its cap). In your recorded runs ${seen.used} shroud${seen.used === 1 ? " was" : "s were"} used above the cap and ${seen.worked} worked, where the rule expected about ${seen.expected}${seen.worked > seen.expected + 1 ? " \u2013 they may fail less than the rule says, and better shrouds then give less than shown" : ""}.</p>`;
-    html += `<details class="mwia-skill-sec"><summary>Room by room</summary><table class="mwia-table"><thead><tr><th>Room</th><th title="The highest room level where you get past it at least half the time within your tries">Passed up to</th><th title="Tries a run">Tries</th><th title="Tries lost a run: 2 minutes each">Lost</th><th title="Shrouds used on it a run">\u{1F32B}</th><th title="Rooms a run given up after your tries">Given up</th></tr></thead><tbody>
-      ${result.rooms.map((x) => `<tr><td>${esc(roomName2(x))}${x.loadout ? ` <span class="mwia-dim">${esc(x.loadout)}</span>` : ""}</td><td>Lv.${x.passes}</td><td>${x.tries.toFixed(1)}</td><td>${x.lost.toFixed(1)}</td><td>${x.shrouds ? x.shrouds.toFixed(1) : ""}</td><td>${x.gaveUp ? x.gaveUp.toFixed(2) : ""}</td></tr>`).join("")}</tbody></table>
-      <p class="mwia-dim">The weakest first. A room type far below a floor's levels shows few tries: it is gone around or shrouded.</p></details>`;
-    const best = result.candidates.filter((c4) => c4.sure && c4.floors >= WORTH).sort((a, b) => b.floors - a.floors)[0];
-    const learned = result.model.rooms ? `${result.model.rooms} rooms of ${result.model.runs} recorded run${result.model.runs === 1 ? "" : "s"}${result.model.learnedFloors.length ? ` (floor${result.model.learnedFloors.length > 1 ? "s" : ""} ${result.model.learnedFloors.join(", ")} as recorded)` : " (too few yet to replace the assumed levels)"}` : "none recorded yet";
-    html += `<p class="mwia-dim">As your recorded runs showed the game (${learned}): a torch for each room entered \u2013 treasure rooms and the way down too \u2013 and none for trying a room again; a shroud clears a room without a torch;
-      the way down is in the bottom right corner; a floor has as many treasure rooms as its number. Assumed where not recorded: room levels 20 \xD7 floor \u2026 + 20, every room type as likely.
-      Floors by hand are played as the advisor would \u2013 the cheapest way down, trying again or going around, a shroud where it saves the most \u2013 so they show what careful play gets, not what you did.
-      Beacons, the shop's combat upgrades and rewards aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
-    const line = `floor ${result.target} in ${pct7(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed5(best.floors)}` : ""}`;
-    return labySection("runs", title, line, html);
-  }
-  function runsExportLines(result) {
-    if (!result) return [];
-    if (result.now?.minutes === void 0) return [];
-    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours(result.now.minutes)}, floor ${result.target} reached in ${pct7(result.now.reach)}, ${pct7(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
-    if (result.calibration?.tries) lines.push(`Skilling formula against ${result.calibration.tries} tries: expected ${result.calibration.expected} wins of ${result.calibration.open} open ones, won ${result.calibration.won}; fitted penalty ${(100 * result.calibration.best).toFixed(2)}% a level${result.calibration.applied ? " (used)" : ""}`);
-    lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct7(f.share)}`).join(", ")}`);
-    for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed5(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short4(c4.xp)} XP` : ""}`);
-    return lines;
   }
 
   // src/labyrinth-combat-sync.js
@@ -22067,7 +22238,8 @@ ${triggerWindowReport()}`, false);
       runs: runsHtml({ run: runsState(), setup: runSetup(ui.settings) }),
       pi: piCombatHtml(combatState(), ui.busy, ui.settings.labyAuto !== false),
       piBuilds: piBuildsHtml(combatState().result, data, cartButton4, coins13),
-      skip: skipHtml(skipAdviceNow(), ui.settings, runSetup(ui.settings).maxAttempts)
+      skip: skipHtml(skipAdviceNow(), ui.settings, runSetup(ui.settings).maxAttempts, runsState().result),
+      shop: shopHtml({ run: runsState(), info: state.character?.characterInfo, tokens: heldTokens() })
     });
   }
   function rerateUpgrades() {
@@ -23295,7 +23467,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.147.0" : "dev";
+  var VERSION4 = true ? "0.148.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -23393,6 +23565,13 @@ ${triggerWindowReport()}`, false);
         break;
       case "laby-runs":
         askRuns(ui.settings);
+        render6();
+        break;
+      case "laby-rule":
+        ui.settings.labySkipTarget = target.dataset.target;
+        ui.settings.labySkipTries = target.dataset.tries;
+        saveSettings();
+        scheduleScan11();
         render6();
         break;
       case "laby-combat-now":
@@ -23661,7 +23840,7 @@ ${triggerWindowReport()}`, false);
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: runSetup(ui.settings).teaCrate }) });
     startLabyrinthLog({ predict: roomPrediction, live: liveFacts });
     startLabyrinthLive({ fighter: liveFighter, simulate: liveSimulate });
-    startLabyrinthRuns({ prepare: () => loadClientData(ui.win) });
+    startLabyrinthRuns({ prepare: () => loadClientData(ui.win), improve: () => ui.labImprove });
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {

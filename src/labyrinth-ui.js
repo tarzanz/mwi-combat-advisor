@@ -23,6 +23,7 @@ import {
     yourMatch,
 } from "./labyrinth.js";
 import { SKIP_NEVER, SKIP_SLACK } from "./labyrinth-skip.js";
+import { bestRule } from "./labyrinth-run-ui.js";
 import { describeTriggers } from "./triggers.js";
 import { allOpen, labyInfo, labySection } from "./laby-sections.js";
 
@@ -163,20 +164,24 @@ function bestSwaps(improve) {
     return new Map([...out].map(([hrid, s]) => [hrid, `${esc(s.label)} <span class="mwia-dim">(≈ +${s.levels.toFixed(1)} levels)</span>`]));
 }
 
+// The shop's upgrades have their own section (🛒 Labyrinth shop): not among these.
+const improvable = (c) => c.kind !== "swap" && c.kind !== "shop";
+
 function improveLine(improve) {
-    if (!improve) return "tests crates, shop upgrades, skill and ability levels";
-    const best = improve.candidates.filter((c) => c.kind !== "swap" && c.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
+    if (!improve) return "tests crates, skill and ability levels";
+    const best = improve.candidates.filter((c) => improvable(c) && c.levels >= 0.5).sort((a, b) => b.levels - a.levels).slice(0, 2);
     return best.length ? best.map((c) => `${esc(c.label)} +${c.levels.toFixed(1)}`).join(", ") : "nothing tested takes you clearly further";
 }
 
 function improveHtml(improve) {
-    const general = improve.candidates.filter((c) => c.kind !== "swap").sort((a, b) => b.levels - a.levels);
+    const general = improve.candidates.filter(improvable).sort((a, b) => b.levels - a.levels);
     const useful = general.filter((c) => c.levels >= 0.5);
     let html = labyInfo("improve", `Each change is simulated against every monster, with the loadout you'd use for it, at the room level where you now win about
       half the rooms (${improve.rooms} rooms each). The gain is shown as room levels: how much deeper you could go for the same win rate, averaged over
       all ten room types. A monster's stats grow in proportion to the room level (at level 20 one level more is 5% stronger), so low down the gains look small.
-      💡 in the room list: an ability you know in place of one that monster's loadout uses.`);
-    if (!useful.length) html += `<p>None of the crates, shop upgrades, skill levels or ability levels tested here takes you clearly further.</p>`;
+      💡 in the room list: an ability you know in place of one that monster's loadout uses. The Labyrinth shop's upgrades are measured here too, one level up each,
+      and listed by what they are worth for their tokens in 🛒 Labyrinth shop.`);
+    if (!useful.length) html += `<p>None of the crates, skill levels or ability levels tested here takes you clearly further.</p>`;
     else {
         html += `<p class="mwia-dim" style="margin-bottom:0">Work on – ≈ room levels gained (averaged over the ten room types), and where most:</p><div class="mwia-rows">`;
         for (const c of useful) {
@@ -340,8 +345,9 @@ export function attemptsHtml(summary, recent) {
 // The skip levels for the game's automation ("Skip if room level is above my skill level by ≥ N"):
 // per room type the highest room level you clear by the rule, and the value to set.
 // advice: labyrinth-marks.js's skipAdviceNow(); maxAttempts: the game's Max attempts per room.
-export function skipHtml(advice, settings, maxAttempts) {
+export function skipHtml(advice, settings, maxAttempts, runs = null) {
     const rule = advice?.rule;
+    const fromRuns = bestRule(runs);
     let html = `${labyInfo("skip", `The game's automation skips a room whose level is above yours by the value set for its room type. Set so it only tries rooms you
       clear at least <b>this often within this many tries</b> – the rest it goes around or shrouds – then <b>Max attempts per room</b> can go up without wasting
       time on rooms you don't get past. On the game's Labyrinth → Automation tab each row gets 👉 the value to set (✓ when it is set), and
@@ -352,6 +358,12 @@ export function skipHtml(advice, settings, maxAttempts) {
         <label title="A skip level set this close to the advice is left as it is – a level or so is mostly the simulation's noise. 0: always the exact value">leave values within ±<input data-setting="labySkipSlack" type="number" min="0" max="20" step="1" size="2" value="${rule ? rule.slack : SKIP_SLACK}"></label></div>`;
     const title = "Skip levels for the automation";
     if (!advice) return labySection("skip", title, "needs the game's Labyrinth", html + `<p class="mwia-dim">Needs the game's data and your character – open the game's Labyrinth once.</p>`);
+    // The whole runs on the Pi (How far do you get?): a rule that brings more tokens a run with your torches.
+    if (fromRuns?.better) {
+        const b = fromRuns.best;
+        const how = b.target === null ? `Set every skip level to ${SKIP_NEVER} and Max attempts per room to ${b.tries} in the game.` : `<button class="mwia-btn" data-action="laby-rule" data-target="${Math.round(1000 * b.target) / 10}" data-tries="${b.tries}">Use it</button>`;
+        html += `<p>🎯 For your torches, <b>${esc(b.label)}</b> brings about ${b.tokensMore.toFixed(1)} tokens and ${b.chests.toFixed(1)} treasure rooms a run more than the skip levels you have now (whole runs on your Pi). ${how}</p>`;
+    }
     const fewTries = maxAttempts !== null && maxAttempts !== undefined && maxAttempts < rule.tries;
     if (fewTries) html += `<p class="mwia-warn">⚠ The automation gives a room ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"} (Max attempts per room in the game); these levels count on ${rule.tries} – raise it to ${rule.tries}.</p>`;
     const name = (r) => (r.type === "combat" ? monsterName(r.hrid) : cap(r.skill));
@@ -370,7 +382,7 @@ export function skipHtml(advice, settings, maxAttempts) {
     return labySection("skip", title, line, html);
 }
 
-export function renderLabyrinth({ lab, improve, build, profileOf, data, settings, busy, settingsHtml, slotted, setupsNote, cartButton, coins = shortCoins, attempts = "", runs = "", skip = "", pi = "", piBuilds = "" }) {
+export function renderLabyrinth({ lab, improve, build, profileOf, data, settings, busy, settingsHtml, slotted, setupsNote, cartButton, coins = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
     const level = roomLevelSetting(settings);
     let html = `<div class="mwia-laby-top"><button class="mwia-link" data-action="laby-sections" title="Show or fold every section">${allOpen() ? "▸ Fold all" : "▾ Open all"}</button>
       ${labyInfo("about", `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
@@ -398,6 +410,7 @@ export function renderLabyrinth({ lab, improve, build, profileOf, data, settings
     }
     html += piBuilds;
     html += skip;
+    html += shop;
     html += runs;
     html += buildHtml(build, data, settings, busy, settingsHtml, cartButton, coins);
     html += attempts;
@@ -416,7 +429,7 @@ export function labyrinthExportLines(lab, improve, build, settings) {
             lines.push(`${monsterName(m.hrid)} (${m.setupName}): safe up to ${m.safe ?? "<5"} · 50% at ${m.half === null ? "<5" : Math.round(m.half)} · at ${level}: ${pctText(winAt(m.curve, level))}`);
         }
     }
-    if (improve) for (const c of improve.candidates.filter((c) => c.kind !== "swap" && c.levels >= 0.5).sort((a, b) => b.levels - a.levels)) lines.push(`Work on: ${c.label} ≈ +${c.levels.toFixed(1)} room levels`);
+    if (improve) for (const c of improve.candidates.filter((c) => improvable(c) && c.levels >= 0.5).sort((a, b) => b.levels - a.levels)) lines.push(`Work on: ${c.label} ≈ +${c.levels.toFixed(1)} room levels`);
     if (build) {
         lines.push(`Built ${build.style} loadout for ${shortCoins(build.spent)}${build.starter ? ` with ${itemName(build.starter.hrid)}` : ""}: ${build.picks.map((p) => (p.kind === "triggers" ? "no triggers" : p.kind === "abilityOrder" ? "order " + p.order.map(abilityName).join(">") : p.kind === "trigger" ? `${abilityName(p.hrid)} triggers ${triggerText(p.triggers)}` : p.kind === "dropAll" ? "no abilities" : p.kind === "drop" ? "without " + abilityName(p.hrid) : p.kind === "gear" ? itemName(p.hrid) + (p.enhancementLevel ? " +" + p.enhancementLevel : "") : abilityName(p.hrid) + (p.kind === "abilityLevel" ? ` ${p.level}` : ""))).join(", ") || "nothing"}`);
         for (const m of build.after) lines.push(`  ${monsterName(m.hrid)}: 50% at ${m.half === null ? "<5" : Math.round(m.half)}`);

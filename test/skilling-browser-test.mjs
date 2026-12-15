@@ -445,7 +445,12 @@ try {
     const adviceTeas = teaAdvice.betterTeas ? teaAdvice.best.result.teas : teaAdvice.current.teas;
     const guide = await page.evaluate(() => {
         const box = document.querySelector(".modal .mwia-guide-box");
-        return box && { text: box.textContent.replace(/\s+/g, " "), title: box.querySelector(".mwia-guide-head")?.title || "", lines: [...box.querySelectorAll("li")].map((li) => li.className + ":" + li.textContent.replace(/\s+/g, " ").trim()), beforeButtons: !!box.nextElementSibling?.matches('[class*="buttonsContainer"]'), cart: !!box.querySelector("[data-guide-cart]") };
+        return box && { text: box.textContent.replace(/\s+/g, " "), title: box.querySelector(".mwia-guide-head")?.title || "", lines: [...box.querySelectorAll("li")].map((li) => li.className + ":" + li.textContent.replace(/\s+/g, " ").trim()), beforeButtons: (() => {
+            // Before the game's buttons, with only the advisor's own boxes (🔨 Make's line) between: which of them is drawn last varies.
+            let el = box.nextElementSibling;
+            while (el && /(^|\s)mwia-/.test(el.className || "")) el = el.nextElementSibling;
+            return !!el?.matches('[class*="buttonsContainer"]');
+        })(), cart: !!box.querySelector("[data-guide-cart]") };
     });
     const names = (list) => list.map((hrid) => clientData.itemDetailMap[hrid].name);
     check("action window lists the teas to put in", guide && guide.beforeButtons && names(adviceTeas).every((n) => guide.lines.some((l) => l.startsWith("mwia-guide-add:➕ Put in " + n))) && /2 tea slots \(Large Pouch\)/.test(guide.title) && adviceTeas.length <= 2,

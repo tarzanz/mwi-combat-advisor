@@ -67,9 +67,10 @@ check("a room fight: the crate's buffs and the shop's", fightBuffs.some((b) => b
 const profile = { levels: { stamina: 1, intelligence: 1, attack: 1, melee: 1, defense: 1, ranged: 1, magic: 1 }, equipment: {}, abilities: [], learnedAbilities: {} };
 const shopCandidates = improvementCandidates(profile, { abilityDetailMap: {} }, crates).filter((c) => c.kind === "shop");
 const crit = shopCandidates.find((c) => c.id === "shop:critRate");
-check("improve: +3 levels of each shop upgrade, priced", shopCandidates.length === 4 && crit.crates.shop.critRate === 6 && crit.crates.shop.attackSpeed === 2 && crit.tokens === 40 * (4 + 5 + 6) && /\+3% critical rate/.test(crit.label), crit && crit.label);
+check("improve: one level up of each shop upgrade, at the game's price, simulated as often as the setup now", shopCandidates.length === 4 && crit.crates.shop.critRate === 4 && crit.crates.shop.attackSpeed === 2 && crit.tokens === 40 * 4 && crit.from === 3 && crit.to === 4 && crit.repeat === 4 && /\+1% critical rate \(Labyrinth shop, level 3 → 4, 160 tokens\)/.test(crit.label), crit && crit.label);
 const nearMax = improvementCandidates(profile, { abilityDetailMap: {} }, { ...crates, shop: { critRate: 11 } }).find((c) => c.id === "shop:critRate");
-check("improve: no further than the shop's 12 levels", nearMax.crates.shop.critRate === 12 && nearMax.tokens === 480);
+const atMax = improvementCandidates(profile, { abilityDetailMap: {} }, { ...crates, shop: { critRate: 12 } }).find((c) => c.id === "shop:critRate");
+check("improve: no further than the shop's 12 levels", nearMax.crates.shop.critRate === 12 && nearMax.tokens === 480 && !atMax);
 
 if (failed) {
     console.log(`${failed} failed`);

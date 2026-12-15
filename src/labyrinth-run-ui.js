@@ -5,8 +5,9 @@
 // far you get.
 
 import { monsterName } from "./game-data.js";
-import { esc } from "./format.js";
+import { esc, listRow } from "./format.js";
 import { labyInfo, labySection } from "./laby-sections.js";
+import { shopLevels, shopSteps } from "./labyrinth-shop.js";
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 const pct = (x) => `${Math.round(100 * x)}%`;
@@ -15,8 +16,8 @@ const short = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n /
 const when = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const roomName = (r) => (r.type === "combat" ? monsterName(`/monsters/${r.what}`) : cap(r.what));
 
+// The shop's upgrades have a section of their own (🛒), the skip rules a table of their own.
 const GROUPS = [
-    ["shop", "Labyrinth shop"],
     ["skill", "Skills"],
     ["supply", "Supplies"],
     ["setting", "How you play, and the game's automation"],
@@ -92,8 +93,11 @@ export function runsHtml({ run, setup }) {
     if (!result || result.now?.minutes === undefined) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "▶ simulate whole runs on your Pi", html);
 
     const s = result.setup;
-    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.
+    const gets = result.now.tokens !== undefined ? ` A run brings ${result.now.chests.toFixed(1)} treasure rooms and about ${Math.round(result.now.tokens)} tokens, with ${result.now.torchesLeft.toFixed(0)} torches left.` : "";
+    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
       <span class="mwia-dim">${result.runs} runs with ${s.torches} ${s.torchTier} torches, ${s.shrouds} ${s.shroudTier} shrouds, ${s.teaCrate ? `${cap(s.teaCrate)} tea crate` : "no tea crate"}, up to ${s.patience} tries a room by hand. ${when(result.at)}${result.checkedAt ? `, rooms checked ${when(result.checkedAt)}` : ""}.</span></p>`;
+    const rec = result.recorded;
+    if (rec && result.now.tokens !== undefined) html += `<p class="mwia-dim">Your ${rec.runs} recorded run${rec.runs === 1 ? "" : "s"} past floor 1: ${rec.floors.toFixed(1)} floors cleared, ${rec.chests.toFixed(1)} treasure rooms, ${Math.round(rec.tokens)} tokens, ${Math.round(rec.torchesLeft)} torches left on average – the simulation: ${result.now.floors.toFixed(1)}, ${result.now.chests.toFixed(1)}, ${Math.round(result.now.tokens)}, ${Math.round(result.now.torchesLeft)}.${result.now.torchesLeft - rec.torchesLeft > 15 ? " It ends with more torches than you do: by hand you spend them on rooms it gives up on, so what saves torches may be worth more than it shows." : ""}</p>`;
     if (result.now.walled >= 0.05) html += `<p>In <b>${pct(result.now.walled)}</b> of the runs you end with torches left (${result.now.left.toFixed(0)} on average): no way down is left but through rooms you don't get past in ${s.patience} tries, and no shroud that works on them. More torches don't help then – shrouds, levels and combat do.</p>`;
     if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
     html += calibrationHtml(result.calibration);
@@ -101,6 +105,7 @@ export function runsHtml({ run, setup }) {
     html += `<table class="mwia-table"><thead><tr><th>Floor</th><th title="Rooms on the floor, and their room levels${result.model.learnedFloors.length ? " (✓: as your recorded runs showed them)" : ""}">Rooms</th><th title="Share of the runs that get to this floor">Reached</th><th title="Torches spent on the floor, on average: one for each room entered">Torches</th><th title="Time spent on the floor, on average: 2 minutes a lost try, about a minute a won room">Time</th></tr></thead><tbody>
       ${result.reach.filter((f) => f.share >= 0.005).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}–${f.levels[1]}${f.learned ? " ✓" : ""}</span></td><td>${pct(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
 
+    html += rulesHtml(result);
     const rows = candidateRows(result);
     html += `<p><b>What takes you further</b> (whole runs)</p>`;
     html += rows.html
@@ -118,10 +123,108 @@ export function runsHtml({ run, setup }) {
     const learned = result.model.rooms ? `${result.model.rooms} rooms of ${result.model.runs} recorded run${result.model.runs === 1 ? "" : "s"}${result.model.learnedFloors.length ? ` (floor${result.model.learnedFloors.length > 1 ? "s" : ""} ${result.model.learnedFloors.join(", ")} as recorded)` : " (too few yet to replace the assumed levels)"}` : "none recorded yet";
     html += `<p class="mwia-dim">As your recorded runs showed the game (${learned}): a torch for each room entered – treasure rooms and the way down too – and none for trying a room again; a shroud clears a room without a torch;
       the way down is in the bottom right corner; a floor has as many treasure rooms as its number. Assumed where not recorded: room levels 20 × floor … + 20, every room type as likely.
-      Floors by hand are played as the advisor would – the cheapest way down, trying again or going around, a shroud where it saves the most – so they show what careful play gets, not what you did.
-      Beacons, the shop's combat upgrades and rewards aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
+      Floors by hand are played as the advisor would – a treasure room in reach or a few rooms out of the way first, then the cheapest way down, trying again or going around, a shroud where it saves the most, and with no way down the torches left on the rooms in reach – so they show what careful play gets, not what you did.
+      Rewards: 5 × the floor in tokens for each way down and the floor's number for each treasure room (Purdora's boxes not counted). Floors under full automation skip
+      rooms as your skip levels in the game say. Beacons aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
     const line = `floor ${result.target} in ${pct(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` · most: ${esc(best.label)} ${signed(best.floors)}` : ""}`;
     return labySection("runs", title, line, html);
+}
+
+// ---------- the skip rules ----------
+
+const ruleKey = (target, tries) => `${target === null ? "never" : Math.round(1000 * target)}:${tries}`;
+
+// The skip rules tried for the automation: per rule the tokens, treasure rooms and floors a run
+// against the skip levels as set in the game now, the best (most tokens a run, surely) first.
+// The rule that brings the most tokens a run, and whether it surely beats the one set: { best, mine, better } or null.
+export function bestRule(result) {
+    const rules = (result?.candidates || []).filter((c) => c.kind === "rule");
+    if (!rules.length) return null;
+    const best = [...rules].sort((a, b) => b.tokensMore - a.tokensMore || a.minutes - b.minutes)[0];
+    const now = result.rule ? ruleKey(result.rule.target, result.rule.tries) : null;
+    const mine = now ? rules.find((c) => ruleKey(c.target, c.tries) === now) || null : null;
+    const better = best.tokensMore > 2 * (best.tokensError || 0) && (!mine || best.tokensMore - mine.tokensMore > 2 * (best.tokensError || 0)) && best !== mine;
+    return { best, mine, better };
+}
+
+export function rulesHtml(result) {
+    const rules = (result.candidates || []).filter((c) => c.kind === "rule");
+    if (!rules.length) return "";
+    const now = result.rule ? ruleKey(result.rule.target, result.rule.tries) : null;
+    const sorted = [...rules].sort((a, b) => b.tokensMore - a.tokensMore || a.minutes - b.minutes);
+    const best = sorted[0];
+    const sure = (c) => c.tokensMore > 2 * (c.tokensError || 0);
+    let html = `<p><b>Skip rule for the automation</b> <span class="mwia-dim">(floors under full automation: the rooms it tries, and Max attempts per room = the tries; against your skip levels as set in the game now${result.skipSent ? "" : " – not sent: none set"})</span></p><div class="mwia-rows">`;
+    for (const c of sorted.slice(0, 8)) {
+        const mine = now && ruleKey(c.target, c.tries) === now;
+        const tokens = `<b>${c.tokensMore >= 0 ? "+" : "−"}${Math.abs(c.tokensMore).toFixed(1)}</b> tokens`;
+        const line = `${c.chests >= 0 ? "+" : "−"}${Math.abs(c.chests).toFixed(2)} treasure rooms · ${signed(c.floors)} floors · torches left ${c.torchesLeft >= 0 ? "+" : "−"}${Math.abs(c.torchesLeft).toFixed(0)}${signedMinutes(c.minutes) ? ` · ${signedMinutes(c.minutes)}` : ""}${sure(c) ? "" : ` <span class="mwia-dim">(within the luck: ±${(2 * (c.tokensError || 0)).toFixed(1)})</span>`}`;
+        const use = c.target === null ? "" : mine ? `<span class="mwia-dim">set</span>` : `<button class="mwia-btn" data-action="laby-rule" data-target="${Math.round(1000 * c.target) / 10}" data-tries="${c.tries}" title="Make this the rule the skip levels are set by (then ✎ Fill in the skip levels and set Max attempts per room to ${c.tries} in the game)">Use</button>`;
+        html += listRow(`${esc(c.label)}${mine ? " ✓" : ""}`, `${tokens} <span class="mwia-dim">a run</span>`, line, use, c === best && sure(c) ? "mwia-ok" : "");
+    }
+    html += `</div>`;
+    const mineRow = now ? rules.find((c) => ruleKey(c.target, c.tries) === now) : null;
+    if (best && sure(best) && (!mineRow || best.tokensMore - mineRow.tokensMore > 2 * (best.tokensError || 0))) {
+        const how = best.target === null ? `Set every skip level to ${100} (never skip) and Max attempts per room to ${best.tries} in the game.` : `<b>Use</b> it, then ✎ Fill in the skip levels and set Max attempts per room to ${best.tries} in the game.`;
+        html += `<p>👉 <b>${esc(best.label)}</b> brings the most: about ${best.tokensMore.toFixed(1)} tokens and ${best.chests.toFixed(1)} treasure rooms a run more than the skip levels you have now. ${how}</p>`;
+    }
+    else html += `<p class="mwia-dim">No rule brings surely more than the skip levels you have now.</p>`;
+    return html;
+}
+
+// ---------- the shop ----------
+
+const perHundred = (c) => (c.tokens ? (100 * c.tokensMore) / c.tokens : 0);
+const shopSure = (c) => c.tokensMore > 0 && c.tokensMore > 2 * (c.tokensError || 0);
+
+// 🛒 Every upgrade of the Labyrinth shop, one level up at a time, by what it brings for its tokens.
+// run: runsState(); info: characterInfo (the levels bought); tokens: the tokens you hold.
+export function shopHtml({ run, info, tokens }) {
+    const title = "🛒 Labyrinth shop";
+    const steps = shopSteps(shopLevels(info || {}));
+    let html = labyInfo("shop", `Every upgrade of the game's Labyrinth shop, <b>one level up</b> at a time, for the tokens that level costs. What it is worth is what a run brings
+      more – tokens (5 × the floor for each way down, the floor's number for each treasure room, as your recorded runs show), treasure rooms and floors – from whole runs
+      simulated on your Pi (<b>▶ Simulate runs</b> under How far do you get?): a skilling upgrade worked out, more torches and shrouds as runs with them, a combat
+      upgrade with the room levels against each monster that <b>What should I improve?</b> measured for that level (the Pi's nightly combat check). They are listed
+      by tokens back per 100 spent; <i>pays back</i> is the runs until it has brought its own cost. Those runs don't show – a shorter cooldown, more floors automated,
+      beacons, XP – are listed below with what they give.`);
+    if (!steps.length) return labySection("shop", title, "everything bought", html + `<p>Every upgrade is at its most.</p>`);
+    const result = run?.result?.now?.tokens !== undefined ? run.result : null;
+    const byKey = new Map((result?.candidates || []).filter((c) => c.kind === "shop").map((c) => [c.what, c]));
+    const notRun = new Map((result?.shopNotRun || []).map((c) => [c.what, c]));
+    const have = Number.isFinite(tokens) ? tokens : null;
+    const rows = steps.map((step) => {
+        const c = byKey.get(step.key);
+        const fresh = c && c.from === step.from;
+        return { step, c: fresh ? c : null, why: !result ? null : !c && notRun.get(step.key)?.from === step.from ? notRun.get(step.key).why : c && !fresh ? "bought since the runs were simulated – ▶ Simulate runs again" : !c ? "not in the last simulation – ▶ Simulate runs again" : null };
+    });
+    const ranked = rows.filter((r) => r.c && shopSure(r.c)).sort((a, b) => perHundred(b.c) - perHundred(a.c));
+    const flat = rows.filter((r) => r.c && !shopSure(r.c));
+    const other = rows.filter((r) => !r.c);
+    const cost = (step) => {
+        const afford = have === null ? "" : have >= step.tokens ? ` <span class="mwia-ok" title="You have ${have}">✓</span>` : "";
+        return `${step.tokens} tokens${afford}`;
+    };
+    const name = (step) => `${esc(step.name)} ${step.from} → ${step.to} <span class="mwia-dim">${esc(step.step)}</span>`;
+    html += `<p class="mwia-dim">${have !== null ? `You have ${have} tokens. ` : ""}${result ? `Runs simulated ${when(result.at)}.` : "▶ Simulate runs (How far do you get?) to see what each is worth."}</p>`;
+    if (ranked.length) {
+        html += `<div class="mwia-rows">`;
+        for (const { step, c } of ranked) {
+            const back = c.tokensMore > 0 ? Math.ceil(step.tokens / c.tokensMore) : null;
+            const combat = c.roomLevels !== undefined ? ` · ≈ +${c.roomLevels.toFixed(1)} room levels in fights` : "";
+            html += listRow(name(step), cost(step), `<b>+${c.tokensMore.toFixed(2)}</b> tokens a run (${perHundred(c).toFixed(2)} per 100 spent${back ? `, pays back in ${back} runs` : ""}) · +${c.chests.toFixed(2)} treasure rooms · ${signed(c.floors)} floors${combat}`);
+        }
+        html += `</div>`;
+    } else if (result) html += `<p>No upgrade brings surely more tokens a run.</p>`;
+    if (flat.length) html += `<p class="mwia-dim">No sure gain in ${result.runs} runs: ${flat.map(({ step, c }) => `${esc(step.name)} ${step.from} → ${step.to} (${step.tokens} tokens; ${c.tokensMore >= 0 ? "+" : "−"}${Math.abs(c.tokensMore).toFixed(2)} ± ${(2 * (c.tokensError || 0)).toFixed(2)} a run${c.roomLevels !== undefined ? `, ≈ ${c.roomLevels >= 0 ? "+" : ""}${c.roomLevels.toFixed(1)} room levels in fights` : ""})`).join(", ")}.</p>`;
+    if (other.length) {
+        html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each:"}</p><div class="mwia-rows">`;
+        for (const { step, why } of other) html += listRow(name(step), cost(step), why ? `<span class="mwia-dim">${esc(why)}</span>` : "");
+        html += `</div>`;
+    }
+    const top = ranked[0];
+    const line = top ? `best for its tokens: ${esc(top.step.name)} ${top.step.from} → ${top.step.to} (${top.step.tokens} tokens)` : result ? "no upgrade brings surely more" : `${steps.length} upgrades, one level up each – ▶ Simulate runs to rank them`;
+    return labySection("shop", title, line, html);
 }
 
 export function runsExportLines(result) {

@@ -685,11 +685,21 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     on the game's Labyrinth page; the **Labyrinth shop's combat upgrades** you have bought count in every room fight as
     the game's Labyrinth info shows them (+1% damage and +1% attack speed a level, +1% cast speed and +1% critical rate
     a level).
-  - **What should I improve?** – the next coffee and food crates, +3 levels of each of the shop's combat upgrades
-    (with the tokens they cost), +5 in each combat skill, +5 levels in each ability,
+  - **What should I improve?** – the next coffee and food crates, +5 in each combat skill, +5 levels in each ability,
     taking an ability off and an ability you know in place of one you use – each against every monster with the
     loadout you'd use for it, at the room level where you win about half the rooms; the gain is shown as room levels.
     The setup now gets four runs with other seeds, so its luck in one run doesn't count for or against every change.
+    The shop's combat upgrades are measured here too – **one level up** each, with the setup's four seeds (a level is
+    a small change) – and listed in 🛒 Labyrinth shop, not here.
+  - **🛒 Labyrinth shop** – every upgrade of the game's Labyrinth shop (its own list: torch, shroud and beacon
+    capacity, the entry cooldown, full automation, the four skilling and four combat upgrades, Labyrinth XP), **one
+    level up at a time** at the game's price for that level (cooldown 800–4800, torch cap 100 × the next level,
+    shroud cap 80 ×, beacon cap 60 ×, full automation 30 ×, skilling and combat 40 ×, XP 80 ×), ranked by **tokens a run
+    back per 100 tokens spent** from *How far do you get?* – with the runs until it has paid for itself, the treasure
+    rooms and floors it adds, and ✓ when you can afford it. A combat upgrade is run with the room levels *What should
+    I improve?* measured for that very level (the Pi's nightly check), per monster. Those a run can't show – a shorter
+    cooldown (more runs, not better ones), more floors automated, beacons, XP – are listed apart with why; so are
+    upgrades with no sure gain within the luck of the runs.
   - **How far do you get?** – whole runs, simulated on your Pi when you tap *▶ Simulate runs* (it needs the Pi and a
     *Check the rooms*; a minute or two, at the Pi's lowest priority and never beside the 📈 plan). A run goes as your
     recorded runs showed the game: floor after floor – a grid of rooms (4 × 4 on floor 1, a row and a column more per
@@ -699,9 +709,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     check); treasure rooms (as many as the floor's number) and the way down cost a torch and nothing else; a shroud
     clears a room without a torch or a try – until the torches are gone or nothing leads on. Floors under the game's
     full automation are played as it plays them (a treasure room in reach first, then the nearest way down through
-    rooms not given up on after *max attempts*, then every other room in reach unless it rushes for the exit; stuck,
-    a shroud on the room in the way, and with none left you take over); the other floors as the advisor would by
-    hand – always the room the cheapest way down starts with, trying again or going around, a room given up after
+    rooms not given up on after *max attempts* and not left alone by **your skip levels in the game** (sent as the
+    highest room level tried per room type: your effective level + the value − 1), then every other room in reach
+    unless it rushes for the exit – also while no way down is open yet; stuck, a shroud on the room in the way, and
+    with none left you take over); the other floors as the advisor would by hand – a treasure room in reach first and
+    one up to 6 rooms out of the way (as you play: the treasure of the floor you can't get past takes the torches left),
+    always the room the cheapest way down starts with, trying again or going around, a room given up after
     *Tries a room by hand* lost tries (10 unless you say otherwise), a shroud where a room costs more than a shroud
     is worth (that worth is tried out too, and the tab says under which chance to shroud). The automation, the
     torches and shrouds and the tea crate are the ones set in the game. It shows the floors cleared on average and
@@ -710,9 +723,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     end with torches left because only rooms you don't get past lead on, and room by room up to which room level you
     get past it. Then the same runs again – the same floors, the same luck – with one thing changed, best first, each
     with the floors it gives and the time it adds or saves:
-    - **the Labyrinth shop**: a level more of torch capacity, shroud capacity and each skilling upgrade (speed,
-      efficiency, success, double progress), with its price in tokens, the floors it gives per 100 tokens and
-      whether you can afford it;
+    - **the Labyrinth shop**: one level up of every upgrade – shown in 🛒 Labyrinth shop;
     - **skills**: +5 and +10 levels in each skilling skill, with the XP they take;
     - **supplies**: the next tea crates, Advanced or Expert torches (kept 10% / 20% of the time) and shrouds;
     - **how you play, and the game's automation**: twice the tries a room, rushing for the exit, no full automation,
@@ -720,7 +731,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     - **combat rooms**: 5 and 15 room levels better against each monster and against all of them (how to get them:
       *What should I improve?* and *Build a loadout*).
     Only changes that are sure to help (more than twice the luck of the runs) or that save a few minutes a run are
-    listed. **The skilling formula is checked against your own attempts**: of the logged tries at skilling rooms that
+    listed. A run also counts its **rewards** – 5 × the floor in tokens for each way down, the floor's number for each
+    treasure room (as your recorded runs show them; Purdora's boxes not counted) – and the treasure rooms and torches
+    left, set beside what **your recorded runs** came to on average.
+    **Skip rule for the automation**: the same runs with the skip levels set by each rule – cleared 50/70/80/90/95% of
+    the time within 1, 2, 3 or 5 tries (Max attempts per room set to the tries), and never skipping – against the skip
+    levels in the game now, the most tokens a run first, with the treasure rooms, floors, torches left and time;
+    **Use** makes one the rule the skip levels are set by (then ✎ Fill in, and Max attempts per room in the game), and
+    the skip levels' section points to a rule that surely brings more. **The skilling formula is checked against your own attempts**: of the logged tries at skilling rooms that
     could go either way, how many the formula expected you to win and how many you won, and the success lost per
     level below the room under which what happened was the likeliest; when that fits surely better than the formula's
     1% (at least 15 such tries), it is used for the simulation and for the map's marks, and fitted again with every
@@ -1113,9 +1131,11 @@ the game after installing or updating it. It works next to MWITools/Toolasha.
 - Solo combat only (no parties, no dungeons). Guild buffs are not modelled by the engine.
 - Labyrinth: *Check the rooms*, *What should I improve?* and *Build a loadout* look at combat rooms one at a time.
   *How far do you get?* plays whole runs, but on floors it partly assumes (until your recorded runs show them), with
-  no beacons or rewards (treasure rooms cost their torch, what they give isn't counted), and by hand as the advisor
-  would play – not as you did; a won room is taken to last a minute; a shroud that fails is taken to be lost with
-  the room as it was; the shop's upgrade prices are the wiki's (base + increment × levels bought). The level penalty
+  no beacons, rewards from a simple rule (5 × the floor a way down, the floor's number a treasure room), and by hand
+  as the advisor would play – not as you did: on 2026-12-16 it reached floor 6 in two thirds of the runs and ended
+  with ~28 torches where the recorded runs ended on floor 5 with ~2, so it undervalues torches saved (and skip rules
+  that save them); a won room is taken to last a minute; a shroud that fails is taken to be lost with the room as it
+  was. The level penalty
   fitted to your attempts rests on few tries at first and moves with every run. Enhancing rooms went faster in a
   recorded run than the formula has them (about 6.7 s an action, +5 reached in three). The room rules (no food or drinks, crates, 2 minutes, full HP each room) are the community simulator's, and
   the floors' room levels are a guess. A loadout's skilling gear is read from the loadout as saved (its items at
@@ -1207,6 +1227,7 @@ node test/labyrinth-log-test.mjs                           # Labyrinth attempt l
 node test/labyrinth-skip-test.mjs                          # skip levels for the Labyrinth automation: the rule, the value, per room type
 node test/labyrinth-live-test.mjs                          # 🧭 live chance in a Labyrinth room: skilling from the game's progress, a fight's state
 node test/labyrinth-live-browser-test.mjs /tmp            # 🧭 the line under the progress bar: skilling rooms, a fight simulated as it stands
+node test/labyrinth-shop-browser-test.mjs /tmp            # 🛒 the shop one level up each by tokens a run, the skip rules – with a Pi simulating the runs
 node test/labyrinth-skill-loadouts-test.mjs                # Labyrinth: skilling rooms with the automation's / best loadout, the shop's combat upgrades
 MOBILE=1 node test/browser-test.mjs …                     # any browser test at iPhone size with a touch screen
 BROWSER_PATH=/path/to/chromium node test/skilling-browser-test.mjs /tmp  # any browser test in Chromium instead of Firefox

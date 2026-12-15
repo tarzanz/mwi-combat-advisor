@@ -10,6 +10,7 @@ import { abilityCandidates, abilityOrderCandidates, gearCandidates, offStyleAbil
 import { askPrice } from "./game-data.js";
 import { battleAbilityOrder, cloneProfile, combatLoadouts, equip, meetsRequirements, slotCounts, toDTO, weaponOf } from "./profile.js";
 import { runCached } from "./sim-cache.js";
+import { shopCost } from "./labyrinth-shop.js";
 import { abilityTriggers, cleanTriggers, mergeTelemetry, triggerChanges } from "./triggers.js";
 
 export const SAFE_WIN = 0.9; // "safe": you win at least this share of the rooms
@@ -82,9 +83,8 @@ export function shopCombatLevels(character) {
     return Object.keys(out).length ? out : null;
 }
 
-const SHOP_COMBAT_MAX = 12;
-const SHOP_COMBAT_TOKENS = 40;
-const SHOP_STEP = 3;
+// A shop step is simulated this many times (as the setup now: BASE_REPEAT).
+const SHOP_REPEAT = 4;
 
 // The shop's combat upgrades as buffs: 1% a level each.
 export function shopCombatBuffs(shop) {
@@ -386,14 +386,13 @@ export function improvementCandidates(profile, data, crates) {
             list.push({ id: `crate:${kind}:${tier}`, kind: "crate", label: `${tier[0].toUpperCase() + tier.slice(1)} ${CRATE_KINDS[kind]}`, crates: { ...crates, [kind]: tier }, profile });
         }
     }
-    // The Labyrinth shop's combat upgrades: a few levels more of each (40 tokens × the level bought next).
+    // The Labyrinth shop's combat upgrades: one level more of each (labyrinth-shop.js has the game's costs),
+    // simulated as many times as the setup now (the same seeds): one level is a small change.
     for (const [key, x] of Object.entries(SHOP_COMBAT)) {
         const now = crates.shop?.[key] || 0;
-        const step = Math.min(SHOP_STEP, SHOP_COMBAT_MAX - now);
-        if (step <= 0) continue;
-        let tokens = 0;
-        for (let k = 1; k <= step; k++) tokens += SHOP_COMBAT_TOKENS * (now + k);
-        list.push({ id: `shop:${key}`, kind: "shop", tokens, label: `${x.label.replace("1%", `${step}%`)} (Labyrinth shop, ${tokens} tokens)`, crates: { ...crates, shop: { ...(crates.shop || {}), [key]: now + step } }, profile });
+        const tokens = shopCost(key, now);
+        if (tokens === null) continue;
+        list.push({ id: `shop:${key}`, kind: "shop", shopKey: key, from: now, to: now + 1, tokens, repeat: SHOP_REPEAT, label: `${x.label} (Labyrinth shop, level ${now} → ${now + 1}, ${tokens} tokens)`, crates: { ...crates, shop: { ...(crates.shop || {}), [key]: now + 1 } }, profile });
     }
     for (const skill of Object.keys(SKILL_LABEL)) {
         const changed = cloneProfile(profile);
@@ -493,7 +492,7 @@ export async function analyzeImprovements(pool, setups, data, settings, lab, onP
     const runs = [];
     for (const group of groups.values()) {
         runs.push({ profile: group.setup.profile, crates: lab.crates, edges: group.edges, repeat: BASE_REPEAT });
-        for (const c of group.candidates) runs.push({ profile: c.profile, crates: c.crates, edges: group.edges });
+        for (const c of group.candidates) runs.push({ profile: c.profile, crates: c.crates, edges: group.edges, ...(c.repeat ? { repeat: c.repeat } : {}) });
     }
     const results = await atEdges(pool, data, runs, accuracy.improveRooms, 0, onProgress);
 
@@ -506,7 +505,7 @@ export async function analyzeImprovements(pool, setups, data, settings, lab, onP
         for (const c of group.candidates) {
             const theirs = results[r++];
             const id = c.kind === "swap" ? `${group.setup.id}:${c.id}` : c.id;
-            const { profile: _p, crates: _c, ...rest } = c;
+            const { profile: _p, crates: _c, repeat: _r, ...rest } = c;
             if (!combined.has(id)) combined.set(id, { ...rest, setupName: group.setup.name, perMonster: [] });
             group.edges.forEach((edge, i) => {
                 const gain = rate(theirs[i]) - rate(own[i]);

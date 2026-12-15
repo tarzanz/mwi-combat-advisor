@@ -10,6 +10,7 @@ import { slottedCrate } from "./labyrinth.js";
 import { lastLabyrinthCheck } from "./labyrinth-marks.js";
 import { PATIENCE, SKILLS, TIERS } from "./labyrinth-run.js";
 import { skillLoadoutPick, skillingWhoWith } from "./labyrinth-skill-loadouts.js";
+import { combatLevelOf, crateLevelBoosts, skipRule } from "./labyrinth-skip.js";
 import { onPiSync, piConfig, piStatus } from "./pi-sync.js";
 import { scriptVersion } from "./version-tag.js";
 
@@ -21,7 +22,7 @@ const TOKEN = "/items/labyrinth_token";
 // The game's data about the Labyrinth sent along (for the Pi's log of what the game holds), at most this big.
 const GAME_DATA_CHARS = 150 * 1000;
 
-const r = { result: null, status: null, error: "", asked: 0, polls: 0, sending: null, reading: null, prepare: null, listeners: new Set() };
+const r = { result: null, status: null, error: "", asked: 0, polls: 0, sending: null, reading: null, prepare: null, improve: null, listeners: new Set() };
 
 const characterId = () => state.character?.character?.id ?? null;
 function kept() {
@@ -44,9 +45,10 @@ function keep(result) {
 export const onRunsChange = (listener) => r.listeners.add(listener);
 const notify = () => r.listeners.forEach((listener) => listener());
 
-// prepare(): loads the game's data.
-export function startLabyrinthRuns({ prepare = async () => {} } = {}) {
+// prepare(): loads the game's data; improve(): the last "What should I improve?" (the Pi's nightly or one here).
+export function startLabyrinthRuns({ prepare = async () => {}, improve = () => null } = {}) {
     r.prepare = prepare;
+    r.improve = improve;
     // Another device's result, after each sync with the Pi.
     onPiSync(() => {
         if (piStatus().labyrinth?.sim && characterId() !== null && !r.asked) readRuns();
@@ -59,6 +61,9 @@ function held(name) {
     return count;
 }
 
+// The Labyrinth tokens you hold.
+export const heldTokens = () => held(TOKEN);
+
 // The tier of a supply you hold the most of (null: none).
 export function heldTier(kind) {
     let best = null;
@@ -67,6 +72,45 @@ export function heldTier(kind) {
         if (count > 0 && (!best || count >= best.count)) best = { tier, count };
     }
     return best?.tier || null;
+}
+
+// The automation's skip levels as set in the game, as the highest room level it tries per room type
+// ("skill:milking", "monster:cyclops"): the game skips a room when its level is above your effective
+// level (yours plus the crates' level boosts) by the value set or more. A type with nothing set is left out (tries all).
+export function skipLimits(character, data, teaCrate, monsters) {
+    const setting = character?.characterSetting || {};
+    const lab = state.labyrinth;
+    const tea = teaCrate ? `/items/${teaCrate}_tea_crate` : null;
+    const coffeeTier = lab?.isActive && lab.coffeeCrateItemHrid ? null : slottedCrate(character, "coffee");
+    const coffee = lab?.isActive && lab.coffeeCrateItemHrid ? lab.coffeeCrateItemHrid : coffeeTier ? `/items/${coffeeTier}_coffee_crate` : null;
+    const boosts = crateLevelBoosts([tea && data?.labyrinthCrateDetailMap?.[tea], coffee && data?.labyrinthCrateDetailMap?.[coffee]]);
+    const camel = (name) => name.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+    const level = (skill) => (character?.characterSkills || []).find((x) => x.skillHrid === `/skills/${skill}`)?.level || 1;
+    const out = {};
+    const put = (key, name, mine) => {
+        const n = Number(setting[`labyrinthSkip${camel(name)}`]);
+        if (Number.isFinite(n)) out[key] = mine + n - 1;
+    };
+    for (const skill of SKILLS) put(`skill:${skill}`, skill, level(skill) + (boosts[skill] || 0));
+    const combat = combatLevelOf(character, boosts);
+    for (const hrid of monsters) {
+        const name = hrid.split("/").pop();
+        put(`monster:${name}`, name, combat);
+    }
+    return out;
+}
+
+// One level up of each of the shop's combat upgrades as "What should I improve?" measured it:
+// { damage: { from, levels (averaged), perMonster: { cyclops: room levels, … } } }.
+export function combatShopGains(improve) {
+    const out = {};
+    for (const c of improve?.candidates || []) {
+        if (c.kind !== "shop" || !c.shopKey || c.to !== c.from + 1) continue;
+        const perMonster = {};
+        for (const m of c.perMonster || []) perMonster[m.hrid.split("/").pop()] = Math.round(100 * m.levels) / 100;
+        out[c.shopKey] = { from: c.from, levels: Math.round(100 * c.levels) / 100, perMonster };
+    }
+    return out;
 }
 
 // What the simulation runs with: the game's own Labyrinth settings (the automation, the
@@ -134,6 +178,9 @@ export function runRequest(settings) {
             shop,
             tokens: held(TOKEN),
             options: { autoFloors: setup.autoFloors, rushFloors: setup.rushFloors, maxAttempts: setup.maxAttempts, shroudWhenStuck: setup.shroudWhenStuck, patience: setup.patience },
+            skip: skipLimits(character, data, setup.teaCrate, check.monsters.map((m) => m.hrid)),
+            rule: (({ target, tries }) => ({ target, tries }))(skipRule(settings)),
+            combatShop: combatShopGains(r.improve?.()),
             game,
         },
     };

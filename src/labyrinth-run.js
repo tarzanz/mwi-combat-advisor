@@ -32,6 +32,7 @@
 // difference between two of them is the change itself, not other dice.
 
 import { LEVEL_PENALTY, skillingRoomChance } from "./labyrinth-skilling.js";
+import { SHOP_UPGRADES, shopLevels, shopSteps, tokensForFloor, tokensForTreasure } from "./labyrinth-shop.js";
 
 export const SKILLS = ["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"];
 export const MAX_ROOM_LEVEL = 400;
@@ -57,16 +58,23 @@ export const SHROUD_CAP = { basic: 50, advanced: 100, expert: Infinity };
 export const TIERS = ["basic", "advanced", "expert"];
 // What a shroud is worth, in the cost of a room: tried in turn, the best kept.
 const SHROUD_WORTHS = [1.5, 2.5, 4, 8, 15];
-// The Labyrinth shop (the wiki): tokens for the next level = base + increment × levels bought.
-export const SHOP = {
-    torchCap: { base: 100, step: 100, max: 15, label: "+20 torch capacity" },
-    shroudCap: { base: 80, step: 80, max: 8, label: "+1 shroud capacity" },
-    speed: { base: 40, step: 40, max: 12, label: "+1% skilling speed", info: "SkillActionSpeedLevel" },
-    efficiency: { base: 40, step: 40, max: 12, label: "+1% skilling efficiency", info: "SkillingEfficiencyLevel" },
-    success: { base: 40, step: 40, max: 12, label: "+0.5% skilling success", info: "SkillingSuccessLevel" },
-    double: { base: 40, step: 40, max: 12, label: "+1% skilling double progress", info: "SkillingDoubleProgressLevel" },
-};
 const BASE_TORCH_CAP = 100;
+// By hand a treasure room is gone for when the way there costs no more than this (in rooms: a torch each, more
+// the likelier you are to give one up) – as your recorded runs show, the treasure of the floor you can't get past
+// takes the torches left.
+const TREASURE_DETOUR = 6;
+// The skip rules tried: tries a room (the automation's Max attempts per room) and the share cleared within them.
+const RULE_TRIES = [1, 2, 3, 5];
+const RULE_TARGETS = [0.5, 0.7, 0.8, 0.9, 0.95];
+// The highest room level where every level up to it is cleared `target` of the time within `tries` (as the skip levels are set; 0: none).
+export function ruleHighest(table, target, tries) {
+    let best = 0;
+    for (let level = 1; level < table.length; level++) {
+        if (1 - (1 - Math.min(1, Math.max(0, table[level]))) ** tries < target - 1e-9) break;
+        best = level;
+    }
+    return best;
+}
 const BASE_SHROUD_CAP = 4;
 
 // ---------- chances ----------
@@ -167,12 +175,27 @@ export function learnModel(states) {
     // Shrouds used on rooms above their cap: how many, how many worked, how many the 2%-a-level rule expected to.
     const shrouds = { used: 0, worked: 0, expected: 0 };
     const last = new Map(); // run -> the state before
+    // Per run what it came to: the highest floor, the treasure rooms opened per floor, the tokens, the torches at the end.
+    const outcome = new Map();
     for (const entry of states || []) {
         const lab = entry?.labyrinth;
         const floor = Number(lab?.currentFloor);
         if (!lab || !Array.isArray(lab.roomData) || !Number.isInteger(floor) || floor < 1) continue;
         const run = `${lab.characterID ?? ""}|${lab.startedAt ?? ""}`;
         runs.add(run);
+        const o = outcome.get(run) || { floor: 0, chests: {}, tokens: 0, torches: null, at: "" };
+        o.floor = Math.max(o.floor, floor);
+        if (Number.isFinite(lab.totalTreasureRooms) && Number.isFinite(lab.remainingTreasureRooms)) o.chests[floor] = Math.max(o.chests[floor] || 0, lab.totalTreasureRooms - lab.remainingTreasureRooms);
+        try {
+            o.tokens = Math.max(o.tokens, Number(JSON.parse(lab.lootedItemsData || "{}")["/items/labyrinth_token"]) || 0);
+        } catch {
+            // no loot read
+        }
+        if (Number.isFinite(lab.torchCount) && String(lab.updatedAt || "") >= o.at) {
+            o.torches = lab.torchCount;
+            o.at = String(lab.updatedAt || "");
+        }
+        outcome.set(run, o);
         // A shroud gone between two states of a floor, and the rooms cleared without being entered.
         const before = last.get(run);
         if (before && before.currentFloor === floor && String(before.updatedAt || "") < String(lab.updatedAt || "") && before.shroudCount > lab.shroudCount) {
@@ -216,7 +239,11 @@ export function learnModel(states) {
     for (const [floor, seen] of sizes) (floors[floor] ||= { levels: [] }).size = [...seen.entries()].sort((a, b) => b[1] - a[1])[0][0];
     for (const [floor, count] of treasure) (floors[floor] ||= { levels: [] }).treasure = count;
     shrouds.expected = Math.round(shrouds.expected * 10) / 10;
-    return { floors, types, rooms: rooms.size, runs: runs.size, shrouds };
+    // The recorded runs that got past floor 1, on average: floors cleared (the last floor reached wasn't), treasure rooms, tokens, torches left.
+    const done = [...outcome.values()].filter((o) => o.floor >= 2);
+    const avg = (f) => (done.length ? Math.round((10 * done.reduce((sum, o) => sum + f(o), 0)) / done.length) / 10 : null);
+    const recorded = done.length ? { runs: done.length, floors: avg((o) => o.floor - 1), chests: avg((o) => Object.values(o.chests).reduce((a, b) => a + b, 0)), tokens: avg((o) => o.tokens), torchesLeft: avg((o) => o.torches ?? 0) } : null;
+    return { floors, types, rooms: rooms.size, runs: runs.size, shrouds, recorded };
 }
 
 // The floors as the simulation lays them out: floor -> { size, levels (drawn from, each as likely) }, the room types' weights.
@@ -321,15 +348,15 @@ function hiddenCost(setup, model, floor) {
     return (setup.hidden[floor] = out);
 }
 
-// The room to try next: of the rooms that can be entered, the one the cheapest way down
-// starts with (each room's cost in s.cost; Infinity: not that way). Worked out from the way
+// The room to try next: of the rooms that can be entered, the one the cheapest way down (or to
+// `goal`; its cost in s.pathCost) starts with (each room's cost in s.cost; Infinity: not that way). Worked out from the way
 // down, cheapest first, until a room that can be entered comes up – cleared rooms needn't be
 // crossed: a way back through them comes out at another room that can be entered, no dearer.
-function nextRoom(s, n) {
+function nextRoom(s, n, goal = n * n - 1) {
     const N = n * n;
     const { dist, cost, cleared, open, heapKey, heapCell } = s;
     for (let i = 0; i < N; i++) dist[i] = Infinity;
-    if (!(cost[N - 1] < Infinity)) return -1;
+    if (!(cost[goal] < Infinity)) return -1;
     let size = 0;
     const push = (key, cell) => {
         let i = size++;
@@ -343,8 +370,8 @@ function nextRoom(s, n) {
         heapKey[i] = key;
         heapCell[i] = cell;
     };
-    dist[N - 1] = cost[N - 1];
-    push(cost[N - 1], N - 1);
+    dist[goal] = cost[goal];
+    push(cost[goal], goal);
     while (size > 0) {
         const d = heapKey[0];
         const u = heapCell[0];
@@ -364,7 +391,10 @@ function nextRoom(s, n) {
         heapKey[i] = key;
         heapCell[i] = cell;
         if (d > dist[u]) continue; // an older, dearer entry
-        if (open[u]) return u;
+        if (open[u]) {
+            s.pathCost = d;
+            return u;
+        }
         const r = (u / n) | 0;
         const c = u - r * n;
         let v = u - n;
@@ -401,7 +431,11 @@ export function simulateRun(setup, model, runSeed, s, stats) {
     let exits = 0;
     let entries = 0; // for the torch-kept dice
     let minutes = 0;
+    let chests = 0;
+    let tokens = 0;
     const types = setup.tables.length;
+    // The automation's skip levels: the highest room level it tries, per room type (none: every level).
+    const skipMax = setup.skipMax || null;
     for (let floor = 1; floor <= MAX_FLOOR; floor++) {
         const spec = model.floors[floor];
         const n = spec.size;
@@ -435,20 +469,23 @@ export function simulateRun(setup, model, runSeed, s, stats) {
             if (plan) {
                 markOpen(s, n);
                 const downDone = !!s.cleared[N - 1];
-                if (downDone && (!auto || rush)) break;
+                if (downDone && auto && rush) break;
                 if (auto) {
                     // A treasure room in reach first.
                     pick = -1;
                     for (let i = 0; i < N && pick < 0; i++) if (s.open[i] && s.kind[i] === TREASURE) pick = i;
                     if (pick < 0) {
-                        // Rooms count one each; rooms given up on are walls.
-                        for (let i = 0; i < N; i++) s.cost[i] = s.cleared[i] ? 0 : s.kind[i] === ROOM && s.fails[i] >= setup.maxAttempts ? Infinity : 1;
+                        // Rooms count one each; rooms given up on, and rooms its skip levels leave alone, are walls.
+                        for (let i = 0; i < N; i++) s.cost[i] = s.cleared[i] ? 0 : s.kind[i] === ROOM && (s.fails[i] >= setup.maxAttempts || (skipMax && s.level[i] > skipMax[s.type[i]])) ? Infinity : 1;
                         if (downDone) {
                             // The rest of the floor: any room in reach not given up on.
                             for (let i = 0; i < N && pick < 0; i++) if (s.open[i] && s.cost[i] < Infinity) pick = i;
                             if (pick < 0) break;
                         } else {
                             pick = nextRoom(s, n);
+                            // No way down yet: without rushing it tries every other room it can first (that may open one),
+                            // as the game's automation does – your recorded floors took 20–30 torches with skip levels set.
+                            if (pick < 0 && !rush) for (let i = 0; i < N && pick < 0; i++) if (s.open[i] && s.cost[i] < Infinity) pick = i;
                             if (pick < 0) {
                                 // Stuck: a shroud on the room in the way, else you take over by hand.
                                 if (setup.shroudWhenStuck && shrouds > 0) {
@@ -466,21 +503,44 @@ export function simulateRun(setup, model, runSeed, s, stats) {
                         }
                     }
                 } else {
-                    const hidden = hiddenCost(setup, model, floor)[shrouds > 0 ? 1 : 0];
-                    for (let i = 0; i < N; i++) {
-                        if (s.cleared[i]) s.cost[i] = 0;
-                        else if (s.kind[i] !== ROOM && (s.open[i] || i === N - 1)) s.cost[i] = 1;
-                        else if (!s.open[i]) s.cost[i] = hidden;
-                        else {
-                            const own = s.fails[i] >= setup.patience ? Infinity : setup.costs[s.type[i]][s.level[i]];
-                            s.cost[i] = shrouds > 0 ? Math.min(own, shroudCost(setup, s.level[i])) : own;
-                        }
-                    }
-                    pick = nextRoom(s, n);
-                    // No way down but through rooms you (all but) never win: the run ends here.
+                    // By hand, hunting treasure (treasureDetour > 0): a treasure room in reach first (a torch for the floor's tokens).
+                    const detour = setup.treasureDetour || 0;
+                    pick = -1;
+                    for (let i = 0; i < N && pick < 0 && detour > 0; i++) if (s.open[i] && s.kind[i] === TREASURE) pick = i;
                     if (pick < 0) {
-                        ended = true;
-                        break;
+                        const hidden = hiddenCost(setup, model, floor)[shrouds > 0 ? 1 : 0];
+                        for (let i = 0; i < N; i++) {
+                            if (s.cleared[i]) s.cost[i] = 0;
+                            else if (s.kind[i] !== ROOM) s.cost[i] = 1;
+                            else if (!s.open[i]) s.cost[i] = hidden;
+                            else {
+                                const own = s.fails[i] >= setup.patience ? Infinity : setup.costs[s.type[i]][s.level[i]];
+                                s.cost[i] = shrouds > 0 ? Math.min(own, shroudCost(setup, s.level[i])) : own;
+                            }
+                        }
+                        // A treasure room not far off: gone for (as you play: the floor's treasure with the torches you have).
+                        let best = Infinity;
+                        for (let t = 1; t < N - 1 && detour > 0; t++) {
+                            if (s.kind[t] !== TREASURE || s.cleared[t]) continue;
+                            const first = nextRoom(s, n, t);
+                            if (first >= 0 && s.pathCost < best && s.pathCost <= detour) {
+                                best = s.pathCost;
+                                pick = first;
+                            }
+                        }
+                        // The way down taken and no treasure room near: on to the next floor.
+                        if (pick < 0 && downDone) break;
+                        if (pick < 0) pick = nextRoom(s, n);
+                        if (pick < 0) {
+                            // No way down but through rooms you (all but) never win: the torches left go on the rooms in
+                            // reach, the cheapest first (treasure rooms may be behind them) – as your runs end, with none left.
+                            for (let i = 0; i < N && detour > 0; i++) if (s.open[i] && s.kind[i] === ROOM && s.cost[i] < Infinity && (pick < 0 || s.cost[i] < s.cost[pick])) pick = i;
+                            // Nothing left to try: the run ends here.
+                            if (pick < 0) {
+                                ended = true;
+                                break;
+                            }
+                        }
                     }
                 }
                 plan = false;
@@ -512,8 +572,12 @@ export function simulateRun(setup, model, runSeed, s, stats) {
                 s.entered[pick] = 1;
             }
             if (!room) {
-                // A treasure room, or the way down: nothing to win.
+                // A treasure room, or the way down: nothing to win, its reward to take.
                 s.cleared[pick] = 1;
+                if (s.kind[pick] === TREASURE) {
+                    chests++;
+                    tokens += tokensForTreasure(floor);
+                } else tokens += tokensForFloor(floor);
                 minutes += WALK_MINUTES;
                 plan = true;
                 continue;
@@ -546,11 +610,17 @@ export function simulateRun(setup, model, runSeed, s, stats) {
                 stats.left += torches;
             }
             s.minutes = minutes;
+            s.chests = chests;
+            s.tokens = tokens;
+            s.left = torches;
             return exits;
         }
         exits++;
     }
     s.minutes = minutes;
+    s.chests = chests;
+    s.tokens = tokens;
+    s.left = torches;
     return exits;
 }
 
@@ -567,14 +637,20 @@ function newStats(types) {
 export function runSetup(setup, model, runs, seed = 1, stats = null) {
     const exits = new Uint8Array(runs);
     const minutes = new Float32Array(runs);
+    const chests = new Uint16Array(runs);
+    const tokens = new Float32Array(runs);
+    const left = new Float32Array(runs);
     const scratch = newScratch();
     setup.hidden = [];
     setup.costs = setup.tables.map((table) => handCosts(table, setup.patience));
     for (let k = 0; k < runs; k++) {
         exits[k] = simulateRun(setup, model, Math.imul(k + seed, 0x2c1b3c6d) | 0, scratch, stats);
         minutes[k] = scratch.minutes;
+        chests[k] = scratch.chests;
+        tokens[k] = scratch.tokens;
+        left[k] = scratch.left;
     }
-    return { exits, minutes };
+    return { exits, minutes, chests, tokens, left };
 }
 
 const mean = (list) => {
@@ -597,17 +673,21 @@ function compare(base, other, floor) {
     }
     const gain = sum / n;
     const error = Math.sqrt(Math.max(0, squares / n - gain * gain) / n);
-    return { gain, error, reach: reach / n, minutes: mean(other.minutes) - mean(base.minutes) };
+    // The tokens a run more, and how sure.
+    let tSum = 0;
+    let tSquares = 0;
+    for (let i = 0; i < n; i++) {
+        const d = other.tokens[i] - base.tokens[i];
+        tSum += d;
+        tSquares += d * d;
+    }
+    const tokens = tSum / n;
+    const tokensError = Math.sqrt(Math.max(0, tSquares / n - tokens * tokens) / n);
+    return { gain, error, reach: reach / n, minutes: mean(other.minutes) - mean(base.minutes), tokens, tokensError, chests: mean(other.chests) - mean(base.chests), left: mean(other.left) - mean(base.left) };
 }
 
 const round = (x, digits = 3) => Math.round(x * 10 ** digits) / 10 ** digits;
 const cap = (text) => text[0].toUpperCase() + text.slice(1);
-
-// The tokens the next level of a shop upgrade costs (null: at its highest).
-export function shopCost(key, bought) {
-    const item = SHOP[key];
-    return bought >= item.max ? null : item.base + item.step * bought;
-}
 
 // ---------- the request, worked out ----------
 
@@ -657,6 +737,10 @@ export function simulateLabyrinth(request, { states = [], attempts = [], runs, o
         maxAttempts: Math.max(1, Math.round(options.maxAttempts ?? 1)),
         shroudWhenStuck: options.shroudWhenStuck !== false,
         patience: Math.max(1, Math.min(99, Math.round(options.patience ?? PATIENCE))),
+        // By hand, how far out of the way a treasure room is gone for (0: straight down).
+        treasureDetour: Math.max(0, Number.isFinite(options.treasureDetour) ? options.treasureDetour : TREASURE_DETOUR),
+        // The automation's skip levels as set in the game: per room type the highest level it tries (request.skip; none: all).
+        skipMax: keys.map((k) => (Number.isFinite(request.skip?.[k]) ? request.skip[k] : Infinity)),
     };
 
     // What a shroud is worth by hand: the worth that takes you furthest (on a part of the runs).
@@ -724,20 +808,29 @@ export function simulateLabyrinth(request, { states = [], attempts = [], runs, o
         }
     });
     for (const levels of [5, 15]) add({ id: `combat:all:${levels}`, kind: "combat", what: "all", levels, label: `${levels} room levels better against every monster` }, { ...base, tables: baseTables.map((table, t) => (t >= SKILLS.length ? combatTable(monsters[t - SKILLS.length].curve, levels) : table)) });
-    // The shop: one level more of each upgrade that counts here.
-    const torchLevels = Math.max(0, Math.round(((shop.TorchCap ?? base.torches) - BASE_TORCH_CAP) / 20));
-    const shroudLevels = Math.max(0, (shop.ShroudCap ?? base.shrouds) - BASE_SHROUD_CAP);
+    // The shop: one level up of every upgrade (labyrinth-shop.js, the game's costs). Those a run doesn't
+    // show (more beacons – not used here –, a shorter cooldown, more floors automated, XP) are listed, not run.
     const tokens = Number.isFinite(request.tokens) ? request.tokens : null;
-    const shopItem = (key, bought, setup) => {
-        const cost = shopCost(key, bought);
-        if (cost !== null) add({ id: `shop:${key}`, kind: "shop", what: key, label: SHOP[key].label, tokens: cost, affordable: tokens === null ? null : tokens >= cost }, setup);
-    };
-    // Counted only when you bring as many as the cap holds (else more of what you have is what helps).
-    if (supplies.torches === undefined || base.torches >= (shop.TorchCap ?? 0)) shopItem("torchCap", torchLevels, { ...base, torches: base.torches + 20 });
-    if (supplies.shrouds === undefined || base.shrouds >= (shop.ShroudCap ?? 0)) shopItem("shroudCap", shroudLevels, { ...base, shrouds: base.shrouds + 1 });
-    for (const key of ["speed", "efficiency", "success", "double"]) {
-        const bought = Math.max(0, Math.round(Number(shop[SHOP[key].info]) || 0));
-        shopItem(key, bought, { ...base, tables: withSkills({ shop: { [key]: bought + 1 } }) });
+    const bought = shopLevels(shop);
+    const shopNotRun = [];
+    for (const step of shopSteps(bought)) {
+        const u = SHOP_UPGRADES[step.key];
+        const c = { id: `shop:${step.key}`, kind: "shop", what: step.key, shopKind: step.kind, label: `${step.name} ${step.from} → ${step.to} (${step.step})`, tokens: step.tokens, from: step.from, to: step.to, affordable: tokens === null ? null : tokens >= step.tokens };
+        if (step.key === "torchCap") {
+            // Counted only when you bring as many as the cap holds (else more of what you have is what helps).
+            if (supplies.torches === undefined || base.torches >= (shop.TorchCap ?? 0)) add(c, { ...base, torches: base.torches + 20 });
+            else shopNotRun.push({ ...c, why: "you bring fewer torches than the cap holds now" });
+        } else if (step.key === "shroudCap") {
+            if (supplies.shrouds === undefined || base.shrouds >= (shop.ShroudCap ?? 0)) add(c, { ...base, shrouds: base.shrouds + 1 });
+            else shopNotRun.push({ ...c, why: "you bring fewer shrouds than the cap holds now" });
+        } else if (step.kind === "skilling") {
+            add(c, { ...base, tables: withSkills({ shop: { [u.run]: step.from + 1 } }) });
+        } else if (step.kind === "combat") {
+            // A fight's gain is measured by the nightly combat check (What should I improve?): room levels per monster.
+            const per = request.combatShop?.[step.key];
+            if (!per || per.from !== step.from) shopNotRun.push({ ...c, why: "needs What should I improve? (the nightly combat check) for this level" });
+            else add({ ...c, roomLevels: per.levels }, { ...base, tables: baseTables.map((table, t) => (t >= SKILLS.length ? combatTable(monsters[t - SKILLS.length].curve, per.perMonster?.[names[t - SKILLS.length]] || 0) : table)) });
+        } else shopNotRun.push({ ...c, why: step.kind === "runs" ? "more runs, not a better run: worth it when you use every entry" : step.kind === "auto" ? "saves you tapping, not torches or tries" : step.kind === "xp" ? "XP only" : "beacons aren't used in the simulation" });
     }
     // Supplies of a better tier.
     for (const next of TIERS.slice(TIERS.indexOf(request.teaCrate) + 1)) add({ id: `tea:${next}`, kind: "supply", what: `${next}_tea_crate`, label: `${cap(next)} tea crate` }, { ...base, tables: withSkills({ teaCrate: next }) });
@@ -751,11 +844,21 @@ export function simulateLabyrinth(request, { states = [], attempts = [], runs, o
         if (base.maxAttempts < 3) add({ id: "setting:attempts", kind: "setting", label: "Max attempts per room: 3" }, { ...base, maxAttempts: 3 });
     }
 
+    // Skip rules for the automation (only with full automation): the automation tries a room only when it clears
+    // it `target` of the time within `tries` tries (its Max attempts per room set to them) – the highest level
+    // per room type as the skip levels would be set – and one that never skips.
+    if (base.autoFloors > 0) {
+        for (const tries of RULE_TRIES) {
+            for (const target of RULE_TARGETS) add({ id: `rule:${target}:${tries}`, kind: "rule", target, tries, label: `${Math.round(100 * target)}% within ${tries} tr${tries === 1 ? "y" : "ies"}` }, { ...base, maxAttempts: tries, skipMax: baseTables.map((table) => ruleHighest(table, target, tries)) });
+            add({ id: `rule:never:${tries}`, kind: "rule", target: null, tries, label: `Never skip, ${tries} tr${tries === 1 ? "y" : "ies"} a room` }, { ...base, maxAttempts: tries, skipMax: baseTables.map(() => Infinity) });
+        }
+    }
+
     const out = [];
     candidates.forEach((c, i) => {
         const { setup, ...rest } = c;
         const result = compare(now, runSetup(setup, model, runs), target);
-        out.push({ ...rest, floors: round(result.gain), error: round(result.error), reach: round(result.reach), minutes: round(result.minutes, 0), sure: Math.abs(result.gain) > 2 * result.error });
+        out.push({ ...rest, floors: round(result.gain), error: round(result.error), reach: round(result.reach), minutes: round(result.minutes, 0), sure: Math.abs(result.gain) > 2 * result.error, tokensMore: round(result.tokens, 2), tokensError: round(result.tokensError, 2), chests: round(result.chests, 2), torchesLeft: round(result.left, 1) });
         onProgress(0.1 + (0.9 * (i + 1)) / candidates.length);
     });
     out.sort((a, b) => b.floors - a.floors || a.minutes - b.minutes);
@@ -766,7 +869,12 @@ export function simulateLabyrinth(request, { states = [], attempts = [], runs, o
         runs,
         record: { floor: record, rooms: Number(shop.HighestFloorRooms) || null },
         target,
-        now: { floors: round(mean(now.exits)), reach: round(now.exits.reduce((sum, x) => sum + (x >= target - 1 ? 1 : 0), 0) / runs), minutes: round(mean(now.minutes), 0), left: round(stats.left / runs, 1), walled: round(stats.walled / runs) },
+        now: { floors: round(mean(now.exits)), reach: round(now.exits.reduce((sum, x) => sum + (x >= target - 1 ? 1 : 0), 0) / runs), minutes: round(mean(now.minutes), 0), left: round(stats.left / runs, 1), walled: round(stats.walled / runs), chests: round(mean(now.chests), 2), tokens: round(mean(now.tokens), 1), torchesLeft: round(mean(now.left), 1) },
+        // The shop's upgrades the runs don't show, with why.
+        shopNotRun,
+        // The rule the skip levels are set by in the tab, and whether the game's skip levels were sent.
+        rule: request.rule || null,
+        skipSent: !!request.skip,
         setup: { torches: base.torches, torchTier, shrouds: base.shrouds, shroudTier, teaCrate: request.teaCrate || null, autoFloors: base.autoFloors, rushFloors: base.rushFloors, maxAttempts: base.maxAttempts, shroudWhenStuck: base.shroudWhenStuck, patience: base.patience, tokens },
         // By hand a shroud goes on a room that costs more than this: about a chance under `below` to get past it within your tries.
         shroud: base.shrouds > 0 ? { worth: base.shroudWorth, below: round(1 / base.shroudWorth, 2) } : null,
@@ -775,6 +883,8 @@ export function simulateLabyrinth(request, { states = [], attempts = [], runs, o
         candidates: out,
         calibration,
         shroudsSeen: learned.shrouds,
+        // What your recorded runs came to, to hold the simulation against.
+        recorded: learned.recorded || null,
         model: { rooms: learned.rooms, runs: learned.runs, floors: Object.keys(learned.floors).map(Number).sort((a, b) => a - b), learnedFloors: model.floors.map((f, i) => (f?.learned ? i : 0)).filter(Boolean) },
         checkedAt: request.combat?.checkedAt ?? null,
     };

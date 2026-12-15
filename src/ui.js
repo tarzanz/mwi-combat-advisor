@@ -84,8 +84,8 @@ import { CRATE_TIERS, analyzeImprovements, analyzeLabyrinth, buildLoadout, chose
 import { liveFacts, startLabyrinthLive } from "./labyrinth-live-ui.js";
 import { attemptsHtml, buildStyleSetting, labyrinthExportLines, piBuildsHtml, piCombatHtml, renderLabyrinth, roomLevelSetting, skipHtml } from "./labyrinth-ui.js";
 import { labyrinthReport } from "./labyrinth-read.js";
-import { askRuns, fittedPenalty, onRunsChange, runSetup as labyrinthRunSetup, runsState, startLabyrinthRuns } from "./labyrinth-run-sync.js";
-import { runsExportLines, runsHtml } from "./labyrinth-run-ui.js";
+import { askRuns, fittedPenalty, heldTokens, onRunsChange, runSetup as labyrinthRunSetup, runsState, startLabyrinthRuns } from "./labyrinth-run-sync.js";
+import { runsExportLines, runsHtml, shopHtml } from "./labyrinth-run-ui.js";
 import { askCombatNow, combatState, onCombatChange, sendRequest as sendLabyrinthRequest, startLabyrinthCombat } from "./labyrinth-combat-sync.js";
 import { renderHorizon } from "./horizon-ui.js";
 import { progressOpened, renderProgress as renderProgressTab, startProgress } from "./progress-ui.js";
@@ -523,7 +523,8 @@ function renderLabyrinthTab() {
         runs: runsHtml({ run: runsState(), setup: labyrinthRunSetup(ui.settings) }),
         pi: piCombatHtml(combatState(), ui.busy, ui.settings.labyAuto !== false),
         piBuilds: piBuildsHtml(combatState().result, data, cartButton, coins),
-        skip: skipHtml(skipAdviceNow(), ui.settings, labyrinthRunSetup(ui.settings).maxAttempts),
+        skip: skipHtml(skipAdviceNow(), ui.settings, labyrinthRunSetup(ui.settings).maxAttempts, runsState().result),
+        shop: shopHtml({ run: runsState(), info: state.character?.characterInfo, tokens: heldTokens() }),
     });
 }
 
@@ -2092,6 +2093,14 @@ function act(target) {
             askRuns(ui.settings);
             render();
             break;
+        case "laby-rule":
+            // A skip rule from the runs: the one the skip levels are set by from now on.
+            ui.settings.labySkipTarget = target.dataset.target;
+            ui.settings.labySkipTries = target.dataset.tries;
+            saveSettings();
+            refreshLabyrinthMarks();
+            render();
+            break;
         case "laby-combat-now":
             askCombatNow().finally(() => ui.tab === "labyrinth" && !ui.busy && render());
             render();
@@ -2372,7 +2381,7 @@ export function mountUI(win, workerSource) {
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });
     startLabyrinthLog({ predict: roomPrediction, live: liveFacts });
     startLabyrinthLive({ fighter: liveFighter, simulate: liveSimulate });
-    startLabyrinthRuns({ prepare: () => loadClientData(ui.win) });
+    startLabyrinthRuns({ prepare: () => loadClientData(ui.win), improve: () => ui.labImprove });
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
     onCombatChange(() => {

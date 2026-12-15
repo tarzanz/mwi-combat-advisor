@@ -2,7 +2,8 @@
 // run's rules on floors where every room is sure or hopeless, the level penalty fitted to
 // logged attempts, and what takes you further.
 // Usage: node test/labyrinth-run-test.mjs
-import { SKILLS, fitPenalty, floorModel, learnModel, runSetup, shopCost, simulateLabyrinth, typeKeys, winAt } from "../src/labyrinth-run.js";
+import { SKILLS, fitPenalty, floorModel, learnModel, ruleHighest, runSetup, simulateLabyrinth, typeKeys, winAt } from "../src/labyrinth-run.js";
+import { SHOP_UPGRADES, shopCost, shopLevels, shopSteps } from "../src/labyrinth-shop.js";
 import { skillingRoomChance } from "../src/labyrinth-skilling.js";
 
 let failures = 0;
@@ -99,7 +100,16 @@ check("the penalty only counts below the room, and an action that ends a blink l
     && skillingRoomChance({ skill: "cooking", level: 50 }, { level: 60, buffs: [[{ typeHrid: "/buff_types/action_speed", flatBoost: 0.6652 }]] }).tries === 20);
 
 // ---------- the request ----------
-check("the shop's prices: base + increment × levels bought, none at the highest level", shopCost("torchCap", 0) === 100 && shopCost("torchCap", 2) === 300 && shopCost("success", 3) === 160 && shopCost("speed", 12) === null);
+check("the shop's prices as the game has them, none at the most levels", shopCost("torchCap", 0) === 100 && shopCost("torchCap", 2) === 300 && shopCost("success", 3) === 160 && shopCost("speed", 12) === null
+    && shopCost("cooldown", 0) === 800 && shopCost("cooldown", 5) === 4800 && shopCost("cooldown", 6) === null && shopCost("fullAuto", 4) === 150 && shopCost("experience", 0) === 80 && shopCost("beaconCap", 1) === 120 && shopCost("damage", 1) === 80);
+// The levels bought, from the character's Labyrinth fields (as the Pi's states have them, or characterInfo's).
+const levelsNow = shopLevels({ TorchCap: 120, ShroudCap: 6, BeaconCap: 5, CooldownHours: 72, FullAutoLevel: 4, SkillActionSpeedLevel: 1, CombatDamageLevel: 1, CriticalRateLevel: 3 });
+check("the levels bought: caps and cooldown turned into levels", levelsNow.torchCap === 1 && levelsNow.shroudCap === 2 && levelsNow.beaconCap === 0 && levelsNow.cooldown === 0 && levelsNow.fullAuto === 4 && levelsNow.speed === 1 && levelsNow.damage === 1 && levelsNow.critRate === 3 && levelsNow.attackSpeed === 0 && shopLevels({ labyrinthTorchCap: 140, labyrinthCooldownHours: 64 }).torchCap === 2 && shopLevels({ labyrinthCooldownHours: 64 }).cooldown === 2, JSON.stringify(levelsNow));
+const stepsNow = shopSteps(levelsNow);
+check("one level up of all fourteen upgrades, each at its next level's price", stepsNow.length === Object.keys(SHOP_UPGRADES).length && stepsNow.every((x) => x.to === x.from + 1 && x.tokens === shopCost(x.key, x.from)) && stepsNow.find((x) => x.key === "critRate").tokens === 160 && stepsNow.find((x) => x.key === "torchCap").tokens === 200 && shopSteps({ ...levelsNow, speed: 12 }).every((x) => x.key !== "speed"));
+// The skip rule's highest room: every level up to it cleared `target` within `tries`.
+const ruleTable = Float64Array.from({ length: 101 }, (_, l) => Math.max(0, 1 - 0.01 * l));
+check("a rule's highest room level", ruleHighest(ruleTable, 0.9, 1) === 10 && ruleHighest(ruleTable, 0.9, 3) === 46 && ruleHighest(Float64Array.from([1, 0.1]), 0.5, 1) === 0, `${ruleHighest(ruleTable, 0.9, 1)} ${ruleHighest(ruleTable, 0.9, 3)}`);
 const curve = (half) => [5, 20, 40, 60, 80, 100, 120, 160, 200].map((level) => ({ level, attempts: 40, wins: Math.round(40 * Math.min(1, Math.max(0, 0.5 + (half - level) / 20))) }));
 const levelXp = Array.from({ length: 301 }, (_, i) => i * i * 100);
 const request = {
@@ -113,7 +123,8 @@ const request = {
     supplies: {},
     shop: { TorchCap: 100, ShroudCap: 5, FullAutoLevel: 1, HighestFloor: 4, HighestFloorRooms: 5, SkillingSuccessLevel: 2 },
     tokens: 103,
-    options: { runs: 500 },
+    // Straight down by hand (no treasure rooms gone for), as these checks were written for; the treasure hunt has its own.
+    options: { runs: 500, treasureDetour: 0 },
 };
 const started = Date.now();
 const result = simulateLabyrinth(request);
@@ -126,8 +137,8 @@ check("the floors: every run starts on floor 1, fewer reach each next one, with 
 const roomOf = (what) => result.rooms.find((r) => r.what === what);
 check("room by room, the weakest first: the Mimic passed nowhere and shrouded, Alchemy up to about its level, a strong skill far beyond", result.rooms[0].what === "mimic" && roomOf("mimic").passes < 40 && roomOf("mimic").shrouds > 0.3 && roomOf("mimic").loadout === "Smash"
     && roomOf("alchemy").passes > 110 && roomOf("alchemy").passes < 170 && roomOf("milking").passes > 200 && roomOf("alchemy").lost > roomOf("milking").lost && roomOf("cyclops").passes > 90 && roomOf("cyclops").passes < 125, JSON.stringify(result.rooms.slice(0, 5)));
-check("what takes you further: getting better against the monsters that wall you in, most of all against all of them", by["combat:all:15"].floors > by["combat:cyclops:15"].floors && by["combat:cyclops:15"].floors > 0 && by["combat:all:15"].sure && by["combat:all:15"].floors >= by["combat:all:5"].floors && by["combat:mimic:5"].loadout === "Smash" && by["combat:mimic:5"].floors === 0,
-    JSON.stringify(result.candidates.slice(0, 6).map((c) => [c.id, c.floors, c.error, c.minutes])));
+check("what takes you further: getting better against the monsters that wall you in, most of all against all of them", by["combat:all:15"].floors > by["combat:cyclops:15"].floors && by["combat:cyclops:15"].floors > 0 && by["combat:all:15"].sure && by["combat:all:15"].floors >= by["combat:all:5"].floors && by["combat:mimic:5"].loadout === "Smash" && Math.abs(by["combat:mimic:5"].floors) < 0.01 && !by["combat:mimic:5"].sure,
+    JSON.stringify([by["combat:all:15"], by["combat:cyclops:15"], by["combat:all:5"], by["combat:mimic:5"]].map((c) => [c.id, c.floors, c.error, c.sure])));
 check("skills: the levels of a strong one change nothing, the weak one's are priced in XP and never hurt", by["skill:milking:10"].floors === 0 && by["skill:milking:10"].minutes === 0 && !by["skill:milking:10"].sure && by["skill:alchemy:5"].xp === 105 * 105 * 100 - 1005000 && by["skill:alchemy:10"].floors >= 0 && by["skill:alchemy:10"].floors >= by["skill:alchemy:5"].floors - 0.02,
     JSON.stringify([by["skill:alchemy:5"], by["skill:alchemy:10"]].map((c) => [c.id, c.floors, c.minutes, c.xp])));
 check("the shop: a shroud more at its second level's price, torches at their first, a skilling upgrade at its next level's, and what you can afford", by["shop:torchCap"].tokens === 100 && by["shop:torchCap"].affordable === true && by["shop:shroudCap"].tokens === 160 && by["shop:shroudCap"].affordable === false && by["shop:torchCap"].floors > 0 && by["shop:success"].tokens === 120 && by["shop:speed"].tokens === 40,
@@ -136,9 +147,27 @@ check("supplies, how you play and the game's settings: better crates, torches an
     JSON.stringify(result.candidates.filter((c) => c.kind === "supply" || c.kind === "setting").map((c) => [c.id, c.floors, c.minutes])));
 check("the candidates come best first, each with how sure it is and the time it adds or saves", result.candidates.every((c, i) => i === 0 || c.floors <= result.candidates[i - 1].floors) && result.candidates.every((c) => Number.isFinite(c.error) && typeof c.sure === "boolean" && c.reach >= 0 && c.reach <= 1 && Number.isFinite(c.minutes)));
 check("nothing recorded or logged: the floors are the assumed ones, the formula as it is", result.model.rooms === 0 && result.model.learnedFloors.length === 0 && result.calibration.tries === 0 && result.calibration.penalty === 0.01 && result.shroudsSeen.used === 0);
-const withData = simulateLabyrinth({ ...request, options: { runs: 300 } }, { states, attempts: logged });
+const withData = simulateLabyrinth({ ...request, options: { runs: 300, treasureDetour: 0 } }, { states, attempts: logged });
 check("recorded runs and logged attempts: the floors seen are used, the penalty fitted, Alchemy passed less far for it", withData.model.rooms === 27 && withData.model.learnedFloors.join() === "2" && withData.reach[1].levels.join() === "51,74" && withData.reach[1].learned === true && withData.calibration.applied && withData.calibration.penalty > 0.012
     && withData.rooms.find((r) => r.what === "alchemy").passes < roomOf("alchemy").passes && withData.shroudsSeen.used === 2, JSON.stringify({ model: withData.model, calibration: withData.calibration }));
+check("rewards: treasure rooms and tokens a run (5 × the floor a way down, the floor's number a treasure room)", result.now.chests > 0 && result.now.tokens >= 5 * result.now.floors && result.now.torchesLeft >= 0, JSON.stringify(result.now));
+const rules = result.candidates.filter((c) => c.kind === "rule");
+check("skip rules for the automation: four tries × five shares and never skipping, with tokens, treasure rooms and torches left", rules.length === 24 && rules.every((c) => Number.isFinite(c.tokensMore) && Number.isFinite(c.chests) && Number.isFinite(c.torchesLeft)) && by["rule:0.9:5"].label === "90% within 5 tries" && by["rule:never:1"], rules.length);
+check("the shop's upgrades the runs can't show are listed with why; combat ones need the nightly check", ["beaconCap", "cooldown", "fullAuto", "experience", "damage", "attackSpeed"].every((k) => result.shopNotRun.some((c) => c.what === k && c.why)) && !by["shop:damage"], JSON.stringify(result.shopNotRun.map((c) => [c.what, c.why])));
+// A combat upgrade measured by the nightly check: 15 room levels against every monster is what "15 room levels better against every monster" is.
+const withCombat = simulateLabyrinth({ ...request, options: { runs: 300, treasureDetour: 0 }, combatShop: { damage: { from: 0, levels: 15, perMonster: Object.fromEntries(MONSTERS.map((m) => [m, 15])) }, castSpeed: { from: 3, levels: 1, perMonster: {} } } });
+const byC = Object.fromEntries(withCombat.candidates.map((c) => [c.id, c]));
+check("a combat upgrade from its measured room levels, one level up; one measured for another level isn't run", byC["shop:damage"]?.floors === byC["combat:all:15"].floors && byC["shop:damage"].tokens === 40 && byC["shop:damage"].roomLevels === 15 && byC["shop:damage"].tokensMore > 0 && !byC["shop:castSpeed"] && withCombat.shopNotRun.some((c) => c.what === "castSpeed"), JSON.stringify([byC["shop:damage"], byC["combat:all:15"]]));
+// The game's skip levels: with every room above level 0 left alone the automation does nothing, and the runs bring less.
+const skipAll = simulateLabyrinth({ ...request, options: { runs: 300, treasureDetour: 0 }, skip: Object.fromEntries(typeKeys(MONSTERS).map((k) => [k, 0])) });
+const noSkip = simulateLabyrinth({ ...request, options: { runs: 300, treasureDetour: 0 } });
+check("the skip levels set in the game are run: skipping every room, the floors under automation are taken over by hand", skipAll.skipSent && !noSkip.skipSent && skipAll.now.minutes !== noSkip.now.minutes, JSON.stringify([skipAll.now, noSkip.now]));
+
+// By hand the treasure rooms not far off are gone for (the default): more of them, and the torches go sooner.
+const hunting = simulateLabyrinth({ ...request, options: { runs: 300 } });
+const straight = simulateLabyrinth({ ...request, options: { runs: 300, treasureDetour: 0 } });
+check("by hand, treasure rooms gone for: more treasure rooms a run, fewer torches left", hunting.now.chests > straight.now.chests && hunting.now.torchesLeft <= straight.now.torchesLeft, JSON.stringify([hunting.now, straight.now]));
+
 let refused = "";
 try { simulateLabyrinth({ ...request, combat: null }); } catch (error) { refused = error.message; }
 check("no combat rooms checked: it says to check them first", /Check the rooms/.test(refused));
