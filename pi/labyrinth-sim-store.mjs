@@ -68,7 +68,8 @@ export function openLabyrinthSim(dataDir, { log = () => {}, gate = (job) => job(
             child.on("close", (code) => {
                 const ms = Date.now() - started;
                 const lines = stderr.trim().split("\n").filter(Boolean);
-                const error = code === 0 ? null : (lines.find((l) => /^Error: /.test(l))?.slice(7) || lines.pop() || `exit ${code}`).slice(0, 300);
+                // The first "Error: …" or "Error [CODE]: …" line, not Node's closing "Node.js v22…".
+                const error = code === 0 ? null : (lines.find((l) => /^\w*Error\b.*?: /.test(l))?.replace(/^\w*Error\b.*?: /, "") || lines.filter((l) => !/^Node\.js v/.test(l)).pop() || `exit ${code}`).slice(0, 300);
                 setStatus(key, { at: Date.now(), ms, error, running: null });
                 log(`labyrinth runs ${key}: ${error ? "failed: " + error : "done"} in ${ms} ms`);
                 running.delete(key);

@@ -318,6 +318,17 @@ const copied = readFileSync(path.join(root, "pi/Dockerfile"), "utf8").split("\n"
 const allowed = new Set(readFileSync(path.join(root, ".dockerignore"), "utf8").split("\n").filter((l) => l.startsWith("!")).map((l) => l.slice(1).trim()));
 const missing = copied.filter((file) => !allowed.has(file));
 check("docker: every file copied is in the build context", copied.length >= 5 && !missing.length, missing.join(", "));
+// ...and every file those import is copied too (a module left out fails only when it is loaded, e.g. the Labyrinth runs in v0.148.0).
+const copiedSet = new Set(copied);
+const unshipped = new Set();
+for (const file of copied.filter((f) => /\.m?js$/.test(f) && !f.startsWith("dist/"))) {
+    const code = readFileSync(path.join(root, file), "utf8");
+    for (const [, spec] of code.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s+["'](\.{1,2}\/[^"']+)["']/g)) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
+        if (!copiedSet.has(target)) unshipped.add(`${target} (from ${file})`);
+    }
+}
+check("docker: every module the copied files import is copied", !unshipped.size, [...unshipped].join(", "));
 
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");
 process.exit(failures ? 1 : 0);

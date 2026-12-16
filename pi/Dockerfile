@@ -8,7 +8,7 @@ COPY src/price-history.js src/history-wire.js src/cart.js src/progress.js src/pr
 # The 📈 plan's maths, the same files as the userscript's Skilling tab.
 COPY src/horizon.js src/skilling.js src/skilling-upgrades.js src/levels.js src/alchemy.js src/alchemy-chain.js src/enhancing.js ./src/
 # The Labyrinth run simulation, the same files as the userscript's Labyrinth tab.
-COPY src/labyrinth-run.js src/labyrinth-skilling.js ./src/
+COPY src/labyrinth-run.js src/labyrinth-skilling.js src/labyrinth-shop.js ./src/
 # The Labyrinth's combat rooms every night: the advisor's code and the engine, bundled by build.mjs.
 # The ⚔ combat plan every night too, bundled the same way.
 COPY dist/pi-labyrinth-combat.mjs dist/pi-combat-plan.mjs dist/pi-trial-healer.mjs ./dist/

@@ -206,7 +206,15 @@ export function shopHtml({ run, info, tokens }) {
         return `${step.tokens} tokens${afford}`;
     };
     const name = (step) => `${esc(step.name)} ${step.from} → ${step.to} <span class="mwia-dim">${esc(step.step)}</span>`;
-    html += `<p class="mwia-dim">${have !== null ? `You have ${have} tokens. ` : ""}${result ? `Runs simulated ${when(result.at)}.` : "▶ Simulate runs (How far do you get?) to see what each is worth."}</p>`;
+    // The ranking comes from the runs: the button is here too, with the Pi's answer when it failed.
+    const button = `<button class="mwia-btn" data-action="laby-runs" ${run?.waiting || !run?.checked ? "disabled" : ""}>▶ Simulate runs</button>`;
+    const state = !run?.linked ? "Needs your own Pi (see How far do you get?)."
+        : run.waiting ? "Your Pi is simulating the runs…"
+        : !run.checked ? "Tap <b>Check the rooms</b> first, then ▶ Simulate runs."
+        : result ? `Ranked by runs simulated ${when(result.at)}.`
+        : "<b>Not ranked yet:</b> ▶ Simulate runs to rank them by tokens a run back per 100 spent.";
+    html += `<p>${have !== null ? `<span class="mwia-dim">You have ${have} tokens.</span> ` : ""}${state} ${run?.linked ? button : ""}</p>`;
+    if (run?.error) html += `<p class="mwia-bad">${esc(run.error)}</p>`;
     if (ranked.length) {
         html += `<div class="mwia-rows">`;
         for (const { step, c } of ranked) {
@@ -218,7 +226,7 @@ export function shopHtml({ run, info, tokens }) {
     } else if (result) html += `<p>No upgrade brings surely more tokens a run.</p>`;
     if (flat.length) html += `<p class="mwia-dim">No sure gain in ${result.runs} runs: ${flat.map(({ step, c }) => `${esc(step.name)} ${step.from} → ${step.to} (${step.tokens} tokens; ${c.tokensMore >= 0 ? "+" : "−"}${Math.abs(c.tokensMore).toFixed(2)} ± ${(2 * (c.tokensError || 0)).toFixed(2)} a run${c.roomLevels !== undefined ? `, ≈ ${c.roomLevels >= 0 ? "+" : ""}${c.roomLevels.toFixed(1)} room levels in fights` : ""})`).join(", ")}.</p>`;
     if (other.length) {
-        html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each:"}</p><div class="mwia-rows">`;
+        html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each, not ranked:"}</p><div class="mwia-rows">`;
         for (const { step, why } of other) html += listRow(name(step), cost(step), why ? `<span class="mwia-dim">${esc(why)}</span>` : "");
         html += `</div>`;
     }

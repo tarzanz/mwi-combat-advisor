@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.149.0
+// @version      0.149.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6859,7 +6859,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.149.0" : "dev";
+  var VERSION = true ? "0.149.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -20111,7 +20111,10 @@ ${triggerWindowReport()}`, false);
       return `${step2.tokens} tokens${afford}`;
     };
     const name = (step2) => `${esc(step2.name)} ${step2.from} \u2192 ${step2.to} <span class="mwia-dim">${esc(step2.step)}</span>`;
-    html += `<p class="mwia-dim">${have6 !== null ? `You have ${have6} tokens. ` : ""}${result ? `Runs simulated ${when2(result.at)}.` : "\u25B6 Simulate runs (How far do you get?) to see what each is worth."}</p>`;
+    const button3 = `<button class="mwia-btn" data-action="laby-runs" ${run?.waiting || !run?.checked ? "disabled" : ""}>\u25B6 Simulate runs</button>`;
+    const state2 = !run?.linked ? "Needs your own Pi (see How far do you get?)." : run.waiting ? "Your Pi is simulating the runs\u2026" : !run.checked ? "Tap <b>Check the rooms</b> first, then \u25B6 Simulate runs." : result ? `Ranked by runs simulated ${when2(result.at)}.` : "<b>Not ranked yet:</b> \u25B6 Simulate runs to rank them by tokens a run back per 100 spent.";
+    html += `<p>${have6 !== null ? `<span class="mwia-dim">You have ${have6} tokens.</span> ` : ""}${state2} ${run?.linked ? button3 : ""}</p>`;
+    if (run?.error) html += `<p class="mwia-bad">${esc(run.error)}</p>`;
     if (ranked.length) {
       html += `<div class="mwia-rows">`;
       for (const { step: step2, c: c4 } of ranked) {
@@ -20123,7 +20126,7 @@ ${triggerWindowReport()}`, false);
     } else if (result) html += `<p>No upgrade brings surely more tokens a run.</p>`;
     if (flat.length) html += `<p class="mwia-dim">No sure gain in ${result.runs} runs: ${flat.map(({ step: step2, c: c4 }) => `${esc(step2.name)} ${step2.from} \u2192 ${step2.to} (${step2.tokens} tokens; ${c4.tokensMore >= 0 ? "+" : "\u2212"}${Math.abs(c4.tokensMore).toFixed(2)} \xB1 ${(2 * (c4.tokensError || 0)).toFixed(2)} a run${c4.roomLevels !== void 0 ? `, \u2248 ${c4.roomLevels >= 0 ? "+" : ""}${c4.roomLevels.toFixed(1)} room levels in fights` : ""})`).join(", ")}.</p>`;
     if (other.length) {
-      html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each:"}</p><div class="mwia-rows">`;
+      html += `<p class="mwia-dim" style="margin-bottom:0">${result ? "Not counted in the runs:" : "One level up of each, not ranked:"}</p><div class="mwia-rows">`;
       for (const { step: step2, why } of other) html += listRow(name(step2), cost(step2), why ? `<span class="mwia-dim">${esc(why)}</span>` : "");
       html += `</div>`;
     }
@@ -23469,7 +23472,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.149.0" : "dev";
+  var VERSION4 = true ? "0.149.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

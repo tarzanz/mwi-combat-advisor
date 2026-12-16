@@ -699,7 +699,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     rooms and floors it adds, and ✓ when you can afford it. A combat upgrade is run with the room levels *What should
     I improve?* measured for that very level (the Pi's nightly check), per monster. Those a run can't show – a shorter
     cooldown (more runs, not better ones), more floors automated, beacons, XP – are listed apart with why; so are
-    upgrades with no sure gain within the luck of the runs.
+    upgrades with no sure gain within the luck of the runs. Until runs are simulated the list is not ranked: the
+    section says so and has its own *▶ Simulate runs*, and shows the Pi's error when a simulation fails.
   - **How far do you get?** – whole runs, simulated on your Pi when you tap *▶ Simulate runs* (it needs the Pi and a
     *Check the rooms*; a minute or two, at the Pi's lowest priority and never beside the 📈 plan). A run goes as your
     recorded runs showed the game: floor after floor – a grid of rooms (4 × 4 on floor 1, a row and a column more per

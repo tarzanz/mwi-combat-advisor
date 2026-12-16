@@ -98,8 +98,9 @@ try {
     const before = await page.$eval(".mwia-body", (n) => n.textContent);
     check("before the runs: every upgrade one level up with its price", /One level up of each/.test(before) && /Torch capacity 1 → 2/.test(before) && /200 tokens/.test(before) && /Critical rate 3 → 4/.test(before) && /Entry cooldown 0 → 1/.test(before) && /800 tokens/.test(before), before.slice(before.indexOf("Labyrinth shop"), before.indexOf("Labyrinth shop") + 600));
 
-    await page.waitForSelector('[data-action="laby-runs"]:not([disabled])', { timeout: 30000 });
-    await page.click('[data-action="laby-runs"]');
+    await page.waitForSelector('[data-laby-sec="shop"] [data-action="laby-runs"]:not([disabled])', { timeout: 30000 });
+    check("before the runs: the shop says it isn't ranked yet, with its own ▶ Simulate runs", /Not ranked yet/.test(before), before.slice(before.indexOf("Labyrinth shop"), before.indexOf("Labyrinth shop") + 600));
+    await page.click('[data-laby-sec="shop"] [data-action="laby-runs"]');
     await page.waitForFunction(() => /tokens a run \(/.test(document.querySelector(".mwia-body")?.textContent || ""), { timeout: 240000 }).catch(() => null);
     const req = JSON.parse(readFileSync(path.join(piData, "labyrinth", "sim", "1", "request.json"), "utf8"));
     check("the request: the game's skip levels as the highest room tried (your level + the value − 1), the rule, the shop", req.skip?.["skill:milking"] === 30 + 10 - 1 && Number.isFinite(req.skip?.["monster:cyclops"]) && req.skip["skill:cooking"] === undefined && req.rule?.target === 0.95 && req.rule?.tries === 3 && req.shop?.TorchCap === 120 && typeof req.combatShop === "object", JSON.stringify({ skip: req.skip, rule: req.rule }));
