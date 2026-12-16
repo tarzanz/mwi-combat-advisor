@@ -8,6 +8,9 @@
   with the Labyrinth and planner runs. Push the release to a `ci/<topic>` branch first, watch it
   (`gh run watch <id> --exit-status`), and when it is green push the same commit to `main`
   (`git push origin HEAD:main`), then delete the branch. A failed job's screenshots are its `shots-<test>` artifact.
+  Never force-push (`git push -f`/`--force`) and never rewrite pushed commits (`--amend`, rebase): a fix after a CI
+  run is a new commit pushed normally to the same `ci/<topic>` branch; something entirely new gets a new branch
+  (`ci/<topic>-2`).
   A single quick test may still be run locally while working
   (`BROWSER_PATH=<chromium> node test/<name>-browser-test.mjs <screenshot-dir>`).
 
