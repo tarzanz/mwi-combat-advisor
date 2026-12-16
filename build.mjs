@@ -5,6 +5,7 @@
 // data is used instead of the copies in engine/data.
 
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -38,6 +39,9 @@ const worker = await build({
     legalComments: "none",
 });
 const workerSource = worker.outputFiles[0].text;
+// What the simulation runs – the engine, sim-core and the worker – as one hash: the cache of simulated runs
+// (src/sim-cache.js) is kept across releases that don't change it, here and on the Pi.
+const simCode = createHash("sha256").update(workerSource).digest("hex").slice(0, 16);
 
 function thirdPartyNotices() {
     const licence = (file) => readFileSync(path.join(root, file), "utf8").trim().replace(/^/gm, "// ");
@@ -77,7 +81,7 @@ await build({
     banner: { js: header },
     footer: { js: thirdPartyNotices() },
     legalComments: "none",
-    define: { __MWIA_VERSION__: JSON.stringify(pkg.version), __MWIA_UPDATE_URL__: JSON.stringify(UPDATE_URL) },
+    define: { __MWIA_VERSION__: JSON.stringify(pkg.version), __MWIA_UPDATE_URL__: JSON.stringify(UPDATE_URL), __MWIA_SIM_CODE__: JSON.stringify(simCode) },
     plugins: [
         {
             name: "worker-source",
@@ -109,7 +113,7 @@ for (const [entry, out] of [["pi/labyrinth-combat-entry.js", "dist/pi-labyrinth-
         banner: { js: `// Built from ${entry} by build.mjs – don't edit.\n// Combat engine: MWICombatSimulator by AmVoidGuy / shykai (MIT licence); heap-js (BSD-3-Clause). Licences at the end of this file.` },
         footer: { js: thirdPartyNotices() },
         legalComments: "none",
-        define: { __MWIA_VERSION__: JSON.stringify(pkg.version) },
+        define: { __MWIA_VERSION__: JSON.stringify(pkg.version), __MWIA_SIM_CODE__: JSON.stringify(simCode) },
         plugins: [liveDataPlugin],
     });
     console.log(`Built ${out} (${(readFileSync(path.join(root, out)).length / 1024).toFixed(0)} KiB)`);

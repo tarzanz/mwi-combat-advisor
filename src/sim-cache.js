@@ -5,8 +5,10 @@
 // simulation, so a new price file doesn't touch what is kept.
 //
 // Kept in IndexedDB (localStorage is the game's and too small); runs not used for a
-// while go first once there are more than MAX_ENTRIES. A new script version or game
-// data patch starts afresh. Without IndexedDB (Node tests) it lives in memory.
+// while go first once there are more than MAX_ENTRIES. A change to the simulation's own code
+// (the engine, sim-core: build.mjs hashes the worker) or a game data patch starts afresh – not
+// every new script version: a run's key is the whole job, so other changes can't make it wrong.
+// Without IndexedDB (Node tests) it lives in memory.
 
 import { scriptVersion } from "./version-tag.js";
 import { engineTables } from "./game-data.js";
@@ -36,12 +38,13 @@ function hash(text) {
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-// The script version and the game data the workers simulate with.
+// The simulation's code (set by build.mjs; the script version when unbuilt) and the game data the workers simulate with.
+const SIM_CODE = typeof __MWIA_SIM_CODE__ !== "undefined" ? __MWIA_SIM_CODE__ : null;
 function generation() {
     const tables = engineTables();
     const sameData = fingerprint.tables && Object.keys(tables).every((k) => tables[k] === fingerprint.tables[k]);
     if (!sameData) fingerprint = { tables, value: hash(JSON.stringify(tables)) };
-    return scriptVersion() + "|" + fingerprint.value;
+    return (SIM_CODE ? "sim:" + SIM_CODE : scriptVersion()) + "|" + fingerprint.value;
 }
 
 // The job as asked for, whether or not its run is to be measured.
@@ -218,8 +221,18 @@ export function setMemoryCacheLimit(n) {
 
 // A snapshot taken by an earlier run back into memory; one of another generation (another
 // script version or game patch) is dropped. Returns how many runs it kept.
+// Caches written before the generation was the simulation's code, by a version that ran this same code:
+// kept once more (v0.148.0's night runs on the Pi; its simulation is that of the hash below).
+const SAME_CODE_AS = { bd2d017e89b3286e: ["0.148.0"] };
+const sameGeneration = (kept) => {
+    const now = generation();
+    if (kept === now) return true;
+    const [version, data] = String(kept || "").split("|");
+    return !!SIM_CODE && (SAME_CODE_AS[SIM_CODE] || []).includes(version) && now === `sim:${SIM_CODE}|${data}`;
+};
+
 export function seedMemoryCache(snapshot) {
-    if (!snapshot || snapshot.generation !== generation() || !Array.isArray(snapshot.entries)) return 0;
+    if (!snapshot || !sameGeneration(snapshot.generation) || !Array.isArray(snapshot.entries)) return 0;
     memory = new Map(snapshot.entries.filter((e) => e?.key && e.result).slice(-memoryMax).map((e) => [e.key, e]));
     return memory.size;
 }

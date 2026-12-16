@@ -2578,7 +2578,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.148.0" : "dev";
+    VERSION = true ? "0.148.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2612,7 +2612,7 @@ function generation() {
   const tables = engineTables();
   const sameData = fingerprint.tables && Object.keys(tables).every((k) => tables[k] === fingerprint.tables[k]);
   if (!sameData) fingerprint = { tables, value: hash(JSON.stringify(tables)) };
-  return scriptVersion() + "|" + fingerprint.value;
+  return (SIM_CODE ? "sim:" + SIM_CODE : scriptVersion()) + "|" + fingerprint.value;
 }
 function jobKey(job) {
   const { telemetry, ...rest } = job;
@@ -2750,11 +2750,11 @@ function setMemoryCacheLimit(n) {
   memoryMax = Math.max(1, Math.round(n));
 }
 function seedMemoryCache(snapshot) {
-  if (!snapshot || snapshot.generation !== generation() || !Array.isArray(snapshot.entries)) return 0;
+  if (!snapshot || !sameGeneration(snapshot.generation) || !Array.isArray(snapshot.entries)) return 0;
   memory = new Map(snapshot.entries.filter((e) => e?.key && e.result).slice(-memoryMax).map((e) => [e.key, e]));
   return memory.size;
 }
-var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, memoryMax, opening, request, finished, clock, now;
+var DB_NAME, RUNS, META, MAX_ENTRIES, OLD_STORE, fingerprint, memory, memoryMax, opening, SIM_CODE, request, finished, clock, now, SAME_CODE_AS, sameGeneration;
 var init_sim_cache = __esm({
   "src/sim-cache.js"() {
     init_version_tag();
@@ -2768,6 +2768,7 @@ var init_sim_cache = __esm({
     memory = null;
     memoryMax = MAX_ENTRIES;
     opening = null;
+    SIM_CODE = true ? "bd2d017e89b3286e" : null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -2779,6 +2780,13 @@ var init_sim_cache = __esm({
     });
     clock = 0;
     now = () => Math.max(Date.now(), ++clock);
+    SAME_CODE_AS = { bd2d017e89b3286e: ["0.148.0"] };
+    sameGeneration = (kept) => {
+      const now2 = generation();
+      if (kept === now2) return true;
+      const [version, data] = String(kept || "").split("|");
+      return !!SIM_CODE && (SAME_CODE_AS[SIM_CODE] || []).includes(version) && now2 === `sim:${SIM_CODE}|${data}`;
+    };
   }
 });
 

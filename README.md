@@ -662,7 +662,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     minutes), and the game's data gzipped once a game patch; at least the *normal* accuracy is used. A build tries only
     gear and damage abilities of its own style (a mage build no plate, leather or Cleave). The Pi keeps the rooms it has
     simulated (the same seeds give the same rooms), so a run after little changed takes minutes, and only a changed
-    loadout is simulated again; a new version or game patch starts afresh. It uses 3 threads while 500 MB of swap is
+    loadout is simulated again; a change to the simulation itself (the engine and its runner – the build hashes them) or a game patch starts afresh, a new version that leaves them alone doesn't (before v0.148.1 every version did, so a night after a release took ~1.5 h again). It uses 3 threads while 500 MB of swap is
     free, else 2. The tab's line is short – *🥧 Mon 04:55 · ☑ Auto · ▶ Run on the Pi*, *⏳ building loadouts 40 %* –
     with the rest on a hold. The Pi's check is used like your own: for the room guide, the
     automation's marks, the skip levels and the map – unless you tap *Check the rooms* here afterwards, which is then
