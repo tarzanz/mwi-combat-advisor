@@ -79,7 +79,10 @@ function packedData() {
     if (!data) return null;
     if (c.data?.of !== data || !c.data.text) {
         const text = JSON.stringify(data);
-        c.data = { of: data, hash: hash(text), text };
+        // The hash leaves out when the game sent the data (currentTimestamp): two devices with the same game's data
+        // cached on different days made the Pi take it for a game patch and work everything out again.
+        const { currentTimestamp: _when, ...stable } = data;
+        c.data = { of: data, hash: hash(JSON.stringify(stable)), text };
     }
     return c.data;
 }

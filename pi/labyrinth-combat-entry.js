@@ -43,6 +43,13 @@ async function main() {
     const [charDir, dataFile, rawDir] = process.argv.slice(2);
     const started = Date.now();
     const request = JSON.parse(readFileSync(path.join(charDir, "request.json"), "utf8"));
+    // The last result: loadouts whose builds still hold are taken from it (src/labyrinth-combat.js).
+    let previous = null;
+    try {
+        previous = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
+    } catch {
+        // none yet
+    }
     const { hash, data, market } = await loadAdvisor(dataFile, rawDir);
     const { marketEntry } = await import("../src/game-data.js");
     const { marketPricer } = await import("../src/skilling.js");
@@ -98,6 +105,7 @@ async function main() {
     try {
         const result = await runLabyrinthCombat(pool, request, data, {
             enhanceCost,
+            previous,
             onProgress: progress,
             onStage: (stage, partial) => {
                 saveCache();

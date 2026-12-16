@@ -2578,7 +2578,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.148.1" : "dev";
+    VERSION = true ? "0.149.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3696,12 +3696,18 @@ var init_labyrinth = __esm({
 // src/labyrinth-combat.js
 var labyrinth_combat_exports = {};
 __export(labyrinth_combat_exports, {
+  BUILD_KEEP_MS: () => BUILD_KEEP_MS,
+  buildKey: () => buildKey,
   buildsWanted: () => buildsWanted,
   runLabyrinthCombat: () => runLabyrinthCombat
 });
+function buildKey(setup, settings, crates, style) {
+  const { levels: _l, allLevels: _a, allExperience: _e, totalLevel: _t, abilityExperience: _x, inventory, ...rest } = setup.profile || {};
+  return jobKey({ profile: rest, inventory: (inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`).sort(), crates, accuracy: settings.accuracy, budget: Number(settings.budget) || 0, spending: settings.spending || null, style });
+}
 async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, onStage = () => {
 }, onProgress = () => {
-} } = {}) {
+}, previous = null, now: now2 = Date.now() } = {}) {
   const setups = request2.setups || [];
   if (!setups.length) throw new Error("no loadouts in the request");
   const crates = request2.crates || {};
@@ -3719,6 +3725,14 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
   const picked = buildsWanted(setups, out.lab, request2.buildFor, data);
   for (const [i, setup] of picked.entries()) {
     const style = yourStyle(setup.profile, data);
+    const key = buildKey(setup, settings, crates, style);
+    const kept = !request2.full && (previous?.builds || []).find((b) => String(b.setupId) === String(setup.id) && b.key === key && b.build && !b.error && now2 - (b.builtAt || 0) < BUILD_KEEP_MS);
+    if (kept) {
+      out.builds.push({ ...kept, setupName: setup.name, reused: true });
+      onProgress("build", (i + 1) * 1e3, picked.length * 1e3);
+      onStage("build", out);
+      continue;
+    }
     try {
       const build = await buildLoadout(
         pool,
@@ -3728,8 +3742,8 @@ async function runLabyrinthCombat(pool, request2, data, { enhanceCost = null, on
         { style, budget: Number(settings.budget) || 0, enhanceCost, crates: out.lab.crates },
         (done, total) => onProgress("build", i * 1e3 + Math.round(1e3 * done / Math.max(1, total)), picked.length * 1e3)
       );
-      const { profile: _built, ...kept } = build;
-      out.builds.push({ setupId: setup.id, setupName: setup.name, style, build: kept });
+      const { profile: _built, ...made } = build;
+      out.builds.push({ setupId: setup.id, setupName: setup.name, style, build: made, key, builtAt: Date.now() });
     } catch (error) {
       out.builds.push({ setupId: setup.id, setupName: setup.name, style, error: String(error?.message || error) });
     }
@@ -3744,9 +3758,12 @@ function buildsWanted(setups, lab, buildFor, data) {
   const fromCheck = (lab?.monsters || []).map((m) => String(m.setupId)).filter((id) => byId.has(id) && (marked.has(id) || !markedStyles.has(yourStyle(byId.get(id).profile, data))));
   return [.../* @__PURE__ */ new Set([...fromCheck, ...marked])].map((id) => byId.get(id)).filter(Boolean);
 }
+var BUILD_KEEP_MS;
 var init_labyrinth_combat = __esm({
   "src/labyrinth-combat.js"() {
     init_labyrinth();
+    init_sim_cache();
+    BUILD_KEEP_MS = 7 * 24 * 3600 * 1e3;
   }
 });
 
@@ -9330,6 +9347,11 @@ async function main() {
   const [charDir, dataFile, rawDir] = process.argv.slice(2);
   const started = Date.now();
   const request2 = JSON.parse(readFileSync2(path2.join(charDir, "request.json"), "utf8"));
+  let previous = null;
+  try {
+    previous = JSON.parse(readFileSync2(path2.join(charDir, "result.json"), "utf8"));
+  } catch {
+  }
   const { hash: hash2, data, market } = await loadAdvisor(dataFile, rawDir);
   const { marketEntry: marketEntry2 } = await Promise.resolve().then(() => (init_game_data(), game_data_exports));
   const { marketPricer: marketPricer2 } = await Promise.resolve().then(() => (init_skilling(), skilling_exports));
@@ -9379,6 +9401,7 @@ async function main() {
   try {
     const result = await runLabyrinthCombat2(pool, request2, data, {
       enhanceCost,
+      previous,
       onProgress: progress,
       onStage: (stage, partial) => {
         saveCache();

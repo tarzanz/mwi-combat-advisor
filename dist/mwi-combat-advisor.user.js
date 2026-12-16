@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.148.1
+// @version      0.149.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6859,7 +6859,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.148.1" : "dev";
+  var VERSION = true ? "0.149.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -20383,7 +20383,7 @@ ${triggerWindowReport()}`, false);
     for (const b of result.builds) {
       const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap5(b.style)}: ${monstersFor(data, b.style).map((h4) => esc(monsterName(h4))).join(", ") || "no room type"})</span>`;
       if (b.error || !b.build) html += `<div class="mwia-reco">${title}: <span class="mwia-bad">${esc(b.error || "no result")}</span></div>`;
-      else html += builtHtml(b.build, title, cartButton5, coins14, b.setupId);
+      else html += builtHtml(b.build, b.reused && b.builtAt ? `${title} <span class="mwia-dim" title="The loadout, crates and budget are as they were: its build is kept (a week at most; \u25B6 on the Pi builds all again)">\xB7 built ${whenText(b.builtAt)}</span>` : title, cartButton5, coins14, b.setupId);
     }
     const line = result.builds.map((b) => `${esc(b.setupName)}: ${b.build ? buildLine(b.build, coins14) : "no result"}`).join(" \xB7 ");
     return labySection("pi-builds", "Upgrades for each loadout", line, html);
@@ -20918,7 +20918,8 @@ ${triggerWindowReport()}`, false);
     if (!data) return null;
     if (c2.data?.of !== data || !c2.data.text) {
       const text = JSON.stringify(data);
-      c2.data = { of: data, hash: hash3(text), text };
+      const { currentTimestamp: _when, ...stable2 } = data;
+      c2.data = { of: data, hash: hash3(JSON.stringify(stable2)), text };
     }
     return c2.data;
   }
@@ -23468,7 +23469,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.148.1" : "dev";
+  var VERSION4 = true ? "0.149.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

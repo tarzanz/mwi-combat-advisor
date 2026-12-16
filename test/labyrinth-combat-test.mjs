@@ -80,15 +80,28 @@ check("the run says its threads and saved its simulated rooms beside the charact
     const msAgain = Date.now() - again;
     const second = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
     console.log(`again in ${msAgain} ms (first ${ms} ms)`);
-    const same = (r) => JSON.stringify({ lab: r.lab, improve: r.improve, builds: r.builds });
+    const same = (r) => JSON.stringify({ lab: r.lab, improve: r.improve, builds: r.builds.map(({ reused: _r, ...b }) => b) });
     check("again: the saved rooms are used and nothing changes", second.workers === 3 && second.cache?.kept === result.cache.saved && same(second) === same(result), JSON.stringify({ workers: second.workers, cache: second.cache }));
     check("again: much faster", msAgain < ms / 2, `${msAgain} ms against ${ms} ms`);
+    check("again: the build kept, the loadout being as it was (with its key and when it was built)", second.builds.length === 1 && second.builds[0].reused === true && second.builds[0].key === build.key && second.builds[0].builtAt === build.builtAt && !!build.key && build.builtAt > 0, JSON.stringify(second.builds.map((b) => [b.setupId, b.reused, b.key, b.builtAt])));
     // A snapshot of another script version or game patch is dropped.
     const snapshot = JSON.parse(gunzipSync(readFileSync(path.join(dir, "sim-cache.json.gz"))).toString("utf8"));
     writeFileSync(path.join(dir, "sim-cache.json.gz"), gzipSync(JSON.stringify({ ...snapshot, generation: "older" })));
     execFileSync(process.execPath, ["--max-old-space-size=384", path.join(root, "dist/pi-labyrinth-combat.mjs"), charDir, dataFile, path.join(dir, "raw")], { stdio: "inherit", env: { ...process.env, MWIA_LAB_COMBAT_WORKERS: "2" } });
     const third = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
     check("a saved cache of another generation isn't used", third.cache?.kept === 0 && same(third) === same(result), JSON.stringify(third.cache));
+    // ▶ on the Pi (full): every loadout built again.
+    writeFileSync(path.join(charDir, "request.json"), JSON.stringify({ ...request, full: true }));
+    execFileSync(process.execPath, ["--max-old-space-size=384", path.join(root, "dist/pi-labyrinth-combat.mjs"), charDir, dataFile, path.join(dir, "raw")], { stdio: "inherit", env: { ...process.env, MWIA_LAB_COMBAT_WORKERS: "2" } });
+    const fourth = JSON.parse(readFileSync(path.join(charDir, "result.json"), "utf8"));
+    check("full: built again", fourth.builds.length === 1 && !fourth.builds[0].reused && fourth.builds[0].builtAt > build.builtAt && JSON.stringify(fourth.builds[0].build) === JSON.stringify(build.build), JSON.stringify(fourth.builds.map((b) => [b.reused, b.builtAt])));
+    // A loadout changed (other gear): its build isn't kept.
+    const { buildKey } = await import("../src/labyrinth-combat.js");
+    const settingsOf = { ...request.settings };
+    const changed = { ...request.setups[1], profile: { ...profile, equipment: { ...profile.equipment, head: { hrid: "/items/cotton_hat", enhancementLevel: 0 } } } };
+    const levelled = { ...request.setups[1], profile: { ...profile, levels: { ...profile.levels, magic: (profile.levels.magic || 1) + 3 } } };
+    check("build key: other gear makes another, higher levels don't", buildKey(changed, settingsOf, request.crates, "magic") !== buildKey(request.setups[1], settingsOf, request.crates, "magic") && buildKey(levelled, settingsOf, request.crates, "magic") === buildKey(request.setups[1], settingsOf, request.crates, "magic"));
+    writeFileSync(path.join(charDir, "request.json"), JSON.stringify(request));
 }
 
 // Which loadouts are built, and which build a loadout's box shows (pure).

@@ -171,7 +171,8 @@ export function openLabyrinthCombat(dataDir, { log = () => {}, gate = (job) => j
         if (!validRequest(request)) return { ok: false, error: "request: character.id and setups [{ id, profile }]" };
         const key = characterKey(request.character.id);
         mkdirSync(charDir(key), { recursive: true });
-        writeAtomic(path.join(charDir(key), "request.json"), JSON.stringify({ ...request, received: now() }));
+        // ▶ (now) builds every loadout again; Auto's and the nightly runs keep the builds that still hold.
+        writeAtomic(path.join(charDir(key), "request.json"), JSON.stringify({ ...request, received: now(), full: !!body.now }));
         const first = !existsSync(path.join(charDir(key), "result.json")) && !running.has(key) && !waiting.has(key);
         if (body.now || first) {
             due.delete(key);

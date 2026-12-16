@@ -309,7 +309,7 @@ export function piBuildsHtml(result, data, cartButton, coins = shortCoins) {
     for (const b of result.builds) {
         const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap(b.style)}: ${monstersFor(data, b.style).map((h) => esc(monsterName(h))).join(", ") || "no room type"})</span>`;
         if (b.error || !b.build) html += `<div class="mwia-reco">${title}: <span class="mwia-bad">${esc(b.error || "no result")}</span></div>`;
-        else html += builtHtml(b.build, title, cartButton, coins, b.setupId);
+        else html += builtHtml(b.build, b.reused && b.builtAt ? `${title} <span class="mwia-dim" title="The loadout, crates and budget are as they were: its build is kept (a week at most; ▶ on the Pi builds all again)">· built ${whenText(b.builtAt)}</span>` : title, cartButton, coins, b.setupId);
     }
     const line = result.builds.map((b) => `${esc(b.setupName)}: ${b.build ? buildLine(b.build, coins) : "no result"}`).join(" · ");
     return labySection("pi-builds", "Upgrades for each loadout", line, html);
