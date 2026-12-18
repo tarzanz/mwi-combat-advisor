@@ -395,6 +395,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   upgrades* picked for the zone you fight in (or the zone you analysed last). A slot with food or a drink it doesn't
   use, or an empty one while something is missing, glows red; in the game's picker the right ones glow green, and
   those you don't have are named with a 🛒 button for 8 hours of them at the pace of the analysis.
+- **🧭 What a spell does (the game's ability tooltip)** – one line under the tooltip's *Effect*: what the ability heals
+  or hits for per cast on average, and a small line with the setup it is reckoned for and its magic damage
+  (*≈ 112 HP a cast (38–186)* · *Healer · Magic dmg 268*). The setup is the loadout the Loadouts panel shows, else
+  what you wear, with its drinks on (drink concentration in), house, achievements and community buffs, as the
+  simulator builds it. A heal rolls evenly between amplify × (1 + flat) and amplify × (ratio × magic max damage +
+  flat): it never misses or crits, and HP over the target's max is lost. Damage is reckoned against the fight in your
+  action queue – each monster's chance to be hit (accuracy^1.4 against evasion^1.4), crits, its armour or resistance
+  and damage over time, averaged by how often each is met (the boss one fight in ten), per monster on a hover; with
+  no fight queued, before the enemy's defence. Worked out in a simulation worker for every ability you know at once.
 - **Loadout for your next fight (the game's Loadouts panel)** – when a fight is in your action queue (running or
   waiting behind other jobs), the Loadouts panel gets a box for the loadout that fight uses: the one the queued
   fight names, else your default combat loadout. With another loadout open – known by the name the panel shows; one
@@ -1194,6 +1203,8 @@ node test/enhance-loop-test.mjs                           # the enhance ⇄ deco
 node test/market-test.mjs                                 # Market tab rules in Node
 node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree, +N routes
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
+node test/spell-numbers-test.mjs                          # 🧭 a spell's expected heal and damage against the engine's own rolls
+node test/spell-tip-browser-test.mjs /tmp                 # 🧭 the line in the ability tooltip: the fight, the open loadout, its drinks
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
 node test/trial-memory-test.mjs                          # the Pi's 🩹 memory: far-off changes wait up to 2 weeks

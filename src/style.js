@@ -549,6 +549,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 }
 /* 🔨 Make */
 .mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* width 0 + min-width 100%: never widens the tooltip the game has placed, wraps within it */
+.mwia-spell-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* as .mwia-make-tip: never widens the game's tooltip */
+.mwia-spell-tip small { display: block; font-size: 85%; opacity: 0.75; }
 .mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
 .mwia-make-locked { display: inline-block; padding: 0 6px; border-radius: 8px; background: #8a5a12; color: #fff; font-weight: 700; white-space: nowrap; }
 .mwia-make-action { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #1d2440; border: 1px solid #3c4677; color: #e6e9f5; font: 13px/1.35 sans-serif; }

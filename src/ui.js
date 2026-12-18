@@ -74,6 +74,7 @@ import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlc
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
+import { startSpellTips } from "./spell-tip.js";
 import { followAct, followStatus, followSuggestion, followTag, followTarget, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
@@ -2381,6 +2382,7 @@ export function mountUI(win, workerSource) {
     startLabyrinthMarks({ level: () => roomLevelSetting(ui.settings), prepare: gameDeps.prepare, penalty: fittedPenalty, skip: () => ({ rule: skipRule(ui.settings), teaCrate: labyrinthRunSetup(ui.settings).teaCrate }) });
     startLabyrinthLog({ predict: roomPrediction, live: liveFacts });
     startLabyrinthLive({ fighter: liveFighter, simulate: liveSimulate });
+    startSpellTips({ simulate: liveSimulate, prepare: () => loadClientData(ui.win) });
     startLabyrinthRuns({ prepare: () => loadClientData(ui.win), improve: () => ui.labImprove });
     startLabyrinthCombat({ setups: labyrinthSetups, settings: () => ui.settings, prepare: () => loadClientData(ui.win), onResult: adoptPiCombat, buildFor: () => labyrinthLoadoutIds() });
     onCombatChange(refreshLoadoutBox);
