@@ -212,6 +212,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   the cheapest coins per XP first, *XP only* the most XP a day whatever it costs, and in between each counts as a
   share of the best in the list (coins per XP against the cheapest, XP a day against the fastest). Every row shows its
   coins per XP; tap it for the whole calculation, with your level, buffs and the best teas.
+  - **⏱ Pay back** (on by default; *Pay back* above the Focus) – levelling for XP, but not at any cost: what a job
+    costs is earned back with your best gold job (the top of *All skills*, e.g. Foraging at 2.5M/h, or the time value
+    set in 🔨 Make), and the list ranks by the XP over all that time – the job's hours plus the hours of earning its
+    cost back: XP ÷ (1 − gold ÷ your best gold). A job at 100k XP/h costing 1M/h (+24 min of Foraging an hour) beats
+    one at 130k XP/h costing 3M/h (+72 min): 71k against 59k XP an hour of your time. The item, tea setup, target,
+    protection, catalyst and ⛓ chain are all picked by it, and the Focus slider is set aside. Each row says the time
+    it takes to earn back (*⏱ +24 min Foraging/h*, *⏱ saves 12 min Foraging/h* when it earns) and *⏱ 71k XP/day*
+    over all the time; a job that earns as much as your best gold job, or more, says *⏱ beats Foraging's gold* and
+    ranks first. *Upgrades that pay back* count an XP at what it costs you this way.
   - **Enhancing:** enhance an item towards a target +level again and again. A failure drops it back to +0, so the
     item is bought once per success while every attempt costs its enhancing materials; at the target the +level is
     sold and a new item bought. **Protection:** for every target each *protect from* +level (+2 and up) is tried

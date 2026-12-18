@@ -17,7 +17,7 @@ import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
-import { advisedTeas, bestSkillingGold, skillingMarket } from "./skilling-ui.js";
+import { advisedTeas, bestSkillingGold, skillingMarket, useTimeValue } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { inventoryItemHash, openActionPanels, openEnhancing, panelCount, visible } from "./game-nav.js";
@@ -112,7 +112,7 @@ export function timeValue(fresh = false) {
     if (!fresh && kept?.owner === charId() && kept.v === 2 && Date.now() - kept.at < TIME_FRESH_MS) return kept;
     const best = M.deps ? bestSkillingGold(M.deps.settings()) : null;
     if (!best) return kept?.owner === charId() ? kept : { perHour: 0, name: null };
-    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now(), v: 2 };
+    const value = { perHour: best.perHour, name: best.name, skill: best.skill, owner: charId(), at: Date.now(), v: 2 };
     try {
         localStorage.setItem(TIME_KEY, JSON.stringify(value));
     } catch {
@@ -120,6 +120,8 @@ export function timeValue(fresh = false) {
     }
     return value;
 }
+// Skilling's ⏱ pay back (Enhancing, Alchemy) values your time the same way.
+useTimeValue(() => timeValue());
 
 // ---------- costs ----------
 

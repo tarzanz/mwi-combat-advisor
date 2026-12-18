@@ -30,4 +30,4 @@ export function teaFocusOf(actionHrid) {
 }
 
 // The settings with the focus on gold (one-offs, a plan's jobs).
-export const goldOnly = (settings) => ({ ...settings, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
+export const goldOnly = (settings) => ({ ...settings, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false, skillingPayBack: false });

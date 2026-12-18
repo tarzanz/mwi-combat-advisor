@@ -1328,6 +1328,7 @@ __export(skilling_exports, {
   LIQUIDITY: () => LIQUIDITY,
   MARKET_TAX: () => MARKET_TAX,
   NEAR_LEVELS: () => NEAR_LEVELS,
+  PAYBACK_FLOOR: () => PAYBACK_FLOOR,
   PLAN_MODES: () => PLAN_MODES,
   REUSED_MARKET: () => REUSED_MARKET,
   RISKY_MARGIN: () => RISKY_MARGIN,
@@ -1350,6 +1351,8 @@ __export(skilling_exports, {
   levelTeaReach: () => levelTeaReach,
   liquidityRating: () => liquidityRating,
   marketPricer: () => marketPricer,
+  paybackShare: () => paybackShare,
+  paybackXp: () => paybackXp,
   poolBuys: () => poolBuys,
   rankSkilling: () => rankSkilling,
   salesLimited: () => salesLimited,
@@ -1673,6 +1676,14 @@ function timeMoneyScore(goldWeight, refs, xpOf = XP_PER_DAY) {
   return (r) => {
     const xp = xpOf(r);
     return xp > 0 && r.valid !== false ? -(goldWeight * -r.goldPerDay / xp / costScale + (1 - goldWeight) * refs.xp / xp) : -Infinity;
+  };
+}
+function paybackScore(perDay, xpOf = XP_PER_DAY) {
+  return (r) => {
+    const xp = xpOf(r);
+    if (!(xp > 0) || r.valid === false) return -Infinity;
+    const share = paybackShare(r.goldPerDay, perDay);
+    return share > PAYBACK_FLOOR ? xp / share : xp / PAYBACK_FLOOR * (1 + PAYBACK_FLOOR - share);
   };
 }
 function teaPurchase(entry, { hours, have = () => 0 }) {
@@ -2174,7 +2185,7 @@ function shortlist(candidates, keep = () => false) {
   for (const key of ["gold", "xp", "perCoin"]) [...tried].sort((a, b) => b[key] - a[key]).slice(0, SHORTLIST).forEach((t) => kept.add(t.c));
   return candidates.filter((c) => kept.has(c));
 }
-function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, leveling: levelingOptions = {} } = {}) {
+function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {} } = {}) {
   const xpOf = levelProgress(who, data, countLevels);
   const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
   const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
@@ -2223,7 +2234,8 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       if (leveling(action)) r.cost = Math.min(r.cost, coinsPer(gold, xpOf));
     }
   }
-  const scoreFor = (r, type) => levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf);
+  const paying = levelingList && payBack?.perDay > 0 ? payBack.perDay : null;
+  const scoreFor = (r, type) => paying ? paybackScore(paying, xpOf) : levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf);
   const chain = chainBuilder(who, data, market, teaMode);
   const chainCaches = /* @__PURE__ */ new Map();
   const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
@@ -2234,7 +2246,8 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     let shown = teaMode === "best" || current.locked ? best.result : current;
     if (action.function === ALCHEMY_FUNCTION) {
       const single = shown;
-      for (const xpValue2 of CHAIN_XP_VALUES) {
+      const implied = paying && single.xpPerDay > 0 ? (paying - single.goldPerDay) / single.xpPerDay : null;
+      for (const xpValue2 of implied > 0 ? [...CHAIN_XP_VALUES, implied] : CHAIN_XP_VALUES) {
         const chained2 = alchemyChain(single, who, data, market, chainCaches, { xpValue: xpValue2 });
         if (chained2 && teaScore(chained2) > teaScore(shown) + 1e-12) shown = chained2;
       }
@@ -2250,6 +2263,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     const fill2 = suggestion ? suggestion.fill : budget ? budget.fill : 1;
     const upTheBook = ((suggestion?.batch.aboveAsk || 0) - (suggestion?.batch.heldSaving || 0)) * 24 / (suggestion?.plannedHours || 1);
     const chained = recycling ? null : chain(shown);
+    const plannedGold = shown.goldPerDay * fill2 - upTheBook;
     const entry = {
       ...shown,
       teaMode,
@@ -2263,10 +2277,12 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       // The share of the planned hours the job runs: what the ranking goes by.
       fill: fill2,
       // Gold a day over the planned hours: what the ranking goes by.
-      plannedGoldPerDay: shown.goldPerDay * fill2 - upTheBook,
+      plannedGoldPerDay: plannedGold,
+      // Paid back: the hours of your time an hour of it takes (share; over 1 when it costs) and the XP a day over all of them.
+      payBack: paying && shown.valid ? { perDay: paying, share: paybackShare(plannedGold, paying), xpPerDay: paybackXp(shown.xpPerDay * fill2, paybackShare(plannedGold, paying)) } : null,
       // A train that makes the materials too, when that pays at least as well as buying them.
       chainSuggestion: plan && chained && chained.profitPerHour >= shown.profitPerHour ? suggestChainCount(shown, chained, { ...plan, stock: plan.stock(shown.action), price, liquidity }) : null,
-      score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill2 - upTheBook, xpPerDay: shown.xpPerDay * fill2 }),
+      score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: plannedGold, xpPerDay: shown.xpPerDay * fill2 }),
       levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
       thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
       teaSlots: who.slots[action.type],
@@ -2298,7 +2314,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2350,6 +2366,9 @@ var init_skilling = __esm({
     XP_PER_DAY = (r) => r.xpPerDay;
     coinsPerXp = (r) => coinsPer(r, XP_PER_DAY);
     coinsPer = (r, xpOf) => r.valid && xpOf(r) > 0 ? -r.goldPerDay / xpOf(r) : Infinity;
+    PAYBACK_FLOOR = 0.05;
+    paybackShare = (goldPerDay, perDay) => 1 - goldPerDay / perDay;
+    paybackXp = (xpPerDay, share) => share > PAYBACK_FLOOR ? xpPerDay / share : null;
     ASK_WINDOW = 0.05;
     LIQUIDITY = {
       stable: { both: 0.9, spread: 0.05, swing: 0.03, selling: 0.75, activity: 0.3 },
@@ -2661,7 +2680,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.149.1" : "dev";
+    VERSION = true ? "0.150.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

@@ -460,6 +460,26 @@ function timeMoneyScore(goldWeight, refs, xpOf = XP_PER_DAY) {
     };
 }
 
+// Levelling paid back with your best skill (payBack: { perDay } – the gold a day
+// of the best gold job, your time's worth): what a job costs is earned back by
+// spending some of your time on that job, so an hour of it takes 1 − gold/perDay
+// hours of your time in all (more when it costs, less when it earns). Ranked by
+// the XP over all that time, not by a share of XP against gold. A job that
+// earns about as much as your best gold job (share under the floor) gives its
+// XP for free and beats that job: those rank first, by XP and then the more gold.
+export const PAYBACK_FLOOR = 0.05;
+export const paybackShare = (goldPerDay, perDay) => 1 - goldPerDay / perDay;
+// XP a day over all your time, or null when it beats your best gold job.
+export const paybackXp = (xpPerDay, share) => (share > PAYBACK_FLOOR ? xpPerDay / share : null);
+function paybackScore(perDay, xpOf = XP_PER_DAY) {
+    return (r) => {
+        const xp = xpOf(r);
+        if (!(xp > 0) || r.valid === false) return -Infinity;
+        const share = paybackShare(r.goldPerDay, perDay);
+        return share > PAYBACK_FLOOR ? xp / share : (xp / PAYBACK_FLOOR) * (1 + PAYBACK_FLOOR - share);
+    };
+}
+
 // Teas to buy for a job: the best setup's teas for as many hours as the job
 // takes, less what is already in the inventory.
 export function teaPurchase(entry, { hours, have = () => 0 }) {
@@ -1119,7 +1139,8 @@ function shortlist(candidates, keep = () => false) {
 // Enhancing and Alchemy are listed only when picked. leveling: { resale(hrid, level),
 // owned(hrid), fixed: { hrid, target } – an action always listed, at the target set in the game }.
 // goldWeight: one focus for all, or a function of the action type ("/action_types/alchemy") – a focus per skill.
-export function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, leveling: levelingOptions = {} } = {}) {
+// payBack: { perDay } – Enhancing and Alchemy ranked by XP with their cost earned back at that gold a day (see paybackScore), not by goldWeight.
+export function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {} } = {}) {
     const xpOf = levelProgress(who, data, countLevels);
     const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
     const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
@@ -1184,7 +1205,8 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     }
     // Each action is scored with its own skill's focus: its teas against its
     // skill's best, its place in the list against the whole list's.
-    const scoreFor = (r, type) => (levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf));
+    const paying = levelingList && payBack?.perDay > 0 ? payBack.perDay : null;
+    const scoreFor = (r, type) => (paying ? paybackScore(paying, xpOf) : levelingList ? timeMoneyScore(weightOf(type), r, xpOf) : focusScore(weightOf(type), r, xpOf));
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = new Map();
     const heldPrice = (hrid, level = 0) => (level > 0 ? levelingOptions.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid));
@@ -1198,7 +1220,9 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         // Levelling at a price: with the XP worth something, a step that loses a little gold can still be the better chain.
         if (action.function === ALCHEMY_FUNCTION) {
             const single = shown;
-            for (const xpValue of CHAIN_XP_VALUES) {
+            // Paid back: an XP is worth what it costs in your time at the single step – one more chain to weigh.
+            const implied = paying && single.xpPerDay > 0 ? (paying - single.goldPerDay) / single.xpPerDay : null;
+            for (const xpValue of implied > 0 ? [...CHAIN_XP_VALUES, implied] : CHAIN_XP_VALUES) {
                 const chained = alchemyChain(single, who, data, market, chainCaches, { xpValue });
                 if (chained && teaScore(chained) > teaScore(shown) + 1e-12) shown = chained;
             }
@@ -1222,6 +1246,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         // What you use from the inventory costs what it would sell for, not the ask.
         const upTheBook = ((suggestion?.batch.aboveAsk || 0) - (suggestion?.batch.heldSaving || 0)) * 24 / (suggestion?.plannedHours || 1);
         const chained = recycling ? null : chain(shown);
+        const plannedGold = shown.goldPerDay * fill - upTheBook;
         const entry = {
             ...shown,
             teaMode,
@@ -1235,10 +1260,12 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             // The share of the planned hours the job runs: what the ranking goes by.
             fill,
             // Gold a day over the planned hours: what the ranking goes by.
-            plannedGoldPerDay: shown.goldPerDay * fill - upTheBook,
+            plannedGoldPerDay: plannedGold,
+            // Paid back: the hours of your time an hour of it takes (share; over 1 when it costs) and the XP a day over all of them.
+            payBack: paying && shown.valid ? { perDay: paying, share: paybackShare(plannedGold, paying), xpPerDay: paybackXp(shown.xpPerDay * fill, paybackShare(plannedGold, paying)) } : null,
             // A train that makes the materials too, when that pays at least as well as buying them.
             chainSuggestion: plan && chained && chained.profitPerHour >= shown.profitPerHour ? suggestChainCount(shown, chained, { ...plan, stock: plan.stock(shown.action), price, liquidity }) : null,
-            score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: shown.goldPerDay * fill - upTheBook, xpPerDay: shown.xpPerDay * fill }),
+            score: scoreFor(refs, action.type)({ skill: shown.skill, valid: shown.valid, goldPerDay: plannedGold, xpPerDay: shown.xpPerDay * fill }),
             levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.149.1
+// @version      0.150.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1821,6 +1821,17 @@
       return xp > 0 && r2.valid !== false ? -(goldWeight * -r2.goldPerDay / xp / costScale + (1 - goldWeight) * refs.xp / xp) : -Infinity;
     };
   }
+  var PAYBACK_FLOOR = 0.05;
+  var paybackShare = (goldPerDay, perDay3) => 1 - goldPerDay / perDay3;
+  var paybackXp = (xpPerDay2, share2) => share2 > PAYBACK_FLOOR ? xpPerDay2 / share2 : null;
+  function paybackScore(perDay3, xpOf2 = XP_PER_DAY) {
+    return (r2) => {
+      const xp = xpOf2(r2);
+      if (!(xp > 0) || r2.valid === false) return -Infinity;
+      const share2 = paybackShare(r2.goldPerDay, perDay3);
+      return share2 > PAYBACK_FLOOR ? xp / share2 : xp / PAYBACK_FLOOR * (1 + PAYBACK_FLOOR - share2);
+    };
+  }
   function teaPurchase(entry, { hours: hours2, have: have6 = () => 0 }) {
     const teas = entry.best.result.teas;
     if (!teas.length || !(hours2 > 0)) return null;
@@ -2343,7 +2354,7 @@
     for (const key3 of ["gold", "xp", "perCoin"]) [...tried].sort((a, b) => b[key3] - a[key3]).slice(0, SHORTLIST).forEach((t5) => kept4.add(t5.c));
     return candidates.filter((c4) => kept4.has(c4));
   }
-  function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan: plan2 = null, goldWeight = 1, countLevels = false, leveling: levelingOptions2 = {} } = {}) {
+  function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan: plan2 = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions2 = {} } = {}) {
     var _a;
     const xpOf2 = levelProgress(who, data, countLevels);
     const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
@@ -2393,7 +2404,8 @@
         if (leveling(action)) r2.cost = Math.min(r2.cost, coinsPer(gold, xpOf2));
       }
     }
-    const scoreFor = (r2, type) => levelingList ? timeMoneyScore(weightOf(type), r2, xpOf2) : focusScore(weightOf(type), r2, xpOf2);
+    const paying = levelingList && payBack?.perDay > 0 ? payBack.perDay : null;
+    const scoreFor = (r2, type) => paying ? paybackScore(paying, xpOf2) : levelingList ? timeMoneyScore(weightOf(type), r2, xpOf2) : focusScore(weightOf(type), r2, xpOf2);
     const chain = chainBuilder(who, data, market, teaMode);
     const chainCaches = /* @__PURE__ */ new Map();
     const heldPrice = (hrid, level = 0) => level > 0 ? levelingOptions2.plusHeld?.(hrid, level) || 0 : heldValue(market, data, hrid);
@@ -2404,7 +2416,8 @@
       let shown2 = teaMode === "best" || current.locked ? best.result : current;
       if (action.function === ALCHEMY_FUNCTION) {
         const single = shown2;
-        for (const xpValue2 of CHAIN_XP_VALUES) {
+        const implied = paying && single.xpPerDay > 0 ? (paying - single.goldPerDay) / single.xpPerDay : null;
+        for (const xpValue2 of implied > 0 ? [...CHAIN_XP_VALUES, implied] : CHAIN_XP_VALUES) {
           const chained2 = alchemyChain(single, who, data, market, chainCaches, { xpValue: xpValue2 });
           if (chained2 && teaScore(chained2) > teaScore(shown2) + 1e-12) shown2 = chained2;
         }
@@ -2420,6 +2433,7 @@
       const fill = suggestion ? suggestion.fill : budget ? budget.fill : 1;
       const upTheBook = ((suggestion?.batch.aboveAsk || 0) - (suggestion?.batch.heldSaving || 0)) * 24 / (suggestion?.plannedHours || 1);
       const chained = recycling ? null : chain(shown2);
+      const plannedGold = shown2.goldPerDay * fill - upTheBook;
       const entry = {
         ...shown2,
         teaMode,
@@ -2433,10 +2447,12 @@
         // The share of the planned hours the job runs: what the ranking goes by.
         fill,
         // Gold a day over the planned hours: what the ranking goes by.
-        plannedGoldPerDay: shown2.goldPerDay * fill - upTheBook,
+        plannedGoldPerDay: plannedGold,
+        // Paid back: the hours of your time an hour of it takes (share; over 1 when it costs) and the XP a day over all of them.
+        payBack: paying && shown2.valid ? { perDay: paying, share: paybackShare(plannedGold, paying), xpPerDay: paybackXp(shown2.xpPerDay * fill, paybackShare(plannedGold, paying)) } : null,
         // A train that makes the materials too, when that pays at least as well as buying them.
         chainSuggestion: plan2 && chained && chained.profitPerHour >= shown2.profitPerHour ? suggestChainCount(shown2, chained, { ...plan2, stock: plan2.stock(shown2.action), price, liquidity: liquidity2 }) : null,
-        score: scoreFor(refs, action.type)({ skill: shown2.skill, valid: shown2.valid, goldPerDay: shown2.goldPerDay * fill - upTheBook, xpPerDay: shown2.xpPerDay * fill }),
+        score: scoreFor(refs, action.type)({ skill: shown2.skill, valid: shown2.valid, goldPerDay: plannedGold, xpPerDay: shown2.xpPerDay * fill }),
         levelsPerDay: countLevels ? levelProgress(who, data, true)(shown2) : null,
         thinMargin: !!plan2?.hideThinMargins && thinMargin(shown2, price?.swing ?? null),
         teaSlots: who.slots[action.type],
@@ -3298,7 +3314,7 @@
       return null;
     }
   }
-  var goldOnly = (settings2) => ({ ...settings2, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false });
+  var goldOnly = (settings2) => ({ ...settings2, skillingGold: 100, skillingFocusPerSkill: false, countLevels: false, skillingPayBack: false });
 
   // src/skilling-ui.js
   var SHORT_LIST = 25;
@@ -3321,6 +3337,20 @@
   var ownFocuses = (s4) => s4.skillingFocusPerSkill ? Object.entries(s4.skillingGoldBySkill || {}).filter(([, v]) => v !== void 0 && v !== null && v !== "") : [];
   var focusKey = (s4) => `${goldShare(s4)}|${JSON.stringify(ownFocuses(s4))}`;
   var editsOwnFocus = (s4) => !!s4.skillingFocusPerSkill && s4.skillingSkill && s4.skillingSkill !== "all";
+  var payBackOn = (s4) => s4.skillingPayBack !== false;
+  var timeSource = null;
+  var useTimeValue = (source) => {
+    timeSource = source;
+  };
+  function payBackRate(settings2) {
+    if (!payBackOn(settings2) || !state.character || !getClientData()) return null;
+    const kept4 = timeSource?.() || null;
+    if (kept4?.manual) return kept4.perHour > 0 ? { perDay: kept4.perHour * 24, name: null, skill: null, manual: true } : null;
+    const best = kept4?.perHour > 0 && kept4.skill ? kept4 : bestSkillingGold(settings2);
+    return best?.perHour > 0 ? { perDay: best.perHour * 24, name: best.name || null, skill: best.skill || null, manual: false } : null;
+  }
+  var payBackName = (p2) => p2.manual ? "your time" : p2.skill ? skillLabel(p2.skill) : "your best skill";
+  var payBackKey = (p2) => p2 ? Number(p2.perDay.toPrecision(2)) : 0;
   function hoursText(hours2) {
     if (hours2 < 1) return `${Math.max(1, Math.round(hours2 * 60))} min`;
     if (hours2 < 48) return `${dec(hours2, hours2 < 10 && Math.round(hours2 * 10) % 10 ? 1 : 0)} h`;
@@ -3333,21 +3363,28 @@
       <label title="Products are listed at the cheapest ask (you wait for a buyer) or sold instantly to the best bid. The 4% market tax is taken off either way.">Sell at <select data-setting="skillingSellAt">${option("ask", "Ask (list it)", s4.skillingSellAt)}${option("bid", "Bid (sell now)", s4.skillingSellAt)}</select></label>
       <label title="Rank with the teas you have in the skill's drink slots now, or with the setup that earns the most.">Teas <select data-setting="skillingTeas">${option("current", "My current teas", s4.skillingTeas)}${option("best", "Best teas", s4.skillingTeas)}</select></label>
       <label title="Away: a careful job of about ${hoursText(PLAN_MODES.away.hours)}, little of your coins unless the market is stable, thin margins left out. Medium: ${hoursText(PLAN_MODES.medium.hours)} jobs while you look in now and then. Active: ${hoursText(PLAN_MODES.active.hours)} jobs while you play, the most of your coins. Medium and Active show thin margins.">Plan <select data-setting="skillingMode">${[["away", "Away"], ["medium", "Medium"], ["active", "Active"]].map(([mode2, name]) => option(mode2, `${name} (${hoursText(PLAN_MODES[mode2].hours)})`, planMode(s4))).join("")}</select></label>
-      <label class="mwia-focus" title="Rank by gold per day, XP per day, or a mix. Each counts as a share of the most any action in the list gives. The best teas follow the same focus.${s4.skillingFocusPerSkill ? " With focus per skill on, the slider sets the focus of the skill picked (with All skills: of every skill without one of its own)." : ""}">
+      ${LEVELING_SKILLS.includes(s4.skillingSkill) ? payBackHtml(s4) : ""}<label class="mwia-focus${LEVELING_SKILLS.includes(s4.skillingSkill) && payBackOn(s4) ? " mwia-faded" : ""}" title="Rank by gold per day, XP per day, or a mix. Each counts as a share of the most any action in the list gives. The best teas follow the same focus.${s4.skillingFocusPerSkill ? " With focus per skill on, the slider sets the focus of the skill picked (with All skills: of every skill without one of its own)." : ""}">
         Focus${editsOwnFocus(s4) ? ` (${skillLabel(s4.skillingSkill)})` : s4.skillingFocusPerSkill ? " (the rest)" : ""}: <span class="mwia-focus-text">${focusLabel(editsOwnFocus(s4) ? focusFor(s4, s4.skillingSkill) : goldShare(s4))}</span>
-        <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${editsOwnFocus(s4) ? focusFor(s4, s4.skillingSkill) : goldShare(s4)}" data-setting="skillingGold"> Gold</span></label>
+        <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${editsOwnFocus(s4) ? focusFor(s4, s4.skillingSkill) : goldShare(s4)}" data-setting="skillingGold"${LEVELING_SKILLS.includes(s4.skillingSkill) && payBackOn(s4) ? " disabled" : ""}> Gold</span></label>
       <label title="Each skill keeps its own XP\u2013gold focus \u2013 e.g. Alchemy for XP, Foraging for gold \u2013 and its teas are picked with it. Pick a skill and set its slider; All skills ranks each action with its own skill's focus.">
         Per skill <span class="mwia-focus-row"><input type="checkbox" data-setting="skillingFocusPerSkill" ${s4.skillingFocusPerSkill ? "checked" : ""}> Focus per skill</span>${ownFocuses(s4).length ? `<span class="mwia-dim">${ownFocuses(s4).map(([k, v]) => `${skillLabel(k)}: ${focusLabel(Number(v))}`).join(" \xB7 ")}</span>` : ""}</label>
       <label title="Count the XP as the levels it gives the skill from where it is now: a low skill's levels are cheap, so this is the fastest way up in total level. Counted over a day of training.">
         Total level <span class="mwia-focus-row"><input type="checkbox" data-setting="countLevels" ${s4.countLevels ? "checked" : ""}> Count levels, not XP</span></label>
     </div>`;
   }
+  function payBackHtml(s4) {
+    const p2 = payBackOn(s4) ? payBackRate(s4) : null;
+    const rate3 = p2 ? `${shortCoins(p2.perDay / 24)}/h \u2013 ${esc(payBackName(p2))}${p2.name ? ` (${esc(p2.name)})` : ""}` : payBackOn(s4) ? "your time isn't known yet: ranked by the Focus" : "off: ranked by the Focus";
+    return `<label title="Levelling for XP, not at any cost: what a job costs is earned back with your best gold job (the top of All skills, or the time value set in \u{1F528} Make), and the list ranks by XP over all that time \u2013 the job's hours plus the hours of earning it back. A job that earns gives back time instead. Off: the Focus slider weighs XP against gold.">
+        Pay back <span class="mwia-focus-row"><input type="checkbox" data-setting="skillingPayBack" ${payBackOn(s4) ? "checked" : ""}> \u23F1 Earn the cost back</span><span class="mwia-dim">${rate3}</span></label>`;
+  }
   var rankings = /* @__PURE__ */ new Map();
   var KEPT_RANKINGS = 12;
   function ranking(settings2, fixed = null) {
-    const key3 = [state.updatedAt, pricesStamp(), settings2.skillingSkill, settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion(), JSON.stringify(fixed)].join("|");
+    const payBack = LEVELING_SKILLS.includes(settings2.skillingSkill) ? payBackRate(settings2) : null;
+    const key3 = [state.updatedAt, pricesStamp(), settings2.skillingSkill, settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed)].join("|");
     if (!rankings.has(key3)) {
-      rankings.set(key3, computeRanking(settings2, fixed));
+      rankings.set(key3, computeRanking(settings2, fixed, payBack));
       while (rankings.size > KEPT_RANKINGS) rankings.delete(rankings.keys().next().value);
     }
     return rankings.get(key3);
@@ -3381,7 +3418,7 @@
   var adviceName = (entry) => entry.action.name + (entry.target ? ` \u2192 +${entry.target}` : "");
   var itemOfHash = (hash4) => String(hash4 || "").split("::")[2] || null;
   var levelOfHash = (hash4) => Number(String(hash4 || "").split("::")[3]) || 0;
-  function computeRanking(settings2, fixed = null) {
+  function computeRanking(settings2, fixed = null, payBack = null) {
     const data = getClientData();
     {
       const who = skillingCharacter(state.character, state.items, data);
@@ -3398,8 +3435,10 @@
         inputMarket: (hrid, level = 0) => ({ liquidity: liquidityRating(priceSummary(hrid, level)), book: level ? orderBookAt(hrid, level) : state.orderBooks.get(hrid) || null })
       };
       const leveling2 = { ...levelingOptions(settings2, data), fixed };
-      const result = rankSkilling(who, data, market, { skill: settings2.skillingSkill, teaMode: settings2.skillingTeas, plan: plan2, goldWeight: (type) => focusFor(settings2, String(type).split("/").pop()) / 100, countLevels: !!settings2.countLevels, leveling: leveling2 });
+      const result = rankSkilling(who, data, market, { skill: settings2.skillingSkill, teaMode: settings2.skillingTeas, plan: plan2, goldWeight: (type) => focusFor(settings2, String(type).split("/").pop()) / 100, countLevels: !!settings2.countLevels, payBack, leveling: leveling2 });
+      result.payBack = payBack;
       for (const entry of [...result.available, ...result.upcoming]) {
+        if (entry.payBack) entry.payBack = { ...entry.payBack, skill: payBack.skill, manual: payBack.manual };
         entry.warnings = [...entry.warnings, ...isEnhance(entry) ? enhanceWarnings(entry) : priceWarnings(entry), ...rollWarnings(entry)];
         if (isAlchemy(entry) && entry.suggestion) entry.suggestion.verb = ALCHEMY_KINDS[entry.action.kind].name.toLowerCase();
       }
@@ -3512,8 +3551,8 @@
     );
     let html = skillingSettingsHtml(settings2);
     const leveling2 = LEVELING_SKILLS.includes(settings2.skillingSkill);
-    if (settings2.skillingSkill === "enhancing") html += `<p class="mwia-dim">Enhance an item towards a target +level again and again: a failure drops it back to +0 \u2013 or, protected from a +level on, one level, using up the cheapest protection (a copy, a Mirror of Protection or the item's own) \u2013 reaching the target you sell it and buy a new one. One row per item, at the target that suits your <i>Focus</i>; gold per day is what it costs (\u2212) after selling. Items you have at +0 are used first, valued at what they'd sell for. Tap a row for the odds and every target.</p>`;
-    else if (settings2.skillingSkill === "alchemy") html += `<p class="mwia-dim">Coinify, decompose or transmute items bought at the cheapest ask. The odds, the coins it costs, the bulk size, the catalyst that suits your <i>Focus</i>, Alchemy Essence and crates are counted. Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax.</p>`;
+    if (settings2.skillingSkill === "enhancing") html += `<p class="mwia-dim">Enhance an item towards a target +level again and again: a failure drops it back to +0 \u2013 or, protected from a +level on, one level, using up the cheapest protection (a copy, a Mirror of Protection or the item's own) \u2013 reaching the target you sell it and buy a new one. One row per item, at the target that suits your <i>Focus</i> (or \u23F1 pay back); gold per day is what it costs (\u2212) after selling. Items you have at +0 are used first, valued at what they'd sell for. Tap a row for the odds and every target.</p>`;
+    else if (settings2.skillingSkill === "alchemy") html += `<p class="mwia-dim">Coinify, decompose or transmute items bought at the cheapest ask. The odds, the coins it costs, the bulk size, the catalyst that suits your <i>Focus</i> (or \u23F1 pay back), Alchemy Essence and crates are counted. Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax.</p>`;
     else html += `<p class="mwia-dim">Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax, with materials and teas bought at the cheapest ask. Only what your levels allow. Tap a row to see how it was worked out.</p>`;
     if (available[0] && !available[0].buffsKnown) {
       html += `<div class="mwia-notice mwia-notice-warn">The game hasn't sent your buffs (house, equipment, community) yet, so only levels and teas are counted. Reload the page to fix it.</div>`;
@@ -3522,7 +3561,8 @@
     const thin = available.length - listed2.length;
     const shown2 = view.showAll ? available : listed2.slice(0, SHORT_LIST);
     const mode2 = PLAN_MODES[planMode(settings2)];
-    html += `<section><h3>Best now</h3><p class="mwia-dim">${settings2.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode2.hours)} job gives: the amount is what your coins, your stock and the market allow \u2013 no need to open the market.`}</p>`;
+    const paid = leveling2 ? ranking(settings2).payBack : null;
+    html += `<section><h3>Best now</h3><p class="mwia-dim">${paid ? `\u23F1 Ranked by XP over all your time: a job's cost earned back with ${esc(payBackName(paid))} at ${shortCoins(paid.perDay / 24)}/h.` : settings2.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode2.hours)} job gives: the amount is what your coins, your stock and the market allow \u2013 no need to open the market.`}</p>`;
     html += bookCheckHtml(shown2);
     if (!available.length) html += `<p class="mwia-dim">Nothing to do in this skill at your level.</p>`;
     html += `<div class="mwia-skill-list">${shown2.map((entry, i) => rowHtml(entry, i === 0 && entry.valid && entry.profitPerHour > 0 && !entry.thinMargin, false, i === 0)).join("")}</div>`;
@@ -3587,10 +3627,19 @@
         return "";
     }
   }
+  var focusWord = (e2) => e2.payBack ? "\u23F1 pay back" : "Focus";
+  function payBackShort(p2) {
+    const extra = p2.share - 1;
+    const min = Math.round(Math.abs(extra) * 60);
+    const title = extra > 0 ? `An hour of this costs what ${min} minutes of your best gold job earns: ${dec(p2.share, 2)} hours of your time in all.` : `An hour of this earns what ${min} minutes of your best gold job does: it pays for itself and saves you that time.`;
+    const name = esc(payBackName(p2));
+    if (p2.xpPerDay === null) return `<span title="It earns about as much gold as your best gold job, or more, and gives XP besides: better than that job.">\u23F1 beats ${name}'s gold</span>`;
+    return `<span title="${esc(title)}">\u23F1 ${min < 1 ? "pays itself" : extra > 0 ? `+${hoursText(Math.abs(extra))} ${name}/h` : `saves ${hoursText(Math.abs(extra))} ${name}/h`}</span>`;
+  }
   function rowHtml(entry, best, upcoming = false, first = false) {
     const day2 = entry.goldPerDay;
     const leveling2 = isEnhance(entry) || isAlchemy(entry);
-    const perXp = leveling2 && entry.coinsPerXp !== null ? ` \xB7 ${entry.coinsPerXp >= 0 ? `${dec(entry.coinsPerXp, 1)} coins/XP` : `earns ${dec(-entry.coinsPerXp, 1)}/XP`}` : "";
+    const perXp = leveling2 && entry.payBack ? ` \xB7 ${payBackShort(entry.payBack)}` : leveling2 && entry.coinsPerXp !== null ? ` \xB7 ${entry.coinsPerXp >= 0 ? `${dec(entry.coinsPerXp, 1)} coins/XP` : `earns ${dec(-entry.coinsPerXp, 1)}/XP`}` : "";
     const levelText2 = leveling2 ? `item level ${entry.action.levelRequirement.level}${isAlchemy(entry) ? ` \xB7 ${pct(entry.successRate).replace("+", "")} success` : ""}${entry.protect ? ` \xB7 protect from +${entry.protect.from}` : ""}${perXp}${suggestionShort(entry.suggestion)}${budgetShort(entry.budget)}` : "";
     const sub = leveling2 ? levelText2 : upcoming ? `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` (${entry.unlockAt} + ${esc(itemName(entry.unlockTea))})` : ""} \xB7 in ${entry.needLevels} level${entry.needLevels === 1 ? "" : "s"}${entry.hoursToUnlock !== null ? ` \xB7 ~${hoursText(entry.hoursToUnlock)}` : ""}` : `${skillLabel(skillOf(entry))} ${entry.action.levelRequirement.level}${entry.unlockTea ? ` <span class="mwia-skill-needtea" title="Above your level: the game lets you do it with ${esc(itemName(entry.unlockTea))} drunk (it lifts your level for the requirement too). Your teas now don't unlock it.">\u{1F375} needs ${esc(itemName(entry.unlockTea))}</span>` : ""}${entry.salesCap ? ` \xB7 sells ~${soldText(entry.salesCap.perDay)}/day` : ""}${suggestionShort(entry.suggestion)}`;
     const warn = entry.warnings.length ? ` <span class="mwia-warn" title="${esc(entry.warnings.map(warningText).join(" "))}">\u26A0</span>` : "";
@@ -3607,7 +3656,7 @@
     const faded = !entry.valid || !leveling2 && day2 <= 0 || entry.suggestion?.count === 0 || entry.budget?.fill === 0 || entry.thinMargin;
     return `<details class="mwia-skill-row${(best || leveling2 && first) && !faded ? " mwia-best" : ""}${faded ? " mwia-faded" : ""}" data-hrid="${esc(entry.hrid)}" data-open="${esc(entry.hrid)}"${view.open.has(entry.hrid) ? " open" : ""}>
       <summary><span class="mwia-skill-name">${esc(entry.action.name)}${isEnhance(entry) ? ` <span class="mwia-enh">\u2192 +${entry.target}${entry.finish ? " \u{1F9EA} decompose" : ""}</span>` : ""}${warn}<small>${sub}</small>${teaHint}${chainHint}${heldHint}</span>
-        <span class="mwia-skill-nums"><b>${gold}</b>${full}<span class="mwia-dim">${coins(entry.xpPerDay * fill)} XP/day${entry.levelsPerDay !== null && entry.levelsPerDay !== void 0 ? ` \xB7 ${dec(entry.levelsPerDay, 2)} lvl/day` : ""}</span></span></summary>
+        <span class="mwia-skill-nums"><b>${gold}</b>${full}<span class="mwia-dim">${coins(entry.xpPerDay * fill)} XP/day${entry.levelsPerDay !== null && entry.levelsPerDay !== void 0 ? ` \xB7 ${dec(entry.levelsPerDay, 2)} lvl/day` : ""}</span>${entry.payBack?.xpPerDay ? `<span class="mwia-dim" title="XP a day over all your time: the job's hours and the hours of earning its cost back (what the list ranks by)">\u23F1 ${coins(entry.payBack.xpPerDay)} XP/day</span>` : ""}</span></summary>
       <div class="mwia-skill-detail">${detailHtml(entry, upcoming)}</div></details>`;
   }
   function detailHtml(e2, upcoming) {
@@ -3664,7 +3713,7 @@
     const plus2 = e2.action.enhancementLevel || 0;
     const essence = plus2 ? ` At +${plus2} it also gives round(2 \xD7 (0.5 + 0.1 \xD7 1.05^${getClientData().itemDetailMap[e2.action.itemHrid]?.itemLevel || 0}) \xD7 2^${plus2}) = ${count(decomposeEssence(getClientData().itemDetailMap[e2.action.itemHrid]?.itemLevel, plus2))} Enhancing Essence on a success.${e2.inputs[0]?.forSale === false ? " Nobody sells one at that +level: only yours, counted at what they would sell for." : ""}` : "";
     const coinsText = e2.coinCost ? ` It costs ${coins(e2.coinCost)} coins, lost on a failure like the item.` : "";
-    const catalyst = e2.catalyst.itemHrid ? ` The catalyst is used up only on a success (${coins(e2.catalyst.price)} each).` : " No catalyst pays off with your Focus.";
+    const catalyst = e2.catalyst.itemHrid ? ` The catalyst is used up only on a success (${coins(e2.catalyst.price)} each).` : ` No catalyst pays off with your ${focusWord(e2)}.`;
     return `${dec(e2.baseRate * 100, 0)}% base${parts.length ? ` \xD7 (1 ${parts.map((p2) => "+ " + p2).join(" ")})` : ""} = <b>${dec(e2.successRate * 100, 2)}%</b>.${bulk}${essence}${coinsText}${catalyst} <span class="mwia-dim">A failure still gives a tenth of the XP.</span>`;
   }
   function enhanceSections(e2, section) {
@@ -3675,7 +3724,7 @@
     const pr = e2.protect;
     sections.push(section("\u{1F3AF} Odds", `${count(e2.attempts)} attempts per +${e2.target}${pr ? `, protected from +${pr.from}` : ""}`, [
       `Success = the game's rate for the +level \xD7 ${dec(e2.multiplier, 3)}${parts.length ? ` (1 ${parts.map((p2) => "+ " + p2).join(" ")})` : ""}: ${rates}.${e2.blessed ? ` Blessed: ${pct(e2.blessed).replace("+", "")} of successes jump two levels.` : ""}`,
-      pr ? `A failure below +${pr.from} drops the item to +0; from +${pr.from} on it drops one level and uses up one ${esc(itemName(pr.itemHrid))} (the cheapest protection, ${coins(pr.price)}). From +0 it takes <b>${count(e2.attempts)} attempts</b> and ${count(pr.protections)} protections on average to reach +${e2.target}. Protecting from another +level, or not at all, suits your Focus less.` : `A failure drops the item to +0. From +0 it takes <b>${count(e2.attempts)} attempts</b> on average to reach +${e2.target}.${e2.target > MIN_PROTECT ? " Protection doesn't pay here with your Focus." : ""}`
+      pr ? `A failure below +${pr.from} drops the item to +0; from +${pr.from} on it drops one level and uses up one ${esc(itemName(pr.itemHrid))} (the cheapest protection, ${coins(pr.price)}). From +0 it takes <b>${count(e2.attempts)} attempts</b> and ${count(pr.protections)} protections on average to reach +${e2.target}. Protecting from another +level, or not at all, suits your Focus less.` : `A failure drops the item to +0. From +0 it takes <b>${count(e2.attempts)} attempts</b> on average to reach +${e2.target}.${e2.target > MIN_PROTECT ? ` Protection doesn't pay here with your ${focusWord(e2)}.` : ""}`
     ]));
     const levelSpeed = e2.levelSpeed ? ` (levels ${pct(e2.levelSpeed)})` : "";
     const fin = e2.finish;
@@ -3702,7 +3751,7 @@
       const text = `+${t5.target}: ${count(t5.attempts)} attempts${t5.protect ? ` (protect from +${t5.protect.from})` : ""}${t5.finish ? " \xB7 \u{1F9EA} decompose" : ""} \xB7 ${coins(t5.goldPerDay)}/day \xB7 ${coins(t5.xpPerDay)} XP/day \xB7 ${perXp}`;
       return t5.target === e2.target ? `<b>${text}</b>` : text;
     });
-    sections.push(section("\u{1F39A} Targets", `+${e2.target} suits your Focus`, [`Stopping at a lower +level sells the item sooner (more of it comes back, each attempt gives less XP); a high target almost never gets there, so it is all materials. \u{1F9EA}: decomposing the +level (Alchemy, with the teas in your Alchemy slots) suits your Focus better than selling it, counting the Alchemy time. With ${item}:`, rows.join("<br>")]));
+    sections.push(section("\u{1F39A} Targets", `+${e2.target} suits your ${focusWord(e2)}`, [`Stopping at a lower +level sells the item sooner (more of it comes back, each attempt gives less XP); a high target almost never gets there, so it is all materials. \u{1F9EA}: decomposing the +level (Alchemy, with the teas in your Alchemy slots) suits your Focus better than selling it, counting the Alchemy time. With ${item}:`, rows.join("<br>")]));
     sections.push(section("\u{1F375} Teas", teaSummary(e2), [teaHtml(e2)]));
     return sections;
   }
@@ -4051,14 +4100,14 @@
     for (const e2 of ranking({ ...settings2, skillingSkill: "all" }).available) {
       if (e2.valid && day2(e2) > 0 && (!best || day2(e2) > day2(best))) best = e2;
     }
-    return best ? { perHour: day2(best) / 24, name: adviceName(best) } : null;
+    return best ? { perHour: day2(best) / 24, name: adviceName(best), skill: skillOf(best) } : null;
   }
-  var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, historyVersion(), teaFocusKey()].join("|");
+  var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackOn(settings2), historyVersion(), teaFocusKey()].join("|");
   var topLevelingEntry = (settings2, skill) => ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid) || null;
   function upgradeRanking(settings2) {
     var _a;
     const skill = settings2.skillingSkill;
-    const key3 = [state.updatedAt, pricesStamp(), skill, topActionKey(settings2)].join("|");
+    const key3 = [state.updatedAt, pricesStamp(), skill, topActionKey(settings2), LEVELING_SKILLS.includes(skill) ? payBackKey(payBackRate(settings2)) : 0].join("|");
     if (view.upgradesKey !== key3) {
       const data = getClientData();
       const isLeveling = LEVELING_SKILLS.includes(skill);
@@ -4080,7 +4129,8 @@
         houseLevels: houseLevels2,
         gameEquipmentBuffs: state.character.equipmentActionTypeBuffsMap || null,
         actionHrid: isLeveling ? top?.hrid || null : topActionHrid(settings2, skill),
-        leveling: isLeveling ? { ...levelingOptions(settings2, data), xpPrice: Math.max(0, top?.coinsPerXp ?? 0) } : {}
+        // Paid back: an XP is worth what it costs you, your time to earn its cost back counted.
+        leveling: isLeveling ? { ...levelingOptions(settings2, data), xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {}
       });
       view.upgradesKey = key3;
     }
@@ -4096,7 +4146,8 @@
     if (!base) return html + `<p class="mwia-dim">${isLeveling ? "Nothing in the list above to measure on." : "Nothing in this skill earns gold at your level yet."}</p></section>`;
     if (isLeveling) {
       const repicked = settings2.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
-      const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 what that XP would cost you otherwise \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
+      const paid = ranking(settings2).payBack;
+      const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay / 24)}/h` : "what that XP would cost you otherwise"} \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
       html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on the top of the list above (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
     } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, \xF7 extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check2 && !check2.matches) {
@@ -6859,7 +6910,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.149.1" : "dev";
+  var VERSION = true ? "0.150.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15770,13 +15821,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!fresh && kept4?.owner === charId() && kept4.v === 2 && Date.now() - kept4.at < TIME_FRESH_MS) return kept4;
     const best = M.deps ? bestSkillingGold(M.deps.settings()) : null;
     if (!best) return kept4?.owner === charId() ? kept4 : { perHour: 0, name: null };
-    const value = { perHour: best.perHour, name: best.name, owner: charId(), at: Date.now(), v: 2 };
+    const value = { perHour: best.perHour, name: best.name, skill: best.skill, owner: charId(), at: Date.now(), v: 2 };
     try {
       localStorage.setItem(TIME_KEY, JSON.stringify(value));
     } catch {
     }
     return value;
   }
+  useTimeValue(() => timeValue());
   var ready2 = () => !!(state.character && getClientData() && pricesAge() !== null);
   function makeContext() {
     return context2();
@@ -21863,7 +21915,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, skillingPayBack: true, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -23472,7 +23524,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.149.1" : "dev";
+  var VERSION4 = true ? "0.150.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -23730,7 +23782,7 @@ ${triggerWindowReport()}`, false);
       if (value === null) return;
       ui.settings.budget = value;
       event.target.value = coinsInput(value);
-    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill" || key3 === "trialAuto" || key3 === "labyAuto") {
+    } else if (key3 === "countLevels" || key3 === "cplanCharms" || key3 === "skillingFocusPerSkill" || key3 === "skillingPayBack" || key3 === "trialAuto" || key3 === "labyAuto") {
       ui.settings[key3] = event.target.checked;
     } else if (key3 === "skillingGold" && ui.settings.skillingFocusPerSkill && ui.settings.skillingSkill && ui.settings.skillingSkill !== "all") {
       ui.settings.skillingGoldBySkill = { ...ui.settings.skillingGoldBySkill || {}, [ui.settings.skillingSkill]: Number(event.target.value) };

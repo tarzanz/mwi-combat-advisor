@@ -7,7 +7,7 @@ import path from "node:path";
 import { alchemyActions, alchemyHrid, catalystsFor, coinCost, decomposeAction, decomposeEssence, evaluateAlchemy, levelPenalty } from "../src/alchemy.js";
 import { BASE_RATES, MAX_TARGET, MIN_PROTECT, cheapestProtection, enhanceCycles, enhancingActions, evaluateEnhance, levelBonus, protectedCycle, selfEnhanceCosts } from "../src/enhancing.js";
 import { alchemyChain } from "../src/alchemy-chain.js";
-import { PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling } from "../src/skilling.js";
+import { PAYBACK_FLOOR, PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling } from "../src/skilling.js";
 import { itemSkillBuffs, rankUpgrades } from "../src/skilling-upgrades.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -372,6 +372,30 @@ for (const skill of ["enhancing", "alchemy"]) {
     check(`${skill}: Gold only ranks the cheapest coins per XP first`, near(coinsPerXp(money[0]), cheapest, 1e-6), `${money[0].action.name} ${coinsPerXp(money[0])} vs ${cheapest}`);
     check(`${skill}: XP only ranks the most XP first`, near(time[0].xpPerDay, fastest, 1e-6), `${time[0].action.name}`);
     check(`${skill}: not in All skills`, !rankSkilling(who, data, market, { skill: "all" }).available.some((e) => e.action.type === `/action_types/${skill}`));
+}
+
+// ⏱ Paid back with your best skill: ranked by XP over the job's hours and the hours of earning its cost back.
+for (const skill of ["enhancing", "alchemy"]) {
+    const free = list(skill, 1);
+    // A time worth about what the typical job costs a day, so cost and speed both matter.
+    const costs = free.map((e) => -e.goldPerDay).filter((c) => c > 0).sort((a, b) => a - b);
+    const perDay = costs[Math.floor(costs.length / 2)] || 1e6;
+    const rows = rankSkilling(who, data, market, { skill, goldWeight: 1, teaMode: "best", payBack: { perDay }, leveling: { resale } }).available.filter((e) => e.valid);
+    const eff = (e) => e.xpPerDay / Math.max(PAYBACK_FLOOR, 1 - e.goldPerDay / perDay);
+    const share = (e) => 1 - e.goldPerDay / perDay;
+    check(`${skill} ⏱: each row's XP over all its time (none when it out-earns your best job)`, rows.every((e) => e.payBack && near(e.payBack.share, share(e), 1e-9) && (share(e) > PAYBACK_FLOOR ? near(e.payBack.xpPerDay, eff(e), 1e-9 * eff(e) + 1e-9) : e.payBack.xpPerDay === null)));
+    const beats = rows.filter((e) => e.payBack.xpPerDay === null).length;
+    check(`${skill} ⏱: what out-earns your best job first, then ranked by XP over all the time`, rows.slice(0, beats).every((e) => e.payBack.xpPerDay === null) && rows.slice(beats).every((e, i, a) => i === 0 || a[i - 1].payBack.xpPerDay >= e.payBack.xpPerDay - 1e-6), `${beats} beat it; ` + rows.slice(beats, beats + 5).map((e) => `${e.action.name} ${Math.round(e.payBack.xpPerDay)}`).join(", "));
+    // It weighs time and money: never behind the cheapest-per-XP or the fastest row (each a job it could have picked).
+    const cheap = free[0];
+    const fast = list(skill, 0)[0];
+    check(`${skill} ⏱: the top beats both Gold only's and XP only's top over all the time`, eff(rows[0]) >= eff(cheap) - 1e-6 && eff(rows[0]) >= eff(fast) - 1e-6, `${rows[0].action.name} ${eff(rows[0])} vs ${cheap.action.name} ${eff(cheap)} / ${fast.action.name} ${eff(fast)}`);
+    // Time worth nothing more (a huge time value): the fastest XP wins; time worth little: the cheapest per XP.
+    const rich = rankSkilling(who, data, market, { skill, goldWeight: 1, teaMode: "best", payBack: { perDay: 1e15 }, leveling: { resale } }).available.filter((e) => e.valid);
+    check(`${skill} ⏱: with your time worth a fortune, the most XP first`, near(rich[0].xpPerDay, Math.max(...rich.map((e) => e.xpPerDay)), 1e-6 * rich[0].xpPerDay), rich[0].action.name);
+    const poor = rankSkilling(who, data, market, { skill, goldWeight: 1, teaMode: "best", payBack: { perDay: 1e-3 }, leveling: { resale } }).available.filter((e) => e.valid && e.goldPerDay < 0);
+    check(`${skill} ⏱: with your time worth next to nothing, the cheapest per XP first`, poor.length > 0 && near(coinsPerXp(poor[0]), Math.min(...poor.map(coinsPerXp)), 1e-3 * Math.abs(coinsPerXp(poor[0]))), `${poor[0]?.action.name} ${coinsPerXp(poor[0])} vs ${Math.min(...poor.map(coinsPerXp))}`);
+    check(`${skill} ⏱: off without a time value`, list(skill, 1).every((e) => e.payBack === null));
 }
 
 // The list with enhanced items: a +level only you have is decomposed no more times than you have it.

@@ -252,6 +252,8 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.setViewport(MOBILE ? { width: 390, height: 844 } : { width: 1300, height: 900 });
+    // The Focus checks below rank Enhancing and Alchemy by the slider: ⏱ pay back (on by default) is checked on its own.
+    await page.evaluateOnNewDocument(() => { if (!localStorage.getItem("mwia-settings")) localStorage.setItem("mwia-settings", JSON.stringify({ skillingPayBack: false })); });
     await page.goto(url);
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
     await click(page, ".mwia-launcher");
@@ -915,6 +917,25 @@ try {
         await page.screenshot({ path: path.join(shotDir, `skilling-12b-${skill}-upgrades.png`) });
     }
     await select(page, "skillingSkill", "enhancing");
+    // ⏱ Pay back: ranked by XP over the job's hours and the hours your best gold job takes to earn its cost back.
+    {
+        const toggle = () => page.$eval('[data-setting="skillingPayBack"]', (n) => { n.checked = !n.checked; n.dispatchEvent(new Event("change", { bubbles: true })); });
+        check("⏱ pay back: off here, the switch shown for Enhancing", (await page.$('[data-setting="skillingPayBack"]')) !== null && !(await page.$eval('[data-setting="skillingPayBack"]', (n) => n.checked)));
+        await toggle();
+        await page.waitForFunction(() => document.querySelector(".mwia-skill-row small")?.textContent.includes("⏱"), { timeout: 20000 }).catch(() => null);
+        const paid = await page.$$eval(".mwia-skill-row", (list) => list.map((r) => ({ sub: r.querySelector("small")?.textContent.replace(/\s+/g, " ") || "", eff: [...r.querySelectorAll(".mwia-skill-nums span")].map((n) => n.textContent).find((t) => t.startsWith("⏱")) || null })));
+        const value = (t) => { const m = /⏱ ([\d.]+)([kMB]?) XP\/day/.exec(t || ""); return m ? Number(m[1]) * ({ k: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1) : null; };
+        const rate = await page.$eval('[data-setting="skillingPayBack"]', (n) => n.closest("label").textContent.replace(/\s+/g, " "));
+        const effs = paid.map((r) => value(r.eff)).filter((v) => v !== null);
+        check("⏱ pay back: every row says the time to earn it back, ranked by XP over all the time", paid.length > 0 && paid.every((r) => /⏱ (\+[\d.]+ (min|h) .+\/h|saves|pays itself|beats)/.test(r.sub)) && effs.every((v, i) => i === 0 || effs[i - 1] >= v * 0.995), `${rate} · ` + paid.slice(0, 4).map((r) => `${r.sub.split("·").pop()} ${r.eff}`).join(" | "));
+        check("⏱ pay back: the rate from your best gold job, the Focus slider set aside", /\/h – \w+/.test(rate) && (await page.$eval('[data-setting="skillingGold"]', (n) => n.disabled)), rate);
+        const heading = await page.$$eval("section", (list) => list.find((n) => n.querySelector("h3")?.textContent === "Best now")?.querySelector("p")?.textContent || "");
+        check("⏱ pay back: the list says how it is ranked", /⏱ Ranked by XP over all your time/.test(heading), heading);
+        await page.screenshot({ path: path.join(shotDir, "skilling-12c-enhancing-payback.png") });
+        await toggle();
+        await page.waitForFunction(() => !document.querySelector(".mwia-skill-row small")?.textContent.includes("⏱"), { timeout: 20000 }).catch(() => null);
+        check("⏱ pay back off: the Focus ranks again", !(await page.$eval('[data-setting="skillingGold"]', (n) => n.disabled)) && !(await page.$eval(".mwia-skill-row small", (n) => n.textContent)).includes("⏱"));
+    }
     // XP only: a higher target and more XP a day than all gold.
     await page.evaluate(() => { const r = document.querySelector('[data-setting="skillingGold"]'); r.value = "0"; r.dispatchEvent(new Event("change", { bubbles: true })); });
     await new Promise((r) => setTimeout(r, 300));
