@@ -96,6 +96,22 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
 }
 
 {
+    // Waiting for buyers asks for more margin: 2% a day the batch takes to sell.
+    // A hat: 4.96M in, sells 5.90M → 5.664M after tax, 12.4% margin.
+    costs["/items/hat"] = make(4.96e6, 0.05);
+    const hatRun = (sold) => {
+        markets["/items/hat#3"] = { ask: 6e6, usualAsk: 6e6, salePrice: 5.9e6, sold, soldWeek: { n: Math.round(sold * 7), days: 7 } };
+        return oneOffJobs({ items: [{ itemHrid: "/items/hat", levels: [3] }], costs: (h) => costs[h], enhance: () => () => ({ cost: 0, hours: 0 }), market, coins: 100e6, timeValue: 0 }).jobs[0];
+    };
+    const hat = hatRun(2 / 7);
+    // 1 takes 3.5 days: 5% + 7% = 12% needed, 12.4% there.
+    check("2 sold a week: 1 takes 3.5 days, needs 12% – it has 12.4%", hat && hat.count === 1 && Math.abs(hat.sellDays - 3.5) < 1e-9 && Math.abs(hat.need - 0.12) < 1e-9 && hat.soldWeek.n === 2, JSON.stringify(hat && { count: hat.count, sellDays: hat.sellDays, need: hat.need, margin: hat.margin }));
+    // 1.4 a week: 5 days, 15% needed.
+    check("…1.4 a week: 5 days to sell asks for 15%, left out", !hatRun(0.2));
+    check("a robe +5 selling half a day: 2 days, still in (needs 9%, has 46%)", Math.abs(run().jobs.find((j) => j.itemHrid === "/items/robe")?.need - 0.09) < 1e-9);
+}
+
+{
     // Hours, oldest first; 2 sold an hour at 100 for the week, the last 6 hours 12 sold at 130.
     const rows = [];
     for (let h = 0; h < 168; h++) rows.push({ hour: h, a: h >= 162 ? 135 : 105, b: 95, p: h >= 162 ? 130 : 100, v: 2, sold: true });

@@ -238,8 +238,10 @@ async function historyHtml(itemHrid, level = 0) {
     };
     // The medians the summary line compares with, and what sells a day (the week's hours that told sales).
     const coin = (v) => (v ? shortCoins(v) : "–");
+    // Under 10 a day with a decimal (0.3, not 0).
+    const perDayText = (n) => (n < 10 ? n.toFixed(1) : shortCoins(n));
     const sold = summary.liquidity?.sold;
-    const soldText = Number.isFinite(sold?.perDay) ? ` · sold ≈${shortCoins(sold.perDay)} a day${sold.enough ? "" : " (few hours yet)"}` : "";
+    const soldText = Number.isFinite(sold?.perDay) ? ` · sold ≈${perDayText(sold.perDay)} a day${sold.enough ? "" : " (few hours yet)"}` : "";
     const medians = `<div class="mwia-history-medians">Median 7 d: ask <b>${coin(summary.a.med7)}</b>, bid <b>${coin(summary.b.med7)}</b> · 30 d: ask ${coin(summary.a.med30)}, bid ${coin(summary.b.med30)}${soldText}</div>`;
     const askNow = entry?.a > 0 ? entry.a : null;
     const bidNow = entry?.b > 0 ? entry.b : null;

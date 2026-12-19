@@ -869,7 +869,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   skilling's gold an hour, the teas picked for gold whatever your Focus); the item is sold at the least of its ask
   now, its usual ask and what it really sold for lately, read back until about 10 sales are seen (6 hours for a busy
   item, up to the week for a slow one), so a price lifted by a shortage counts and is marked ⚡ (half a day's sales at
-  most). Only items that sell (a fifth a day or more), with a 5% margin. However long it takes – weeks of making the
+  most). Only items that sell (a fifth a day or more), with a 5% margin (or the price's usual swing) – and 2% more
+  for each day the batch is expected to take to sell, as the price may fall or others list under you while you wait
+  (one that sells twice a week needs 12% for a single unit). An item that sells less than once a day says how thin
+  its sales are on the row (*· 2 sold in 7 d*); the tap says the margin the wait asks for and the one it has. However long it takes – weeks of making the
   parts – a job is listed when it beats your skilling over those hours; the row says how long, and it is yours to
   decide. How many: 80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same
   time; a tap shows how it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and
@@ -883,7 +886,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the oldest job first) are its cost at what you paid; the rest – parts you had, teas, enhancing – at the expected
     prices. Your sell orders for the item at its +level placed since are its sales (at their price less the tax, or the
     coins waiting to be collected when more). A row says where it stands – *🔨 in the making*, *💰 ready – you have 1:
-    list it* (a 💰 line in 🏠 *Now* too), *📋 1 listed at 12M (💎 12.5M)* (the price 💎 counted with, when yours differs), *✓ sold 1 for 11.5M* – and a tap what was expected,
+    list it* (a 💰 line in 🏠 *Now* too; **💰** on the row closes the advisor and opens the item on the marketplace with a
+    new sell listing for what is left to sell, priced one step under the lowest ask of others – first in line – or,
+    for an item that sells 24 or more a day, at the listing window's <8h price; the line on top says what a unit gives
+    after tax, ⚠ when that is under its cost, and you tap Post Sell Listing), *📋 1 listed at 12M (💎 12.5M)* (the price 💎 counted with, when yours differs), *✓ sold 1 for 11.5M* – and a tap what was expected,
     bought and sold, and the real result against the expected (*sale −0.5M, parts −0.8M*). Sold out, it is done;
     ✓ stops one early (what sold counts), ↺ follows a stopped one again (its sales from then on count), ✕ forgets it. *How they went* sums the sold ones: *3 sold: +3.1M real
     against +4.2M expected – 74 % of it*. An item you planned in 🔨 Make yourself can be followed too (*📒 follow up*

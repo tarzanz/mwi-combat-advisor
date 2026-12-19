@@ -76,7 +76,7 @@ import { setTrainTeas, startTrain } from "./train-ui.js";
 import { setTargetTeas } from "./target-level-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
 import { startSpellTips } from "./spell-tip.js";
-import { followAct, followStatus, followSuggestion, followTag, followTarget, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
+import { followAct, followStatus, followSuggestion, followTag, followTarget, listFollowed, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -2180,6 +2180,14 @@ function act(target) {
                 ui.notice = { level: "warn", text: "Couldn't follow it: nothing says what it sells for, or you can't make it." };
             }
             render();
+            break;
+        case "oneoff-sell":
+            // 💰 List: the advisor closes, the item on the marketplace with a sell listing priced (opened in this real tap).
+            if (listFollowed(target.dataset.id)) ui.root.classList.add("mwia-hidden");
+            else {
+                ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
+                render();
+            }
             break;
         case "oneoff-done":
         case "oneoff-forget":

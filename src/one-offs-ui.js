@@ -10,7 +10,6 @@ import { onStateChange, state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
 import { hasRecipe, makeCosts, makeSources, planTree } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
-import { heldStock } from "./skilling.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
 import { makeContext, makeTarget, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
@@ -19,6 +18,9 @@ import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { goldOnly } from "./tea-focus.js";
+import { HORIZON, startListing } from "./quick-sell.js";
+import { fillHorizon, fillUnderAsk } from "./listing-price-ui.js";
+import { MARKET_TAX, heldStock } from "./skilling.js";
 
 const COIN = "/items/coin";
 const O = { key: "", result: null, timer: null };
@@ -54,6 +56,7 @@ function marketOf(sellAt) {
             usualAsk: recent?.usualAsk ?? weekAsk,
             salePrice: recent?.salePrice ?? null,
             sold: sold?.enough ? sold.perDay : null,
+            soldWeek: sold?.enough && Number.isFinite(sold.total) ? { n: Math.round(sold.total), days: Math.round(sold.hours / 24) } : null,
             swing: summary?.enough ? summary[side].swing : null,
             spike: recent?.spike ?? null,
             window: recent?.hours ?? null,
@@ -166,6 +169,10 @@ export const oneOffText = (j) => `${itemName(j.itemHrid)}${j.level ? ` +${j.leve
 
 const FROM = { ask: "the lowest ask", usual: "its usual ask lately", sold: "what it sold for lately", bid: "the best bid" };
 const LIMIT = { coins: "your coins", sales: "a day of its sales" };
+const pct = (x) => `${Math.round(x * 100)}%`;
+const weekText = (w) => `${Math.max(1, w.days)} d`;
+// "· 2 sold in 7 d" on the row of an item that sells less than once a day: how thin the sales behind it are.
+const slowText = (j) => (j.soldWeek && j.sold < 1 ? ` · ${j.soldWeek.n} sold in ${weekText(j.soldWeek)}` : "");
 
 function detailLines(j, r) {
     const lines = [];
@@ -176,7 +183,11 @@ function detailLines(j, r) {
         lines.push(`⚒ +0 → +${j.level}: ~${Math.round(e.attempts)} attempts${e.protect ? `, protected from +${e.protect.from} (~${Math.round(e.protections)} × ${esc(itemName(e.protect.itemHrid))})` : ""}, ${coins(e.cost)} in ${dur(e.hours)}.`);
     }
     const window = j.window ? ` (prices of the last ${dur(j.window)})` : "";
-    lines.push(`💰 Sells for ${coins(j.sell.price)}: ${FROM[j.sell.from]}${window}. About ${j.sold < 10 ? j.sold.toFixed(1) : Math.round(j.sold)} sell a day, so ${j.count} take ~${days(j.sellDays ?? j.count / j.sold)}.`);
+    const perDay = j.sold < 10 ? j.sold.toFixed(1) : Math.round(j.sold);
+    const seen = j.soldWeek ? `${j.soldWeek.n} sold in ${weekText(j.soldWeek)} (≈${perDay} a day)` : `About ${perDay} sell a day`;
+    const wait = j.sellDays ?? j.count / j.sold;
+    const need = j.need ? ` – waiting asks for a ${pct(j.need)} margin, it has ${pct(j.margin)}` : "";
+    lines.push(`💰 Sells for ${coins(j.sell.price)}: ${FROM[j.sell.from]}${window}. ${seen}, so ${j.count} take ~${days(wait)}${need}.`);
     if (j.spike) lines.push(`⚡ ${Math.round(j.spike * 100)}% above its week – perhaps a short-lived shortage.${j.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
     lines.push(`+${coins(j.gain)} a unit after tax, ${coins(j.profit)} more than ${r.time.name ? esc(r.time.name) : "your skilling"} (${coins(r.time.perHour)}/h) in the same time.${j.limit ? ` How many: ${LIMIT[j.limit]}.` : ""}`);
     return lines;
@@ -184,7 +195,7 @@ function detailLines(j, r) {
 
 function rowHtml(j, r) {
     const key = `oneoff|${j.itemHrid}|${j.level}`;
-    const summary = `${esc(skillName(j))} · ${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}`;
+    const summary = `${esc(skillName(j))} · ${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}${slowText(j)}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${summary}</summary>${detailLines(j, r).map((l) => `<p>${l}</p>`).join("")}</details>`;
     const button = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" data-count="${j.count}" title="Into the 🔨 Make tab: the parts to buy (🛒) and make (🚂)${j.level ? ", then ⚒ enhance" : ""} – and followed under 📒 here: what it really sells for">🔨</button>`;
     return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, more, button);
@@ -408,10 +419,63 @@ function followRow(job, r, bought) {
     const num = r.sold ? `<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">≈ ${signed((job.unit.net - job.unit.cash) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${stage(job, r)}</summary>${followLines(job, r, bought).map((l) => `<p>${l}</p>`).join("")}</details>`;
     const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">↺</button>` : "";
+    const toList = job.done ? 0 : listable(job, r);
+    const sellBtn = toList ? `<button class="mwia-btn" data-action="oneoff-sell" data-id="${esc(job.id)}" title="${esc(sellTitle(job, toList))}">💰</button>` : "";
     const buttons = job.done
         ? `${reopenBtn}<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`
-        : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it – what has sold counts (e.g. you kept the rest)">✓</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`;
+        : `${sellBtn}<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it – what has sold counts (e.g. you kept the rest)">✓</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">✕</button>`;
     return listRow(`${jobName(job)} ×${job.count}`, num, more, buttons);
+}
+
+// ---------- 💰 List: the job's item on the marketplace, priced ----------
+
+// Sells this many a day or more: busy enough for the listing window's <8h price;
+// anything slower goes one step under the lowest ask, first in line.
+export const BUSY_PER_DAY = 24;
+
+// How many to list now: made and in your inventory, not yet sold or listed (0: nothing to list).
+function listable(job, r) {
+    const held = heldOf(job.item, job.level);
+    if (!held || r.sold >= job.count || listedOf(job).length) return 0;
+    return Math.min(held, job.count - r.sold);
+}
+
+const busy = (job) => (priceSummary(job.item, job.level)?.liquidity?.sold?.perDay ?? 0) >= BUSY_PER_DAY;
+
+function sellTitle(job, n) {
+    const how = busy(job) ? "at the listing window's <8h price (it sells many a day)" : "one step under the lowest ask of others, first in line";
+    return `List ${n} on the marketplace ${how}. The advisor closes; you check the price and tap Post Sell Listing.`;
+}
+
+// 💰 on a job (the player's tap): false when the marketplace couldn't be opened.
+export function listFollowed(id) {
+    const job = log().jobs.find((j) => j.id === id);
+    if (!job) return false;
+    const { results } = followed();
+    const n = listable(job, results.get(job.id)) || null;
+    const u = job.unit;
+    // A unit at this price against what it cost: the line's ending, a warning under cost.
+    const margin = (price) => {
+        const gain = price * (1 - MARKET_TAX) - u.cash;
+        const vs = Math.abs(price - u.price) >= 0.005 * u.price ? ` (💎 ${coins(u.price)})` : "";
+        return gain < 0 ? { warn: true, text: `⚠ Under its cost: ${signed(gain)} a unit after tax${vs}.` } : { warn: false, text: `${signed(gain)} a unit after tax${vs}.` };
+    };
+    const fill = async (modal, fresh) => {
+        const stale = fresh ? "" : " (without a fresh order book – check the lowest ask)";
+        const done = (price, where) => {
+            const m = margin(price);
+            return { html: `List at ${coins(price)} – ${where}${stale}. ${m.text} Check and tap <b>Post Sell Listing</b>.`, warn: m.warn };
+        };
+        if (busy(job)) {
+            const s = await fillHorizon(modal, HORIZON);
+            if (s && s.price !== null) return done(s.price, `the <${HORIZON}h price, it sells many a day`);
+        }
+        const f = await fillUnderAsk(modal, u.price);
+        if (!f || !(f.price > 0)) return { html: `List: set the price yourself – 💎 expected ${coins(u.price)}.`, warn: true };
+        const where = f.under === null ? `nobody else lists it, 💎's price` : f.price < f.under ? `one step under the lowest ask (${coins(f.under)}), first in line` : `the lowest the market allows`;
+        return done(f.price, where);
+    };
+    return startListing({ hrid: job.item, level: job.level, quantity: n, label: "List", fill });
 }
 
 // The character's jobs with how they went: { jobs, results, bought }.

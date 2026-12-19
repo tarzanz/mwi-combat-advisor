@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.153.0
+// @version      0.154.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3012,7 +3012,7 @@
     const cap7 = SPIKE * (median(counts2.filter((v) => v > 0).map((v) => [v, 1])) ?? 0);
     const sum = (list) => list.reduce((total, v) => total + v, 0);
     const perDay3 = (list) => counted2 ? sum(list) / counted2 * 24 : null;
-    return { hours: counted2, perDay: perDay3(counts2.map((v) => Math.min(v, cap7))), rawPerDay: perDay3(counts2), selling: counted2 ? counts2.filter((v) => v > 0).length / counted2 : null, price: median(prices3), enough: counted2 >= MIN_HOURS };
+    return { hours: counted2, total: sum(counts2), perDay: perDay3(counts2.map((v) => Math.min(v, cap7))), rawPerDay: perDay3(counts2), selling: counted2 ? counts2.filter((v) => v > 0).length / counted2 : null, price: median(prices3), enough: counted2 >= MIN_HOURS };
   }
   function historyCsv(items, hours3, days2, exportedAt = /* @__PURE__ */ new Date(), { hourlySold = false } = {}) {
     const num3 = (v) => Number.isFinite(v) ? String(Math.round(v * 100) / 100) : "";
@@ -6919,7 +6919,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.153.0" : "dev";
+  var VERSION = true ? "0.154.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9116,7 +9116,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function horizonTitle(s4, c4) {
     const sell = c4.side === "sell";
     const goes = sell ? "sells" : "is bought";
-    const pct9 = (share2) => `${Math.round(share2 * 100)}%`;
+    const pct10 = (share2) => `${Math.round(share2 * 100)}%`;
     const pace = c4.taken && Math.abs(c4.taken.scale - 1) >= 0.1 ? ` (lately ${num(c4.taken.recent)} an hour \u2013 ${c4.taken.scale > 1 ? "busier" : "quieter"} than over the week)` : "";
     const rate3 = c4.taken ? `${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour from ${sell ? "sell" : "buy"} listings${pace}.` : "How many trade an hour isn't known yet, so the quantity isn't counted.";
     const how = `Worked out from how the best ${sell ? "ask" : "bid"} moved in the week's stretches of ${s4.horizon} h, laid on today's (the last two days count most), never ${sell ? "under the best bid" : "over the best ask"}.`;
@@ -9127,11 +9127,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     const instant = s4.instant > 0 ? ` ${num(s4.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s4.price)} (at your price).` : "";
     if (s4.slow) {
       const all = s4.hoursAll ? ` All ${num(c4.quantity)} take about ${hoursText2(s4.hoursAll)} first in line at the recent pace.` : "";
-      const why = s4.why === "quantity" ? `${num(c4.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s4.horizon} h at any price` : `No price ${goes} ${pct9(FILLED)} of it within ${s4.horizon} h in ${pct9(CONFIDENCE)} of the stretches`;
+      const why = s4.why === "quantity" ? `${num(c4.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s4.horizon} h at any price` : `No price ${goes} ${pct10(FILLED)} of it within ${s4.horizon} h in ${pct10(CONFIDENCE)} of the stretches`;
       return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s4.price)}).${instant}${all} ${rate3} ${how}`;
     }
     const where2 = s4.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s4.price)}): first in line now.` : `At ${num(s4.price)}.`;
-    return `${where2}${instant} A ${pct9(CONFIDENCE)} chance that ${pct9(FILLED)} of ${num(c4.quantity)} ${goes} within ${s4.horizon} h \u2013 it did in ${pct9(s4.chance)} of ${s4.windows} past stretches of ${s4.horizon} h, the newest counting most. ${rate3} ${how}`;
+    return `${where2}${instant} A ${pct10(CONFIDENCE)} chance that ${pct10(FILLED)} of ${num(c4.quantity)} ${goes} within ${s4.horizon} h \u2013 it did in ${pct10(s4.chance)} of ${s4.windows} past stretches of ${s4.horizon} h, the newest counting most. ${rate3} ${how}`;
   }
   function infoHtml(c4) {
     const sell = c4.side === "sell";
@@ -9184,6 +9184,18 @@ i.mwia-history-bid { background: #7ee2b0; }
     const s4 = c4.suggestions[index];
     if (s4.price !== null) await apply(modal, index, "sell-all");
     return s4;
+  }
+  async function fillUnderAsk(modal, alone = null) {
+    const c4 = listingContext(modal);
+    if (!c4 || c4.side !== "sell") return null;
+    const others = c4.book ? c4.levels[0]?.price ?? null : c4.best > 0 ? c4.best : null;
+    const target = others ?? (alone > 0 ? Math.round(alone) : null);
+    if (target === null) return { price: priceIn(c4), under: null, capped: null };
+    const range = c4.range;
+    const capped = range && target - 1 <= range.min ? "min" : range && target > range.max ? "max" : null;
+    await apply(modal, null, "oneoff", () => ({ kind: others !== null ? "under" : "oneoff", price: target, capped, step: others !== null ? -1 : 0 }));
+    const after = listingContext(modal);
+    return { price: after ? priceIn(after) : null, under: others, capped };
   }
   function controls(c4) {
     const buttons2 = [...c4.inputs.querySelectorAll("button")];
@@ -10565,9 +10577,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     const shown2 = all.filter((p2) => p2.at >= since);
     const span = s4.days >= 1 ? `${s4.days.toFixed(s4.days < 10 ? 1 : 0)} days` : `${Math.max(1, Math.round(s4.days * 24))} h`;
-    const pct9 = (change, nowValue) => nowValue - change > 0 ? ` (${signed2(change / (nowValue - change) * 100, (v) => v.toFixed(1))}%)` : "";
+    const pct10 = (change, nowValue) => nowValue - change > 0 ? ` (${signed2(change / (nowValue - change) * 100, (v) => v.toFixed(1))}%)` : "";
     html += `<div class="mwia-progress-heroes">
-        <div><div class="mwia-dim">What you own</div><div class="mwia-progress-hero">${shortCoins(s4.worth.now)}</div><div class="${s4.worth.change >= 0 ? "mwia-up" : "mwia-down"}">${signed2(s4.worth.change, shortCoins)}${pct9(s4.worth.change, s4.worth.now)} in ${span}</div></div>
+        <div><div class="mwia-dim">What you own</div><div class="mwia-progress-hero">${shortCoins(s4.worth.now)}</div><div class="${s4.worth.change >= 0 ? "mwia-up" : "mwia-down"}">${signed2(s4.worth.change, shortCoins)}${pct10(s4.worth.change, s4.worth.now)} in ${span}</div></div>
         <div><div class="mwia-dim">Total level</div><div class="mwia-progress-hero">${n2(s4.total.now)}</div><div class="${s4.total.change >= 0 ? "mwia-up" : "mwia-down"}">${signed2(s4.total.change)} in ${span}</div></div>
       </div>`;
     if (shown2.length < 2) html += `<p class="mwia-dim">One point so far in this range (${when(s4.to.at)}) \u2013 the lines start with the next, an hour on.</p>`;
@@ -11560,8 +11572,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       return versus ? `<span class="${cls}">${pct3(versus.diff)} ${versus.label === "near" ? "usual" : versus.label}</span>` : "";
     };
     const coin = (v) => v ? shortCoins(v) : "\u2013";
+    const perDayText = (n10) => n10 < 10 ? n10.toFixed(1) : shortCoins(n10);
     const sold = summary2.liquidity?.sold;
-    const soldText2 = Number.isFinite(sold?.perDay) ? ` \xB7 sold \u2248${shortCoins(sold.perDay)} a day${sold.enough ? "" : " (few hours yet)"}` : "";
+    const soldText2 = Number.isFinite(sold?.perDay) ? ` \xB7 sold \u2248${perDayText(sold.perDay)} a day${sold.enough ? "" : " (few hours yet)"}` : "";
     const medians = `<div class="mwia-history-medians">Median 7 d: ask <b>${coin(summary2.a.med7)}</b>, bid <b>${coin(summary2.b.med7)}</b> \xB7 30 d: ask ${coin(summary2.a.med30)}, bid ${coin(summary2.b.med30)}${soldText2}</div>`;
     const askNow = entry?.a > 0 ? entry.a : null;
     const bidNow = entry?.b > 0 ? entry.b : null;
@@ -13774,8 +13787,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const intro = `<div class="mwia-guide-note">Next fight: <b>${fightName(fight)}</b> with <b>${name}</b> <span class="mwia-guide-dim">(${why})</span></div>`;
     if (!known) {
       if (g3.running?.sig === sig) {
-        const pct9 = g3.running.total ? Math.round(100 * g3.running.done / g3.running.total) : 0;
-        return head2("simulating") + intro + unsure + `<div class="mwia-guide-note">Simulating this loadout in ${fightName(fight)}\u2026 round ${Math.min(g3.running.round, LOADOUT_ROUNDS)} of at most ${LOADOUT_ROUNDS}, ${pct9}%</div><div class="mwia-guide-note mwia-guide-dim">A round stops early once nothing more helps. You can keep playing meanwhile.</div>`;
+        const pct10 = g3.running.total ? Math.round(100 * g3.running.done / g3.running.total) : 0;
+        return head2("simulating") + intro + unsure + `<div class="mwia-guide-note">Simulating this loadout in ${fightName(fight)}\u2026 round ${Math.min(g3.running.round, LOADOUT_ROUNDS)} of at most ${LOADOUT_ROUNDS}, ${pct10}%</div><div class="mwia-guide-note mwia-guide-dim">A round stops early once nothing more helps. You can keep playing meanwhile.</div>`;
       }
       const failed = g3.failed.get(sig);
       if (failed) return head2("") + intro + unsure + `<div class="mwia-guide-note mwia-guide-low">Could not work it out: ${esc(failed)}</div>` + againButton("Try again");
@@ -13822,8 +13835,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   function gainText(entry) {
     const { before, after } = entry;
     if (!before || !after) return "";
-    const pct9 = (a, b) => b > 0 ? Math.round(100 * (a - b) / b) : 0;
-    const xp = pct9(after.xp, before.xp);
+    const pct10 = (a, b) => b > 0 ? Math.round(100 * (a - b) / b) : 0;
+    const xp = pct10(after.xp, before.xp);
     const profit = after.profit - before.profit;
     const sign = (v) => v > 0 ? "+" : v < 0 ? "\u2212" : "\xB1";
     const deaths = after.deaths > 0.05 ? `, ${after.deaths.toFixed(1)} deaths/h` : "";
@@ -15684,12 +15697,25 @@ i.mwia-history-bid { background: #7ee2b0; }
       view3?.click();
       return;
     }
-    const run = { ...item, started: Date.now(), stage: "market", stageAt: Date.now(), clicked: false };
-    q.run = run;
-    setListingNote(null);
+    const run = newRun({ ...item, label: "Sell all", quantity: null, fill: sellAllFill });
     if (view3) view3.click();
     else openMarketplace(q.win, item.hrid, item.level);
     step(run);
+  }
+  function newRun(o2) {
+    const run = { ...o2, started: Date.now(), stage: "market", stageAt: Date.now() };
+    q.run = run;
+    setListingNote(null);
+    return run;
+  }
+  async function sellAllFill(modal, fresh, c4) {
+    const s4 = await fillHorizon(modal, HORIZON);
+    return { html: noteFor(s4, listingContext(modal) || c4, fresh) };
+  }
+  function startListing({ hrid, level = 0, quantity = null, label: label3 = "List", fill }) {
+    if (!openMarketplace(q.win, hrid, level)) return false;
+    step(newRun({ hrid, level, name: itemName(hrid), label: label3, quantity, fill }));
+    return true;
   }
   function finish(run, html, warn = false) {
     if (q.run !== run) return;
@@ -15712,34 +15738,41 @@ i.mwia-history-bid { background: #7ee2b0; }
             next("quantity");
           } else if (late) {
             const why = button3?.disabled ? "the game doesn't allow a new sell listing now (listing limit?)" : "the marketplace didn't show the item's + New Sell Listing";
-            return finish(run, `Sell all: ${esc(why)}.`, true);
+            return finish(run, `${run.label}: ${esc(why)}.`, true);
           }
         }
       }
       if (run.stage === "quantity") {
         const modal = listingWindow(run.hrid, run.level, "sell");
         if (modal) {
-          const max = quantityMax(modal);
-          if (max) max.click();
+          setQuantity2(modal, run.quantity);
           next("price");
-        } else if (late) return finish(run, "Sell all: the sell listing window didn't open.", true);
+        } else if (late) return finish(run, `${run.label}: the sell listing window didn't open.`, true);
       }
       if (run.stage === "price") {
         const modal = listingWindow(run.hrid, run.level, "sell");
-        if (!modal) return finish(run, "Sell all: the sell listing window was closed.", true);
+        if (!modal) return finish(run, `${run.label}: the sell listing window was closed.`, true);
         const book = orderBookAt(run.hrid, run.level);
         const fresh = book && book.at >= run.started - 1e3;
         const c4 = listingContext(modal);
         if (c4 && (fresh || Date.now() - run.stageAt > BOOK_MS)) {
-          const s4 = await fillHorizon(modal, HORIZON);
-          return finish(run, noteFor(s4, listingContext(modal) || c4, fresh));
+          const note3 = await run.fill(modal, fresh, c4);
+          return finish(run, note3.html, !!note3.warn);
         }
-        if (late) return finish(run, "Sell all: the listing window couldn't be read.", true);
+        if (late) return finish(run, `${run.label}: the listing window couldn't be read.`, true);
       }
     } catch (error) {
-      return finish(run, `Sell all: ${esc(String(error?.message || error))}`, true);
+      return finish(run, `${run.label}: ${esc(String(error?.message || error))}`, true);
     }
     setTimeout(() => step(run), STEP_MS);
+  }
+  function setQuantity2(modal, quantity) {
+    const box = modal.querySelector(QUANTITY_INPUTS2);
+    const label3 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && /^quantity\b/i.test(clean2(el.textContent)));
+    const input = box?.querySelector("input") || label3 && [...modal.querySelectorAll("input")].find((el) => label3.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const have6 = Number((/you have:\s*([\d,]+)/i.exec(label3?.textContent || "") || [])[1]?.replace(/,/g, "")) || null;
+    if (quantity > 0 && input && !(have6 !== null && quantity >= have6)) return setReactInput(input, Math.floor(quantity));
+    quantityMax(modal)?.click();
   }
   function quantityMax(modal) {
     const box = modal.querySelector(QUANTITY_INPUTS2);
@@ -18177,6 +18210,8 @@ ${teasText(c4)}`;
     minSold: 0.2,
     // The price must clear the cost by this share of it (or by the price's usual swing).
     minMargin: 0.05,
+    // …and by this much more for each day the batch is expected to take to sell.
+    waitMargin: 0.02,
     // A price lifted lately (a shortage, see recentMarket): half the batch, sold while it lasts.
     spikeShare: 0.5,
     shown: 5
@@ -18207,20 +18242,22 @@ ${teasText(c4)}`;
         if (cash < o2.minCost) continue;
         const hours3 = make.hours + (e2?.hours || 0);
         const margin = (net - cash) / net;
-        if (margin < Math.max(o2.minMargin, m2.swing || 0)) continue;
         const profit = net - cash - hours3 * timeValue2;
         if (!(profit > 0)) continue;
         const byCoins = Math.floor(coins14 * o2.coinShare / cash + 1e-9);
         const bySales = Math.max(1, Math.floor(m2.sold * o2.salesDays * (m2.spike ? o2.spikeShare : 1) + 1e-9));
-        const job = { itemHrid, level, action: make.action, make, enhance: e2, cash, hours: hours3, sell, net, sold: m2.sold, margin, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m2.spike || null, window: m2.window ?? null };
         const count4 = Math.min(byCoins, bySales);
+        const sellDays = (count4 >= 1 ? count4 : bySales) / m2.sold;
+        const need = Math.max(o2.minMargin, m2.swing || 0) + o2.waitMargin * sellDays;
+        if (margin < need) continue;
+        const job = { itemHrid, level, action: make.action, make, enhance: e2, cash, hours: hours3, sell, net, sold: m2.sold, soldWeek: m2.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m2.spike || null, window: m2.window ?? null };
         if (count4 < 1) {
           const n10 = bySales;
           missed.push({ ...job, count: n10, total: n10 * profit, needs: n10 * cash });
           continue;
         }
         const limit = count4 === byCoins ? "coins" : "sales";
-        jobs2.push({ ...job, count: count4, total: count4 * profit, spend: count4 * cash, jobHours: count4 * hours3, sellDays: count4 / m2.sold, limit });
+        jobs2.push({ ...job, count: count4, total: count4 * profit, spend: count4 * cash, jobHours: count4 * hours3, sellDays, limit });
       }
     }
     const best = bestPerItem2(jobs2);
@@ -18473,6 +18510,7 @@ ${teasText(c4)}`;
         usualAsk: recent?.usualAsk ?? weekAsk,
         salePrice: recent?.salePrice ?? null,
         sold: sold?.enough ? sold.perDay : null,
+        soldWeek: sold?.enough && Number.isFinite(sold.total) ? { n: Math.round(sold.total), days: Math.round(sold.hours / 24) } : null,
         swing: summary2?.enough ? summary2[side].swing : null,
         spike: recent?.spike ?? null,
         window: recent?.hours ?? null
@@ -18556,6 +18594,9 @@ ${teasText(c4)}`;
   var oneOffText = (j2) => `${itemName(j2.itemHrid)}${j2.level ? ` +${j2.level}` : ""} \xD7${j2.count} +${coins9(j2.total)}`;
   var FROM = { ask: "the lowest ask", usual: "its usual ask lately", sold: "what it sold for lately", bid: "the best bid" };
   var LIMIT = { coins: "your coins", sales: "a day of its sales" };
+  var pct6 = (x) => `${Math.round(x * 100)}%`;
+  var weekText = (w) => `${Math.max(1, w.days)} d`;
+  var slowText = (j2) => j2.soldWeek && j2.sold < 1 ? ` \xB7 ${j2.soldWeek.n} sold in ${weekText(j2.soldWeek)}` : "";
   function detailLines(j2, r2) {
     const lines = [];
     const made = j2.make.inputs?.filter((i) => i.made).map((i) => itemName(i.itemHrid)) || [];
@@ -18565,14 +18606,18 @@ ${teasText(c4)}`;
       lines.push(`\u2692 +0 \u2192 +${j2.level}: ~${Math.round(e2.attempts)} attempts${e2.protect ? `, protected from +${e2.protect.from} (~${Math.round(e2.protections)} \xD7 ${esc(itemName(e2.protect.itemHrid))})` : ""}, ${coins9(e2.cost)} in ${dur2(e2.hours)}.`);
     }
     const window2 = j2.window ? ` (prices of the last ${dur2(j2.window)})` : "";
-    lines.push(`\u{1F4B0} Sells for ${coins9(j2.sell.price)}: ${FROM[j2.sell.from]}${window2}. About ${j2.sold < 10 ? j2.sold.toFixed(1) : Math.round(j2.sold)} sell a day, so ${j2.count} take ~${days(j2.sellDays ?? j2.count / j2.sold)}.`);
+    const perDay3 = j2.sold < 10 ? j2.sold.toFixed(1) : Math.round(j2.sold);
+    const seen = j2.soldWeek ? `${j2.soldWeek.n} sold in ${weekText(j2.soldWeek)} (\u2248${perDay3} a day)` : `About ${perDay3} sell a day`;
+    const wait = j2.sellDays ?? j2.count / j2.sold;
+    const need = j2.need ? ` \u2013 waiting asks for a ${pct6(j2.need)} margin, it has ${pct6(j2.margin)}` : "";
+    lines.push(`\u{1F4B0} Sells for ${coins9(j2.sell.price)}: ${FROM[j2.sell.from]}${window2}. ${seen}, so ${j2.count} take ~${days(wait)}${need}.`);
     if (j2.spike) lines.push(`\u26A1 ${Math.round(j2.spike * 100)}% above its week \u2013 perhaps a short-lived shortage.${j2.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
     lines.push(`+${coins9(j2.gain)} a unit after tax, ${coins9(j2.profit)} more than ${r2.time.name ? esc(r2.time.name) : "your skilling"} (${coins9(r2.time.perHour)}/h) in the same time.${j2.limit ? ` How many: ${LIMIT[j2.limit]}.` : ""}`);
     return lines;
   }
   function rowHtml5(j2, r2) {
     const key3 = `oneoff|${j2.itemHrid}|${j2.level}`;
-    const summary2 = `${esc(skillName4(j2))} \xB7 ${coins9(j2.spend)} in \xB7 sells ${coins9(j2.sell.price)}${j2.spike ? " \u26A1" : ""} \xB7 ${dur2(j2.jobHours)}${j2.level ? " incl. \u2692" : ""}`;
+    const summary2 = `${esc(skillName4(j2))} \xB7 ${coins9(j2.spend)} in \xB7 sells ${coins9(j2.sell.price)}${j2.spike ? " \u26A1" : ""} \xB7 ${dur2(j2.jobHours)}${j2.level ? " incl. \u2692" : ""}${slowText(j2)}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${summary2}</summary>${detailLines(j2, r2).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
     const button3 = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j2.itemHrid)}" data-level="${j2.level}" data-count="${j2.count}" title="Into the \u{1F528} Make tab: the parts to buy (\u{1F6D2}) and make (\u{1F682})${j2.level ? ", then \u2692 enhance" : ""} \u2013 and followed under \u{1F4D2} here: what it really sells for">\u{1F528}</button>`;
     return listRow(`${nameOf2(j2)} \xD7${j2.count}`, `<b class="mwia-ok">+${coins9(j2.total)}</b>`, more, button3);
@@ -18762,8 +18807,49 @@ ${teasText(c4)}`;
     const num3 = r2.sold ? `<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">\u2248 ${signed4((job.unit.net - job.unit.cash) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${stage(job, r2)}</summary>${followLines(job, r2, bought).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
     const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">\u21BA</button>` : "";
-    const buttons2 = job.done ? `${reopenBtn}<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>` : `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it \u2013 what has sold counts (e.g. you kept the rest)">\u2713</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>`;
+    const toList = job.done ? 0 : listable(job, r2);
+    const sellBtn = toList ? `<button class="mwia-btn" data-action="oneoff-sell" data-id="${esc(job.id)}" title="${esc(sellTitle(job, toList))}">\u{1F4B0}</button>` : "";
+    const buttons2 = job.done ? `${reopenBtn}<button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>` : `${sellBtn}<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-done" data-id="${esc(job.id)}" title="Done: stop following it \u2013 what has sold counts (e.g. you kept the rest)">\u2713</button><button class="mwia-link" data-action="oneoff-forget" data-id="${esc(job.id)}" title="Forget it">\u2715</button>`;
     return listRow(`${jobName2(job)} \xD7${job.count}`, num3, more, buttons2);
+  }
+  var BUSY_PER_DAY = 24;
+  function listable(job, r2) {
+    const held2 = heldOf(job.item, job.level);
+    if (!held2 || r2.sold >= job.count || listedOf(job).length) return 0;
+    return Math.min(held2, job.count - r2.sold);
+  }
+  var busy = (job) => (priceSummary(job.item, job.level)?.liquidity?.sold?.perDay ?? 0) >= BUSY_PER_DAY;
+  function sellTitle(job, n10) {
+    const how = busy(job) ? "at the listing window's <8h price (it sells many a day)" : "one step under the lowest ask of others, first in line";
+    return `List ${n10} on the marketplace ${how}. The advisor closes; you check the price and tap Post Sell Listing.`;
+  }
+  function listFollowed(id) {
+    const job = log2().jobs.find((j2) => j2.id === id);
+    if (!job) return false;
+    const { results } = followed();
+    const n10 = listable(job, results.get(job.id)) || null;
+    const u = job.unit;
+    const margin = (price) => {
+      const gain = price * (1 - MARKET_TAX) - u.cash;
+      const vs = Math.abs(price - u.price) >= 5e-3 * u.price ? ` (\u{1F48E} ${coins9(u.price)})` : "";
+      return gain < 0 ? { warn: true, text: `\u26A0 Under its cost: ${signed4(gain)} a unit after tax${vs}.` } : { warn: false, text: `${signed4(gain)} a unit after tax${vs}.` };
+    };
+    const fill = async (modal, fresh) => {
+      const stale2 = fresh ? "" : " (without a fresh order book \u2013 check the lowest ask)";
+      const done2 = (price, where3) => {
+        const m2 = margin(price);
+        return { html: `List at ${coins9(price)} \u2013 ${where3}${stale2}. ${m2.text} Check and tap <b>Post Sell Listing</b>.`, warn: m2.warn };
+      };
+      if (busy(job)) {
+        const s4 = await fillHorizon(modal, HORIZON);
+        if (s4 && s4.price !== null) return done2(s4.price, `the <${HORIZON}h price, it sells many a day`);
+      }
+      const f = await fillUnderAsk(modal, u.price);
+      if (!f || !(f.price > 0)) return { html: `List: set the price yourself \u2013 \u{1F48E} expected ${coins9(u.price)}.`, warn: true };
+      const where2 = f.under === null ? `nobody else lists it, \u{1F48E}'s price` : f.price < f.under ? `one step under the lowest ask (${coins9(f.under)}), first in line` : `the lowest the market allows`;
+      return done2(f.price, where2);
+    };
+    return startListing({ hrid: job.item, level: job.level, quantity: n10, label: "List", fill });
   }
   function followed() {
     const L0 = log2();
@@ -19117,7 +19203,7 @@ ${teasText(c4)}`;
 
   // src/alchemy-run.js
   var ALCHEMY_PREFIX = "/actions/alchemy/";
-  function newRun(spec, actions2 = [], now2 = Date.now()) {
+  function newRun2(spec, actions2 = [], now2 = Date.now()) {
     const seen = /* @__PURE__ */ new Set();
     const steps = (spec.steps || []).filter((s4) => s4?.itemHrid && ALCHEMY_KINDS[s4.kind] && !seen.has(s4.itemHrid) && seen.add(s4.itemHrid)).map((s4) => ({ itemHrid: s4.itemHrid, kind: s4.kind, catalyst: s4.catalyst || null, catalysts: s4.catalysts || {} }));
     const run = { title: spec.title || "Alchemy chain", steps, sold: [...new Set(spec.sold || [])].filter((h4) => !seen.has(h4)), count: spec.count || 0, started: now2, reserve: null };
@@ -19292,7 +19378,7 @@ ${teasText(c4)}`;
     render5();
   }
   function startChain(spec) {
-    R.run = newRun(spec, actions());
+    R.run = newRun2(spec, actions());
     const inRun = (h4) => R.run.sold.includes(h4) || R.run.steps.some((s4) => s4.itemHrid === h4);
     if (R.left) R.left = { alchemy: R.left.alchemy.filter((h4) => !inRun(h4)), sell: R.left.sell.filter((h4) => !inRun(h4)) };
     R.notice = null;
@@ -20256,7 +20342,7 @@ ${triggerWindowReport()}`, false);
   var TRAVEL_S = 1;
   var TYPES3 = /"type":"(labyrinth_room_progress|new_battle|battle_updated)"/;
   var L3 = { deps: null, facts: /* @__PURE__ */ new Map(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null };
-  var pct6 = (x) => `${Math.round(100 * x)}%`;
+  var pct7 = (x) => `${Math.round(100 * x)}%`;
   var inLabyrinth = () => !!state.labyrinth?.isActive && /labyrinth/.test(state.character?.characterActions?.find((a) => !a.isDone)?.actionHrid || "");
   function currentRoom(lab = state.labyrinth) {
     if (!lab?.isActive) return null;
@@ -20364,8 +20450,8 @@ ${triggerWindowReport()}`, false);
     const secondsLeft2 = ((Date.parse(p2.timeoutAt) || now2) - now2) / 1e3;
     const better2 = live2.chance < 0.999 && freshBetter(live2.chance, secondsLeft2, fresh);
     const need = enhancing && !(Number(p2.targetWorkValue) > 0) ? `+${live2.steps} more` : `${live2.steps} success${live2.steps === 1 ? "" : "es"}`;
-    const html = `\u{1F9ED} <b>${pct6(live2.chance)}</b> to clear <span class="mwia-dim">\xB7 ${need} in ${live2.tries} action${live2.tries === 1 ? "" : "s"}</span>${better2 ? ` \xB7 \u21BB a fresh try ${pct6(fresh)}` : ""}`;
-    const title = `MWI Advisor: ${pct6(live2.chance)} to clear this room from here \u2013 ${need} in the ${live2.tries} actions left, ${pct6(live2.success)} a success${live2.double ? `, ${pct6(live2.double)} double` : ""} (the game's own numbers). A fresh try: ${pct6(fresh)}.${better2 ? " Starting over clears it sooner on average than carrying on." : ""}`;
+    const html = `\u{1F9ED} <b>${pct7(live2.chance)}</b> to clear <span class="mwia-dim">\xB7 ${need} in ${live2.tries} action${live2.tries === 1 ? "" : "s"}</span>${better2 ? ` \xB7 \u21BB a fresh try ${pct7(fresh)}` : ""}`;
+    const title = `MWI Advisor: ${pct7(live2.chance)} to clear this room from here \u2013 ${need} in the ${live2.tries} actions left, ${pct7(live2.success)} a success${live2.double ? `, ${pct7(live2.double)} double` : ""} (the game's own numbers). A fresh try: ${pct7(fresh)}.${better2 ? " Starting over clears it sooner on average than carrying on." : ""}`;
     return { html, kind: kindOf(live2.chance, better2), title };
   }
   function combatLine(room, now2) {
@@ -20378,15 +20464,15 @@ ${triggerWindowReport()}`, false);
     const fresh = L3.fresh?.key === freshKey(room) ? L3.fresh.chance : checked;
     if (L3.deps && !L3.running && from.seconds > 1 && fightMoved(L3.simFor, from)) simulate(room, from);
     const got = L3.sim ? fightChance(L3.sim) : null;
-    const progress2 = `${pct6(from.progress)} done, ${Math.max(0, Math.round(from.seconds))} s left`;
+    const progress2 = `${pct7(from.progress)} done, ${Math.max(0, Math.round(from.seconds))} s left`;
     if (!got) {
       if (checked === null) return { html: `\u{1F9ED} <span class="mwia-dim">working out the chance\u2026</span>`, kind: "warn", title: "MWI Advisor: simulating the rest of this fight" };
-      return { html: `\u{1F9ED} ~<b>${pct6(checked)}</b> to win <span class="mwia-dim">\xB7 from the start</span>`, kind: kindOf(checked, false), title: `MWI Advisor: ${pct6(checked)} of the rooms won at this level (the last Check the rooms); the fight as it stands is being simulated` };
+      return { html: `\u{1F9ED} ~<b>${pct7(checked)}</b> to win <span class="mwia-dim">\xB7 from the start</span>`, kind: kindOf(checked, false), title: `MWI Advisor: ${pct7(checked)} of the rooms won at this level (the last Check the rooms); the fight as it stands is being simulated` };
     }
     const better2 = fresh !== null && got.chance < 0.999 && freshBetter(got.chance, from.seconds, fresh, COMBAT_MARGIN);
-    const lose = got.deaths >= got.timeouts ? `you die in ${pct6(got.deaths)}` : `time runs out in ${pct6(got.timeouts)}`;
-    const html = `\u{1F9ED} <b>${pct6(got.chance)}</b> to win <span class="mwia-dim">\xB7 ${lose}</span>${better2 ? ` \xB7 \u21BB a fresh try ${pct6(fresh)}` : ""}`;
-    const title = `MWI Advisor: ${pct6(got.chance)} of ${got.attempts} fights simulated from here won (${progress2}; the monster ${pct6(L3.simFor.monsterHp)} HP, you ${pct6(L3.simFor.hp)} HP, ${pct6(L3.simFor.mp)} MP) with ${L3.sim.fighter || "your loadout"}; you die in ${pct6(got.deaths)}, time runs out in ${pct6(got.timeouts)}. Your abilities are taken as ready (a little hopeful).${fresh !== null ? ` A fresh try: ${pct6(fresh)}.` : ""}${better2 ? " Starting over wins sooner on average than carrying on." : ""}`;
+    const lose = got.deaths >= got.timeouts ? `you die in ${pct7(got.deaths)}` : `time runs out in ${pct7(got.timeouts)}`;
+    const html = `\u{1F9ED} <b>${pct7(got.chance)}</b> to win <span class="mwia-dim">\xB7 ${lose}</span>${better2 ? ` \xB7 \u21BB a fresh try ${pct7(fresh)}` : ""}`;
+    const title = `MWI Advisor: ${pct7(got.chance)} of ${got.attempts} fights simulated from here won (${progress2}; the monster ${pct7(L3.simFor.monsterHp)} HP, you ${pct7(L3.simFor.hp)} HP, ${pct7(L3.simFor.mp)} MP) with ${L3.sim.fighter || "your loadout"}; you die in ${pct7(got.deaths)}, time runs out in ${pct7(got.timeouts)}. Your abilities are taken as ready (a little hopeful).${fresh !== null ? ` A fresh try: ${pct7(fresh)}.` : ""}${better2 ? " Starting over wins sooner on average than carrying on." : ""}`;
     return { html, kind: kindOf(got.chance, better2), title };
   }
   var freshKey = (room) => `${room.key}|${room.monsterHrid}|${room.recommendedLevel}`;
@@ -20439,7 +20525,7 @@ ${triggerWindowReport()}`, false);
 
   // src/labyrinth-run-ui.js
   var cap4 = (s4) => s4 ? s4[0].toUpperCase() + s4.slice(1) : "";
-  var pct7 = (x) => `${Math.round(100 * x)}%`;
+  var pct8 = (x) => `${Math.round(100 * x)}%`;
   var signed5 = (x) => `${x > 0 ? "+" : x < 0 ? "\u2212" : ""}${Math.abs(x).toFixed(2)}`;
   var short3 = (n10) => n10 >= 1e9 ? `${(n10 / 1e9).toFixed(1)}B` : n10 >= 1e6 ? `${(n10 / 1e6).toFixed(1)}M` : n10 >= 1e3 ? `${Math.round(n10 / 1e3)}k` : String(Math.round(n10));
   var when2 = (at2) => new Date(at2).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -20479,7 +20565,7 @@ ${triggerWindowReport()}`, false);
       for (const c4 of list) {
         const further = c4.sure && c4.floors >= WORTH;
         const per = further && c4.kind === "shop" && c4.tokens ? ` <span class="mwia-dim" title="Floors more per 100 tokens">(${(100 * c4.floors / c4.tokens).toFixed(2)} / 100 tokens)</span>` : "";
-        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed5(c4.floors) + per : "\u2013"}</td><td>${further ? pct7(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
+        html += `<tr><td>${esc(c4.label)}</td><td title="\xB1 ${c4.error.toFixed(2)}">${further ? signed5(c4.floors) + per : "\u2013"}</td><td>${further ? pct8(c4.reach) : ""}</td><td>${signedMinutes(c4.minutes)}</td><td>${costText2(c4, result)}</td></tr>`;
       }
     }
     return { html, hidden };
@@ -20509,15 +20595,15 @@ ${triggerWindowReport()}`, false);
     if (!result || result.now?.minutes === void 0) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "\u25B6 simulate whole runs on your Pi", html);
     const s4 = result.setup;
     const gets = result.now.tokens !== void 0 ? ` A run brings ${result.now.chests.toFixed(1)} treasure rooms and about ${Math.round(result.now.tokens)} tokens, with ${result.now.torchesLeft.toFixed(0)} torches left.` : "";
-    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours2(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct7(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
+    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours2(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct8(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
       <span class="mwia-dim">${result.runs} runs with ${s4.torches} ${s4.torchTier} torches, ${s4.shrouds} ${s4.shroudTier} shrouds, ${s4.teaCrate ? `${cap4(s4.teaCrate)} tea crate` : "no tea crate"}, up to ${s4.patience} tries a room by hand. ${when2(result.at)}${result.checkedAt ? `, rooms checked ${when2(result.checkedAt)}` : ""}.</span></p>`;
     const rec = result.recorded;
     if (rec && result.now.tokens !== void 0) html += `<p class="mwia-dim">Your ${rec.runs} recorded run${rec.runs === 1 ? "" : "s"} past floor 1: ${rec.floors.toFixed(1)} floors cleared, ${rec.chests.toFixed(1)} treasure rooms, ${Math.round(rec.tokens)} tokens, ${Math.round(rec.torchesLeft)} torches left on average \u2013 the simulation: ${result.now.floors.toFixed(1)}, ${result.now.chests.toFixed(1)}, ${Math.round(result.now.tokens)}, ${Math.round(result.now.torchesLeft)}.${result.now.torchesLeft - rec.torchesLeft > 15 ? " It ends with more torches than you do: by hand you spend them on rooms it gives up on, so what saves torches may be worth more than it shows." : ""}</p>`;
-    if (result.now.walled >= 0.05) html += `<p>In <b>${pct7(result.now.walled)}</b> of the runs you end with torches left (${result.now.left.toFixed(0)} on average): no way down is left but through rooms you don't get past in ${s4.patience} tries, and no shroud that works on them. More torches don't help then \u2013 shrouds, levels and combat do.</p>`;
-    if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct7(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
+    if (result.now.walled >= 0.05) html += `<p>In <b>${pct8(result.now.walled)}</b> of the runs you end with torches left (${result.now.left.toFixed(0)} on average): no way down is left but through rooms you don't get past in ${s4.patience} tries, and no shroud that works on them. More torches don't help then \u2013 shrouds, levels and combat do.</p>`;
+    if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct8(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
     html += calibrationHtml(result.calibration);
     html += `<table class="mwia-table"><thead><tr><th>Floor</th><th title="Rooms on the floor, and their room levels${result.model.learnedFloors.length ? " (\u2713: as your recorded runs showed them)" : ""}">Rooms</th><th title="Share of the runs that get to this floor">Reached</th><th title="Torches spent on the floor, on average: one for each room entered">Torches</th><th title="Time spent on the floor, on average: 2 minutes a lost try, about a minute a won room">Time</th></tr></thead><tbody>
-      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct7(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours2(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
+      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct8(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours2(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
     html += rulesHtml(result);
     const rows = candidateRows(result);
     html += `<p><b>What takes you further</b> (whole runs)</p>`;
@@ -20535,7 +20621,7 @@ ${triggerWindowReport()}`, false);
       Floors by hand are played as the advisor would \u2013 a treasure room in reach or a few rooms out of the way first, then the cheapest way down, trying again or going around, a shroud where it saves the most, and with no way down the torches left on the rooms in reach \u2013 so they show what careful play gets, not what you did.
       Rewards: 5 \xD7 the floor in tokens for each way down and the floor's number for each treasure room (Purdora's boxes not counted). Floors under full automation skip
       rooms as your skip levels in the game say. Beacons aren't counted; a change to gear, abilities or coffee and food crates needs a new <b>Check the rooms</b>.</p>`;
-    const line = `floor ${result.target} in ${pct7(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed5(best.floors)}` : ""}`;
+    const line = `floor ${result.target} in ${pct8(result.now.reach)} of the runs, ${result.now.floors.toFixed(1)} floors on average${best ? ` \xB7 most: ${esc(best.label)} ${signed5(best.floors)}` : ""}`;
     return labySection("runs", title, line, html);
   }
   var ruleKey = (target, tries) => `${target === null ? "never" : Math.round(1e3 * target)}:${tries}`;
@@ -20626,9 +20712,9 @@ ${triggerWindowReport()}`, false);
   function runsExportLines(result) {
     if (!result) return [];
     if (result.now?.minutes === void 0) return [];
-    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours2(result.now.minutes)}, floor ${result.target} reached in ${pct7(result.now.reach)}, ${pct7(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
+    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours2(result.now.minutes)}, floor ${result.target} reached in ${pct8(result.now.reach)}, ${pct8(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
     if (result.calibration?.tries) lines.push(`Skilling formula against ${result.calibration.tries} tries: expected ${result.calibration.expected} wins of ${result.calibration.open} open ones, won ${result.calibration.won}; fitted penalty ${(100 * result.calibration.best).toFixed(2)}% a level${result.calibration.applied ? " (used)" : ""}`);
-    lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct7(f.share)}`).join(", ")}`);
+    lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct8(f.share)}`).join(", ")}`);
     for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed5(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short3(c4.xp)} XP` : ""}`);
     return lines;
   }
@@ -20805,7 +20891,7 @@ ${triggerWindowReport()}`, false);
     }
     return items;
   }
-  function buildHtml(build, data, settings2, busy, settingsHtml4, cartButton5, coins14) {
+  function buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton5, coins14) {
     const style = buildStyleSetting(settings2);
     const targets2 = monstersFor(data, style).map((h4) => esc(monsterName(h4)));
     let html = `${labyInfo("build", `Starts from your gear (<b>Gear from</b>) with a weapon for the style \u2013 yours, else the cheapest \u2013 and tries every piece of gear, every ability
@@ -20815,7 +20901,7 @@ ${triggerWindowReport()}`, false);
         <select data-setting="labyStyle">${ATTACK_STYLES.map((s4) => `<option value="${s4}" ${s4 === style ? "selected" : ""}>${cap5(s4)}</option>`).join("")}</select></label></div>
       ${settingsHtml4(["gear", "budget", "spending"])}
       <p class="mwia-dim">For: ${targets2.join(", ") || "no room type"}.</p>
-      <button class="mwia-btn" data-action="laby-build" ${busy ? "disabled" : ""}>Build loadout</button>`;
+      <button class="mwia-btn" data-action="laby-build" ${busy2 ? "disabled" : ""}>Build loadout</button>`;
     const done2 = build && build.style === style;
     if (done2) html += builtHtml(build, `<b>${cap5(build.style)} loadout</b>`, cartButton5, coins14, "own");
     const line = done2 ? `${cap5(style)}: ${buildLine(build, coins14)}` : `for one attack style (${cap5(style)}: ${targets2.join(", ") || "no room type"})`;
@@ -20851,7 +20937,7 @@ ${triggerWindowReport()}`, false);
   }
   var whenText = (at2) => at2 ? new Date(at2).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "\u2013";
   var STAGES = { check: "checking the rooms", improve: "testing improvements", build: "building loadouts" };
-  function piCombatHtml(combat, busy, auto = true) {
+  function piCombatHtml(combat, busy2, auto = true) {
     if (!combat.linked) return `<p class="mwia-dim">With your own Pi (<code>MWIA_ORDERS=1</code>, see pi/README.md) all of this is worked out there, ready when you look.</p>`;
     if (!combat.works) return `<p class="mwia-dim">\u{1F967} Your Pi can work all of this out \u2013 update it (git pull, docker compose up -d --build).</p>`;
     const { result, status: status3 } = combat;
@@ -20866,7 +20952,7 @@ ${triggerWindowReport()}`, false);
     return `<p class="mwia-reco" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0">
       <span class="${failed ? "mwia-bad" : "mwia-dim"}" title="${esc(failed ? status3?.error || combat.error : why)}">${failed ? "\u26A0 " : ""}${line}</span>
       <label title="Work it out again when a loadout changes or your combat levels rise \u2013 at most every 6 h."><input type="checkbox" data-setting="labyAuto" ${auto ? "checked" : ""}> Auto</label>
-      <button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy || status3?.running ? "disabled" : ""}>\u25B6 Run on the Pi</button></p>`;
+      <button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy2 || status3?.running ? "disabled" : ""}>\u25B6 Run on the Pi</button></p>`;
   }
   function piBuildsHtml(result, data, cartButton5, coins14 = shortCoins) {
     if (!result?.builds?.length) return "";
@@ -20936,7 +21022,7 @@ ${triggerWindowReport()}`, false);
     const line = fewTries ? `<span class="mwia-warn">\u26A0 Max attempts per room is ${maxAttempts} \u2013 raise it to ${rule.tries}</span>` : `clear ${Math.round(1e3 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
     return labySection("skip", title, line, html);
   }
-  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton5, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
+  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy: busy2, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton5, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
     const level = roomLevelSetting(settings2);
     let html = `<div class="mwia-laby-top"><button class="mwia-link" data-action="laby-sections" title="Show or fold every section">${allOpen() ? "\u25B8 Fold all" : "\u25BE Open all"}</button>
       ${labyInfo("about", `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
@@ -20950,7 +21036,7 @@ ${triggerWindowReport()}`, false);
       <div class="mwia-settings">${crateSelect(settings2, "coffee", slotted.coffee)}${crateSelect(settings2, "food", slotted.food)}${floorSelect(level)}
       <label title="The room level to judge the rooms at; changing it needs no new simulation">Room level
         <input data-setting="labyLevel" type="number" min="1" max="300" step="1" size="4" value="${level}"></label></div>
-      <button class="mwia-btn" data-action="laby-check" ${busy ? "disabled" : ""}>Check the rooms</button>`;
+      <button class="mwia-btn" data-action="laby-check" ${busy2 ? "disabled" : ""}>Check the rooms</button>`;
     if (lab) {
       const crates = Object.entries(lab.crates).filter(([k, t6]) => t6 && CRATE_KINDS[k]).map(([k, t6]) => `${cap5(t6)} ${CRATE_KINDS[k]}`);
       const shop2 = Object.entries(lab.crates.shop || {}).map(([k, level2]) => `${SHOP_COMBAT[k]?.label.replace("1%", `${level2}%`) || k}`);
@@ -20960,13 +21046,13 @@ ${triggerWindowReport()}`, false);
       html += roomGuide(lab, data, level);
       const safe = lab.monsters.filter((m2) => m2.safe !== null).length;
       html += labySection("rooms", "Every room type in detail", `weaknesses, your hit, safe and 50% levels, win times \u2013 ${safe} of ${lab.monsters.length} safe somewhere`, monsterTable(lab, profileOf, data, level, improve) + loadoutMatrix(lab));
-      html += labySection("improve", "What should I improve?", improveLine(improve), `<button class="mwia-btn" data-action="laby-improve" ${busy ? "disabled" : ""}>${improve ? "Test again" : "What should I improve?"}</button>${improve ? improveHtml(improve) : ""}`);
+      html += labySection("improve", "What should I improve?", improveLine(improve), `<button class="mwia-btn" data-action="laby-improve" ${busy2 ? "disabled" : ""}>${improve ? "Test again" : "What should I improve?"}</button>${improve ? improveHtml(improve) : ""}`);
     }
     html += piBuilds;
     html += skip;
     html += shop;
     html += runs;
-    html += buildHtml(build, data, settings2, busy, settingsHtml4, cartButton5, coins14);
+    html += buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton5, coins14);
     html += attempts;
     html += labySection("tools", "Tools", "\u{1F4CB} read the game's Labyrinth for a report", `<p class="mwia-dim">For marks on the game's Labyrinth map and its automation the script learns how the game shows the Labyrinth: it keeps what the game sends about it while you play. After a run (or with the Labyrinth
       open \u2013 on its Automation tab for the per-room settings), tap this and paste the report into the chat \u2013 it only reads, nothing is changed.</p>
@@ -22096,9 +22182,9 @@ ${triggerWindowReport()}`, false);
   var ok = (good) => good ? `<span class="mwia-cp-ok">\u2713</span>` : `<span class="mwia-cp-no">\u2717</span>`;
   function gainText2(delta) {
     if (delta == null || !Number.isFinite(delta)) return "";
-    const pct9 = delta * 100;
-    const digits = Math.abs(pct9) >= 10 ? 0 : 1;
-    return (pct9 < 0 ? "\u2212" : "+") + Math.abs(pct9).toFixed(digits) + "%";
+    const pct10 = delta * 100;
+    const digits = Math.abs(pct10) >= 10 ? 0 : 1;
+    return (pct10 < 0 ? "\u2212" : "+") + Math.abs(pct10).toFixed(digits) + "%";
   }
   var gainTag = (delta) => {
     const text = gainText2(delta);
@@ -22460,7 +22546,7 @@ ${triggerWindowReport()}`, false);
   }
   var int = (n10) => Math.round(n10).toLocaleString("en-US");
   var dec3 = (n10, d = 1) => n10.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-  var pct8 = (n10) => (n10 >= 0 ? "+" : "") + dec3(n10 * 100, 1) + "%";
+  var pct9 = (n10) => (n10 >= 0 ? "+" : "") + dec3(n10 * 100, 1) + "%";
   var HOURS_PER_DAY4 = 24;
   var perDay2 = (perHour2) => perHour2 * HOURS_PER_DAY4;
   function coins13(n10) {
@@ -23642,13 +23728,13 @@ ${triggerWindowReport()}`, false);
       } else if (ui.verified && result.role === "healer") {
         const v = ui.verified;
         html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} \u2192 ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
-              ${(v.base.healing || 0) > 0 ? `(${pct8((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec3(v.base.partyDeaths || 0, 2)} \u2192 ${dec3(v.planned.partyDeaths || 0, 2)} per hour,
+              ${(v.base.healing || 0) > 0 ? `(${pct9((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec3(v.base.partyDeaths || 0, 2)} \u2192 ${dec3(v.planned.partyDeaths || 0, 2)} per hour,
               party XP ${xpNum(v.base.partyXp || 0)} \u2192 ${xpNum(v.planned.partyXp || 0)}/h.</div>`;
       } else if (ui.verified) {
         const v = ui.verified;
         const before = xpValue(v.base, ui.settings);
         const after = xpValue(v.planned, ui.settings);
-        html += `<div class="mwia-reco">Everything combined (simulated): <b>${xpNum(before)} \u2192 ${xpNum(after)} ${label3}</b> (${pct8(after / Math.max(countingLevels() ? 1e-9 : 1, before) - 1)}),
+        html += `<div class="mwia-reco">Everything combined (simulated): <b>${xpNum(before)} \u2192 ${xpNum(after)} ${label3}</b> (${pct9(after / Math.max(countingLevels() ? 1e-9 : 1, before) - 1)}),
               profit <b>${coins13(perDay2(v.base.profit))} \u2192 ${coins13(perDay2(v.planned.profit))}</b> per day (food/drinks ${coins13(perDay2(v.base.cost))} \u2192 ${coins13(perDay2(v.planned.cost))}),
               deaths ${dec3(v.base.deaths, 2)} \u2192 ${dec3(v.planned.deaths, 2)} per hour.
               <br><span class="mwia-dim">Run the zone analysis again after buying \u2013 with better gear a harder zone may become the best.</span></div>`;
@@ -23707,16 +23793,16 @@ ${triggerWindowReport()}`, false);
     return cleared ? `tier ${cleared}${progress2 > 5e-3 ? ` + ${Math.round(progress2 * 100)} %` : ""}` : `${dec3(100 * progress2, progress2 < 0.1 ? 2 : 1)} % of tier 1`;
   }
   function gainText3(c4) {
-    if (ui.upgradeResult.goal.trial) return `${pct8(c4.deltaPct)} healing/s`;
+    if (ui.upgradeResult.goal.trial) return `${pct9(c4.deltaPct)} healing/s`;
     if (ui.upgradeResult.goal.healer) {
       const hp = Number.isFinite(c4.healingDelta) ? `${c4.healingDelta >= 0 ? "+" : "\u2212"}${Math.round(Math.abs(c4.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
-      return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct8(c4.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct8(c4.deltaPct)} healing`;
+      return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct9(c4.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct9(c4.deltaPct)} healing`;
     }
     const gold = ui.upgradeResult.goal.gold;
     const profit = `${signed7(coins13, perDay2(c4.profitDelta))} profit/day`;
-    if (gold === 0) return `${pct8(c4.deltaPct)} ${xpLabel()}`;
+    if (gold === 0) return `${pct9(c4.deltaPct)} ${xpLabel()}`;
     if (gold === 1) return profit;
-    return `${pct8(c4.deltaPct)} gain (${signed7(xpNum, c4.xpDelta)} ${xpLabel()}, ${profit})`;
+    return `${pct9(c4.deltaPct)} gain (${signed7(xpNum, c4.xpDelta)} ${xpLabel()}, ${profit})`;
   }
   function confidenceCell(c4) {
     const value = Math.round(c4.confidence * 100);
@@ -23734,10 +23820,10 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num">+${xpLabel()}</th><th class="mwia-num">+Profit/day</th><th class="mwia-num" title="${GAIN_TITLE}">Gain</th>
       <th class="mwia-num">Gain per 1M</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th></th><th></th></tr></thead><tbody>`;
     for (const c4 of shown2) {
-      const efficiency = c4.cost > 0 ? pct8(c4.delta / c4.cost * 1e6) : "\u221E";
+      const efficiency = c4.cost > 0 ? pct9(c4.delta / c4.cost * 1e6) : "\u221E";
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${slotText(c4)}</td><td>${nameHtml(c4)}</td><td>${replacesHtml(c4)}</td>
           <td class="mwia-num"${c4.resale ? ` title="${coins13(c4.price)} \u2212 ${coins13(c4.resale)} for what it replaces"` : ""}>${c4.cost ? coins13(c4.cost) : "0"}${c4.resale ? '<span class="mwia-dim">*</span>' : ""}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td>
-          <td class="mwia-num">${pct8(c4.deltaPct)}</td><td class="mwia-num">${efficiency}</td><td class="mwia-num">${confidenceCell(c4)}</td>
+          <td class="mwia-num">${pct9(c4.deltaPct)}</td><td class="mwia-num">${efficiency}</td><td class="mwia-num">${confidenceCell(c4)}</td>
           <td>${upgradeNotes(c4, base)}</td><td>${cartButton4(cartItems3(c4))}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -23754,7 +23840,7 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th></th></tr></thead><tbody>`;
     for (const c4 of shown2) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${c4.order.map((h4) => esc(abilityName(h4))).join(" \u2192 ")}</td>
-          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct8(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td>${upgradeNotes(c4, ui.upgradeResult.base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -23775,7 +23861,7 @@ ${triggerWindowReport()}`, false);
     for (const c4 of shown2) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${esc(triggerTargetName(c4))}</td><td>${esc(describeTriggers(c4.triggers, data))}</td>
           <td class="mwia-dim">${esc(describeTriggers(c4.was, data))}</td>
-          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct8(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td>${upgradeNotes(c4, ui.upgradeResult.base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -23788,7 +23874,7 @@ ${triggerWindowReport()}`, false);
       <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP an hour the skill gets now">Time</th><th></th></tr></thead><tbody>`;
     for (const c4 of list) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${SKILL_NAMES[c4.hrid] || esc(c4.hrid)}</td><td>${c4.fromLevel} \u2192 ${c4.level}</td>
-          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct8(c4.deltaPct)}</td>
+          <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td>
           <td class="mwia-num">${confidenceCell(c4)}</td><td class="mwia-num">${hoursText4(c4.hoursToReach)}</td><td>${upgradeNotes(c4, base)}</td></tr>`;
     }
     return html + `</tbody></table>`;
@@ -23806,7 +23892,7 @@ ${triggerWindowReport()}`, false);
       const name = (c4.remove ? `<i>Stop using</i> ${esc(itemName(c4.hrid))}` : esc(itemName(c4.hrid))) + (dropsHpFood(c4) ? ' <span class="mwia-warn" title="Leaves you without HP food \u2013 fine in this zone, risky in harder ones">\u26A0 no HP food</span>' : "");
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${name}</td><td>${c4.replaces ? esc(itemName(c4.replaces)) : "\u2013"}</td>
           <td class="mwia-num">${c4.remove ? "\u2013" : coins13(askPrice(c4.hrid))}</td><td class="mwia-num">${coins13(perDay2(c4.costPerHourDelta))}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td>
-          <td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct8(c4.deltaPct)}</td><td class="mwia-num">${confidenceCell(c4)}</td>
+          <td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td><td class="mwia-num">${confidenceCell(c4)}</td>
           <td class="mwia-num ${c4.safe ? "" : "mwia-bad"}">${dec3(c4.result.deaths, 2)}${c4.safe ? "" : " \u2716"}</td><td class="mwia-num">${per1000}</td>
           <td>${cartButton4(cartItems3(c4), "\u{1F6D2} 1 day")}</td></tr>`;
     }
@@ -23961,7 +24047,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.153.0" : "dev";
+  var VERSION4 = true ? "0.154.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -24144,6 +24230,13 @@ ${triggerWindowReport()}`, false);
           ui.notice = { level: "warn", text: "Couldn't follow it: nothing says what it sells for, or you can't make it." };
         }
         render6();
+        break;
+      case "oneoff-sell":
+        if (listFollowed(target.dataset.id)) ui.root.classList.add("mwia-hidden");
+        else {
+          ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
+          render6();
+        }
         break;
       case "oneoff-done":
       case "oneoff-forget":

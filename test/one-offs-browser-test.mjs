@@ -150,7 +150,7 @@ try {
     check("…priced from what it sold for lately (3.5M / 9.4M), not the week's (2.8M / 7.5M)", level ? Math.abs(sells - 9.38) < 0.1 : Math.abs(sells - 3.5) < 0.05, String(sells));
     await page.click(".mwia-oneoffs .mwia-oneoff-more summary");
     const detail = await page.$eval(".mwia-oneoffs .mwia-oneoff-more", (d) => d.textContent.replace(/\s+/g, " "));
-    check("tap: how it is made, sold, and against skilling", /🔨 Made for .+ in .+\./.test(detail) && /💰 Sells for .+ \(prices of the last \d+ h\)\. About [\d.]+ sell a day/.test(detail) && /⚡ \d+% above its week – perhaps a short-lived shortage\./.test(detail) && /more than .+ \(.+\/h\) in the same time/.test(detail), detail);
+    check("tap: how it is made, sold, and against skilling", /🔨 Made for .+ in .+\./.test(detail) && /💰 Sells for .+ \(prices of the last \d+ h\)\. \d+ sold in 7 d \(≈[\d.]+ a day\), so \d+ take ~.+ – waiting asks for a \d+% margin, it has \d+%\./.test(detail) && /⚡ \d+% above its week – perhaps a short-lived shortage\./.test(detail) && /more than .+ \(.+\/h\) in the same time/.test(detail), detail);
     if (level) check("…+5: the enhancing attempts", /⚒ \+0 → \+5: ~\d+ attempts/.test(detail), detail);
     const fits = await page.evaluate(() => { const s = document.querySelector(".mwia-oneoffs-tab"); return s.scrollWidth <= s.clientWidth + 1; });
     check("the tab fits its width", fits);
@@ -200,6 +200,60 @@ try {
     check("🏠 Now: 💰 ready to sell", await wait(page, () => [...document.querySelectorAll(".mwia-home-line")].some((l) => /Ready to sell: Cotton Robe Top/.test(l.textContent) && l.dataset.tab === "oneoffs")), await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].map((l) => l.textContent).join(" | ")));
     await tab("oneoffs");
     check("…and on the row", await page.evaluate(() => /^💰 ready – you have 1: list it/.test(document.querySelector(".mwia-oneoff-log summary")?.textContent || "")), await page.evaluate(() => document.querySelector(".mwia-oneoff-log summary")?.textContent));
+
+    // 💰 List: the advisor closes; the robe on the marketplace, a sell listing for 1, priced – one step under
+    // others' lowest ask (+5 sells 12 a day), or the <8h price (+0 sells 24 a day: busy).
+    check("…💰 on the row to list it", await page.evaluate(() => !!document.querySelector('.mwia-oneoff-log [data-action="oneoff-sell"]')));
+    const ask = level ? 9.6e6 : 3.6e6;
+    await page.evaluate((lvl, ask) => {
+        document.body.insertAdjacentHTML("beforeend", '<div id="market" style="width:360px"></div>');
+        const sellWindow = () => {
+            const enh = lvl ? `<div>Enhancement Level</div><input class="enh" value="${lvl}">` : "";
+            document.body.insertAdjacentHTML("beforeend", `<div class="listing-modal Modal_modalContainer__3B80m" style="position:fixed;top:40px;left:20px;z-index:99;width:300px;background:#111;padding:8px"><div class="MarketplacePanel_header__yahJo">Sell Listing</div>
+                <div><svg><use href="/sprites/items.svg#cotton_robe_top"></use></svg></div>${enh}<div>Tradable range: ${lvl ? "7M – 12M" : "2.5M – 4.5M"}</div><div>Price (Best Sell Offer: <span class="MarketplacePanel_bestPrice__x">${ask}</span>)</div>
+                <div class="MarketplacePanel_priceInputs__x"><button>Min</button><button>-</button><div class="field">${ask}</div><button>+</button><button>Max</button></div>
+                <div>Quantity (You Have: 1)</div><div class="MarketplacePanel_quantityInputs__x"><button>1</button><input class="qty" value=""><button>Max</button></div>
+                <button>Post Sell Listing</button></div>`);
+            const field = document.querySelector(".listing-modal .field");
+            const [priceMin, minus, plus, priceMax] = document.querySelectorAll(".listing-modal .MarketplacePanel_priceInputs__x button");
+            const value = () => Number(field.firstChild.nodeValue.replace(/\s/g, ""));
+            const set = (v) => (field.firstChild.nodeValue = String(v));
+            const STEP = 50000;
+            minus.onclick = () => set(Math.ceil(value() / STEP) * STEP - STEP);
+            plus.onclick = () => set(Math.floor(value() / STEP) * STEP + STEP);
+            priceMin.onclick = () => set(lvl ? 7e6 : 2.5e6);
+            priceMax.onclick = () => set(lvl ? 12e6 : 4.5e6);
+            const qty = document.querySelector(".listing-modal .qty");
+            document.querySelector(".listing-modal .MarketplacePanel_quantityInputs__x button:last-child").onclick = () => (qty.value = "1");
+        };
+        // No game React here: the marketplace opens through MWITools' API, as on a page with it.
+        window.MWITools = { shopping: { openMarketplace: (hrid, level) => {
+            window.openedMarket = `${hrid}#${level}`;
+            document.getElementById("market").innerHTML = '<div class="MarketplacePanel_marketplacePanel__x" style="width:360px;height:300px"><div style="display:flex"><button id="new-sell">+ New Sell Listing</button>' +
+                '<div class="MarketplacePanel_currentItem__x"><svg width="40" height="40"><use href="/sprites/items.svg#cotton_robe_top"></use></svg></div><button>+ New Buy Listing</button></div></div>';
+            document.getElementById("new-sell").onclick = sellWindow;
+            return true;
+        } } };
+    }, level, ask);
+    await page.click('.mwia-oneoff-log [data-action="oneoff-sell"]');
+    check("💰: the advisor closes, the robe's marketplace at its +level", await wait(page, (want) => window.openedMarket === want && document.querySelector(".mwia-panel")?.closest(".mwia-hidden"), `${ROBE}#${level}`, 4000), await page.evaluate(() => window.openedMarket));
+    // Others list at the ask (and one more above it); the game sends the book once the item is open.
+    const books = { [level]: { asks: [{ price: ask, quantity: 2 }, { price: ask * 1.05, quantity: 3 }], bids: [{ price: ask * 0.8, quantity: 1 }] } };
+    await send({ type: "market_item_order_books_updated", marketItemOrderBooks: { itemHrid: ROBE, orderBooks: level ? { 0: { asks: [], bids: [] }, ...books } : [books[0]] } });
+    await wait(page, () => /Post Sell Listing/.test(document.querySelector(".listing-modal .mwia-listprice-note")?.textContent || ""), null, 10000);
+    const listed = await page.evaluate(() => ({
+        note: document.querySelector(".listing-modal .mwia-listprice-note")?.textContent.replace(/\s+/g, " ").trim(),
+        qty: document.querySelector(".listing-modal .qty")?.value,
+        price: Number(document.querySelector(".listing-modal .field")?.firstChild.nodeValue),
+    }));
+    const under = level ? listed.price === ask - 50000 && /^List at 9\.55M – one step under the lowest ask \(9\.60M\), first in line\. \+[\d.]+[kM] a unit after tax/.test(listed.note || "") : /^List at [\d.]+M – the <8h price, it sells many a day\. [+−][\d.]+[kM] a unit after tax/.test(listed.note || "") && listed.price <= ask;
+    check(level ? "…a sell listing for 1, one step under the lowest ask, with what a unit gives" : "…a sell listing for 1 at the <8h price (busy), with what a unit gives", listed.qty === "1" && under, JSON.stringify(listed));
+    await page.screenshot({ path: path.join(shotDir, `oneoffs-2b-list${process.env.MOBILE ? "-mobile" : ""}.png`) });
+    await page.evaluate(() => {
+        document.querySelector(".listing-modal")?.remove();
+        document.getElementById("market").innerHTML = "";
+    });
+    await page.click(".mwia-launcher");
 
     // Sold: listed at a price, filled; the item gone.
     const price = level ? 9.2e6 : 3.4e6;

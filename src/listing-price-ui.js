@@ -359,6 +359,22 @@ export async function fillHorizon(modal, horizon) {
     return s;
 }
 
+// One step under others' lowest ask – first in line (your own listings don't count) – or,
+// with nobody else listing, at `alone`. Within the tradable range. Returns { price (in the
+// window after), under (others' lowest, null: none), capped } or null when the window can't be read.
+export async function fillUnderAsk(modal, alone = null) {
+    const c = listingContext(modal);
+    if (!c || c.side !== "sell") return null;
+    const others = c.book ? (c.levels[0]?.price ?? null) : c.best > 0 ? c.best : null;
+    const target = others ?? (alone > 0 ? Math.round(alone) : null);
+    if (target === null) return { price: priceIn(c), under: null, capped: null };
+    const range = c.range;
+    const capped = range && target - 1 <= range.min ? "min" : range && target > range.max ? "max" : null;
+    await apply(modal, null, "oneoff", () => ({ kind: others !== null ? "under" : "oneoff", price: target, capped, step: others !== null ? -1 : 0 }));
+    const after = listingContext(modal);
+    return { price: after ? priceIn(after) : null, under: others, capped };
+}
+
 function controls(c) {
     const buttons = [...c.inputs.querySelectorAll("button")];
     const by = (pattern) => buttons.find((b) => pattern.test(b.textContent.trim()));

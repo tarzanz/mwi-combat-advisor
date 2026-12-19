@@ -8,11 +8,14 @@
 // asks the server for the order book) is clicked in the same real tap as this
 // button, so it goes out as the player's own. New Sell Listing, Max and the
 // price's −/+ only change the window, and Post is left to the player.
+//
+// The same steps serve 💎 One-offs' 💰 List (startListing): its item on the
+// marketplace, a sell listing for the job's count, priced by the caller.
 
 import { getClientData, itemName, loadClientData } from "./game-data.js";
 import { orderBookAt } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { openMarketplace, visible } from "./game-nav.js";
+import { openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { fillHorizon, listingContext, listingWindow, setListingNote } from "./listing-price-ui.js";
 
 export const HORIZON = 8;
@@ -106,13 +109,34 @@ function onClick(event) {
         view?.click();
         return;
     }
-    const run = { ...item, started: Date.now(), stage: "market", stageAt: Date.now(), clicked: false };
-    q.run = run;
-    setListingNote(null);
+    const run = newRun({ ...item, label: "Sell all", quantity: null, fill: sellAllFill });
     // In this real tap: the game's own View Marketplace (it closes the menu too).
     if (view) view.click();
     else openMarketplace(q.win, item.hrid, item.level);
     step(run);
+}
+
+function newRun(o) {
+    const run = { ...o, started: Date.now(), stage: "market", stageAt: Date.now() };
+    q.run = run;
+    setListingNote(null);
+    return run;
+}
+
+// Sell all's price: the window's <8h price. The line at the top when done.
+async function sellAllFill(modal, fresh, c) {
+    const s = await fillHorizon(modal, HORIZON);
+    return { html: noteFor(s, listingContext(modal) || c, fresh) };
+}
+
+// From a tap elsewhere (💎 One-offs' 💰 List): the item on the marketplace (opened
+// in this tap, so the order book request is the player's), a new sell listing,
+// quantity (null: Max) and the price fill(modal, fresh, context) puts in – it
+// returns the window's line { html, warn }. False when the marketplace couldn't be opened.
+export function startListing({ hrid, level = 0, quantity = null, label = "List", fill }) {
+    if (!openMarketplace(q.win, hrid, level)) return false;
+    step(newRun({ hrid, level, name: itemName(hrid), label, quantity, fill }));
+    return true;
 }
 
 function finish(run, html, warn = false) {
@@ -138,35 +162,44 @@ async function step(run) {
                     next("quantity");
                 } else if (late) {
                     const why = button?.disabled ? "the game doesn't allow a new sell listing now (listing limit?)" : "the marketplace didn't show the item's + New Sell Listing";
-                    return finish(run, `Sell all: ${esc(why)}.`, true);
+                    return finish(run, `${run.label}: ${esc(why)}.`, true);
                 }
             }
         }
         if (run.stage === "quantity") {
             const modal = listingWindow(run.hrid, run.level, "sell");
             if (modal) {
-                const max = quantityMax(modal);
-                if (max) max.click();
+                setQuantity(modal, run.quantity);
                 next("price");
-            } else if (late) return finish(run, "Sell all: the sell listing window didn't open.", true);
+            } else if (late) return finish(run, `${run.label}: the sell listing window didn't open.`, true);
         }
         if (run.stage === "price") {
             const modal = listingWindow(run.hrid, run.level, "sell");
-            if (!modal) return finish(run, "Sell all: the sell listing window was closed.", true);
+            if (!modal) return finish(run, `${run.label}: the sell listing window was closed.`, true);
             const book = orderBookAt(run.hrid, run.level);
             const fresh = book && book.at >= run.started - 1000;
             const c = listingContext(modal);
             // Wait for the order book the marketplace asked for (it says what others list now), but not for ever.
             if (c && (fresh || Date.now() - run.stageAt > BOOK_MS)) {
-                const s = await fillHorizon(modal, HORIZON);
-                return finish(run, noteFor(s, listingContext(modal) || c, fresh));
+                const note = await run.fill(modal, fresh, c);
+                return finish(run, note.html, !!note.warn);
             }
-            if (late) return finish(run, "Sell all: the listing window couldn't be read.", true);
+            if (late) return finish(run, `${run.label}: the listing window couldn't be read.`, true);
         }
     } catch (error) {
-        return finish(run, `Sell all: ${esc(String(error?.message || error))}`, true);
+        return finish(run, `${run.label}: ${esc(String(error?.message || error))}`, true);
     }
     setTimeout(() => step(run), STEP_MS);
+}
+
+// The quantity: Max for all you have (null), else the count typed in its box – Max when the box can't be found.
+function setQuantity(modal, quantity) {
+    const box = modal.querySelector(QUANTITY_INPUTS);
+    const label = [...modal.querySelectorAll("*")].find((el) => !el.children.length && /^quantity\b/i.test(clean(el.textContent)));
+    const input = box?.querySelector("input") || (label && [...modal.querySelectorAll("input")].find((el) => label.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const have = Number((/you have:\s*([\d,]+)/i.exec(label?.textContent || "") || [])[1]?.replace(/,/g, "")) || null;
+    if (quantity > 0 && input && !(have !== null && quantity >= have)) return setReactInput(input, Math.floor(quantity));
+    quantityMax(modal)?.click();
 }
 
 // The quantity's Max: in the quantity box, else the first Max after the "Quantity (…)" label – never the price's Max.

@@ -8,7 +8,9 @@
 // items that sell (sales seen in the price history) count: a big buy must come
 // back. How many: what your coins and a day of its sales allow. However long it
 // takes – weeks of making the parts – it is listed when it beats your skilling
-// over that time; the time is shown and the choice is yours.
+// over that time; the time is shown and the choice is yours. Waiting for buyers
+// isn't free: the price may fall or others list under you meanwhile, so each
+// day it is expected to take to sell asks for a little more margin.
 //
 // Pure: costs (makeCosts), enhance (selfEnhanceCosts per item) and market are passed in.
 
@@ -25,6 +27,8 @@ export const ONE_OFF = {
     minSold: 0.2,
     // The price must clear the cost by this share of it (or by the price's usual swing).
     minMargin: 0.05,
+    // …and by this much more for each day the batch is expected to take to sell.
+    waitMargin: 0.02,
     // A price lifted lately (a shortage, see recentMarket): half the batch, sold while it lasts.
     spikeShare: 0.5,
     shown: 5,
@@ -32,7 +36,8 @@ export const ONE_OFF = {
 
 // items: [{ itemHrid, levels: [+levels the market has, 0 included] }]
 // costs(itemHrid) -> makeCosts' row; enhance(itemHrid) -> (start, target) -> { cost, hours, … } | null
-// market(itemHrid, level) -> { ask, bid, usualAsk, sold (a day, null: unknown), salePrice, swing, spike,
+// market(itemHrid, level) -> { ask, bid, usualAsk, sold (a day, null: unknown), soldWeek (how many the week's
+//   hours told, for the text), salePrice, swing, spike,
 //   window (hours the prices were read over) } – usualAsk and salePrice over recentMarket's window
 // sellAt "ask" | "bid"; coins; timeValue: coins an hour of your time;
 // skill: "/action_types/…" or null (all).
@@ -64,13 +69,16 @@ export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coin
             if (cash < o.minCost) continue;
             const hours = make.hours + (e?.hours || 0);
             const margin = (net - cash) / net;
-            if (margin < Math.max(o.minMargin, m.swing || 0)) continue;
             const profit = net - cash - hours * timeValue;
             if (!(profit > 0)) continue;
             const byCoins = Math.floor((coins * o.coinShare) / cash + 1e-9);
             const bySales = Math.max(1, Math.floor(m.sold * o.salesDays * (m.spike ? o.spikeShare : 1) + 1e-9));
-            const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, margin, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
             const count = Math.min(byCoins, bySales);
+            // The days the batch takes to sell (out of reach: what it would make), each a little more margin.
+            const sellDays = (count >= 1 ? count : bySales) / m.sold;
+            const need = Math.max(o.minMargin, m.swing || 0) + o.waitMargin * sellDays;
+            if (margin < need) continue;
+            const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, soldWeek: m.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
             if (count < 1) {
                 // Your coins are what stops it: the most it would give with them.
                 const n = bySales;
@@ -78,7 +86,7 @@ export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coin
                 continue;
             }
             const limit = count === byCoins ? "coins" : "sales";
-            jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, sellDays: count / m.sold, limit });
+            jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, sellDays, limit });
         }
     }
     const best = bestPerItem(jobs);
