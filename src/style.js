@@ -226,6 +226,10 @@ export const CSS = `
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
 .mwia-eta-row { display: block; contain: inline-size; margin-top: 1px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
+.mwia-target { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 4px 0; color: #8fd3ff; font: 400 12px/1.3 sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.mwia-target label { white-space: nowrap; }
+.mwia-target input { width: 3.6em; margin-left: 2px; padding: 1px 4px; border: 1px solid #3c4677; border-radius: 4px; background: #1d2440; color: #dde2ff; font: 400 16px/1.2 sans-serif; }
+.mwia-target-fill { padding: 1px 6px; border: 1px solid #3c4677; border-radius: 4px; background: #2a3466; color: #dde2ff; font: 600 12px/1.3 sans-serif; cursor: pointer; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mwia-laby-live.mwia-laby-ok b { color: #7ee2b0; } .mwia-laby-live.mwia-laby-warn b { color: #ffd479; } .mwia-laby-live.mwia-laby-bad b { color: #ff8f8f; }

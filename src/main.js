@@ -8,6 +8,7 @@ import { mountCart } from "./cart-ui.js";
 import { startItemDots } from "./item-dots.js";
 import { startInventorySort } from "./inventory-sort.js";
 import { startActionTimes } from "./action-time-ui.js";
+import { startTargetLevels } from "./target-level-ui.js";
 import { startItemLevels } from "./item-level.js";
 import { startMarketFilter } from "./market-filter-ui.js";
 import { startPriceHistory } from "./price-history-ui.js";
@@ -57,6 +58,7 @@ function mount() {
     startItemDots();
     startInventorySort(win);
     startActionTimes();
+    startTargetLevels();
     startItemLevels(win);
     startMarketFilter();
     startVersionTag();

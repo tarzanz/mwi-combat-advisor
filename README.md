@@ -1025,6 +1025,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
   what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
+- **🎯 Level to reach** (like MWITools'): a small field in the game's window for a gathering or production job. Type
+  the level you want and the count box gets the actions it takes, with how long they run (⏱); without a level, the
+  line shows the level the count in the box reaches. Worked out like the Skilling tab's (the teas in your slots,
+  wisdom, efficiency). The level is kept per skill and synced through the Pi; a later window shows the count as a
+  button that fills it in. Only the box is filled in – you press Start or Add to Queue.
 - **⏱ Job times** (like MWITools'): by the running job's name at the top, how long it has left and the clock it is
   done by (its cycle from the game's own progress bar), and *all HH:MM* when the whole queue has an end. In the game's
   list of queued jobs, each job's time and when it is done in a small line under the job's text (the list keeps the
