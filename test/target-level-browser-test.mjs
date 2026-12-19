@@ -97,7 +97,8 @@ try {
     // Without a level: where the count in the box takes you.
     await page.evaluate(() => { const i = document.querySelector(".modal .mwia-target input"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.evaluate((n) => { const i = document.querySelector(".modal .SkillActionDetail_maxActionCountInput__y input"); i.value = String(n); i.dispatchEvent(new Event("input", { bubbles: true })); }, need - 1);
-    await page.waitForFunction(() => /^→ Lv/.test(document.querySelector(".modal .mwia-target-out")?.textContent || ""), { timeout: 3000 }).catch(() => null);
+    // (the line still shows the level of the count before for up to a tick)
+    await page.waitForFunction((t) => (document.querySelector(".modal .mwia-target-out")?.textContent || "").startsWith(`→ Lv ${t - 1}`), { timeout: 3000 }, target).catch(() => null);
     const reach = await page.$eval(".modal .mwia-target-out", (n) => n.textContent);
     check("without a level: the level the count reaches (one short of it)", new RegExp(`^→ Lv ${target - 1}\\.9 · ⏱ `).test(reach), reach);
 
