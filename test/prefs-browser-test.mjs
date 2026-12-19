@@ -86,6 +86,9 @@ async function device(seed) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(String(e)));
+    // The 📈 plan's and the Labyrinth's uploads would start the Pi's heavy runs (slow on a small machine): not part of this test.
+    await page.setRequestInterception(true);
+    page.on("request", (req) => (/\/(snapshot|labyrinth|combat-plan)/.test(new URL(req.url()).pathname) && req.url().startsWith(piUrl) ? req.respond({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST" }, body: "{}" }) : req.continue()));
     await page.setViewport({ width: 1200, height: 900 });
     if (seed) {
         await page.goto(origin + "/?seed");

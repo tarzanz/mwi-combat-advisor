@@ -162,13 +162,14 @@ export function syncNow() {
             // The 📈 plan (horizon-sync.js) reads and sends on its own after each sync.
             const makesPlans = !!wire.status?.plan;
             p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...(p.status.labyrinth || { at: null, error: "" }), states: wire.status.labyrinth.states !== undefined, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null, prefs: wire.status?.prefs ? p.status.prefs || { at: null, error: "" } : null, fights: !!wire.status?.fights, trials: !!wire.status?.trials, allies: !!wire.status?.allies, trialHealer: !!wire.status?.trialHealer };
-            if (takesOrders) await sendOrders();
-            if (takesJobs) await syncJobs();
-            if (takesLabyrinth) await syncLabyrinth();
+            // Your settings and cart first: small, and what you see; the uploads that start the Pi's runs after.
             if (p.status.prefs) await syncPrefs();
             else prefsSyncStatus({ linked: false });
             if (p.status.cart) await syncCart();
             else cartSyncStatus({ linked: false });
+            if (takesOrders) await sendOrders();
+            if (takesJobs) await syncJobs();
+            if (takesLabyrinth) await syncLabyrinth();
             if (p.status.progress) await syncProgress({ read: progressWanted() });
             else progressSyncStatus({ linked: false });
         } catch (error) {

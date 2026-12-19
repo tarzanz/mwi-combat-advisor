@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.152.2
+// @version      0.152.3
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6917,7 +6917,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.152.2" : "dev";
+  var VERSION = true ? "0.152.3" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10773,13 +10773,13 @@ i.mwia-history-bid { background: #7ee2b0; }
         const takesLabyrinth = !!wire.status?.labyrinth;
         const makesPlans = !!wire.status?.plan;
         p.status = { ok: true, at: Date.now(), error: "", newest: wire.status?.newest ?? null, piError: wire.status?.lastError ?? null, orders: takesOrders ? p.status.orders || { at: null, sent: 0, waiting: queuedOrders().length, error: "" } : null, jobs: takesJobs ? p.status.jobs || { at: null, error: "" } : null, labyrinth: takesLabyrinth ? { ...p.status.labyrinth || { at: null, error: "" }, states: wire.status.labyrinth.states !== void 0, sim: !!wire.status.labyrinth.sim, combat: wire.status.labyrinth.combat || null } : null, plan: makesPlans, combatPlan: !!wire.status?.combatPlan, cart: wire.status?.cart ? p.status.cart || { at: null, error: "" } : null, progress: wire.status?.progress ? p.status.progress || { at: null, error: "" } : null, prefs: wire.status?.prefs ? p.status.prefs || { at: null, error: "" } : null, fights: !!wire.status?.fights, trials: !!wire.status?.trials, allies: !!wire.status?.allies, trialHealer: !!wire.status?.trialHealer };
-        if (takesOrders) await sendOrders();
-        if (takesJobs) await syncJobs();
-        if (takesLabyrinth) await syncLabyrinth();
         if (p.status.prefs) await syncPrefs();
         else prefsSyncStatus({ linked: false });
         if (p.status.cart) await syncCart();
         else cartSyncStatus({ linked: false });
+        if (takesOrders) await sendOrders();
+        if (takesJobs) await syncJobs();
+        if (takesLabyrinth) await syncLabyrinth();
         if (p.status.progress) await syncProgress({ read: progressWanted() });
         else progressSyncStatus({ linked: false });
       } catch (error) {
@@ -23910,7 +23910,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.152.2" : "dev";
+  var VERSION4 = true ? "0.152.3" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
