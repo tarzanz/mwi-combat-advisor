@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.152.1
+// @version      0.152.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5086,6 +5086,8 @@
 .mwia-target { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 4px 0; color: #8fd3ff; font: 400 12px/1.3 sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mwia-target label { white-space: nowrap; }
 .mwia-target input { width: 3.6em; margin-left: 2px; padding: 1px 4px; border: 1px solid #3c4677; border-radius: 4px; background: #1d2440; color: #dde2ff; font: 400 16px/1.2 sans-serif; }
+.mwia-target input::-webkit-inner-spin-button, .mwia-target input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mwia-target input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .mwia-target-fill { padding: 1px 6px; border: 1px solid #3c4677; border-radius: 4px; background: #2a3466; color: #dde2ff; font: 600 12px/1.3 sans-serif; cursor: pointer; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5907,8 +5909,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     document.addEventListener("input", (event) => event.target.closest?.('[class*="SkillActionDetail"]') && scheduleScan(), true);
   }
   function openedAction(type) {
-    const opened2 = g.opened.get(type);
-    return opened2 && Date.now() - opened2.at < OPENED_MS ? { actionHrid: opened2.actionHrid } : null;
+    const opened3 = g.opened.get(type);
+    return opened3 && Date.now() - opened3.at < OPENED_MS ? { actionHrid: opened3.actionHrid } : null;
   }
   function scheduleScan() {
     if (g.scanTimer) return;
@@ -6915,7 +6917,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.152.1" : "dev";
+  var VERSION = true ? "0.152.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -17507,9 +17509,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!stop) return;
     const data = getClientData() || await loadClientData(t4.win);
     const action = data.actionDetailMap[stop.actionHrid];
-    const opened2 = action && await openAction(t4.win, action, data);
+    const opened3 = action && await openAction(t4.win, action, data);
     if (currentStop() !== stop) return;
-    if (opened2) fillPanel();
+    if (opened3) fillPanel();
     else setNotice2("warn", `Could not open ${stop.actionName} automatically. Open it yourself (${cap2(stop.skill)}) and the count is filled in.`, action ? navDiagnostics() : `${stop.actionHrid} not in game data`);
   }
   function advance(step2 = 1) {
@@ -17888,7 +17890,7 @@ ${teasText(c4)}`;
     if (out.innerHTML !== html) out.innerHTML = html;
     if (out.title !== title) out.title = title;
   }
-  function tick2() {
+  function tick2(place3 = false) {
     const data = getClientData();
     if (!data) return;
     for (const { panel, name, buttons: buttons2 } of openActionPanels()) {
@@ -17924,11 +17926,28 @@ ${teasText(c4)}`;
         if (before?.parentElement) before.insertAdjacentElement("beforebegin", line);
         else panel.appendChild(line);
       }
-      update(line, panel, action);
+      if (!place3) update(line, panel, action);
     }
   }
+  var PANEL_NAME2 = '[class*="SkillActionDetail_name"]';
+  var opened2 = (records) => records.some((r2) => [...r2.addedNodes].some((node) => node.nodeType === 1 && !node.closest?.(".mwia-target") && (node.matches(PANEL_NAME2) || node.querySelector(PANEL_NAME2))));
   function startTargetLevels() {
     if (t5.timer) return;
+    new MutationObserver((records) => {
+      if (!opened2(records)) return;
+      try {
+        tick2(true);
+      } catch (error) {
+        console.warn("[MWI Advisor] target level", error);
+      }
+      setTimeout(() => {
+        try {
+          tick2();
+        } catch (error) {
+          console.warn("[MWI Advisor] target level", error);
+        }
+      }, 0);
+    }).observe(document.body, { childList: true, subtree: true });
     t5.timer = setInterval(() => {
       if (document.hidden) return;
       try {
@@ -18853,9 +18872,9 @@ ${teasText(c4)}`;
     if (!loop) return;
     const hash4 = ownedHash(loop.itemHrid, 0);
     const protect = loop.protect ? { hash: ownedHash(loop.protect.itemHrid, 0), from: loop.protect.from } : null;
-    const opened2 = await openEnhancing(hash4, loop.target, protect);
-    if (opened2 === "item") L2.notice = null;
-    else if (opened2 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.protect.itemHrid)} in as protection from +${loop.protect.from} \u2013 do that in the game.`, diag: navDiagnostics() };
+    const opened3 = await openEnhancing(hash4, loop.target, protect);
+    if (opened3 === "item") L2.notice = null;
+    else if (opened3 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.protect.itemHrid)} in as protection from +${loop.protect.from} \u2013 do that in the game.`, diag: navDiagnostics() };
     else L2.notice = { kind: "warn", text: `Could not open ${itemName(loop.itemHrid)} in Enhancing${hash4 ? "" : " \u2013 no +0 in the inventory"}. Open it yourself with the target +${loop.target}.`, diag: navDiagnostics() };
     render4();
     scheduleMark();
@@ -18865,9 +18884,9 @@ ${teasText(c4)}`;
     if (!loop) return;
     const count4 = heldAt3(loop.itemHrid, loop.target);
     const catalyst = loop.catalyst ? { hash: ownedHash(loop.catalyst, 0) } : null;
-    const opened2 = await openAlchemy(ownedHash(loop.itemHrid, loop.target), "Decompose", count4, catalyst);
-    if (opened2 === "item") L2.notice = null;
-    else if (opened2 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
+    const opened3 = await openAlchemy(ownedHash(loop.itemHrid, loop.target), "Decompose", count4, catalyst);
+    if (opened3 === "item") L2.notice = null;
+    else if (opened3 === "partial") L2.notice = { kind: "info", text: `Opened with the item, but couldn't put ${itemName(loop.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
     else L2.notice = { kind: "warn", text: `Could not open Decompose. Pick ${itemName(loop.itemHrid)} +${loop.target} there yourself and enter ${count4}.`, diag: navDiagnostics() };
     render4();
     scheduleMark();
@@ -19251,13 +19270,13 @@ ${teasText(c4)}`;
     const hash4 = ownedHash2(step2.itemHrid);
     const catalyst = step2.catalyst && heldAt4(step2.catalyst) > 0 ? { hash: ownedHash2(step2.catalyst) } : null;
     const tab = ALCHEMY_KINDS[step2.kind].name;
-    const opened2 = await openAlchemy(hash4, tab, Infinity, catalyst);
-    if (opened2 === "item") {
+    const opened3 = await openAlchemy(hash4, tab, Infinity, catalyst);
+    if (opened3 === "item") {
       R.notice = step2.catalyst && !catalyst ? { kind: "info", text: `No ${itemName(step2.catalyst)} left \u2013 it runs without one (lower odds). Buy more with the Skilling row's \u{1F6D2}.` } : null;
       if (!/∞ set/.test(navDiagnostics())) R.notice = { kind: "info", text: "Set the count to \u221E before Add to queue.", diag: navDiagnostics() };
-    } else if (opened2 === "partial") R.notice = { kind: "info", text: `Opened with ${itemName(step2.itemHrid)}, but couldn't put ${itemName(step2.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
+    } else if (opened3 === "partial") R.notice = { kind: "info", text: `Opened with ${itemName(step2.itemHrid)}, but couldn't put ${itemName(step2.catalyst)} in as the catalyst \u2013 do that in the game.`, diag: navDiagnostics() };
     else R.notice = { kind: "warn", text: `Could not open ${stepName(step2)}. Open Alchemy yourself, pick ${itemName(step2.itemHrid)}, set \u221E and Add to queue.`, diag: navDiagnostics() };
-    if (opened2 === "item" && !/Set the count/.test(R.notice?.text || "")) stepAside();
+    if (opened3 === "item" && !/Set the count/.test(R.notice?.text || "")) stepAside();
     render5();
   }
   async function openReserve() {
@@ -19265,10 +19284,10 @@ ${teasText(c4)}`;
     if (!reserve) return;
     const data = getClientData() || await loadClientData(R.win);
     const action = data.actionDetailMap?.[reserve.actionHrid];
-    const opened2 = action && await openAction(R.win, action, data);
-    const panel = opened2 && findActionPanel(action.name);
+    const opened3 = action && await openAction(R.win, action, data);
+    const panel = opened3 && findActionPanel(action.name);
     if (panel && setUnlimitedCount(panel)) R.notice = null;
-    else if (opened2) R.notice = { kind: "info", text: `Set the count to \u221E and tap Add to queue.` };
+    else if (opened3) R.notice = { kind: "info", text: `Set the count to \u221E and tap Add to queue.` };
     else R.notice = { kind: "warn", text: `Could not open ${actionName2(reserve.actionHrid)}. Queue it yourself without a count.`, diag: navDiagnostics() };
     if (panel && !R.notice) stepAside();
     render5();
@@ -23877,9 +23896,9 @@ ${triggerWindowReport()}`, false);
     const catalyst = dataset.catalyst ? { hash: ownHash(dataset.catalyst) } : null;
     clearNotice();
     ui.root.classList.add("mwia-hidden");
-    const opened2 = kind === "enhance" ? await openEnhancing(hash4, value, protect) : await openAlchemy(hash4, label3, value, catalyst);
-    if (opened2 === "item") return;
-    if (opened2 === "partial") {
+    const opened3 = kind === "enhance" ? await openEnhancing(hash4, value, protect) : await openAlchemy(hash4, label3, value, catalyst);
+    if (opened3 === "item") return;
+    if (opened3 === "partial") {
       const extra = kind === "enhance" ? `${dataset.protect ? `put ${itemName(dataset.protect)} in as protection from +${dataset.protectFrom}` : ""}` : `put ${itemName(dataset.catalyst)} in as the catalyst`;
       ui.notice = { level: "info", text: `Opened with the item, but couldn't ${extra} \u2013 do that in the game.`, diag: [...steps, navDiagnostics()].filter(Boolean).join(" \xB7 ") };
       ui.showNotice = true;
@@ -23889,9 +23908,9 @@ ${triggerWindowReport()}`, false);
     ui.root.classList.remove("mwia-hidden");
     const what = kind === "enhance" ? `set the target to +${value}` : `pick ${label3}${value ? ` and enter ${value}` : ""}`;
     const diag = steps.filter(Boolean).join(" \xB7 ");
-    showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
+    showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.152.1" : "dev";
+  var VERSION4 = true ? "0.152.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

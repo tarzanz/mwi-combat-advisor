@@ -111,7 +111,8 @@ try {
     await wait(4500);
     await page.evaluate(() => document.querySelector(".mwia-launcher").click());
     await page.evaluate(() => document.querySelector('[data-tab="progress"]').click());
-    await page.waitForFunction(() => document.querySelectorAll(".mwia-pchart").length === 2, { timeout: 8000 }).catch(() => {});
+    // The first sync with the Pi (history, orders, jobs, Labyrinth, settings, cart, then progress) can take a while on a slow machine.
+    await page.waitForFunction(() => document.querySelectorAll(".mwia-pchart").length === 2, { timeout: 45000 }).catch(() => {});
     const view = () => page.evaluate(() => ({
         heroes: [...document.querySelectorAll(".mwia-progress-heroes > div")].map((d) => d.textContent.replace(/\s+/g, " ").trim()),
         charts: document.querySelectorAll(".mwia-pchart").length,

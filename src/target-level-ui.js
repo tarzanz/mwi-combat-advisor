@@ -116,7 +116,9 @@ function update(line, panel, action, fill = false) {
     if (out.title !== title) out.title = title;
 }
 
-function tick() {
+// place: only put the line in (no sums) – done as the window appears, before
+// it is drawn, so the window's buttons never move under a finger.
+function tick(place = false) {
     const data = getClientData();
     if (!data) return;
     for (const { panel, name, buttons } of openActionPanels()) {
@@ -152,12 +154,31 @@ function tick() {
             if (before?.parentElement) before.insertAdjacentElement("beforebegin", line);
             else panel.appendChild(line);
         }
-        update(line, panel, action);
+        if (!place) update(line, panel, action);
     }
 }
 
+const PANEL_NAME = '[class*="SkillActionDetail_name"]';
+const opened = (records) => records.some((r) => [...r.addedNodes].some((node) => node.nodeType === 1 && !node.closest?.(".mwia-target") && (node.matches(PANEL_NAME) || node.querySelector(PANEL_NAME))));
+
 export function startTargetLevels() {
     if (t.timer) return;
+    // A window opening: the line goes in at once (a mutation's callback runs before the page is drawn), its numbers just after.
+    new MutationObserver((records) => {
+        if (!opened(records)) return;
+        try {
+            tick(true);
+        } catch (error) {
+            console.warn("[MWI Advisor] target level", error);
+        }
+        setTimeout(() => {
+            try {
+                tick();
+            } catch (error) {
+                console.warn("[MWI Advisor] target level", error);
+            }
+        }, 0);
+    }).observe(document.body, { childList: true, subtree: true });
     t.timer = setInterval(() => {
         if (document.hidden) return;
         try {

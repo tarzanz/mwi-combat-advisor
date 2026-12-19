@@ -28,6 +28,7 @@ const target = milking.level + 5;
 const need = Math.ceil((table[target] - milking.experience) / xp);
 
 let failures = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (detail && !ok ? " — " + detail : "")); if (!ok) failures++; };
 
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>
@@ -77,7 +78,14 @@ try {
     await page.setViewport({ width: 400, height: 600, deviceScaleFactor: 2 });
     await page.goto(origin);
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
-    await page.evaluate((name) => window.openPanel(name), milk.name);
+    await wait(600);
+    // The line is in before the window is first drawn: the buttons never move under a finger.
+    const atOnce = await page.evaluate(async (name) => {
+        window.openPanel(name);
+        await new Promise((r) => requestAnimationFrame(r));
+        return !!document.querySelector(".modal .mwia-target");
+    }, milk.name);
+    check("the line is in before the window is drawn", atOnce);
     await page.waitForSelector(".modal .mwia-target input", { timeout: 5000 }).catch(() => null);
     const placed = await page.evaluate(() => {
         const line = document.querySelector(".modal .mwia-target");

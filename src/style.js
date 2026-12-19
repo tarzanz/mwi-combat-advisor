@@ -229,6 +229,8 @@ export const CSS = `
 .mwia-target { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 4px 0; color: #8fd3ff; font: 400 12px/1.3 sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mwia-target label { white-space: nowrap; }
 .mwia-target input { width: 3.6em; margin-left: 2px; padding: 1px 4px; border: 1px solid #3c4677; border-radius: 4px; background: #1d2440; color: #dde2ff; font: 400 16px/1.2 sans-serif; }
+.mwia-target input::-webkit-inner-spin-button, .mwia-target input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mwia-target input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .mwia-target-fill { padding: 1px 6px; border: 1px solid #3c4677; border-radius: 4px; background: #2a3466; color: #dde2ff; font: 600 12px/1.3 sans-serif; cursor: pointer; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
