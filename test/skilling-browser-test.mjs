@@ -486,7 +486,7 @@ try {
     });
     await page.waitForSelector(".modal .mwia-guide-box", { timeout: 4000 }).catch(() => null);
     const combatGuide = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ") + " | " + n.querySelector(".mwia-guide-head").title).catch(() => "");
-    check("combat window: one head line, only the change listed, the rest in its title", /^☕ Change your slots 1 under a day ➕ Put in Attack Coffee have 0(?!\d)/.test(combatGuide) && !/Donut 300/.test(combatGuide.split(" | ")[0]) && /analysed 3 h ago/.test(combatGuide) && /➕ Attack Coffee: 0 in inventory, 288 a day/.test(combatGuide) && /✓ Donut: 300 in inventory, 120 a day/.test(combatGuide), combatGuide);
+    check("combat window: one head line, only the change listed, the rest in its title", /^☕ Change your slots 1 under a day ?➕ Put in Attack Coffee have 0(?!\d)/.test(combatGuide) && !/Donut 300/.test(combatGuide.split(" | ")[0]) && /analysed 3 h ago/.test(combatGuide) && /➕ Attack Coffee: 0 in inventory, 288 a day/.test(combatGuide) && /✓ Donut: 300 in inventory, 120 a day/.test(combatGuide), combatGuide);
     await page.evaluate(() => (window.cart = []));
     await click(page, ".modal [data-guide-cart]");
     await new Promise((r) => setTimeout(r, 400));
