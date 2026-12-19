@@ -201,8 +201,8 @@ try {
     await tab("oneoffs");
     check("…and on the row", await page.evaluate(() => /^💰 ready – you have 1: list it/.test(document.querySelector(".mwia-oneoff-log summary")?.textContent || "")), await page.evaluate(() => document.querySelector(".mwia-oneoff-log summary")?.textContent));
 
-    // 💰 List: the advisor closes; the robe on the marketplace, a sell listing for 1, priced – one step under
-    // others' lowest ask (+5 sells 12 a day), or the <8h price (+0 sells 24 a day: busy).
+    // 💰 List: the advisor closes; the robe on the marketplace, a sell listing for 1, priced one step under
+    // others' lowest ask (an item selling 24+ a day would get the <8h price, as Sell all tests).
     check("…💰 on the row to list it", await page.evaluate(() => !!document.querySelector('.mwia-oneoff-log [data-action="oneoff-sell"]')));
     const ask = level ? 9.6e6 : 3.6e6;
     await page.evaluate((lvl, ask) => {
@@ -246,8 +246,9 @@ try {
         qty: document.querySelector(".listing-modal .qty")?.value,
         price: Number(document.querySelector(".listing-modal .field")?.firstChild.nodeValue),
     }));
-    const under = level ? listed.price === ask - 50000 && /^List at 9\.55M – one step under the lowest ask \(9\.60M\), first in line\. \+[\d.]+[kM] a unit after tax/.test(listed.note || "") : /^List at [\d.]+M – the <8h price, it sells many a day\. [+−][\d.]+[kM] a unit after tax/.test(listed.note || "") && listed.price <= ask;
-    check(level ? "…a sell listing for 1, one step under the lowest ask, with what a unit gives" : "…a sell listing for 1 at the <8h price (busy), with what a unit gives", listed.qty === "1" && under, JSON.stringify(listed));
+    // Both sell under 24 a day (+0: 167 in the week, +5: 84): one step under the lowest ask.
+    const under = listed.price === ask - 50000 && /^List at [\d.]+M – one step under the lowest ask \([\d.]+M\), first in line\. \+[\d.]+[kM] a unit after tax/.test(listed.note || "");
+    check("…a sell listing for 1, one step under the lowest ask, with what a unit gives", listed.qty === "1" && under, JSON.stringify(listed));
     await page.screenshot({ path: path.join(shotDir, `oneoffs-2b-list${process.env.MOBILE ? "-mobile" : ""}.png`) });
     await page.evaluate(() => {
         document.querySelector(".listing-modal")?.remove();
