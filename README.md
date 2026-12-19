@@ -346,9 +346,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   shows the drinks and food from the latest advice for that zone – the ⚔ plan's (when it fights there) or your latest
   *Analyze upgrades*, whichever came last, named at the top (kept per zone, also after a reload) – and buys what you
   lack for a day. With a combat loadout picked in the window it compares that loadout's drinks and food (the fight
-  puts it on) instead of your slots now, and says to change them in the loadout. Hour buttons (0.5, 1, 2 … 12) fill in the *Fight* count for that many hours at
-  the pace the analysis simulated with your current gear, and the 🛒 button then buys for those hours. They show only
-  when the window's difficulty is the tier that was analysed.
+  puts it on) instead of your slots now. The box is kept short so the window's enemies stay in view: one line (✓, or
+  *Change your slots* / *Change the Magic loadout* with how many run out within a day), a line only for each drink or
+  food to put in or take out, and one row with a *⏱ Fights for…* picker (0.5 … 12 h) that fills in the *Fight* count
+  for that many hours at the pace the analysis simulated, and the 🛒 that buys for those hours (else a day). The
+  source, its age and every item with what you have and use a day are in the first line's title (a tap on a phone).
+  The picker shows only when the window's difficulty is the tier that was analysed.
 - **Enhancing plan under the Enhancing window** – for the item in the slot, enhanced to use rather than to level
   the skill: press **🎲 Simulate** (it says *Simulating…* first – it can take a few seconds) and every target from
   the +level the item has to +20 gets a row with what it **typically** costs (half the time less: the median), what

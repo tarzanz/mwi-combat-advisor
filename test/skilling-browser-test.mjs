@@ -485,18 +485,18 @@ try {
         openPanel(data.actionDetailMap["/actions/combat/fly"]);
     });
     await page.waitForSelector(".modal .mwia-guide-box", { timeout: 4000 }).catch(() => null);
-    const combatGuide = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
-    check("combat window shows the drinks and food to use", /analysed 3 h ago/.test(combatGuide) && /➕ Put in Attack Coffee 0 in inventory, 288 a day/.test(combatGuide) && /✓ Donut 300 in inventory, 120 a day/.test(combatGuide), combatGuide);
+    const combatGuide = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ") + " | " + n.querySelector(".mwia-guide-head").title).catch(() => "");
+    check("combat window: one head line, only the change listed, the rest in its title", /^☕ Change your slots 1 under a day ➕ Put in Attack Coffee have 0(?!\d)/.test(combatGuide) && !/Donut 300/.test(combatGuide.split(" | ")[0]) && /analysed 3 h ago/.test(combatGuide) && /➕ Attack Coffee: 0 in inventory, 288 a day/.test(combatGuide) && /✓ Donut: 300 in inventory, 120 a day/.test(combatGuide), combatGuide);
     await page.evaluate(() => (window.cart = []));
     await click(page, ".modal [data-guide-cart]");
     await new Promise((r) => setTimeout(r, 400));
     const combatCart = await page.evaluate(() => window.cart);
     check("combat window buys only what is missing", combatCart.length === 1 && combatCart[0].itemHrid === "/items/attack_coffee" && combatCart[0].quantity === 288, JSON.stringify(combatCart));
-    // The hour buttons fill in the fights at the analysis's pace, and the cart follows.
-    await click(page, '.modal [data-guide-hours="8"]');
-    await page.waitForFunction(() => /What's missing for 8 h/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);
-    const fights = await page.evaluate(() => ({ value: document.querySelector(".modal .SkillActionDetail_maxActionCountInput__y input").value, buttons: document.querySelectorAll(".modal [data-guide-hours]").length, picked: document.querySelector(".modal .mwia-guide-picked")?.textContent, status: document.querySelector(".modal .mwia-guide-status")?.textContent }));
-    check("hour buttons fill in the fights", fights.value === "2400" && fights.buttons === 13 && fights.picked === "8" && fights.status === "2,400 fights ≈ 8 h.", JSON.stringify(fights));
+    // The hour picker fills in the fights at the analysis's pace, and the cart follows.
+    await page.select(".modal select[data-guide-hours]", "8");
+    await page.waitForFunction(() => /🛒 8 h/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);
+    const fights = await page.evaluate(() => { const select = document.querySelector(".modal select[data-guide-hours]"); return { value: document.querySelector(".modal .SkillActionDetail_maxActionCountInput__y input").value, options: select.options.length - 1, picked: select.selectedOptions[0]?.textContent, status: document.querySelector(".modal .mwia-guide-status")?.textContent || "" }; });
+    check("the hour picker fills in the fights", fights.value === "2400" && fights.options === 13 && fights.picked === "8 h · 2,400" && fights.status === "", JSON.stringify(fights));
     await page.evaluate(() => (window.cart = []));
     await click(page, ".modal [data-guide-cart]");
     await new Promise((r) => setTimeout(r, 400));
@@ -507,14 +507,14 @@ try {
     await page.evaluate(() => document.querySelector(".modal .SkillActionDetail_name__y").insertAdjacentHTML("afterend", '<div class="difficulty"><div role="button">T2</div></div>'));
     await page.waitForFunction(() => !document.querySelector(".modal [data-guide-hours]"), { timeout: 3000 }).catch(() => null);
     const otherTier = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " "));
-    check("another tier hides the hour buttons", /The advice is for T0\. Pick T2/.test(otherTier) && /What's missing for 1 day/.test(otherTier) && !(await page.$(".modal [data-guide-hours]")), otherTier);
+    check("another tier hides the hour picker", /The advice is for T0/.test(otherTier) && /🛒 1 day/.test(otherTier) && !(await page.$(".modal [data-guide-hours]")), otherTier);
     // A combat loadout picked in the window: compared with its drinks and food (the fight puts it on), not the slots now.
     for (const socket of sockets) socket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { 9: { name: "Fly kit", actionTypeHrid: "/action_types/combat", wearableMap: {}, drinkItemHrids: ["/items/attack_coffee"], foodItemHrids: ["/items/donut"] } } }));
     await new Promise((r) => setTimeout(r, 300));
     await page.evaluate(() => document.querySelector(".modal .SkillActionDetail_name__y").insertAdjacentHTML("afterend", '<select class="loadout"><option>All Skills</option><option selected>Fly kit</option></select>'));
-    await page.waitForFunction(() => /vs the Fly kit loadout/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 4000 }).catch(() => null);
-    const withLoadout = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
-    check("a picked loadout: compared with its drinks and food, the source named", /^☕ Drinks and food MWI Advisor · Fly, analysed 3 h ago · vs the Fly kit loadout/.test(withLoadout) && /✓ Attack Coffee/.test(withLoadout) && /The Fly kit loadout matches the advice/.test(withLoadout), withLoadout);
+    await page.waitForFunction(() => /vs the Fly kit loadout/.test(document.querySelector(".modal .mwia-guide-box .mwia-guide-head")?.title || ""), { timeout: 4000 }).catch(() => null);
+    const withLoadout = await page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ") + " | " + n.querySelector(".mwia-guide-head").title).catch(() => "");
+    check("a picked loadout: compared with its drinks and food, the source named", /^☕ ✓ Drinks and food/.test(withLoadout) && /MWI Advisor · Fly, analysed 3 h ago · vs the Fly kit loadout/.test(withLoadout) && /✓ Attack Coffee/.test(withLoadout) && /The Fly kit loadout matches the advice/.test(withLoadout), withLoadout);
     await page.evaluate(() => {
         document.querySelector(".modal")?.remove();
         openPanel(data.actionDetailMap["/actions/combat/aqua_planet"]);

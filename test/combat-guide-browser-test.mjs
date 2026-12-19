@@ -68,7 +68,8 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
 const browser = await puppeteer.launch({ browser: "chrome", executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--renderer-process-limit=1"] });
-const box = (page) => page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
+// The box's text, then the head line's title (what the advice rests on).
+const box = (page) => page.$eval(".modal .mwia-guide-box", (n) => n.textContent.replace(/\s+/g, " ") + " | " + (n.querySelector(".mwia-guide-head")?.title || "")).catch(() => "");
 try {
     const page = await browser.newPage();
     const errors = [];
@@ -81,12 +82,15 @@ try {
     await page.evaluate(() => openPanel("Jungle Planet", null));
     await page.waitForSelector(".modal .mwia-guide-box", { timeout: 8000 }).catch(() => null);
     const slots = await box(page);
-    check("the source is named: the ⚔ plan", /^☕ Drinks and food ⚔ Plan · Jungle Planet, analysed less than an hour ago/.test(slots), slots);
-    check("no loadout picked: against your slots now (Blackberry Donut out, Marsberry in)", /Put in Marsberry Donut/.test(slots) && /Take out Blackberry Donut/.test(slots) && /Set your slots as above/.test(slots), slots);
+    check("the source is named: the ⚔ plan", /^☕ Change your slots/.test(slots) && /\| ⚔ Plan · Jungle Planet, analysed less than an hour ago/.test(slots), slots);
+    check("no loadout picked: against your slots now (Blackberry Donut out, Marsberry in)", /Put in Marsberry Donut/.test(slots) && /Take out Blackberry Donut/.test(slots) && /Set your slots as listed/.test(slots), slots);
+    const height = await page.$eval(".modal .mwia-guide-box", (n) => n.getBoundingClientRect().height);
+    check("the box stays short: a head line, the changes, the picker with 🛒", height < 120, String(height));
+    await page.screenshot({ path: path.join(shotDir, "combat-guide-slots.png") });
     await page.evaluate(() => openPanel("Jungle Planet", "Magic"));
-    await page.waitForFunction(() => /vs the Magic loadout/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 8000 }).catch(() => null);
+    await page.waitForFunction(() => /vs the Magic loadout/.test(document.querySelector(".modal .mwia-guide-box .mwia-guide-head")?.title || ""), { timeout: 8000 }).catch(() => null);
     const picked = await box(page);
-    check("the Magic loadout picked: against its drinks and food – nothing to change", /vs the Magic loadout/.test(picked) && !/Put in|Take out/.test(picked) && /The Magic loadout matches the advice/.test(picked), picked);
+    check("the Magic loadout picked: against its drinks and food – nothing to change", /vs the Magic loadout/.test(picked) && /^☕ ✓ Drinks and food/.test(picked) && !/Put in|Take out/.test(picked) && /The Magic loadout matches the advice/.test(picked), picked);
     await page.evaluate(() => openPanel("Jungle Planet", "All Skills"));
     await new Promise((r) => setTimeout(r, 800));
     const anyType = await box(page);

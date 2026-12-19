@@ -71,6 +71,7 @@ export function startConsumableGuide(deps) {
         scheduleScan();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
+    document.addEventListener("change", (event) => event.target.matches?.(".mwia-guide-box select[data-guide-hours]") && event.target.value && onHours(event.target), true);
     // The count box: typing changes no element, so nothing else would notice.
     document.addEventListener("input", (event) => event.target.closest?.('[class*="SkillActionDetail"]') && scheduleScan(), true);
 }
@@ -265,15 +266,15 @@ function panelTier(panel) {
     return shown ? Number(shown.textContent.trim().slice(1)) : null;
 }
 
-// Buttons that fill in the fights for that many hours, at the analysis's pace.
+// A picker that fills in the fights for that many hours, at the analysis's pace (one row with the 🛒).
 function fightsHtml(action, setup, tier) {
     const rate = setup.encountersPerHour;
-    if (!(rate > 0)) return `<div class="mwia-guide-note mwia-guide-dim">Press <b>Analyze upgrades</b> again for this zone to get buttons that fill in the fights for a number of hours.</div>`;
+    if (!(rate > 0)) return `<span class="mwia-guide-dim" title="Press Analyze upgrades again for this zone to get the fight counts for a number of hours.">No fight counts yet</span>`;
     const analysed = setup.tier || 0;
-    if (tier !== null && tier !== analysed) return `<div class="mwia-guide-note mwia-guide-dim">The advice is for T${analysed}. Pick T${tier} as the zone's tier under <b>Upgrades</b> and analyze it for drinks, food and fight counts at T${tier}.</div>`;
+    if (tier !== null && tier !== analysed) return `<span class="mwia-guide-dim" title="Pick T${tier} as the zone's tier under Upgrades and analyze it for drinks, food and fight counts at T${tier}.">The advice is for T${analysed}</span>`;
     const picked = g.hours.get(action.hrid);
-    const buttons = FIGHT_HOURS.map((h) => `<button class="mwia-guide-hour${h === picked ? " mwia-guide-picked" : ""}" data-guide-hours="${h}" title="${Math.max(1, Math.round(rate * h)).toLocaleString("en-US")} fights">${h}</button>`).join("");
-    return `<div class="mwia-guide-sub">Fights for hours <span>· ${Math.round(rate).toLocaleString("en-US")} an hour</span></div><div class="mwia-guide-hours">${buttons}</div>`;
+    const options = FIGHT_HOURS.map((h) => `<option value="${h}"${h === picked ? " selected" : ""}>${h} h · ${Math.max(1, Math.round(rate * h)).toLocaleString("en-US")}</option>`).join("");
+    return `<select class="mwia-guide-pick" data-guide-hours title="Fills in the fights for that many hours, at ${Math.round(rate).toLocaleString("en-US")} an hour"><option value=""${picked ? "" : " selected"} disabled>⏱ Fights for…</option>${options}</select>`;
 }
 
 // The combat loadout picked in the window (the fight puts it on, its drinks and food too), or null.
@@ -290,65 +291,58 @@ function panelLoadout(panel) {
 function combatHtml(action, tier = null, loadout = null) {
     const setup = combatSetups()[action.hrid];
     if (!setup) {
-        return head("☕ Drinks and food", "MWI Advisor") + `<div class="mwia-guide-note">No advice for ${esc(action.name)} yet: in the advisor, pick it as the zone under <b>Upgrades</b> and press <b>Analyze upgrades</b>.</div>`;
+        return `<div class="mwia-guide-head mwia-guide-line" title="In the advisor, pick ${esc(action.name)} as the zone under Upgrades and press Analyze upgrades."><b>☕ No advice for ${esc(action.name)} yet</b> <span>analyze it under Upgrades</span></div>`;
     }
     const hours = Math.max(0, (Date.now() - setup.at) / 3600000);
     const age = hours < 1 ? "less than an hour ago" : hours < 48 ? `${Math.round(hours)} h ago` : `${Math.round(hours / 24)} days ago`;
     const perDay = (hrid) => Math.ceil((setup.perHour?.[hrid] || 0) * HOURS_PER_DAY);
-    const stock = (hrid) => {
-        const n = have(hrid);
-        const need = perDay(hrid);
-        const text = `${n.toLocaleString("en-US")} in inventory${need ? `, ${need.toLocaleString("en-US")} a day` : ""}`;
-        return n < need ? `<b class="mwia-guide-low">${text}</b>` : text;
-    };
-    const part = (title, target, current) => {
-        const wanted = target.filter(Boolean);
-        const lines = [...wanted.map((hrid) => itemLine(current.includes(hrid) ? "keep" : "add", hrid, stock(hrid))), ...current.filter((hrid) => !wanted.includes(hrid)).map((hrid) => itemLine("remove", hrid))];
-        return lines.length ? `<div class="mwia-guide-sub">${title}</div><ul class="mwia-guide-list">${lines.join("")}</ul>` : "";
-    };
+    const n = (x) => x.toLocaleString("en-US");
     // Compared with the loadout picked in the window (the fight puts it on), else with your slots now.
     const drinksNow = loadout ? (loadout.drinkItemHrids || []).filter(Boolean) : slotItems("actionTypeDrinkSlotsMap", COMBAT);
     const foodNow = loadout ? (loadout.foodItemHrids || []).filter(Boolean) : slotItems("actionTypeFoodSlotsMap", COMBAT);
     const all = [...setup.drinks, ...setup.food].filter(Boolean);
-    const done = all.every((hrid) => drinksNow.includes(hrid) || foodNow.includes(hrid)) && [...drinksNow, ...foodNow].every((hrid) => all.includes(hrid));
+    const now = [...drinksNow, ...foodNow];
+    // Only what to change gets a line of its own; the rest is in the head's title.
+    const lines = [...all.filter((hrid) => !now.includes(hrid)).map((hrid) => itemLine("add", hrid, `have ${n(have(hrid))}`)), ...now.filter((hrid) => !all.includes(hrid)).map((hrid) => itemLine("remove", hrid))];
+    const where = loadout ? `the ${loadout.name || "picked"} loadout` : "your slots";
+    const verdict = lines.length ? `Change ${esc(where)}` : "✓ Drinks and food";
+    const low = all.filter((hrid) => have(hrid) < perDay(hrid)).length;
+    // What it rests on, for a long press / hover.
+    const why = [
+        `${setup.source === "plan" ? "⚔ Plan" : setup.source === "upgrades" ? "Upgrades analysis" : "MWI Advisor"} · ${actionName(action.hrid)}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}${loadout ? ` · vs the ${loadout.name || "picked"} loadout` : ""}`,
+        ...all.map((hrid) => `${now.includes(hrid) ? "✓" : "➕"} ${itemName(hrid)}: ${n(have(hrid))} in inventory${perDay(hrid) ? `, ${n(perDay(hrid))} a day` : ""}`),
+        lines.length ? (loadout ? `Change them in the ${loadout.name || ""} loadout (the fight puts it on, its drinks and food too).` : "Set your slots as listed before you start.") : `${loadout ? `The ${loadout.name || ""} loadout matches` : "Your slots match"} the advice.`,
+    ].join("\n");
     // What's missing for the hours picked (at the analysed tier), or for a day.
     const picked = setup.encountersPerHour > 0 && (tier === null || tier === (setup.tier || 0)) ? g.hours.get(action.hrid) : null;
     const need = (hrid) => (picked ? Math.ceil((setup.perHour?.[hrid] || 0) * picked) : perDay(hrid));
     const items = all.filter((hrid) => have(hrid) < need(hrid)).map((hrid) => ({ hrid, quantity: need(hrid) - have(hrid) }));
     return (
-        head("☕ Drinks and food", `${setup.source === "plan" ? "⚔ Plan" : setup.source === "upgrades" ? "Upgrades analysis" : "MWI Advisor"} · ${esc(actionName(action.hrid))}${setup.tier ? ` T${setup.tier}` : ""}, analysed ${age}${loadout ? ` · vs the ${esc(loadout.name || "picked")} loadout` : ""}`) +
-        part("Drinks", setup.drinks, drinksNow) +
-        part("Food", setup.food, foodNow) +
-        `<div class="mwia-guide-note">${done ? `✓ ${loadout ? `The ${esc(loadout.name || "")} loadout matches` : "Your slots match"} the advice.` : loadout ? `Change them in the ${esc(loadout.name || "")} loadout (the fight puts it on, its drinks and food too).` : "Set your slots as above before you start."}</div>` +
-        fightsHtml(action, setup, tier) +
-        cartButton(items, `🛒 What's missing for ${picked ? `${picked} h` : "1 day"}`)
+        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}"><b>☕ ${verdict}</b>${low ? ` <span class="mwia-guide-low">${low} under a day</span>` : ""}</div>` +
+        (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
+        `<div class="mwia-guide-head mwia-guide-line">${fightsHtml(action, setup, tier)}${cartButton(items, `🛒 ${picked ? `${picked} h` : "1 day"}`)}</div>`
     );
 }
 
-// Fills in the fights for the hours on the button; the player clicks the game's own button.
-function onHours(button) {
-    const box = button.closest(".mwia-guide-box");
+// Fills in the fights for the hours picked; the player clicks the game's own button.
+function onHours(select) {
+    const box = select.closest(".mwia-guide-box");
     const actionHrid = box.dataset.action;
     const action = getClientData()?.actionDetailMap[actionHrid];
     const rate = combatSetups()[actionHrid]?.encountersPerHour;
     if (!action || !(rate > 0)) return;
-    const hours = Number(button.dataset.guideHours);
+    const hours = Number(select.value);
     const fights = Math.max(1, Math.round(rate * hours));
     const input = findActionPanel(action.name)?.input;
     g.hours.set(actionHrid, hours);
     if (input) setReactInput(input, fights);
-    g.statuses.set(actionHrid, input ? `${fights.toLocaleString("en-US")} fights ≈ ${hours} h.` : `Could not find the Fight box: enter ${fights.toLocaleString("en-US")} yourself.`);
+    // The picker shows the hours and fights; a line only when the box can't be filled in.
+    if (input) g.statuses.delete(actionHrid);
+    else g.statuses.set(actionHrid, `Could not find the Fight box: enter ${fights.toLocaleString("en-US")} yourself.`);
     scheduleScan();
 }
 
 async function onClick(event) {
-    const hoursButton = event.target.closest?.(".mwia-guide-box [data-guide-hours]");
-    if (hoursButton) {
-        event.preventDefault();
-        event.stopPropagation();
-        onHours(hoursButton);
-        return;
-    }
     const button = event.target.closest?.(".mwia-guide-box [data-guide-cart]");
     if (!button) return;
     event.preventDefault();
