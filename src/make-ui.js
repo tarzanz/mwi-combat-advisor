@@ -19,6 +19,7 @@ import { goalDemand, inventoryCounts } from "./plan-train.js";
 import { skillingCharacter } from "./skilling.js";
 import { advisedTeas, bestSkillingGold, skillingMarket, useTimeValue } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
+import { foodText, foodValue } from "./food-value.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { inventoryItemHash, openActionPanels, openEnhancing, panelCount, visible } from "./game-nav.js";
 
@@ -297,6 +298,26 @@ function decorateTooltip(popper) {
     box.appendChild(line);
 }
 
+// ❤ A food or drink that restores HP/MP: per second of its cooldown and per coin at the ask, above the 🔨 line.
+function decorateFood(popper) {
+    if (popper.querySelector(".mwia-food-tip")) return;
+    const nameEl = popper.querySelector(TOOLTIP_NAME);
+    const hrid = nameEl && nameMap().get(nameEl.textContent.replace(/\s+/g, " ").trim());
+    const item = hrid && getClientData().itemDetailMap[hrid];
+    const v = item && foodValue(item, marketEntry(hrid, 0)?.a || 0, Number(state.character?.combatUnit?.combatDetails?.combatStats?.foodHaste) || 0);
+    if (!v) return;
+    const line = document.createElement("div");
+    line.className = "mwia-food-tip";
+    line.textContent = `❤ ${foodText(v)}`;
+    line.title = `By its cooldown (${Math.round(v.cooldown * 10) / 10} s${v.cooldown < item.consumableDetail.cooldownDuration / 1e9 ? ", with your food haste" : ""}), not the time it heals over; per coin at the market's ask.`;
+    const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
+    const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length && !el.closest(".mwia-make-tip"));
+    if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
+    const make = box.querySelector(":scope > .mwia-make-tip");
+    if (make) make.insertAdjacentElement("beforebegin", line);
+    else box.appendChild(line);
+}
+
 function decorateMenu(menu) {
     const item = menuItem(menu);
     const sig = item ? `${item.hrid}#${item.level || 0}` : "";
@@ -365,7 +386,10 @@ function scan() {
         return;
     }
     try {
-        for (const popper of document.querySelectorAll(TOOLTIP)) decorateTooltip(popper);
+        for (const popper of document.querySelectorAll(TOOLTIP)) {
+            decorateFood(popper);
+            decorateTooltip(popper);
+        }
         for (const menu of document.querySelectorAll(MENU)) if (visible(menu)) decorateMenu(menu);
         for (const found of openActionPanels()) decorateAction(found);
     } catch (error) {

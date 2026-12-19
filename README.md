@@ -1025,6 +1025,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   exact enhancement, else the highest you have) – keep it; 🟣 an item of your ⛓ alchemy chain – to alchemise; 🟠
   what the chain makes – to sell. An ended chain's items stay marked while you have them. The item's menu says why
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
+- **❤ Food per second and per coin**: in the game's tooltip of a food or drink that restores HP or MP, one line –
+  *❤ 5.0 HP/s · 0.12 HP/coin* – by its cooldown (shortened by your food haste), not the time it heals over, and
+  per coin at the market's ask.
 - **🎯 Level to reach** (like MWITools'): a small field in the game's window for a gathering or production job. Type
   the level you want and the count box gets the actions it takes, with how long they run (⏱); without a level, the
   line shows the level the count in the box reaches. Worked out like the Skilling tab's, with the teas the 🍵 box

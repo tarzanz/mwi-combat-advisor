@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.152.3
+// @version      0.153.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5411,6 +5411,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 }
 /* \u{1F528} Make */
 .mwia-make-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* width 0 + min-width 100%: never widens the tooltip the game has placed, wraps within it */
+.mwia-food-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-size: 12px; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* as .mwia-make-tip: never widens the game's tooltip */
+.mwia-food-tip + .mwia-make-tip { border-top: 0; margin-top: 2px; padding-top: 0; }
 .mwia-spell-tip { margin-top: 4px; padding-top: 3px; border-top: 1px solid currentColor; font-weight: 400; line-height: 1.35; color: inherit; width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; } /* as .mwia-make-tip: never widens the game's tooltip */
 .mwia-spell-tip small { display: block; font-size: 85%; opacity: 0.75; }
 .mwia-make-yes { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-weight: 700; white-space: nowrap; }
@@ -6917,7 +6919,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.152.3" : "dev";
+  var VERSION = true ? "0.153.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15756,6 +15758,34 @@ i.mwia-history-bid { background: #7ee2b0; }
     return `Sell all ${esc(c4.quantity.toLocaleString("en-US"))} at ${price}${slow}${stale2}. Check and tap <b>Post Sell Listing</b>.`;
   }
 
+  // src/food-value.js
+  var NS = 1e9;
+  function foodValue(item, price, foodHaste = 0) {
+    const c4 = item?.consumableDetail;
+    const hp = Number(c4?.hitpointRestore) || 0;
+    const mp = Number(c4?.manapointRestore) || 0;
+    if (!(hp > 0 || mp > 0) || !(c4.cooldownDuration > 0)) return null;
+    const food = String(item.categoryHrid || "").includes("food");
+    const cooldown = c4.cooldownDuration / NS / (food && foodHaste > 0 ? 1 + foodHaste : 1);
+    return {
+      hp,
+      mp,
+      cooldown,
+      perSecond: { hp: hp / cooldown, mp: mp / cooldown },
+      perCoin: price > 0 ? { hp: hp / price, mp: mp / price } : null
+    };
+  }
+  function fewDigits(x) {
+    if (!Number.isFinite(x) || x === 0) return "0";
+    const digits = Math.max(0, 1 - Math.floor(Math.log10(Math.abs(x))));
+    return x.toFixed(Math.min(digits, 6));
+  }
+  function foodText(v) {
+    if (!v) return "";
+    const part2 = (kind, key3) => `${fewDigits(v.perSecond[key3])} ${kind}/s${v.perCoin ? ` \xB7 ${fewDigits(v.perCoin[key3])} ${kind}/coin` : ""}`;
+    return [v.hp > 0 ? part2("HP", "hp") : "", v.mp > 0 ? part2("MP", "mp") : ""].filter(Boolean).join(" \xB7 ");
+  }
+
   // src/make-ui.js
   var KEY5 = "mwia-make:";
   var TIME_KEY = "mwia-make-time";
@@ -15965,6 +15995,24 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
     box.appendChild(line);
   }
+  function decorateFood(popper) {
+    if (popper.querySelector(".mwia-food-tip")) return;
+    const nameEl = popper.querySelector(TOOLTIP_NAME);
+    const hrid = nameEl && nameMap().get(nameEl.textContent.replace(/\s+/g, " ").trim());
+    const item = hrid && getClientData().itemDetailMap[hrid];
+    const v = item && foodValue(item, marketEntry(hrid, 0)?.a || 0, Number(state.character?.combatUnit?.combatDetails?.combatStats?.foodHaste) || 0);
+    if (!v) return;
+    const line = document.createElement("div");
+    line.className = "mwia-food-tip";
+    line.textContent = `\u2764 ${foodText(v)}`;
+    line.title = `By its cooldown (${Math.round(v.cooldown * 10) / 10} s${v.cooldown < item.consumableDetail.cooldownDuration / 1e9 ? ", with your food haste" : ""}), not the time it heals over; per coin at the market's ask.`;
+    const box = popper.querySelector('[class*="ItemTooltipText_itemTooltipText"]') || nameEl.parentElement || popper;
+    const sample = [...box.querySelectorAll("span, div")].find((el) => !nameEl.contains(el) && !el.contains(nameEl) && el.textContent.trim() && !el.children.length && !el.closest(".mwia-make-tip"));
+    if (sample) line.style.fontSize = getComputedStyle(sample).fontSize;
+    const make = box.querySelector(":scope > .mwia-make-tip");
+    if (make) make.insertAdjacentElement("beforebegin", line);
+    else box.appendChild(line);
+  }
   function decorateMenu(menu) {
     const item = menuItem(menu);
     const sig = item ? `${item.hrid}#${item.level || 0}` : "";
@@ -16030,7 +16078,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       return;
     }
     try {
-      for (const popper of document.querySelectorAll(TOOLTIP)) decorateTooltip(popper);
+      for (const popper of document.querySelectorAll(TOOLTIP)) {
+        decorateFood(popper);
+        decorateTooltip(popper);
+      }
       for (const menu of document.querySelectorAll(MENU3)) if (visible(menu)) decorateMenu(menu);
       for (const found of openActionPanels()) decorateAction(found);
     } catch (error) {
@@ -23910,7 +23961,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.152.3" : "dev";
+  var VERSION4 = true ? "0.153.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

@@ -124,6 +124,12 @@ try {
     // Out of reach (Bamboo Robe Bottoms: Tailoring 44, you have 20): how many levels short, and what it would cost there.
     await page.evaluate(() => window.showTooltip("Bamboo Robe Bottoms"));
     check("tooltip: a locked recipe says how many levels short, priced at that level", await wait(page, () => /^🔨 🔒 \d+ levels short · buy .+ · make .+ \(/.test([...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent || "")), await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper .mwia-make-tip")].pop()?.textContent));
+    // ❤ A food: HP per second of its cooldown (not the 30 s it heals over) and per coin at the ask (3 × vendor 50 here).
+    check("tooltip: no ❤ line on what restores nothing", await page.evaluate(() => [...document.querySelectorAll(".MuiTooltip-popper")][1].querySelector(".mwia-food-tip") === null));
+    await page.evaluate(() => window.showTooltip("Marsberry Cake"));
+    await wait(page, () => [...document.querySelectorAll(".MuiTooltip-popper")].pop().querySelector(".mwia-food-tip"));
+    const food = await page.evaluate(() => { const p = [...document.querySelectorAll(".MuiTooltip-popper")].pop(); const f = p.querySelector(".mwia-food-tip"); const m = p.querySelector(".mwia-make-tip"); return { text: f?.textContent, beforeMake: !m || !!(f.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
+    check("tooltip: a food's HP per second of cooldown and per coin, above the 🔨 line", food.text === "❤ 5.0 HP/s · 2.0 HP/coin" && food.beforeMake, JSON.stringify(food));
     await page.screenshot({ path: path.join(shotDir, "make-1-menu-tooltip.png") });
 
     // The production window: the line and 🔨 Plan with the window's count.
