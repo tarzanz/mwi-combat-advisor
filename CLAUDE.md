@@ -32,3 +32,22 @@
   not a card with a label per cell; long notes go in a `title` or behind `<details>`. A wide table that becomes
   `.mwia-wide` cards on a phone is fine for a few rows of numbers, not for long lists. Check new or changed views
   with a screenshot at 390×844 (`MOBILE=1` in the browser tests) as well as on a desktop.
+- **Fit into the game's windows without changing them.** A line added to the game's UI goes inside an existing text
+  column (under the job's text) or as a row of its own above the window's buttons – never as an extra flex item in
+  one of the game's rows: a popup the game sizes to its content (the queue list) grows by the added text's width,
+  off the screen on a phone. A line in such a popup gets `contain: inline-size` so it never widens it. Check it in
+  the browser test: the line sits inside its row, and the game's box is as wide with it as without it.
+- **Don't repeat the game.** Leave out what the game already shows (a job's "∞ times", the count in its box) and say
+  only what it doesn't (the time, the level it reaches).
+- **Nothing changes by itself.** Opening a window never fills in or changes a game field; a kept choice (a target
+  level, the hours of fights) is offered as a button the player taps. Typing in the advisor's own field may fill the
+  game's field it belongs to – that sends nothing.
+- **One calculation everywhere.** Numbers in the game's windows come from the same functions as the tabs
+  (`evaluateAction`, `advisedTeas`, …), so the window and the tab never disagree. A job yet to start is worked out
+  with the teas the 🍵 box advises for it (the player queues it and switches teas after); what is already running or
+  queued, with the teas in the slots now.
+- **Same words and formats.** UI text in English and short; numbers `toLocaleString("en-US")`; times and clocks with
+  `durationText`/`clockText` (`⏱ 35m · 16:50`); each feature its emoji as its mark (⏱ times, 🎯 level, 🍵 teas,
+  🛒 cart, 🔨 Make).
+- **iPhone details.** A text input's font is at least 16 px (Safari zooms in on a smaller one); boxes added to the game
+  set `text-size-adjust: 100%`; a `title` needs `enableTapTips` on its box, as a phone has no hover.

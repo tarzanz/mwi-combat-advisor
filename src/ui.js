@@ -73,6 +73,7 @@ import { allyProfile, classLabel } from "./allies.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
+import { setTargetTeas } from "./target-level-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
 import { startSpellTips } from "./spell-tip.js";
 import { followAct, followStatus, followSuggestion, followTag, followTarget, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
@@ -2410,6 +2411,7 @@ export function mountUI(win, workerSource) {
     });
     startOneOffLog({ rerender: () => ["oneoffs", "home"].includes(ui.tab) && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render() });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
+    setTargetTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });

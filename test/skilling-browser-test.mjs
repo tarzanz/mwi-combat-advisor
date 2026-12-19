@@ -457,6 +457,10 @@ try {
     const names = (list) => list.map((hrid) => clientData.itemDetailMap[hrid].name);
     check("action window lists the teas to put in", guide && guide.beforeButtons && names(adviceTeas).every((n) => guide.lines.some((l) => l.startsWith("mwia-guide-add:➕ Put in " + n))) && /2 tea slots \(Large Pouch\)/.test(guide.title) && adviceTeas.length <= 2,
         JSON.stringify(guide) + " vs " + names(adviceTeas));
+    // 🎯 The level line counts with the teas the box advises (you queue the job and switch teas after), not the slots'.
+    await page.waitForFunction(() => /^→ Lv/.test(document.querySelector(".modal .mwia-target-out")?.textContent || ""), { timeout: 4000 }).catch(() => null);
+    const target = await page.$eval(".modal .mwia-target-out", (n) => ({ text: n.textContent, title: n.title })).catch(() => null);
+    check("🎯 the level line counts with the advised teas", target && target.title === `With the advised teas: ${names(adviceTeas).join(", ") || "none"}`, JSON.stringify(target) + " vs " + names(adviceTeas));
     await page.evaluate(() => (window.cart = []));
     await click(page, ".modal [data-guide-cart]");
     await page.waitForFunction(() => /Cart: added/.test(document.querySelector(".modal .mwia-guide-box")?.textContent || ""), { timeout: 3000 }).catch(() => null);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.152.0
+// @version      0.152.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6915,7 +6915,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.152.0" : "dev";
+  var VERSION = true ? "0.152.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -17735,12 +17735,216 @@ i.mwia-history-bid { background: #7ee2b0; }
     scheduleScan14();
   }
 
+  // src/action-time.js
+  function remainingCount(job) {
+    if (!job?.hasMaxCount) return Infinity;
+    return Math.max(0, (Number(job.maxCount) || 0) - (Number(job.currentCount) || 0));
+  }
+  function jobSeconds(count4, timing, cycleLeft = null) {
+    if (!Number.isFinite(count4)) return Infinity;
+    if (!(timing?.cycleSeconds > 0)) return null;
+    if (count4 <= 0) return 0;
+    const cycles = Math.max(1, count4 / (1 + Math.max(0, Number(timing.efficiency) || 0)));
+    const left = Number.isFinite(cycleLeft) && cycleLeft >= 0 ? Math.min(cycleLeft, timing.cycleSeconds) : timing.cycleSeconds;
+    return left + (cycles - 1) * timing.cycleSeconds;
+  }
+  function queueTimes(jobs2, timingOf2, now2 = Date.now(), countOf2 = remainingCount) {
+    let at2 = now2;
+    let known = true;
+    return (jobs2 || []).map((job, index) => {
+      const timing = timingOf2(job, index);
+      const count4 = countOf2(job);
+      const seconds = jobSeconds(count4, timing, timing?.cycleLeft ?? null);
+      const out = { id: job.id, count: count4, held: !job.hasMaxCount && Number.isFinite(count4), seconds, doneAt: null, after: known ? null : "earlier" };
+      if (known && Number.isFinite(seconds)) {
+        at2 += seconds * 1e3;
+        out.doneAt = at2;
+      } else known = false;
+      return out;
+    });
+  }
+  function durationText(seconds) {
+    if (seconds === Infinity) return "\u221E";
+    if (!Number.isFinite(seconds)) return "?";
+    const s4 = Math.max(0, Math.round(seconds));
+    if (s4 < 60) return `${s4}s`;
+    const m2 = Math.round(s4 / 60);
+    if (m2 < 60) return `${m2}m`;
+    const h4 = Math.floor(m2 / 60);
+    if (h4 < 24) return `${h4}h ${String(m2 % 60).padStart(2, "0")}m`;
+    return `${Math.floor(h4 / 24)}d ${h4 % 24}h`;
+  }
+  function clockText(at2, now2 = Date.now()) {
+    const d = new Date(at2);
+    const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const day2 = (t6) => {
+      const x = new Date(t6);
+      return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    };
+    const days2 = Math.round((day2(at2) - day2(now2)) / 864e5);
+    if (days2 <= 0) return hm;
+    if (days2 === 1) return `tomorrow ${hm}`;
+    if (days2 < 7) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm}`;
+    return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${hm}`;
+  }
+
+  // src/target-level.js
+  function actionsToLevel(table, xpNow, target, xpPerAction) {
+    if (!Array.isArray(table) || !(xpPerAction > 0) || table[target] === void 0) return null;
+    return Math.max(0, Math.ceil((table[target] - xpNow - 1e-6) / xpPerAction));
+  }
+  function levelAfter(table, xpNow, count4, xpPerAction) {
+    if (!Array.isArray(table) || !(count4 > 0) || !(xpPerAction > 0)) return null;
+    return fractionalLevel(table, xpNow + count4 * xpPerAction);
+  }
+  var skillXp = (table, who, skillHrid) => experienceOf(table, who.experience?.[skillHrid], who.levels?.[skillHrid] ?? 1);
+
+  // src/target-level-ui.js
+  var TARGETS_KEY = "mwia-target-levels";
+  var COUNT_INPUT2 = 'div[class*="SkillActionDetail_maxActionCountInput"] input';
+  var TICK_MS = 500;
+  var NO_PRICES3 = { sell: () => ({ price: 0 }), buy: () => 0 };
+  var JOB = /\/action_functions\/(gathering|production)$/;
+  var t5 = { timer: null, advised: null, teas: /* @__PURE__ */ new Map() };
+  var TEAS_MS = 30 * 1e3;
+  function setTargetTeas(advised) {
+    t5.advised = advised;
+  }
+  function advisedFor(actionHrid) {
+    const kept4 = t5.teas.get(actionHrid);
+    if (kept4 && Date.now() - kept4.at < TEAS_MS) return kept4.teas;
+    let teas = null;
+    try {
+      teas = t5.advised?.(actionHrid) || null;
+    } catch (error) {
+      console.warn("[MWI Advisor] target level", error);
+    }
+    if (teas) t5.teas.set(actionHrid, { at: Date.now(), teas });
+    return teas;
+  }
+  var n6 = (x) => x.toLocaleString("en-US");
+  function targets() {
+    try {
+      const all = JSON.parse(localStorage.getItem(TARGETS_KEY) || "{}");
+      return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+    } catch {
+      return {};
+    }
+  }
+  function saveTarget(skill, level) {
+    const all = targets();
+    if (level) all[skill] = level;
+    else delete all[skill];
+    try {
+      localStorage.setItem(TARGETS_KEY, JSON.stringify(all));
+    } catch {
+      return;
+    }
+    prefsChanged();
+  }
+  var actionByName2 = (data, name) => Object.values(data.actionDetailMap).find((a) => a.name === name && JOB.test(a.function || "") && a.levelRequirement) || null;
+  function numbers(action) {
+    const data = getClientData();
+    const table = data?.levelExperienceTable;
+    if (!state.character || !Array.isArray(table)) return null;
+    const who = skillingCharacter(state.character, state.items, data);
+    const advised = advisedFor(action.hrid);
+    const r2 = evaluateAction(action, who, data, NO_PRICES3, advised || who.drinks[action.type] || []);
+    if (!(r2.xpPerAction > 0)) return null;
+    const skill = action.levelRequirement.skillHrid;
+    return { skill, level: who.levels[skill] ?? 1, xpNow: skillXp(table, who, skill), xpPerAction: r2.xpPerAction, actionsPerHour: r2.actionsPerHour, table, teas: r2.teas, advised: !!advised };
+  }
+  var teasText = (c4) => `${c4.advised ? "With the advised teas" : "With the teas in your slots"}: ${c4.teas.map(itemName).join(", ") || "none"}`;
+  var hours = (count4, c4) => durationText(count4 / c4.actionsPerHour * 3600);
+  function update(line, panel, action, fill = false) {
+    const c4 = numbers(action);
+    const out = line.querySelector(".mwia-target-out");
+    const field = line.querySelector("input");
+    if (!c4) {
+      if (out.innerHTML) out.innerHTML = "";
+      return;
+    }
+    const top = c4.table.length - 1;
+    field.min = String(Math.min(top, c4.level + 1));
+    field.max = String(top);
+    field.placeholder = String(Math.min(top, c4.level + 1));
+    const target = Math.floor(Number(field.value));
+    const count4 = panelCount(panel);
+    let html = "";
+    let title = "";
+    if (target > c4.level && target <= top) {
+      const need = actionsToLevel(c4.table, c4.xpNow, target, c4.xpPerAction);
+      const input = panel.querySelector(COUNT_INPUT2);
+      if (fill && input && need > 0) setReactInput(input, need);
+      const time2 = `\u23F1 ${hours(need, c4)}`;
+      html = fill || count4 === need ? time2 : `<button type="button" class="mwia-target-fill" title="Fill in the count">${n6(need)}</button> ${time2}`;
+      title = `${n6(need)} actions to level ${target}, ${Math.round(c4.xpPerAction * 10) / 10} XP an action
+${teasText(c4)}`;
+    } else {
+      const reached = count4 ? levelAfter(c4.table, c4.xpNow, count4, c4.xpPerAction) : null;
+      if (reached) html = `\u2192 Lv ${Math.floor(reached * 10) / 10} \xB7 \u23F1 ${hours(count4, c4)}`;
+      if (reached) title = teasText(c4);
+    }
+    if (out.innerHTML !== html) out.innerHTML = html;
+    if (out.title !== title) out.title = title;
+  }
+  function tick2() {
+    const data = getClientData();
+    if (!data) return;
+    for (const { panel, name, buttons: buttons2 } of openActionPanels()) {
+      const action = actionByName2(data, name);
+      let line = panel.querySelector(":scope .mwia-target");
+      if (!action) {
+        line?.remove();
+        continue;
+      }
+      if (!line || line.dataset.action !== action.hrid) {
+        line?.remove();
+        line = document.createElement("div");
+        line.className = "mwia-target";
+        line.dataset.action = action.hrid;
+        enableTapTips(line);
+        line.innerHTML = `<label title="The level to reach: fills in the count">\u{1F3AF} Lv <input type="number" inputmode="numeric" class="mwia-target-level"></label> <span class="mwia-target-out"></span>`;
+        const skill = action.levelRequirement.skillHrid.split("/").pop();
+        const saved = targets()[skill];
+        const level = state.character?.characterSkills?.find((s4) => s4.skillHrid === action.levelRequirement.skillHrid)?.level ?? 1;
+        if (saved > level) line.querySelector("input").value = String(saved);
+        line.querySelector("input").addEventListener("input", (event) => {
+          const value = Math.floor(Number(event.target.value));
+          saveTarget(skill, value > 0 ? value : null);
+          update(line, panel, action, true);
+        });
+        line.addEventListener("click", (event) => {
+          if (!event.target.closest(".mwia-target-fill")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          update(line, panel, action, true);
+        });
+        const before = panel.querySelector(".mwia-guide-box") || buttons2;
+        if (before?.parentElement) before.insertAdjacentElement("beforebegin", line);
+        else panel.appendChild(line);
+      }
+      update(line, panel, action);
+    }
+  }
+  function startTargetLevels() {
+    if (t5.timer) return;
+    t5.timer = setInterval(() => {
+      if (document.hidden) return;
+      try {
+        tick2();
+      } catch (error) {
+        console.warn("[MWI Advisor] target level", error);
+      }
+    }, TICK_MS);
+  }
+
   // src/spell-tip.js
   var TOOLTIP2 = ".MuiTooltip-popper";
   var KEEP2 = 12;
   var RECHECK_MS = 3e3;
   var S = { deps: null, timer: null, cache: /* @__PURE__ */ new Map(), names: null };
-  var n6 = (v) => Math.round(v).toLocaleString("en-US");
+  var n7 = (v) => Math.round(v).toLocaleString("en-US");
   var leaves2 = (root) => [...root.querySelectorAll("*")].filter((el) => !el.children.length && el.textContent.trim());
   function nameMap2(data) {
     if (S.names?.data !== data) S.names = { data, map: new Map(Object.values(data.abilityDetailMap || {}).map((a) => [a.name, a.hrid])) };
@@ -17805,28 +18009,28 @@ i.mwia-history-bid { background: #7ee2b0; }
     const titles = [];
     if (numbers2.heal) {
       const h4 = numbers2.heal;
-      parts.push(`\u2248 ${n6(h4.avg)} HP a cast${HEAL_TO[h4.targets] ?? ""} (${n6(h4.min)}\u2013${n6(h4.max)})`);
+      parts.push(`\u2248 ${n7(h4.avg)} HP a cast${HEAL_TO[h4.targets] ?? ""} (${n7(h4.min)}\u2013${n7(h4.max)})`);
       titles.push("A heal lands every time, evenly between its min and max; it never crits, and what goes over max HP is lost.");
     }
-    if (numbers2.revive) parts.push(`revives with \u2248 ${n6(numbers2.revive.avg)} HP`);
+    if (numbers2.revive) parts.push(`revives with \u2248 ${n7(numbers2.revive.avg)} HP`);
     if (numbers2.damage) {
       const d = numbers2.damage;
       const each = d.aoe ? " on each enemy" : "";
       if (d.vs) {
-        parts.push(`\u2248 ${n6(d.vs.avg)} dmg a cast${each} vs ${actionName(fight.zoneHrid)}${tier(fight)} (${Math.round(d.vs.hit * 100)} % hit)`);
+        parts.push(`\u2248 ${n7(d.vs.avg)} dmg a cast${each} vs ${actionName(fight.zoneHrid)}${tier(fight)} (${Math.round(d.vs.hit * 100)} % hit)`);
         titles.push(
-          "Expected damage of a cast in the queued fight, misses counted as 0, crits and damage over time in, after each monster's armour or resistance: " + d.vs.each.map((e2) => `${monsterName(e2.hrid)}${e2.boss ? " (boss)" : ""} ${n6(e2.avg)} (${Math.round(e2.hit * 100)} %)`).join(", ") + `. Before the enemy's defence: \u2248 ${n6(d.avg)} (${n6(d.min)}\u2013${n6(d.max)}).`
+          "Expected damage of a cast in the queued fight, misses counted as 0, crits and damage over time in, after each monster's armour or resistance: " + d.vs.each.map((e2) => `${monsterName(e2.hrid)}${e2.boss ? " (boss)" : ""} ${n7(e2.avg)} (${Math.round(e2.hit * 100)} %)`).join(", ") + `. Before the enemy's defence: \u2248 ${n7(d.avg)} (${n7(d.min)}\u2013${n7(d.max)}).`
         );
       } else {
-        parts.push(`\u2248 ${n6(d.avg)} dmg a cast${each} before the enemy's defence`);
-        titles.push(`Rolls ${n6(d.min)}\u2013${n6(d.max)}, crits in; queue a fight to see it against its monsters (hit chance, armour, resistance).`);
+        parts.push(`\u2248 ${n7(d.avg)} dmg a cast${each} before the enemy's defence`);
+        titles.push(`Rolls ${n7(d.min)}\u2013${n7(d.max)}, crits in; queue a fight to see it against its monsters (hit chance, armour, resistance).`);
       }
     }
     if (!parts.length) return null;
     const text = parts.join(" \xB7 ");
     return {
       text: text[0].toUpperCase() + text.slice(1),
-      sub: `${label3} \xB7 Magic dmg ${n6(stats.magicMaxDamage)}${stats.healingAmplify ? ` \xB7 heal +${Math.round(stats.healingAmplify * 100)} %` : ""}`,
+      sub: `${label3} \xB7 Magic dmg ${n7(stats.magicMaxDamage)}${stats.healingAmplify ? ` \xB7 heal +${Math.round(stats.healingAmplify * 100)} %` : ""}`,
       title: `For ${label3}, drinks on. ` + titles.join(" ")
     };
   }
@@ -18598,7 +18802,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     hooked: /* @__PURE__ */ new WeakSet()
     // the game's button rows the loop listens to
   };
-  var n7 = (value) => Math.round(value).toLocaleString("en-US");
+  var n8 = (value) => Math.round(value).toLocaleString("en-US");
   var characterId6 = () => state.character?.character?.id ?? null;
   var storeKey4 = () => STORE_PREFIX4 + (characterId6() ?? "unknown");
   function save8() {
@@ -18741,20 +18945,20 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!loop) return;
     const st = status();
     if (L2.icon) {
-      L2.icon.querySelector(".mwia-loop-count").textContent = st.phase === "decompose" || st.phase === "done" ? `+${loop.target}` : `${n7(st.queued)}/${n7(st.total)}`;
+      L2.icon.querySelector(".mwia-loop-count").textContent = st.phase === "decompose" || st.phase === "done" ? `+${loop.target}` : `${n8(st.queued)}/${n8(st.total)}`;
       L2.icon.classList.toggle("mwia-has-alert", st.phase === "decompose");
-      L2.icon.title = `\u{1F501} ${itemName(loop.itemHrid)} \u2192 +${loop.target}: ${st.phase === "decompose" ? `${n7(st.heldTarget)} ready to decompose` : `${n7(st.queued)}/${n7(st.total)} queued`} \u2013 tap to open`;
+      L2.icon.title = `\u{1F501} ${itemName(loop.itemHrid)} \u2192 +${loop.target}: ${st.phase === "decompose" ? `${n8(st.heldTarget)} ready to decompose` : `${n8(st.queued)}/${n8(st.total)} queued`} \u2013 tap to open`;
     }
     const item = esc(itemName(loop.itemHrid));
     const plus2 = `+${loop.target}`;
     const button3 = (action, text, title = "") => `<button class="mwia-cart-btn" data-loop="${action}"${title ? ` title="${esc(title)}"` : ""}>${text}</button>`;
     const headline2 = {
-      queue: `${n7(st.queued)}/${n7(st.total)} queued`,
-      short: `${n7(st.queued)}/${n7(st.total)} queued \u2013 no ${item} +0 left`,
-      running: `All ${n7(st.queued)} queued \xB7 ${n7(st.inQueue)} still in the queue`,
-      decompose: `${n7(st.heldTarget)} \xD7 ${plus2} ready to decompose`,
+      queue: `${n8(st.queued)}/${n8(st.total)} queued`,
+      short: `${n8(st.queued)}/${n8(st.total)} queued \u2013 no ${item} +0 left`,
+      running: `All ${n8(st.queued)} queued \xB7 ${n8(st.inQueue)} still in the queue`,
+      decompose: `${n8(st.heldTarget)} \xD7 ${plus2} ready to decompose`,
       empty: `Done \u2013 none reached ${plus2}`,
-      done: `\u{1F9EA} Decompose of ${n7(loop.decompose?.count ?? st.heldTarget)} \xD7 ${plus2} queued`
+      done: `\u{1F9EA} Decompose of ${n8(loop.decompose?.count ?? st.heldTarget)} \xD7 ${plus2} queued`
     }[st.phase];
     let html = `<div class="mwia-train-head">
         <button class="mwia-link" data-loop="toggle" title="Show or hide the details">${L2.collapsed ? "\u25B8" : "\u25BE"}</button>
@@ -18766,10 +18970,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (L2.notice) html += `<div class="mwia-notice mwia-notice-${L2.notice.kind}">${esc(L2.notice.text)}${L2.notice.diag ? `<div class="mwia-notice-diag">${esc(L2.notice.diag)}</div>` : ""}</div>`;
     const buttons2 = [];
     if (st.phase === "queue") buttons2.push(button3("next", `\u25B6 Next ${item}`, `Opens Enhancing with a +0 ${itemName(loop.itemHrid)} and the target ${plus2}`));
-    if (st.phase === "decompose") buttons2.push(button3("decompose", `\u{1F9EA} Decompose ${n7(st.heldTarget)} \xD7 ${plus2}`, `Opens Decompose with the ${n7(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus2} you have`));
+    if (st.phase === "decompose") buttons2.push(button3("decompose", `\u{1F9EA} Decompose ${n8(st.heldTarget)} \xD7 ${plus2}`, `Opens Decompose with the ${n8(st.heldTarget)} ${itemName(loop.itemHrid)} ${plus2} you have`));
     if (["done", "empty", "short"].includes(st.phase)) {
-      if (st.heldZero > 0) buttons2.push(button3("again", `\u{1F501} Again (${n7(st.heldZero)})`, `A new loop with the ${n7(st.heldZero)} +0 you have`));
-      if (loop.perItem?.length) buttons2.push(button3("cart", `\u{1F6D2} ${n7(loop.total)} more`, `Adds what ${n7(loop.total)} more take to the \u{1F6D2} cart, less what you have`));
+      if (st.heldZero > 0) buttons2.push(button3("again", `\u{1F501} Again (${n8(st.heldZero)})`, `A new loop with the ${n8(st.heldZero)} +0 you have`));
+      if (loop.perItem?.length) buttons2.push(button3("cart", `\u{1F6D2} ${n8(loop.total)} more`, `Adds what ${n8(loop.total)} more take to the \u{1F6D2} cart, less what you have`));
     }
     if (buttons2.length) html += `<div class="mwia-train-buttons">${buttons2.join("")}</div>`;
     if (!L2.collapsed) {
@@ -18782,7 +18986,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         done: `Buy the next round with \u{1F6D2}, then \u{1F501} Again.`
       }[st.phase];
       if (help) html += `<p class="mwia-dim">${help}</p>`;
-      html += `<p class="mwia-dim">In the inventory: ${n7(st.heldZero)} at +0 \xB7 ${n7(st.heldTarget)} at ${plus2}${st.ended ? ` \xB7 ${n7(st.ended)} jobs done` : ""}.</p>`;
+      html += `<p class="mwia-dim">In the inventory: ${n8(st.heldZero)} at +0 \xB7 ${n8(st.heldTarget)} at ${plus2}${st.ended ? ` \xB7 ${n8(st.ended)} jobs done` : ""}.</p>`;
     }
     L2.root.innerHTML = html;
   }
@@ -18964,7 +19168,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     R.awayAt = 0;
     clearTimeout(R.awayTimer);
   }
-  var n8 = (value) => Math.round(value).toLocaleString("en-US");
+  var n9 = (value) => Math.round(value).toLocaleString("en-US");
   var characterId7 = () => state.character?.character?.id ?? null;
   var key = (prefix) => prefix + (characterId7() ?? "unknown");
   function save9() {
@@ -19107,7 +19311,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const st = status2();
     const reserveName = run.reserve ? esc(actionName2(run.reserve.actionHrid)) : null;
     if (R.icon) {
-      R.icon.querySelector(".mwia-loop-count").textContent = st.phase === "done" ? "\u2713" : `${n8(st.chainJobs)}`;
+      R.icon.querySelector(".mwia-loop-count").textContent = st.phase === "done" ? "\u2713" : `${n9(st.chainJobs)}`;
       R.icon.classList.toggle("mwia-has-alert", st.alert);
       R.icon.title = `\u26D3 ${run.title}: ${headline(st, reserveName)} \u2013 tap to open`;
     }
@@ -19123,27 +19327,27 @@ i.mwia-history-bid { background: #7ee2b0; }
     const buttons2 = [];
     if (st.toQueue.length) {
       const s4 = st.toQueue[0];
-      buttons2.push(button3("open", `\u25B6 ${esc(stepName(s4))} \u221E <span class="mwia-dim">(${n8(s4.held)})</span>`, `Opens Alchemy with the ${n8(s4.held)} ${itemName(s4.itemHrid)} you have${s4.catalyst ? `, ${itemName(s4.catalyst)}` : ""} and no count \u2013 tap the game's Add to queue`, ` data-item="${esc(s4.itemHrid)}"`));
+      buttons2.push(button3("open", `\u25B6 ${esc(stepName(s4))} \u221E <span class="mwia-dim">(${n9(s4.held)})</span>`, `Opens Alchemy with the ${n9(s4.held)} ${itemName(s4.itemHrid)} you have${s4.catalyst ? `, ${itemName(s4.catalyst)}` : ""} and no count \u2013 tap the game's Add to queue`, ` data-item="${esc(s4.itemHrid)}"`));
     }
     if (st.move) buttons2.push(button3("order", st.move.type === "front" ? `\u21C5 Start ${esc(itemName(st.move.itemHrid))} before ${reserveName}` : `\u21C5 Put ${reserveName} last`, "One move in the game's queue, in this tap: your endless job behind the chain's jobs"));
     if (st.phase === "reserve") buttons2.push(button3("reserve", `\u25B6 ${reserveName} \u221E`, "Opens your endless job without a count \u2013 tap the game's Add to queue"));
     if (buttons2.length) html += `<div class="mwia-train-buttons">${buttons2.join("")}</div>`;
     for (const c4 of st.catalysts) {
       if (!c4.short && R.collapsed) continue;
-      const cart = c4.short ? ` <button class="mwia-cart-btn" data-achain="cart" data-item="${esc(c4.itemHrid)}" data-count="${c4.short}" title="Adds ${n8(c4.short)} ${esc(itemName(c4.itemHrid))} to the \u{1F6D2} cart">\u{1F6D2} ${n8(c4.short)}</button>` : "";
-      html += `<div class="${c4.short ? "mwia-notice mwia-notice-warn" : "mwia-dim"}">${esc(itemName(c4.itemHrid))}: ${n8(c4.have)} \xB7 what you hold of the chain uses ~${n8(c4.need)}${c4.short ? ` \u2013 ${n8(c4.short)} short (the jobs go on without, at lower odds)` : ""}${cart}</div>`;
+      const cart = c4.short ? ` <button class="mwia-cart-btn" data-achain="cart" data-item="${esc(c4.itemHrid)}" data-count="${c4.short}" title="Adds ${n9(c4.short)} ${esc(itemName(c4.itemHrid))} to the \u{1F6D2} cart">\u{1F6D2} ${n9(c4.short)}</button>` : "";
+      html += `<div class="${c4.short ? "mwia-notice mwia-notice-warn" : "mwia-dim"}">${esc(itemName(c4.itemHrid))}: ${n9(c4.have)} \xB7 what you hold of the chain uses ~${n9(c4.need)}${c4.short ? ` \u2013 ${n9(c4.short)} short (the jobs go on without, at lower odds)` : ""}${cart}</div>`;
     }
     if (!R.collapsed) {
       const order = [...st.steps].sort((a, b) => b.queued - a.queued || b.held - a.held);
       const rows = order.map((s4) => {
         const mark3 = s4.queued ? "\u2713 queued" : s4.held > 0 ? st.toQueue.includes(s4) ? "\u25B6 to queue" : "waits for a slot" : "\u23F3 none yet";
         const tap = !s4.queued && s4.held > 0 ? ` <button class="mwia-link" data-achain="open" data-item="${esc(s4.itemHrid)}" title="Open it in Alchemy now">\u25B6</button>` : "";
-        return `<li>\u{1F7E3} ${esc(stepName(s4))} \xB7 ${n8(s4.held)} \xB7 <span class="mwia-dim">${mark3}</span>${tap}</li>`;
+        return `<li>\u{1F7E3} ${esc(stepName(s4))} \xB7 ${n9(s4.held)} \xB7 <span class="mwia-dim">${mark3}</span>${tap}</li>`;
       });
       html += `<ol class="mwia-plan">${rows.join("")}</ol>`;
-      const sells = st.sold.filter((s4) => s4.held > 0).map((s4) => `<li>\u{1F7E0} ${esc(itemName(s4.itemHrid))} \xB7 ${n8(s4.held)} <button class="mwia-link" data-achain="market" data-item="${esc(s4.itemHrid)}" title="Open it on the marketplace (or \u{1F9ED} Sell all in its menu in the inventory)">\u{1F3EA}</button></li>`);
+      const sells = st.sold.filter((s4) => s4.held > 0).map((s4) => `<li>\u{1F7E0} ${esc(itemName(s4.itemHrid))} \xB7 ${n9(s4.held)} <button class="mwia-link" data-achain="market" data-item="${esc(s4.itemHrid)}" title="Open it on the marketplace (or \u{1F9ED} Sell all in its menu in the inventory)">\u{1F3EA}</button></li>`);
       html += sells.length ? `<p><b>To sell</b></p><ul class="mwia-plan">${sells.join("")}</ul>` : `<p class="mwia-dim">To sell (when they come): ${st.sold.map((s4) => esc(itemName(s4.itemHrid))).join(", ") || "\u2013"}.</p>`;
-      html += `<p class="mwia-dim">Queue ${n8(cap3() - st.free)}/${n8(cap3())}. Reserve: ${reserveName ? `${reserveName} (kept last)` : "none \u2013 queue an endless job last and it becomes the reserve"}. Every item is a job without a count: it runs until the item is used up \u2013 those the chain makes meanwhile, and those you had before it, too; the one you have most of is queued first. An item the chain hasn't made yet shows up after a minute or so. What is left when you end stays in the inventory (\u{1F7E3}) for the next batch.</p>`;
+      html += `<p class="mwia-dim">Queue ${n9(cap3() - st.free)}/${n9(cap3())}. Reserve: ${reserveName ? `${reserveName} (kept last)` : "none \u2013 queue an endless job last and it becomes the reserve"}. Every item is a job without a count: it runs until the item is used up \u2013 those the chain makes meanwhile, and those you had before it, too; the one you have most of is queued first. An item the chain hasn't made yet shows up after a minute or so. What is left when you end stays in the inventory (\u{1F7E3}) for the next batch.</p>`;
     }
     R.root.innerHTML = html;
   }
@@ -19151,15 +19355,15 @@ i.mwia-history-bid { background: #7ee2b0; }
     const next = st.toQueue[0];
     switch (st.phase) {
       case "queue":
-        return `${n8(st.toQueue.length)} to queue now \u2013 ${esc(stepName(next))} first`;
+        return `${n9(st.toQueue.length)} to queue now \u2013 ${esc(stepName(next))} first`;
       case "order":
         return `Put ${reserveName} behind the chain's jobs`;
       case "reserve":
         return `${reserveName} isn't in the queue \u2013 queue it last`;
       case "full":
-        return `Queue full \u2013 ${n8(st.ready.length)} waiting for a slot`;
+        return `Queue full \u2013 ${n9(st.ready.length)} waiting for a slot`;
       case "running":
-        return `${n8(st.chainJobs)} chain jobs in the queue${st.waiting.length ? ` \xB7 ${n8(st.waiting.length)} items still to come` : ""}`;
+        return `${n9(st.chainJobs)} chain jobs in the queue${st.waiting.length ? ` \xB7 ${n9(st.waiting.length)} items still to come` : ""}`;
       default:
         return st.toSell.length ? `Done \u2013 sell ${st.toSell.map((s4) => esc(itemName(s4.itemHrid))).join(", ")}` : "Done \u2013 nothing of the chain left";
     }
@@ -19179,7 +19383,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     else if (action === "cart") {
       const item = { hrid: button3.dataset.item, quantity: Number(button3.dataset.count) || 0, enhancementLevel: 0 };
       if (!(item.quantity > 0)) return;
-      addToCart(R.win, [item]).then((outcome2) => setNotice4(outcome2.failed.length ? "warn" : "ok", outcome2.failed.length ? "Couldn't add it to the \u{1F6D2} cart." : `Cart: ${n8(item.quantity)} ${itemName(item.hrid)}.`)).catch((error) => setNotice4("bad", error.message));
+      addToCart(R.win, [item]).then((outcome2) => setNotice4(outcome2.failed.length ? "warn" : "ok", outcome2.failed.length ? "Couldn't add it to the \u{1F6D2} cart." : `Cart: ${n9(item.quantity)} ${itemName(item.hrid)}.`)).catch((error) => setNotice4("bad", error.message));
     } else if (action === "market") {
       if (!openMarketplace(R.win, button3.dataset.item, 0)) setNotice4("warn", "Could not open the marketplace \u2013 open it yourself.");
     }
@@ -19977,7 +20181,7 @@ ${triggerWindowReport()}`, false);
   var ROW2 = '[class*="Header_progressBarAndButton"]';
   var BAR = '[class*="ProgressBar_progressBar"]';
   var LINE = "mwia-laby-live";
-  var TICK_MS = 1e3;
+  var TICK_MS2 = 1e3;
   var SIM_ATTEMPTS = 48;
   var TRAVEL_S = 1;
   var TYPES3 = /"type":"(labyrinth_room_progress|new_battle|battle_updated)"/;
@@ -20047,7 +20251,7 @@ ${triggerWindowReport()}`, false);
       const from = fightFrom(L3.battle);
       if (from && L3.battle.roomKey) keepFacts(L3.battle.roomKey, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp) });
     }
-    tick2();
+    tick3();
   }
   var ADOPT_MS = 4e3;
   function forRoom(kept4, room, now2) {
@@ -20128,7 +20332,7 @@ ${triggerWindowReport()}`, false);
       const result = await deps.simulate(job);
       if (L3.battle !== battle) return;
       L3.sim = { ...result, fighter: fighter.name };
-      tick2();
+      tick3();
       const key3 = freshKey(room);
       if (L3.fresh?.key !== key3) {
         const start2 = await deps.simulate({ ...job, from: { monsterHp: 1, hp: 1, mp: 1, seconds: ROOM_MS / 1e3 }, seed: job.seed + 1 });
@@ -20139,9 +20343,9 @@ ${triggerWindowReport()}`, false);
     } finally {
       L3.running = false;
     }
-    tick2();
+    tick3();
   }
-  function tick2() {
+  function tick3() {
     try {
       if (!inLabyrinth()) return put("");
       const room = currentRoom();
@@ -20159,8 +20363,8 @@ ${triggerWindowReport()}`, false);
     L3.deps = deps;
     onRawMessage(onRaw);
     L3.timer = setInterval(() => {
-      if (!document.hidden) tick2();
-    }, TICK_MS);
+      if (!document.hidden) tick3();
+    }, TICK_MS2);
   }
 
   // src/labyrinth-run-ui.js
@@ -20180,8 +20384,8 @@ ${triggerWindowReport()}`, false);
   function numberInput(key3, value, min, max, label3, title) {
     return `<label title="${esc(title)}">${label3} <input data-setting="${key3}" type="number" min="${min}" max="${max}" step="1" size="3" value="${value}"></label>`;
   }
-  var hours = (minutes) => minutes >= 90 ? `${(minutes / 60).toFixed(1)} h` : `${Math.round(minutes)} min`;
-  var signedMinutes = (minutes) => Math.abs(minutes) < 1 ? "" : `${minutes > 0 ? "+" : "\u2212"}${hours(Math.abs(minutes))}`;
+  var hours2 = (minutes) => minutes >= 90 ? `${(minutes / 60).toFixed(1)} h` : `${Math.round(minutes)} min`;
+  var signedMinutes = (minutes) => Math.abs(minutes) < 1 ? "" : `${minutes > 0 ? "+" : "\u2212"}${hours2(Math.abs(minutes))}`;
   function costText2(c4, result) {
     if (c4.kind === "shop") {
       const can = c4.affordable === null ? "" : c4.affordable ? ` <span class="mwia-ok" title="You have ${result.setup.tokens} tokens">\u2713</span>` : ` <span class="mwia-dim" title="You have ${result.setup.tokens} tokens">(you have ${result.setup.tokens})</span>`;
@@ -20235,7 +20439,7 @@ ${triggerWindowReport()}`, false);
     if (!result || result.now?.minutes === void 0) return labySection("runs", title, run.waiting ? "your Pi is working on it" : "\u25B6 simulate whole runs on your Pi", html);
     const s4 = result.setup;
     const gets = result.now.tokens !== void 0 ? ` A run brings ${result.now.chests.toFixed(1)} treasure rooms and about ${Math.round(result.now.tokens)} tokens, with ${result.now.torchesLeft.toFixed(0)} torches left.` : "";
-    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct7(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
+    html += `<p><b>Now:</b> ${result.now.floors.toFixed(1)} floors cleared on average in about ${hours2(result.now.minutes)}; you reach <b>floor ${result.target}</b> in <b>${pct7(result.now.reach)}</b> of the runs${result.record.floor ? ` (your record: floor ${result.record.floor}${result.record.rooms ? `, ${result.record.rooms} rooms` : ""})` : ""}.${gets}
       <span class="mwia-dim">${result.runs} runs with ${s4.torches} ${s4.torchTier} torches, ${s4.shrouds} ${s4.shroudTier} shrouds, ${s4.teaCrate ? `${cap4(s4.teaCrate)} tea crate` : "no tea crate"}, up to ${s4.patience} tries a room by hand. ${when2(result.at)}${result.checkedAt ? `, rooms checked ${when2(result.checkedAt)}` : ""}.</span></p>`;
     const rec = result.recorded;
     if (rec && result.now.tokens !== void 0) html += `<p class="mwia-dim">Your ${rec.runs} recorded run${rec.runs === 1 ? "" : "s"} past floor 1: ${rec.floors.toFixed(1)} floors cleared, ${rec.chests.toFixed(1)} treasure rooms, ${Math.round(rec.tokens)} tokens, ${Math.round(rec.torchesLeft)} torches left on average \u2013 the simulation: ${result.now.floors.toFixed(1)}, ${result.now.chests.toFixed(1)}, ${Math.round(result.now.tokens)}, ${Math.round(result.now.torchesLeft)}.${result.now.torchesLeft - rec.torchesLeft > 15 ? " It ends with more torches than you do: by hand you spend them on rooms it gives up on, so what saves torches may be worth more than it shows." : ""}</p>`;
@@ -20243,7 +20447,7 @@ ${triggerWindowReport()}`, false);
     if (result.shroud) html += `<p>By hand, <b>shroud a room in your way that you'd get past less than ${pct7(result.shroud.below)} of the time</b> within your tries; otherwise try again or go around.</p>`;
     html += calibrationHtml(result.calibration);
     html += `<table class="mwia-table"><thead><tr><th>Floor</th><th title="Rooms on the floor, and their room levels${result.model.learnedFloors.length ? " (\u2713: as your recorded runs showed them)" : ""}">Rooms</th><th title="Share of the runs that get to this floor">Reached</th><th title="Torches spent on the floor, on average: one for each room entered">Torches</th><th title="Time spent on the floor, on average: 2 minutes a lost try, about a minute a won room">Time</th></tr></thead><tbody>
-      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct7(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
+      ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `<tr><td>${f.floor}${f.floor === result.record.floor ? ` <span class="mwia-dim">(your record)</span>` : ""}</td><td>${f.rooms} <span class="mwia-dim">Lv.${f.levels[0]}\u2013${f.levels[1]}${f.learned ? " \u2713" : ""}</span></td><td>${pct7(f.share)}</td><td>${f.torches.toFixed(0)}</td><td>${hours2(f.minutes)}</td></tr>`).join("")}</tbody></table>`;
     html += rulesHtml(result);
     const rows = candidateRows(result);
     html += `<p><b>What takes you further</b> (whole runs)</p>`;
@@ -20352,7 +20556,7 @@ ${triggerWindowReport()}`, false);
   function runsExportLines(result) {
     if (!result) return [];
     if (result.now?.minutes === void 0) return [];
-    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours(result.now.minutes)}, floor ${result.target} reached in ${pct7(result.now.reach)}, ${pct7(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
+    const lines = [`Runs: ${result.now.floors.toFixed(2)} floors on average in ${hours2(result.now.minutes)}, floor ${result.target} reached in ${pct7(result.now.reach)}, ${pct7(result.now.walled)} end with torches left (${result.runs} runs, ${result.setup.torches} ${result.setup.torchTier} torches, ${result.setup.shrouds} ${result.setup.shroudTier} shrouds, automation to floor ${result.setup.autoFloors}, ${result.setup.patience} tries a room, ${result.model.rooms} rooms recorded)`];
     if (result.calibration?.tries) lines.push(`Skilling formula against ${result.calibration.tries} tries: expected ${result.calibration.expected} wins of ${result.calibration.open} open ones, won ${result.calibration.won}; fitted penalty ${(100 * result.calibration.best).toFixed(2)}% a level${result.calibration.applied ? " (used)" : ""}`);
     lines.push(`Floors reached: ${result.reach.filter((f) => f.share >= 5e-3).map((f) => `${f.floor}: ${pct7(f.share)}`).join(", ")}`);
     for (const c4 of result.candidates.filter(listed).slice(0, 15)) lines.push(`Further: ${c4.label} ${signed5(c4.floors)} floors${signedMinutes(c4.minutes) ? `, ${signedMinutes(c4.minutes)}` : ""}${c4.tokens ? ` for ${c4.tokens} tokens` : ""}${c4.xp ? ` for ${short3(c4.xp)} XP` : ""}`);
@@ -21120,10 +21324,10 @@ ${triggerWindowReport()}`, false);
     onPiSync(() => {
       if (!piStatus().labyrinth?.combat || characterId9() === null) return;
       c2.piHash = piStatus().labyrinth.combat.dataHash ?? null;
-      update().catch((error) => console.warn("[MWI Advisor] Labyrinth on the Pi", error));
+      update2().catch((error) => console.warn("[MWI Advisor] Labyrinth on the Pi", error));
     });
   }
-  async function update() {
+  async function update2() {
     await c2.deps.prepare?.().catch(() => {
     });
     if (!getClientData()) return;
@@ -23687,7 +23891,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.152.0" : "dev";
+  var VERSION4 = true ? "0.152.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -24088,6 +24292,7 @@ ${triggerWindowReport()}`, false);
     });
     startOneOffLog({ rerender: () => ["oneoffs", "home"].includes(ui.tab) && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render6() });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
+    setTargetTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     registerSettings({ read: () => ui.settings, apply: takeSharedSettings });
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
@@ -24423,66 +24628,13 @@ ${triggerWindowReport()}`, false);
     schedule5(true);
   }
 
-  // src/action-time.js
-  function remainingCount(job) {
-    if (!job?.hasMaxCount) return Infinity;
-    return Math.max(0, (Number(job.maxCount) || 0) - (Number(job.currentCount) || 0));
-  }
-  function jobSeconds(count4, timing, cycleLeft = null) {
-    if (!Number.isFinite(count4)) return Infinity;
-    if (!(timing?.cycleSeconds > 0)) return null;
-    if (count4 <= 0) return 0;
-    const cycles = Math.max(1, count4 / (1 + Math.max(0, Number(timing.efficiency) || 0)));
-    const left = Number.isFinite(cycleLeft) && cycleLeft >= 0 ? Math.min(cycleLeft, timing.cycleSeconds) : timing.cycleSeconds;
-    return left + (cycles - 1) * timing.cycleSeconds;
-  }
-  function queueTimes(jobs2, timingOf2, now2 = Date.now(), countOf2 = remainingCount) {
-    let at2 = now2;
-    let known = true;
-    return (jobs2 || []).map((job, index) => {
-      const timing = timingOf2(job, index);
-      const count4 = countOf2(job);
-      const seconds = jobSeconds(count4, timing, timing?.cycleLeft ?? null);
-      const out = { id: job.id, count: count4, held: !job.hasMaxCount && Number.isFinite(count4), seconds, doneAt: null, after: known ? null : "earlier" };
-      if (known && Number.isFinite(seconds)) {
-        at2 += seconds * 1e3;
-        out.doneAt = at2;
-      } else known = false;
-      return out;
-    });
-  }
-  function durationText(seconds) {
-    if (seconds === Infinity) return "\u221E";
-    if (!Number.isFinite(seconds)) return "?";
-    const s4 = Math.max(0, Math.round(seconds));
-    if (s4 < 60) return `${s4}s`;
-    const m2 = Math.round(s4 / 60);
-    if (m2 < 60) return `${m2}m`;
-    const h4 = Math.floor(m2 / 60);
-    if (h4 < 24) return `${h4}h ${String(m2 % 60).padStart(2, "0")}m`;
-    return `${Math.floor(h4 / 24)}d ${h4 % 24}h`;
-  }
-  function clockText(at2, now2 = Date.now()) {
-    const d = new Date(at2);
-    const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    const day2 = (t6) => {
-      const x = new Date(t6);
-      return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    };
-    const days2 = Math.round((day2(at2) - day2(now2)) / 864e5);
-    if (days2 <= 0) return hm;
-    if (days2 === 1) return `tomorrow ${hm}`;
-    if (days2 < 7) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm}`;
-    return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${hm}`;
-  }
-
   // src/action-time-ui.js
   var HOST = '[class*="Header_actionName"]';
   var CURRENT2 = '[class*="Header_currentAction"]';
   var BAR2 = '[class*="ProgressBar_progressBar"]';
   var LIST = '[class*="QueuedActions_actions"]';
   var ROW3 = '[class*="QueuedActions_action__"]';
-  var TICK_MS2 = 1e3;
+  var TICK_MS3 = 1e3;
   var CACHE_MS = 30 * 1e3;
   var T = { cache: /* @__PURE__ */ new Map(), timer: null };
   function liveCycle() {
@@ -24576,7 +24728,7 @@ ${triggerWindowReport()}`, false);
     return best;
   }
   var finishText = (t6, now2) => t6.seconds === Infinity ? "\u221E" : t6.seconds === null ? "" : `${t6.held ? "~" : ""}${durationText(t6.seconds)}${t6.doneAt ? ` \xB7 ${clockText(t6.doneAt, now2)}` : ""}`;
-  function tick3() {
+  function tick4() {
     const host = document.querySelector(HOST);
     const list = document.querySelector(LIST);
     if (!host && !list) return;
@@ -24613,139 +24765,9 @@ ${triggerWindowReport()}`, false);
     T.timer = setInterval(() => {
       if (document.hidden) return;
       try {
-        tick3();
-      } catch (error) {
-        console.warn("[MWI Advisor] action time", error);
-      }
-    }, TICK_MS2);
-  }
-
-  // src/target-level.js
-  function actionsToLevel(table, xpNow, target, xpPerAction) {
-    if (!Array.isArray(table) || !(xpPerAction > 0) || table[target] === void 0) return null;
-    return Math.max(0, Math.ceil((table[target] - xpNow - 1e-6) / xpPerAction));
-  }
-  function levelAfter(table, xpNow, count4, xpPerAction) {
-    if (!Array.isArray(table) || !(count4 > 0) || !(xpPerAction > 0)) return null;
-    return fractionalLevel(table, xpNow + count4 * xpPerAction);
-  }
-  var skillXp = (table, who, skillHrid) => experienceOf(table, who.experience?.[skillHrid], who.levels?.[skillHrid] ?? 1);
-
-  // src/target-level-ui.js
-  var TARGETS_KEY = "mwia-target-levels";
-  var COUNT_INPUT2 = 'div[class*="SkillActionDetail_maxActionCountInput"] input';
-  var TICK_MS3 = 500;
-  var NO_PRICES3 = { sell: () => ({ price: 0 }), buy: () => 0 };
-  var JOB = /\/action_functions\/(gathering|production)$/;
-  var t5 = { timer: null };
-  var n9 = (x) => x.toLocaleString("en-US");
-  function targets() {
-    try {
-      const all = JSON.parse(localStorage.getItem(TARGETS_KEY) || "{}");
-      return all && typeof all === "object" && !Array.isArray(all) ? all : {};
-    } catch {
-      return {};
-    }
-  }
-  function saveTarget(skill, level) {
-    const all = targets();
-    if (level) all[skill] = level;
-    else delete all[skill];
-    try {
-      localStorage.setItem(TARGETS_KEY, JSON.stringify(all));
-    } catch {
-      return;
-    }
-    prefsChanged();
-  }
-  var actionByName2 = (data, name) => Object.values(data.actionDetailMap).find((a) => a.name === name && JOB.test(a.function || "") && a.levelRequirement) || null;
-  function numbers(action) {
-    const data = getClientData();
-    const table = data?.levelExperienceTable;
-    if (!state.character || !Array.isArray(table)) return null;
-    const who = skillingCharacter(state.character, state.items, data);
-    const r2 = evaluateAction(action, who, data, NO_PRICES3);
-    if (!(r2.xpPerAction > 0)) return null;
-    const skill = action.levelRequirement.skillHrid;
-    return { skill, level: who.levels[skill] ?? 1, xpNow: skillXp(table, who, skill), xpPerAction: r2.xpPerAction, actionsPerHour: r2.actionsPerHour, table };
-  }
-  var hours2 = (count4, c4) => durationText(count4 / c4.actionsPerHour * 3600);
-  function update2(line, panel, action, fill = false) {
-    const c4 = numbers(action);
-    const out = line.querySelector(".mwia-target-out");
-    const field = line.querySelector("input");
-    if (!c4) {
-      if (out.innerHTML) out.innerHTML = "";
-      return;
-    }
-    const top = c4.table.length - 1;
-    field.min = String(Math.min(top, c4.level + 1));
-    field.max = String(top);
-    field.placeholder = String(Math.min(top, c4.level + 1));
-    const target = Math.floor(Number(field.value));
-    const count4 = panelCount(panel);
-    let html = "";
-    let title = "";
-    if (target > c4.level && target <= top) {
-      const need = actionsToLevel(c4.table, c4.xpNow, target, c4.xpPerAction);
-      const input = panel.querySelector(COUNT_INPUT2);
-      if (fill && input && need > 0) setReactInput(input, need);
-      const time2 = `\u23F1 ${hours2(need, c4)}`;
-      html = fill || count4 === need ? time2 : `<button type="button" class="mwia-target-fill" title="Fill in the count">${n9(need)}</button> ${time2}`;
-      title = `${n9(need)} actions to level ${target}, ${Math.round(c4.xpPerAction * 10) / 10} XP an action (the teas in your slots)`;
-    } else {
-      const reached = count4 ? levelAfter(c4.table, c4.xpNow, count4, c4.xpPerAction) : null;
-      if (reached) html = `\u2192 Lv ${Math.floor(reached * 10) / 10} \xB7 \u23F1 ${hours2(count4, c4)}`;
-    }
-    if (out.innerHTML !== html) out.innerHTML = html;
-    if (out.title !== title) out.title = title;
-  }
-  function tick4() {
-    const data = getClientData();
-    if (!data) return;
-    for (const { panel, name, buttons: buttons2 } of openActionPanels()) {
-      const action = actionByName2(data, name);
-      let line = panel.querySelector(":scope .mwia-target");
-      if (!action) {
-        line?.remove();
-        continue;
-      }
-      if (!line || line.dataset.action !== action.hrid) {
-        line?.remove();
-        line = document.createElement("div");
-        line.className = "mwia-target";
-        line.dataset.action = action.hrid;
-        line.innerHTML = `<label title="The level to reach: fills in the count">\u{1F3AF} Lv <input type="number" inputmode="numeric" class="mwia-target-level"></label> <span class="mwia-target-out"></span>`;
-        const skill = action.levelRequirement.skillHrid.split("/").pop();
-        const saved = targets()[skill];
-        const level = state.character?.characterSkills?.find((s4) => s4.skillHrid === action.levelRequirement.skillHrid)?.level ?? 1;
-        if (saved > level) line.querySelector("input").value = String(saved);
-        line.querySelector("input").addEventListener("input", (event) => {
-          const value = Math.floor(Number(event.target.value));
-          saveTarget(skill, value > 0 ? value : null);
-          update2(line, panel, action, true);
-        });
-        line.addEventListener("click", (event) => {
-          if (!event.target.closest(".mwia-target-fill")) return;
-          event.preventDefault();
-          event.stopPropagation();
-          update2(line, panel, action, true);
-        });
-        const before = panel.querySelector(".mwia-guide-box") || buttons2;
-        if (before?.parentElement) before.insertAdjacentElement("beforebegin", line);
-        else panel.appendChild(line);
-      }
-      update2(line, panel, action);
-    }
-  }
-  function startTargetLevels() {
-    if (t5.timer) return;
-    t5.timer = setInterval(() => {
-      if (document.hidden) return;
-      try {
         tick4();
       } catch (error) {
-        console.warn("[MWI Advisor] target level", error);
+        console.warn("[MWI Advisor] action time", error);
       }
     }, TICK_MS3);
   }
