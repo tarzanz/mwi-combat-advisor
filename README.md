@@ -1027,10 +1027,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   in a line of its own, and for loadout gear that isn't locked, that the game's 🔒 Lock stops it being sold.
 - **⏱ Job times** (like MWITools'): by the running job's name at the top, how long it has left and the clock it is
   done by (its cycle from the game's own progress bar), and *all HH:MM* when the whole queue has an end. In the game's
-  list of queued jobs, each job's time and when it is done, and under it the whole queue. A job's time is worked out
+  list of queued jobs, each job's time and when it is done in a small line under the job's text (the list keeps the
+  game's own width), and under it the whole queue. A job's time is worked out
   like the Skilling tab's (levels, house, tools, the teas in your slots; efficiency repeats a cycle's count). An
   alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m · 20 held*; any other job
-  without a count is ∞, and the clocks after it are unknown (their own time still shows). A fight's length isn't
+  without a count is ∞ (no line: the game says so), and the clocks after it are unknown (their own time still shows). A fight's length isn't
   known.
 - **The level an item needs** on its icon everywhere (inventory, market, equipment, loot …), bottom left (past the
   game's lock and favourite badges), as MWITools did: gear and tools their highest level requirement, ability books the

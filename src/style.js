@@ -225,8 +225,7 @@ export const CSS = `
 .mwia-mkt-filter .mwia-mkt-count { color: #f2c25b; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
-.mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
-[class*="QueuedActions_action__"]:has(> .mwia-eta-row) { flex-wrap: wrap; }
+.mwia-eta-row { display: block; contain: inline-size; margin-top: 1px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mwia-laby-live.mwia-laby-ok b { color: #7ee2b0; } .mwia-laby-live.mwia-laby-warn b { color: #ffd479; } .mwia-laby-live.mwia-laby-bad b { color: #ff8f8f; }

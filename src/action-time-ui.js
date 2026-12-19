@@ -110,6 +110,23 @@ function put(parent, cls, text, tag = "span", where = "append") {
     if (el.textContent !== text) el.textContent = text;
 }
 
+// The job's text (name, count) in the game's row – the time goes under it there, so the row
+// and the list keep the game's own width (a line of its own in the row, a flex row, widened
+// the whole list by the time's length on a phone).
+function textColumn(row) {
+    let best = row;
+    let most = -1;
+    for (const child of row.children) {
+        if (child.matches("button, svg") || child.classList.contains("mwia-eta-row")) continue;
+        const n = (child.textContent || "").replace(/⏱.*$/s, "").trim().length;
+        if (n > most) {
+            most = n;
+            best = child;
+        }
+    }
+    return best;
+}
+
 const finishText = (t, now) => (t.seconds === Infinity ? "∞" : t.seconds === null ? "" : `${t.held ? "~" : ""}${durationText(t.seconds)}${t.doneAt ? ` · ${clockText(t.doneAt, now)}` : ""}`);
 
 function tick() {
@@ -135,10 +152,9 @@ function tick() {
         if (rows.length !== queue.length - 1) return;
         rows.forEach((row, i) => {
             const t = times[i + 1];
-            const text = t.seconds === Infinity ? "⏱ ∞ until you stop it" : t.seconds === null ? "" : t.doneAt ? `⏱ ${t.held ? "~" : ""}${durationText(t.seconds)} · done ${clockText(t.doneAt, now)}${t.held ? ` · ${t.count.toLocaleString("en-US")} held` : ""}` : `⏱ ${durationText(t.seconds)} · after an endless job`;
-            put(row, "mwia-eta-row", text, "div");
-            // Its own line under the job (the game's row is a flex row that doesn't wrap).
-            if (text && getComputedStyle(row).display.includes("flex") && row.style.flexWrap !== "wrap") row.style.flexWrap = "wrap";
+            // An endless job says "∞ times" itself; after one only the job's own length is known.
+            const text = t.seconds === Infinity || t.seconds === null ? "" : `⏱ ${t.doneAt ? finishText(t, now) : durationText(t.seconds)}${t.held ? ` · ${t.count.toLocaleString("en-US")} held` : ""}`;
+            put(textColumn(row), "mwia-eta-row", text, "div");
         });
         const known = times.filter((t) => Number.isFinite(t.seconds));
         const sum = known.reduce((s, t) => s + t.seconds, 0);

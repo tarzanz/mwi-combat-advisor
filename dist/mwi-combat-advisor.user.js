@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.151.0
+// @version      0.151.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5082,8 +5082,7 @@
 .mwia-mkt-filter .mwia-mkt-count { color: #f2c25b; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
-.mwia-eta-row { flex: 0 0 100%; order: 99; box-sizing: border-box; width: 100%; padding: 0 0 2px 36px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
-[class*="QueuedActions_action__"]:has(> .mwia-eta-row) { flex-wrap: wrap; }
+.mwia-eta-row { display: block; contain: inline-size; margin-top: 1px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
 .mwia-eta-total { margin: 4px 6px; color: #8fd3ff; font: 600 12px/1.3 sans-serif; }
 .mwia-laby-live { margin: 1px 0 0; padding: 0 2px; font: 400 12px/1.3 sans-serif; color: #dfe6ff; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mwia-laby-live.mwia-laby-ok b { color: #7ee2b0; } .mwia-laby-live.mwia-laby-warn b { color: #ffd479; } .mwia-laby-live.mwia-laby-bad b { color: #ff8f8f; }
@@ -6912,7 +6911,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.151.0" : "dev";
+  var VERSION = true ? "0.151.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -23682,7 +23681,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened2 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.151.0" : "dev";
+  var VERSION4 = true ? "0.151.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -24557,6 +24556,19 @@ ${triggerWindowReport()}`, false);
     }
     if (el.textContent !== text) el.textContent = text;
   }
+  function textColumn(row2) {
+    let best = row2;
+    let most = -1;
+    for (const child of row2.children) {
+      if (child.matches("button, svg") || child.classList.contains("mwia-eta-row")) continue;
+      const n9 = (child.textContent || "").replace(/⏱.*$/s, "").trim().length;
+      if (n9 > most) {
+        most = n9;
+        best = child;
+      }
+    }
+    return best;
+  }
   var finishText = (t5, now2) => t5.seconds === Infinity ? "\u221E" : t5.seconds === null ? "" : `${t5.held ? "~" : ""}${durationText(t5.seconds)}${t5.doneAt ? ` \xB7 ${clockText(t5.doneAt, now2)}` : ""}`;
   function tick3() {
     const host = document.querySelector(HOST);
@@ -24580,9 +24592,8 @@ ${triggerWindowReport()}`, false);
       if (rows.length !== queue.length - 1) return;
       rows.forEach((row2, i) => {
         const t5 = times[i + 1];
-        const text = t5.seconds === Infinity ? "\u23F1 \u221E until you stop it" : t5.seconds === null ? "" : t5.doneAt ? `\u23F1 ${t5.held ? "~" : ""}${durationText(t5.seconds)} \xB7 done ${clockText(t5.doneAt, now2)}${t5.held ? ` \xB7 ${t5.count.toLocaleString("en-US")} held` : ""}` : `\u23F1 ${durationText(t5.seconds)} \xB7 after an endless job`;
-        put2(row2, "mwia-eta-row", text, "div");
-        if (text && getComputedStyle(row2).display.includes("flex") && row2.style.flexWrap !== "wrap") row2.style.flexWrap = "wrap";
+        const text = t5.seconds === Infinity || t5.seconds === null ? "" : `\u23F1 ${t5.doneAt ? finishText(t5, now2) : durationText(t5.seconds)}${t5.held ? ` \xB7 ${t5.count.toLocaleString("en-US")} held` : ""}`;
+        put2(textColumn(row2), "mwia-eta-row", text, "div");
       });
       const known = times.filter((t5) => Number.isFinite(t5.seconds));
       const sum = known.reduce((s4, t5) => s4 + t5.seconds, 0);

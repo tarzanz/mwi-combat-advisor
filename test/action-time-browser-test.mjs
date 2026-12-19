@@ -32,12 +32,13 @@ character.characterActions = [
 ];
 let failures = 0;
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (detail && !ok ? " — " + detail : "")); if (!ok) failures++; };
+const hasInfinity = (rows) => rows.some((r) => r.includes("∞"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const header = `<div class="Header_currentAction__x" style="width:360px"><div class="Header_actionName__x">Milking (80)</div>
   <div class="ProgressBar_progressBar__x" style="--duration: 6; position:relative; height:12px; background:#333"><div class="ProgressBar_active__x" style="transform: scaleX(0.5); transform-origin:left; height:12px; background:#7a5"></div><div class="ProgressBar_text__x">6s</div></div></div>`;
-const queue = `<div class="QueuedActions_queuedActionsEditMenu__x" style="width:360px;background:#222;margin-top:20px"><div class="QueuedActions_actions__x" style="display:flex;flex-direction:column">
-  <div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#2 Transmute: Heal Repeat ∞ times</span><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#3 Foraging ∞</span><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><span style="flex:1">#4 Cooking 50</span><button>🗑</button></div></div></div>`;
+const queue = `<div class="QueuedActions_queuedActionsEditMenu__x" style="position:absolute;left:0;top:80px;background:#222"><div class="QueuedActions_actions__x" style="display:flex;flex-direction:column">
+  <div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><div style="flex:1"><div>#2 Transmute: Heal</div><div>Repeat ∞ times</div></div><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><div style="flex:1"><div>#3 Foraging</div><div>Gather ∞ times</div></div><button>🗑</button></div><div class="QueuedActions_action__x" style="display:flex;align-items:center;gap:6px"><span>⋮⋮</span><div style="flex:1"><div>#4 Cooking</div><div>Cook 50 times</div></div><button>🗑</button></div></div></div>`;
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>
 <body style="background:#1b1f35;color:#fff;font:14px sans-serif"><div id="game">${header}${queue}</div>
 <script>
@@ -79,25 +80,27 @@ try {
     await page.setViewport({ width: 420, height: 700, deviceScaleFactor: 2 });
     await page.goto(origin);
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
-    await page.waitForFunction(() => document.querySelector(".mwia-eta") && document.querySelectorAll(".mwia-eta-row").length === 3, { timeout: 15000 }).catch(() => null);
+    await page.waitForFunction(() => document.querySelector(".mwia-eta") && document.querySelectorAll(".mwia-eta-row").length === 2, { timeout: 15000 }).catch(() => null);
     const got = await page.evaluate(() => ({ head: document.querySelector(".mwia-eta")?.textContent || "", rows: [...document.querySelectorAll(".mwia-eta-row")].map((r) => r.textContent), total: document.querySelector(".mwia-eta-total")?.textContent || "" }));
     // 80 left at a 6 s cycle, half of it gone; efficiency only shortens it: between 3 s and 8 min.
     check("by the running job: its time left and clock (not when all is done: a job without a count follows)", /^⏱ \d+m · \d\d:\d\d$/.test(got.head), got.head);
     const minutes = /^⏱ (\d+)m/.exec(got.head)?.[1];
     check("its cycle from the game's progress bar (80 × 6 s at most)", minutes !== undefined && Number(minutes) <= 8 && Number(minutes) >= 1, got.head);
-    check("an alchemy job without a count: by the 20 you have", /^⏱ ~\d+m · done (tomorrow )?\d\d:\d\d · 20 held$/.test(got.rows[0] || ""), got.rows[0]);
-    check("a job without a count: ∞", got.rows[1] === "⏱ ∞ until you stop it", got.rows[1]);
-    check("after it: the job's time, its clock unknown", /^⏱ \d+(m|h \d\dm) · after an endless job$/.test(got.rows[2] || ""), got.rows[2]);
+    check("an alchemy job without a count: by the 20 you have", /^⏱ ~\d+m · (tomorrow )?\d\d:\d\d · 20 held$/.test(got.rows[0] || ""), got.rows[0]);
+    check("a job without a count: no line (the game says ∞ itself)", got.rows.length === 2 && !hasInfinity(got.rows), JSON.stringify(got.rows));
+    check("after it: the job's time, its clock unknown", /^⏱ \d+(m|h \d\dm)$/.test(got.rows[1] || ""), got.rows[1]);
     check("the queue: what is known + ∞", /^⏱ \d+(m|h \d\dm) \+ ∞$/.test(got.total), got.total);
-    const own = await page.evaluate(() => [...document.querySelectorAll(".mwia-eta-row")].every((r) => { const row = r.parentElement.getBoundingClientRect(); const b = r.getBoundingClientRect(); const first = r.parentElement.firstElementChild.getBoundingClientRect(); return b.top >= first.bottom - 1 && b.width >= row.width * 0.9; }));
-    check("each time on a line of its own under its job, full width", own);
+    const own = await page.evaluate(() => [...document.querySelectorAll(".mwia-eta-row")].every((r) => { const col = r.parentElement; const row = col.parentElement.getBoundingClientRect(); const b = r.getBoundingClientRect(); const lines = [...col.children].filter((c) => c !== r).map((c) => c.getBoundingClientRect()); return lines.every((l) => b.top >= l.bottom - 1 && b.left >= l.left - 1) && b.right <= row.right + 1; }));
+    check("each time on a line of its own under its job's text, inside the row", own);
+    const widths = await page.evaluate(() => { const menu = document.querySelector(".QueuedActions_queuedActionsEditMenu__x"); const w = menu.getBoundingClientRect().width; document.querySelectorAll(".mwia-eta-row").forEach((r) => (r.style.display = "none")); const without = menu.getBoundingClientRect().width; document.querySelectorAll(".mwia-eta-row").forEach((r) => (r.style.display = "")); return { w, without }; });
+    check("the list keeps the game's own width (the times don't widen it)", Math.abs(widths.w - widths.without) < 1, JSON.stringify(widths));
     await page.screenshot({ path: path.join(shotDir, "action-times.png") });
     // The job without a count ends: now the whole queue has a clock.
     sockets.forEach((so) => so.send(JSON.stringify({ type: "actions_updated", endCharacterActions: [{ ...character.characterActions[2], isDone: true }] })));
     await page.evaluate(() => [...document.querySelectorAll(".QueuedActions_action__x")][1].remove());
     await page.waitForFunction(() => /all \d\d:\d\d$/.test(document.querySelector(".mwia-eta")?.textContent || "") && /^⏱ All done/.test(document.querySelector(".mwia-eta-total")?.textContent || ""), { timeout: 8000 }).catch(() => null);
     const after = await page.evaluate(() => ({ head: document.querySelector(".mwia-eta")?.textContent || "", rows: [...document.querySelectorAll(".mwia-eta-row")].map((r) => r.textContent), total: document.querySelector(".mwia-eta-total")?.textContent || "" }));
-    check("without it: when all is done, by the running job and under the list", /· all (tomorrow )?\d\d:\d\d$/.test(after.head) && /^⏱ All done (tomorrow )?\d\d:\d\d \(\d+(m|h \d\dm)\)$/.test(after.total) && /· done/.test(after.rows[1] || ""), JSON.stringify(after));
+    check("without it: when all is done, by the running job and under the list", /· all (tomorrow )?\d\d:\d\d$/.test(after.head) && /^⏱ All done (tomorrow )?\d\d:\d\d \(\d+(m|h \d\dm)\)$/.test(after.total) && /^⏱ \d+(m|h \d\dm) · (tomorrow )?\d\d:\d\d$/.test(after.rows[1] || ""), JSON.stringify(after));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();
