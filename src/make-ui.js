@@ -229,6 +229,22 @@ function routesFor(hrid, level, costs = autoCosts()) {
     return plusRoutes({ level, base: costs(hrid), askAt: askAt(hrid), enhance: enhanceFor(hrid), timeValue: timeValue().perHour });
 }
 
+// 🧮 Tiers: an item at a +level the cheapest way, by the same routes as here – { cost (coins + your
+// time), text, made: true when it isn't bought ready (enhanced or made yourself) } or null.
+export function cheapestAt(hrid, level) {
+    if (!M.deps || !ready()) return null;
+    const ask = askAt(hrid)(level);
+    const bought = ask !== null ? { cost: ask, text: `buy ${coins(ask)}`, made: false } : null;
+    if (level > 0) {
+        const best = routesFor(hrid, level)?.best;
+        if (!best) return bought;
+        return { cost: best.total, text: routeText(best), made: best.kind !== "buy" };
+    }
+    const q = quoteFor(hrid);
+    if (q?.make && !q.locked && (ask === null || q.make.unitCost < ask)) return { cost: q.make.unitCost, text: vsText(ask, q.make), made: true };
+    return bought;
+}
+
 const routeLabel = (r) => (r.kind === "buy" ? `buy +${r.start}` : r.key === "make" ? "make & enhance" : `buy +${r.start} & enhance`);
 function routeText(r) {
     const t = timeValue().perHour;

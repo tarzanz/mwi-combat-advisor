@@ -7,7 +7,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **🏠 Home** – where the panel opens the first time after the game is loaded (then where you left it): a *Now*
   strip (at most three lines – 🔴 what needs you, ⏳ what the Pi or this page is working on, ✨ what is new since you
   last opened that panel) over a grid of every panel in four groups – Earn (🌿 Skilling, 💎 One-offs, 🔨 Make, 💰 Market – four in one row of narrower tiles), Plan
-  (📈 Coins, ⚔️ Combat, 🗺️ Zones), Fight (⬆️ Upgrades, 🌀 Labyrinth, 🩹 Trial healer), Track (📊 Progress,
+  (📈 Coins, ⚔️ Combat, 🗺️ Zones, 🧮 Tiers), Fight (⬆️ Upgrades, 🌀 Labyrinth, 🩹 Trial healer), Track (📊 Progress,
   🛡️ Character – the Overview –, 📖 Guide) – each with one short status (*Jungle T0 · 9.3/d*, *2 behind · 5*,
   *⏳ 40 %*) and a dot for something to do (red) or new (gold), a spinner while it is worked out, 🕓 while it waits.
   All of it fits an iPhone screen without scrolling, and the tabs are icons only (the name on a hold), all in one row.
@@ -118,7 +118,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
 - **Settings shared through the Pi** – with a linked Pi (`MWIA_ORDERS=1`) your settings are the Pi's: Skilling's XP/gold
   focus (and each skill's own), sell at, teas, the plan, counting levels, the combat and Labyrinth choices, budget and
   spending, the 📈 and ⚔ plans' settings, the items you keep (🔒 Keep), which loadouts are for the Labyrinth, the
-  inventory's sort and the 🔨 Make tab's plan (each character's: what to make, your make/buy choices, your time). A change on any device goes to the Pi a few seconds later and the others take it when the page
+  inventory's sort, the 🧮 Tiers tab's kind and stat and the 🔨 Make tab's plan (each character's: what to make, your make/buy choices, your time). A change on any device goes to the Pi a few seconds later and the others take it when the page
   comes back to the front (or within 15 minutes); a device linked anew takes the Pi's rather than overriding them. What
   only suits one device stays on it: the skill shown, the simulation's accuracy, where buttons sit, what is open.
 - **Skilling** – every gathering and production action your levels allow (milking, foraging, woodcutting,
@@ -997,6 +997,18 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     in the 🛒 cart; **🚂 Make it** starts the plan train below with the parts made (gathering only what the tab
     gathers), each stop opened with its count – you tap the game's Add to queue. The tree counts materials with
     your Artisan Tea; the train without it, so it may leave a little spare.
+- **🧮 Tiers** – one kind of item (Melee Charm, Brush, Plate Body, …) in every tier of its ladder (Trainee …
+  Grandmaster, Cheese … Celestial, Wooden … Arcane, Rough … Umbral, Cotton … Radiant, Small … Giant pouches) at
+  +0, each +level anyone sells of any tier and the +level you wear: a matrix of what each costs and what it gives,
+  so a better +level of a cheaper tier can be weighed against a dearer tier at a lower one. What a +level gives is
+  the game's (base + enhancement bonus × the multiplier for +N); with more than one stat (tools: speed, rare find,
+  XP) a chip picks the one weighed. A cell's cost is the cheapest way to it by the 🔨 Make tab's routes – bought
+  ready, bought lower and enhanced yourself, or made (*~*, your time counted as in 🔨 Make) – and its colour how far
+  it is over the cheapest cell giving at least as much: green when nothing gives as much for less. Tap a cell (what
+  you wear is picked from the start, •): *💡 Expert Melee Charm +5 gives 8% for 45M (−10%)* or *✓ Nothing gives as
+  much for less*, the cheapest cell in each tier that does lights up (listed behind *As much in each tier*). Tiers
+  you can't wear yet are marked 🔒. Find a kind by name, or tap one you wear under *Yours*; the kind and the stat
+  are kept and synced through the Pi. On a phone the tier column stays while the +levels scroll.
 - **Plan train** – a **🚂 Plan train** button next to *Calculate Step 3* in the MWITools planning tab. It reads the
   plan's goals (house level / item quantity) and the Full chain / One step / Buy choice of every step-2 row, works out
   the amounts again from the game's recipes and your inventory (the tab rounds large numbers), and orders the

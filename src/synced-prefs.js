@@ -15,7 +15,7 @@ import { emptyPrefs, notePrefs, prefsToApply } from "./prefs.js";
 const SHADOW_KEY = "mwia-prefs-synced"; // the document as last synced
 // Settings that stay on the device.
 const LOCAL_SETTINGS = new Set(["skillingSkill", "accuracy", "labyFloor"]);
-const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log", targetLevels: "mwia-target-levels", progressView: "mwia-progress-view" };
+const STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log", targetLevels: "mwia-target-levels", progressView: "mwia-progress-view", tiersView: "mwia-tiers" };
 
 const s = { settings: null, listeners: new Set(), applied: new Set(), status: { linked: false, at: null, error: "" } };
 
@@ -88,6 +88,9 @@ export function currentPrefs() {
     // 📊 What the Progress tab shows: the range, the views, the skills on the chart.
     const progressView = readJson(STORED.progressView);
     out.progressView = progressView && typeof progressView === "object" && !Array.isArray(progressView) ? progressView : {};
+    // 🧮 Tiers: the kind of item on show and the stat weighed for each kind.
+    const tiersView = readJson(STORED.tiersView);
+    out.tiersView = tiersView && typeof tiersView === "object" && !Array.isArray(tiersView) ? tiersView : {};
     // The 🔨 Make tab's plan of each character this device has one for: "makePlan.<id>".
     for (const [id, plan] of makePlans()) out[`makePlan.${id}`] = plan;
     return out;

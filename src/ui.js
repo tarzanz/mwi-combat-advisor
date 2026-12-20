@@ -75,6 +75,7 @@ import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.
 import { setTrainTeas, startTrain } from "./train-ui.js";
 import { setTargetTeas } from "./target-level-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
+import { renderTiers, startTiers, tiersAct, tiersStatus } from "./tiers-ui.js";
 import { startSpellTips } from "./spell-tip.js";
 import { followAct, followStatus, followSuggestion, followTag, followTarget, listFollowed, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
@@ -685,6 +686,7 @@ function render() {
     else if (ui.tab === "progress") html += renderProgressTab();
     else if (ui.tab === "make") html += renderMake();
     else if (ui.tab === "oneoffs") html += renderOneOffsTab();
+    else if (ui.tab === "tiers") html += renderTiersTab();
     else if (ui.tab === "market") html += renderMarketTab();
     else if (ui.tab === "labyrinth") html += renderLabyrinthTab();
     else html += renderGuide();
@@ -743,6 +745,7 @@ function renderHome() {
     st.cplan = { text: fight ? `${zoneShort(fight.zone)} · ${dec(fight.rates.levelsPerDay, 1)}/d` : "", badge: cp.status?.running ? "run" : cp.result && isNew("cplan", cp.result.finishedAt || cp.result.at) ? "new" : "" };
     if (cp.status?.running) pi.push("⚔️");
     const bz = ui.zoneResults ? quiet(() => pickBestZone(ui.zoneResults, ui.settings)) : null;
+    st.tiers = { text: quiet(() => tiersStatus()) || "" };
     st.zones = { text: bz ? `${zoneShort(bz.zone)} · ${shortCoins(xpValue(bz.result, ui.settings))}/h` : "" };
     // Fight
     const up = ui.upgradeResult && ui.upgradeResult.role !== "trial" ? ui.plan : null;
@@ -1876,7 +1879,7 @@ function renderSkillingTab() {
         Promise.all([loadClientData(ui.win), loadPrices()])
             .then(() => (ui.skillingLoad = null))
             .catch((error) => (ui.skillingLoad = { error: error.message || String(error) }))
-            .finally(() => ["skilling", "oneoffs"].includes(ui.tab) && render());
+            .finally(() => ["skilling", "oneoffs", "tiers"].includes(ui.tab) && render());
     }
     return `<p class="mwia-dim">Loading game data and market prices…</p>`;
 }
@@ -1885,6 +1888,12 @@ function renderSkillingTab() {
 function renderOneOffsTab() {
     if (!state.character || !(getClientData() && pricesAge() !== null)) return renderSkillingTab();
     return renderOneOffs(ui.settings);
+}
+
+// 🧮 Tiers: the same data as Skilling (loaded the same way).
+function renderTiersTab() {
+    if (!state.character || !(getClientData() && pricesAge() !== null)) return renderSkillingTab();
+    return renderTiers();
 }
 
 // The panel comes back by itself when the marketplace it opened is closed,
@@ -2082,6 +2091,7 @@ function act(target) {
         return;
     }
     if (target.dataset.action?.startsWith("make-")) return makeAct(target);
+    if (target.dataset.action?.startsWith("tiers-")) return tiersAct(target);
     switch (target.dataset.action) {
         case "close":
             ui.root.classList.add("mwia-hidden");
@@ -2437,6 +2447,7 @@ export function mountUI(win, workerSource) {
         rerender: () => ui.tab === "make" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render(),
         followTag,
     });
+    startTiers({ rerender: () => ui.tab === "tiers" && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render() });
     startOneOffLog({ rerender: () => ["oneoffs", "home"].includes(ui.tab) && !ui.root.classList.contains("mwia-hidden") && !ui.busy && render() });
     setTrainTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));
     setTargetTeas((actionHrid) => advisedTeas(actionHrid, ui.settings));

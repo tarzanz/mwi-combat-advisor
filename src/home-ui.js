@@ -13,6 +13,7 @@ export const PANELS = [
     { tab: "horizon", icon: "📈", name: "Coins", title: "📈 Coin plan", group: "Plan" },
     { tab: "cplan", icon: "⚔️", name: "Combat", title: "⚔ Combat plan", group: "Plan" },
     { tab: "zones", icon: "🗺️", name: "Zones", title: "Where to fight", group: "Plan" },
+    { tab: "tiers", icon: "🧮", name: "Tiers", title: "🧮 Tiers: each tier at each +level", group: "Plan" },
     { tab: "upgrades", icon: "⬆️", name: "Upgrades", group: "Fight" },
     { tab: "labyrinth", icon: "🌀", name: "Labyrinth", group: "Fight" },
     { tab: "trial", icon: "🩹", name: "Trial healer", group: "Fight" },
