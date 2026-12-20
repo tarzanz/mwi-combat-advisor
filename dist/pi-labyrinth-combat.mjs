@@ -2597,7 +2597,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.157.0" : "dev";
+    VERSION = true ? "0.157.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2648,15 +2648,27 @@ function open(gen) {
     dropOldStore();
     if (!globalThis.indexedDB) return null;
     try {
+      let late = false;
       const db = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          late = true;
+          reject(new Error("the simulation cache didn't open"));
+        }, 10 * 1e3);
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => {
           const store3 = req.result.createObjectStore(RUNS, { keyPath: "key" });
           store3.createIndex("used", "used");
           req.result.createObjectStore(META);
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          clearTimeout(timer);
+          if (late) req.result.close();
+          else resolve(req.result);
+        };
+        req.onerror = () => {
+          clearTimeout(timer);
+          reject(req.error);
+        };
       });
       return { db, gen: null };
     } catch {

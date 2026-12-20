@@ -82,9 +82,11 @@ const link = `${origin}/#mwia-pi=${Buffer.from(JSON.stringify({ u: piUrl, k: KEY
 const executablePath = process.env.BROWSER_PATH || "/usr/bin/firefox";
 const browser = await puppeteer.launch({ browser: "chrome", executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
 const errors = [];
-async function device(seed) {
+async function device(seed, { hangDatabase = false } = {}) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
+    // A browser whose database never opens (Safari now and then): the price history can't load.
+    if (hangDatabase) await page.evaluateOnNewDocument(() => { indexedDB.open = () => ({}); });
     page.on("pageerror", (e) => errors.push(String(e)));
     // The 📈 plan's and the Labyrinth's uploads would start the Pi's heavy runs (slow on a small machine): not part of this test.
     await page.setRequestInterception(true);
@@ -158,6 +160,10 @@ try {
 
     p = await piPrefs();
     check("A's accuracy never reached the Pi", !("s.accuracy" in p.v));
+
+    // Device C, whose database never opens: its settings still come from the Pi (the price history is given up after 10 s).
+    const c = await device(null, { hangDatabase: true });
+    check("C, without its price history, still gets the focus and the Make plan", await until(async () => Number((await settingsOf(c)).skillingGold) === 60 && (await c.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.targets?.[0]?.hrid, charKey)) === "/items/cotton_fabric", 45000), JSON.stringify(await settingsOf(c)));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

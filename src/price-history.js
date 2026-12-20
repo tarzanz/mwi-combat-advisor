@@ -409,6 +409,7 @@ export const trendArrow = (trend) => (trend === null ? "" : trend > TREND_BAND ?
 const store = {
     db: null,
     ready: null,
+    attempt: 0, // the load in progress; one given up on doesn't touch the store
     items: [],
     index: new Map(),
     hours: [], // hourly records, oldest first
@@ -440,29 +441,58 @@ function openDb() {
             db.createObjectStore(DAILY, { keyPath: "day" });
             db.createObjectStore(META);
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+            // Another page wanting a newer version gets it: this one reads again on its next load.
+            req.result.onversionchange = () => req.result.close();
+            resolve(req.result);
+        };
         req.onerror = () => reject(req.error);
     });
 }
 
-// Loads what is stored; safe to call more than once.
+// How long the database may take to open and be read. A browser can leave it hanging for good –
+// Safari now and then, Chrome while the page before (in the back/forward cache) was creating it –
+// and everything waiting on it (the Pi's sync of your settings, cart and progress) would hang too.
+export const LOAD_TIMEOUT_MS = 10 * 1000;
+
+// Loads what is stored; safe to call more than once. One that fails or hangs is given up after
+// LOAD_TIMEOUT_MS, and the next call tries again.
 export function loadHistory() {
-    store.ready ||= (async () => {
-        store.db = await openDb();
-        const tx = store.db.transaction([HOURLY, META], "readonly");
-        const [items, last, pi, hours] = await Promise.all(["items", "last", "pi"].map((key) => request(tx.objectStore(META).get(key))).concat(request(tx.objectStore(HOURLY).getAll())));
-        const newest = hours.length ? hours[hours.length - 1].hour : 0;
-        // From the start of the week, where the daily records' key record is.
-        const fromDay = Math.floor((Math.floor(newest / 24) - 31) / 7) * 7;
-        store.days = decodeRecords(await request(store.db.transaction(DAILY, "readonly").objectStore(DAILY).getAll(IDBKeyRange.lowerBound(fromDay))), DAILY_FIELDS);
-        store.items = items || [];
-        store.items.forEach((hrid, i) => store.index.set(hrid, i));
-        store.last = last ?? null;
-        store.pi = pi ?? null;
-        store.hours = decodeRecords(hours, HOURLY_FIELDS);
-        store.version++;
-    })();
+    if (store.ready) return store.ready;
+    const attempt = ++store.attempt;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("the price history's database didn't open")), LOAD_TIMEOUT_MS);
+    });
+    store.ready = Promise.race([loadStored(attempt), timeout])
+        .catch((error) => {
+            // A load given up on may still finish later: it then leaves the store alone (see loadStored).
+            if (store.attempt === attempt) store.attempt++;
+            store.ready = null;
+            throw error;
+        })
+        .finally(() => clearTimeout(timer));
     return store.ready;
+}
+
+async function loadStored(attempt) {
+    const db = await openDb();
+    if (attempt !== store.attempt) return db.close();
+    store.db = db;
+    const tx = store.db.transaction([HOURLY, META], "readonly");
+    const [items, last, pi, hours] = await Promise.all(["items", "last", "pi"].map((key) => request(tx.objectStore(META).get(key))).concat(request(tx.objectStore(HOURLY).getAll())));
+    const newest = hours.length ? hours[hours.length - 1].hour : 0;
+    // From the start of the week, where the daily records' key record is.
+    const fromDay = Math.floor((Math.floor(newest / 24) - 31) / 7) * 7;
+    const days = await request(store.db.transaction(DAILY, "readonly").objectStore(DAILY).getAll(IDBKeyRange.lowerBound(fromDay)));
+    if (attempt !== store.attempt) return;
+    store.days = decodeRecords(days, DAILY_FIELDS);
+    store.items = items || [];
+    store.items.forEach((hrid, i) => store.index.set(hrid, i));
+    store.last = last ?? null;
+    store.pi = pi ?? null;
+    store.hours = decodeRecords(hours, HOURLY_FIELDS);
+    store.version++;
 }
 
 // Adds one market file, in the hour of its own timestamp (as the Pi does; the

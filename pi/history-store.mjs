@@ -108,6 +108,8 @@ export function openStore(dataDir) {
     // `hour` and days after `day`, each list starting with a key record.
     // Another epoch than ours: everything.
     function since(query) {
+        // none: the status only (a browser that can't read its own history now).
+        if (query.none) return { epoch: s.epoch, itemsFrom: 0, items: [], hours: [], days: [] };
         const same = query.epoch === s.epoch;
         const num = (v, fallback) => (same && v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback);
         const itemsFrom = Math.min(s.items.length, Math.max(0, num(query.items, 0)));

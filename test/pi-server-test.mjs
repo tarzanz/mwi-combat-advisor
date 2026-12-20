@@ -65,6 +65,8 @@ const lacking = read(lacks);
 check("only what a browser lacks", lacking.hours.length === 3 && lacking.hours.at(-1).hour === lastHour && lacking.days.length === 0 && lacks.itemsFrom === 40 && lacks.items.length === 4 && sameRecords(lacking.hours, full.hours.slice(-3), HOURLY_FIELDS, "hour"));
 const otherEpoch = reopened.since({ epoch: "old", items: 40, hour: knownHour });
 check("another epoch gets everything", otherEpoch.itemsFrom === 0 && otherEpoch.hours.length === full.hours.length);
+const none = reopened.since({ none: "1" });
+check("none: nothing but the epoch (a browser that can't read its own history asks for the status only)", none.epoch === all.epoch && !none.items.length && !none.hours.length && !none.days.length);
 
 // Rebuilt from the raw files: a new epoch, the same records.
 reopened.rebuild();

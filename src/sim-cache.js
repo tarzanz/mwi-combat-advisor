@@ -79,15 +79,28 @@ function open(gen) {
         dropOldStore();
         if (!globalThis.indexedDB) return null;
         try {
+            // A database that never opens (Safari now and then) is given up after 10 s, as no cache.
+            let late = false;
             const db = await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    late = true;
+                    reject(new Error("the simulation cache didn't open"));
+                }, 10 * 1000);
                 const req = indexedDB.open(DB_NAME, 1);
                 req.onupgradeneeded = () => {
                     const store = req.result.createObjectStore(RUNS, { keyPath: "key" });
                     store.createIndex("used", "used");
                     req.result.createObjectStore(META);
                 };
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
+                req.onsuccess = () => {
+                    clearTimeout(timer);
+                    if (late) req.result.close();
+                    else resolve(req.result);
+                };
+                req.onerror = () => {
+                    clearTimeout(timer);
+                    reject(req.error);
+                };
             });
             return { db, gen: null };
         } catch {

@@ -147,14 +147,19 @@ export function syncNow() {
         p.tried = Date.now();
         let added = false;
         try {
-            await loadHistory();
-            const known = piReceived();
-            const query = new URLSearchParams(known ? { epoch: known.epoch, items: known.items, hour: known.hour ?? "", day: known.day ?? "" } : {});
+            // Without the price history here (its database not opening), the rest still syncs: the Pi
+            // is asked for its status only (none=1), and the history waits for the next sync.
+            const history = await loadHistory().then(
+                () => true,
+                (error) => (console.warn("[MWI Advisor] price history", error), false),
+            );
+            const known = history ? piReceived() : null;
+            const query = new URLSearchParams(!history ? { none: 1 } : known ? { epoch: known.epoch, items: known.items, hour: known.hour ?? "", day: known.day ?? "" } : {});
             const response = await fetch(`${config.url}/history?${query}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(120000) });
             if (response.status === 401) throw new Error("it refused the key – open a new link from it");
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const wire = await response.json();
-            const result = await mergeFromPi(wire, unpackRecord);
+            const result = history ? await mergeFromPi(wire, unpackRecord) : { hours: 0, days: 0 };
             added = result.hours > 0 || result.days > 0;
             const takesOrders = !!wire.status?.orders;
             const takesJobs = !!wire.status?.jobs;

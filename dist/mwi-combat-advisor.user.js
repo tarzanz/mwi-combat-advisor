@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.157.0
+// @version      0.157.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3069,6 +3069,8 @@
   var store2 = {
     db: null,
     ready: null,
+    attempt: 0,
+    // the load in progress; one given up on doesn't touch the store
     items: [],
     index: /* @__PURE__ */ new Map(),
     hours: [],
@@ -3104,26 +3106,45 @@
         db.createObjectStore(DAILY, { keyPath: "day" });
         db.createObjectStore(META);
       };
-      req.onsuccess = () => resolve2(req.result);
+      req.onsuccess = () => {
+        req.result.onversionchange = () => req.result.close();
+        resolve2(req.result);
+      };
       req.onerror = () => reject(req.error);
     });
   }
+  var LOAD_TIMEOUT_MS = 10 * 1e3;
   function loadHistory() {
-    store2.ready || (store2.ready = (async () => {
-      store2.db = await openDb();
-      const tx = store2.db.transaction([HOURLY, META], "readonly");
-      const [items, last, pi, hours3] = await Promise.all(["items", "last", "pi"].map((key3) => request(tx.objectStore(META).get(key3))).concat(request(tx.objectStore(HOURLY).getAll())));
-      const newest = hours3.length ? hours3[hours3.length - 1].hour : 0;
-      const fromDay = Math.floor((Math.floor(newest / 24) - 31) / 7) * 7;
-      store2.days = decodeRecords(await request(store2.db.transaction(DAILY, "readonly").objectStore(DAILY).getAll(IDBKeyRange.lowerBound(fromDay))), DAILY_FIELDS);
-      store2.items = items || [];
-      store2.items.forEach((hrid, i) => store2.index.set(hrid, i));
-      store2.last = last ?? null;
-      store2.pi = pi ?? null;
-      store2.hours = decodeRecords(hours3, HOURLY_FIELDS);
-      store2.version++;
-    })());
+    if (store2.ready) return store2.ready;
+    const attempt4 = ++store2.attempt;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("the price history's database didn't open")), LOAD_TIMEOUT_MS);
+    });
+    store2.ready = Promise.race([loadStored(attempt4), timeout]).catch((error) => {
+      if (store2.attempt === attempt4) store2.attempt++;
+      store2.ready = null;
+      throw error;
+    }).finally(() => clearTimeout(timer));
     return store2.ready;
+  }
+  async function loadStored(attempt4) {
+    const db = await openDb();
+    if (attempt4 !== store2.attempt) return db.close();
+    store2.db = db;
+    const tx = store2.db.transaction([HOURLY, META], "readonly");
+    const [items, last, pi, hours3] = await Promise.all(["items", "last", "pi"].map((key3) => request(tx.objectStore(META).get(key3))).concat(request(tx.objectStore(HOURLY).getAll())));
+    const newest = hours3.length ? hours3[hours3.length - 1].hour : 0;
+    const fromDay = Math.floor((Math.floor(newest / 24) - 31) / 7) * 7;
+    const days2 = await request(store2.db.transaction(DAILY, "readonly").objectStore(DAILY).getAll(IDBKeyRange.lowerBound(fromDay)));
+    if (attempt4 !== store2.attempt) return;
+    store2.days = decodeRecords(days2, DAILY_FIELDS);
+    store2.items = items || [];
+    store2.items.forEach((hrid, i) => store2.index.set(hrid, i));
+    store2.last = last ?? null;
+    store2.pi = pi ?? null;
+    store2.hours = decodeRecords(hours3, HOURLY_FIELDS);
+    store2.version++;
   }
   async function recordSnapshot(marketData, timestamp) {
     await loadHistory();
@@ -6914,7 +6935,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.157.0" : "dev";
+  var VERSION = true ? "0.157.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7041,15 +7062,27 @@ i.mwia-history-bid { background: #7ee2b0; }
       dropOldStore();
       if (!globalThis.indexedDB) return null;
       try {
+        let late = false;
         const db = await new Promise((resolve2, reject) => {
+          const timer = setTimeout(() => {
+            late = true;
+            reject(new Error("the simulation cache didn't open"));
+          }, 10 * 1e3);
           const req = indexedDB.open(DB_NAME2, 1);
           req.onupgradeneeded = () => {
             const store6 = req.result.createObjectStore(RUNS, { keyPath: "key" });
             store6.createIndex("used", "used");
             req.result.createObjectStore(META2);
           };
-          req.onsuccess = () => resolve2(req.result);
-          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            clearTimeout(timer);
+            if (late) req.result.close();
+            else resolve2(req.result);
+          };
+          req.onerror = () => {
+            clearTimeout(timer);
+            reject(req.error);
+          };
         });
         return { db, gen: null };
       } catch {
@@ -10781,14 +10814,17 @@ i.mwia-history-bid { background: #7ee2b0; }
       p.tried = Date.now();
       let added = false;
       try {
-        await loadHistory();
-        const known = piReceived();
-        const query = new URLSearchParams(known ? { epoch: known.epoch, items: known.items, hour: known.hour ?? "", day: known.day ?? "" } : {});
+        const history = await loadHistory().then(
+          () => true,
+          (error) => (console.warn("[MWI Advisor] price history", error), false)
+        );
+        const known = history ? piReceived() : null;
+        const query = new URLSearchParams(!history ? { none: 1 } : known ? { epoch: known.epoch, items: known.items, hour: known.hour ?? "", day: known.day ?? "" } : {});
         const response = await fetch(`${config.url}/history?${query}`, { headers: { Authorization: `Bearer ${config.key}` }, cache: "no-store", signal: AbortSignal.timeout?.(12e4) });
         if (response.status === 401) throw new Error("it refused the key \u2013 open a new link from it");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const wire = await response.json();
-        const result = await mergeFromPi(wire, unpackRecord);
+        const result = history ? await mergeFromPi(wire, unpackRecord) : { hours: 0, days: 0 };
         added = result.hours > 0 || result.days > 0;
         const takesOrders = !!wire.status?.orders;
         const takesJobs = !!wire.status?.jobs;
@@ -24063,7 +24099,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.157.0" : "dev";
+  var VERSION4 = true ? "0.157.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

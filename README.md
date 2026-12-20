@@ -999,7 +999,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   opening the link it prints (`…milkywayidle.com/#mwia-pi=…`, a QR code on the phone); from then on the device reads
   the hours it lacks every 15 minutes (the first time a few MB, then about 25 kB an hour). Its hours replace the ones
   the device saved, the device's fill in where it has none – so the device simply goes on saving prices while the Pi
-  is down. The key stays on the Pi and in the browser's storage for the game's site, never in the repository; the
+  is down. Should the browser's database not open (Safari now and then), the sync gives the price history up after
+  10 s and still does the rest – your settings, cart, progress – asking the Pi for its status only (`/history?none=1`);
+  the history is read again on the next sync. The key stays on the Pi and in the browser's storage for the game's site, never in the repository; the
   Pi only answers the game's sites with the key, and nothing but your order events (when switched on) can be written to it. The price box says where the
   prices come from and what synced when, in one line (each minute named once), with **↻ Read Pi** and **Unlink Pi**. Switched on there (`MWIA_ORDERS=1`), each device
   also sends what it sees of your own market orders – placed, filled, done, and for one placed from a listing
