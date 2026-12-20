@@ -154,13 +154,18 @@ function loadoutRows(phase, game) {
         if (!hrid && !hasAbilities[i]) return;
         const good = hrid === (hasAbilities[i] || null);
         // A new ability's own gain; else, out of place, what the plan's order gives.
-        const added = hrid && changes.find((c) => c.kind === "ability" && c.hrid === hrid);
+        const added = changes.find((c) => c.kind === "ability" && (hrid ? c.hrid === hrid : !c.hrid && c.replaces === hasAbilities[i]));
         const delta = added ? added.delta : !good && order && (order.order || []).includes(hrid) ? order.delta : null;
-        rows.push(row(good, `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`, delta));
+        rows.push(row(good, !hrid && hasAbilities[i] ? `Ability ${i + 1}: take out ${esc(abilityName(hasAbilities[i]))}` : `Ability ${i + 1}: <b>${hrid ? esc(abilityName(hrid)) : "empty"}</b>${!good && hasAbilities[i] ? ` <span class="mwia-dim">(now ${esc(abilityName(hasAbilities[i]))})</span>` : ""}`, delta));
     });
-    if (want.abilities?.[0]?.hrid || has?.abilities?.[0]?.hrid) {
-        const w = want.abilities?.[0]?.hrid || null;
-        rows.push(row(w === (has?.abilities?.[0]?.hrid || null), `Special: <b>${w ? esc(abilityName(w)) : "empty"}</b>`));
+    // The special slot: what the plan puts in or takes out, with its gain (a swap's or taking it out's).
+    const wantSpecial = want.abilities?.[0]?.hrid || null;
+    const hasSpecial = has?.abilities?.[0]?.hrid || null;
+    if (wantSpecial || hasSpecial) {
+        const good = wantSpecial === hasSpecial;
+        const change = changes.find((c) => c.kind === "ability" && c.slot === "ability0" && (c.hrid || null) === wantSpecial);
+        const text = !wantSpecial ? `Special: take out ${esc(abilityName(hasSpecial))}` : `Special: <b>${esc(abilityName(wantSpecial))}</b>${!good && hasSpecial ? ` <span class="mwia-dim">(now ${esc(abilityName(hasSpecial))})</span>` : ""}`;
+        rows.push(row(good, text, change?.delta));
     }
     const slots = data && has ? slotCounts(has, data) : null;
     for (const [kind, label] of [["drinks", "Drink"], ["food", "Food"]]) {

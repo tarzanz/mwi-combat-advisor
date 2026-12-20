@@ -1559,6 +1559,9 @@ function upgradeResultsHtml() {
             let what;
             if (p.kind === "abilityLevel") {
                 what = `${p.books}× <b>${esc(itemName(p.bookHrid))}</b> and read them: ${esc(abilityName(p.hrid))} level ${p.fromLevel} → ${p.level}`;
+            } else if (p.kind === "ability" && !p.hrid) {
+                html += `<li>Take out <b>${esc(abilityName(p.replaces))}</b> <span class="mwia-dim">(${p.slot === "ability0" ? "the special slot" : "leave the slot empty"})</span>: ${gainText(p)} (free)</li>`;
+                continue;
             } else if (p.kind === "ability") {
                 what = `ability <b>${esc(abilityName(p.hrid))}</b>${p.cost ? ` (buy the book ${esc(itemName(p.bookHrid))})` : ` (level ${p.level})`}${p.triggers ? `, triggers: <b>${esc(describeTriggers(p.triggers, getClientData()))}</b>` : ""}`;
             } else if (p.kind === "house") {
@@ -1630,6 +1633,7 @@ function upgradeResultsHtml() {
         base,
         (c) => (c.slot === "ability0" ? "Special" : `Slot ${c.slot.replace("ability", "")}`),
         (c) =>
+            c.remove ? '<span class="mwia-dim">take it out</span>' :
             esc(abilityName(c.hrid)) +
             (c.kind === "abilityLevel"
                 ? ` <span class="mwia-dim">lvl ${c.fromLevel} → ${c.level} (${c.books} books)</span>`

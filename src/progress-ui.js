@@ -2,7 +2,7 @@
 // is taken while the game is open (progress.js) – kept here for the last days
 // and sent to the Pi, which keeps them all; the tab reads the Pi's when it
 // opens. What you own (its total, or where the change came from: items, coins,
-// market orders), every skill a line (up to four in colour, the rest grey),
+// market orders), every skill a line (up to five in colour, the rest grey),
 // the skills as a list (tap one to put it on the chart), the level-ups by day –
 // and one crosshair across the charts to read any moment.
 
@@ -33,7 +33,7 @@ const PARTS = [
 ];
 const partValue = (p, key) => (key === "items" ? p.w.inv + p.w.eq : p.w[key]);
 // The skills chart's colours, a slot a skill (checked for colour blindness against the panel's #171b2e), and the rest's grey.
-const SLOTS = ["#3987e5", "#d95926", "#199e70", "#c98500"];
+const SLOTS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181"];
 const GHOST = "#4a5384";
 const TOTAL_COLOR = "#dfe3f5";
 const VIEW_KEY = "mwia-progress-view";
@@ -51,7 +51,7 @@ const P = {
     opened: false,
     sync: { linked: false, at: null, error: "" },
     listeners: new Set(),
-    autoSkills: [], // the skills coloured while none are picked: the three that gained most
+    autoSkills: [], // the skills coloured while none are picked: the five that gained most
     more: { skills: false, days: false },
 };
 
@@ -216,7 +216,7 @@ function onClick(event) {
         const [key, value] = d.progressView.split(":");
         saveView({ [key]: key === "gaps" ? !readView().gaps : value });
     } else if (d.progressSkill) {
-        // A colour stays with its skill; a fifth replaces the one picked first.
+        // A colour stays with its skill; a sixth replaces the one picked first.
         const picked = [...(readView().skills || P.autoSkills)];
         const i = picked.findIndex((x) => x.skill === d.progressSkill);
         if (i >= 0) picked.splice(i, 1);
@@ -300,7 +300,7 @@ function worthSection(points, v, gapsShown) {
 function skillsSection(points, v, span) {
     const table = getClientData()?.levelExperienceTable;
     const stats = skillProgress(points, table);
-    P.autoSkills = stats.filter((k) => k.gain > 0).slice(0, 3).map((k, slot) => ({ skill: k.skill, slot }));
+    P.autoSkills = stats.filter((k) => k.gain > 0).slice(0, SLOTS.length).map((k, slot) => ({ skill: k.skill, slot }));
     const picked = (v.skills || P.autoSkills).filter((x) => x.slot >= 0 && x.slot < SLOTS.length);
     const colorOf = (skill) => SLOTS[picked.find((x) => x.skill === skill)?.slot] || null;
     const first = points[0];
@@ -320,7 +320,7 @@ function skillsSection(points, v, span) {
         const moved = k.xp > 0;
         const bar = k.frac === null ? "" : `<span class="mwia-pbar"><i style="width:${Math.round(k.frac * 100)}%"></i></span>${Math.floor(k.frac * 100)}% · `;
         const line2 = bar + (moved ? `${shortCoins(k.perDay)} XP a day${k.nextIn !== null ? ` · ${k.level + 1} in ${durationText(k.nextIn / 1000)}` : ""}` : `no XP in ${span}`);
-        return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
+        return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"${color ? ` style="color:${color}"` : ""}><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
     }).join("")}</div>`;
     if (listed.length > LIST_SKILLS) html += `<button class="mwia-link" data-progress-more="skills">${P.more.skills ? "Fewer" : `All ${listed.length} skills`}</button>`;
     return html + "</div>";
@@ -382,7 +382,7 @@ function chart({ title, times, series, kind, zero = false, labels = false, tall 
         const gap = 1300 / (tall ? 180 : 150);
         const placed = lines.map((l) => ({ l, top: y(l.values[l.values.length - 1]) })).sort((a, b) => a.top - b.top);
         for (let i = 1; i < placed.length; i++) placed[i].top = Math.max(placed[i].top, placed[i - 1].top + gap);
-        ends = placed.map((p) => `<span class="mwia-pchart-end" style="top:${p.top.toFixed(1)}%">${esc(p.l.label)}</span>`).join("");
+        ends = placed.map((p) => `<span class="mwia-pchart-end" style="top:${p.top.toFixed(1)}%;color:${p.l.color}">${esc(p.l.label)}</span>`).join("");
     }
     const data = esc(JSON.stringify({ kind, t: times, lo, hi, s: lines.map((l) => ({ l: l.label, c: l.color, v: l.values.map((value) => Math.round(value * 1000) / 1000) })) }));
     const last = lines[0]?.values;

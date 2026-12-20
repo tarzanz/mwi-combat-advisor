@@ -546,7 +546,8 @@ function combatConsumables(kind) {
 }
 
 // replace: with no empty slot, try a new ability only in that slot (else in every slot).
-export function abilityCandidates(profile, budget, replace = null) {
+// removals: also each slot's ability taken out (hrid null, remove) – what a swap must beat.
+export function abilityCandidates(profile, budget, replace = null, { removals = false } = {}) {
     const data = getClientData();
     const slots = slotCounts(profile, data);
     if (slots.abilities === 0) return [];
@@ -609,7 +610,22 @@ export function abilityCandidates(profile, budget, replace = null) {
             candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now, profile: variant });
         }
     }
+    if (removals) candidates.push(...abilityRemovals(profile, slots));
     return [...candidates, ...abilityLevelCandidates(profile, budget, books)];
+}
+
+// Each ability in its slot taken out (the special slot's too): a slot left empty can beat any
+// ability there – an ability that costs more than it gives, or a special such as Revive that
+// does nothing alone and only looked good because it pushed out a worse one.
+export function abilityRemovals(profile, slots = slotCounts(profile, getClientData())) {
+    const out = [];
+    profile.abilities.forEach((entry, index) => {
+        if (!entry?.hrid || (index === 0 ? !slots.special : index > slots.abilities)) return;
+        const variant = cloneProfile(profile);
+        variant.abilities[index] = null;
+        out.push({ kind: "ability", slot: "ability" + index, index, hrid: null, remove: true, level: null, cost: 0, owned: true, replaces: entry.hrid, profile: variant });
+    });
+    return out;
 }
 
 // Reading more copies of an ability's book levels it up. Books needed come from
@@ -889,7 +905,7 @@ export async function analyzeUpgrades(pool, profile, zone, settings, onProgress,
     const keep = style ? (c) => keepBase(c) && !(c.kind === "ability" && offStyleAbility(c.hrid, style, getClientData())) : keepBase;
     const candidates = [
         ...(all ? gearCandidates(profile, settings) : []),
-        ...abilityCandidates(profile, budget),
+        ...abilityCandidates(profile, budget, null, { removals: true }),
         ...abilityOrderCandidates(profile),
         ...(all ? houseCandidates(profile, budget) : []),
         ...(all && !settings.noSkillLevels ? skillLevelCandidates(profile) : []),
@@ -956,7 +972,7 @@ function summaryOfTelemetry(t) {
 // an ability that looks poor with the game's default triggers can be good with its own.
 async function tuneNewAbilities(pool, raw, settings, onProgress) {
     const rated = rateUpgrades(raw, settings);
-    const top = rated.abilities.filter((c) => c.kind === "ability" && c.delta > 0).slice(0, TUNED_ABILITIES);
+    const top = rated.abilities.filter((c) => c.kind === "ability" && c.hrid && c.delta > 0).slice(0, TUNED_ABILITIES);
     const tries = [];
     for (const rated of top) {
         const c = raw.candidates.find((x) => x.id === rated.id);
@@ -1177,8 +1193,12 @@ export function buildPlan(analysis, budget, spending = "balanced", { cash = Infi
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(c);
     }
-    for (const c of analysis.abilities.filter(buyable)) {
-        // Levelling up or replacing the ability in a slot are alternatives for that slot.
+    // A free swap must clearly beat just taking out what the slot holds (Revive in place of a special
+    // that hurt gains as much as the empty slot, and does nothing).
+    const removals = new Map(analysis.abilities.filter((c) => c.remove).map((c) => [c.slot, c]));
+    const beatsRemoval = (c) => c.remove || c.kind !== "ability" || !c.replaces || c.cost > 0 || !removals.has(c.slot) || stepConfidence(analysis, removals.get(c.slot), c) >= CONFIDENCE_LEVEL;
+    for (const c of analysis.abilities.filter((c) => buyable(c) && beatsRemoval(c))) {
+        // Levelling up, replacing or taking out the ability in a slot are alternatives for that slot.
         const key = c.kind === "abilityLevel" || c.replaces ? c.slot : "new-ability:" + c.hrid;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(c);
@@ -1209,7 +1229,7 @@ export function buildPlan(analysis, budget, spending = "balanced", { cash = Infi
         } else {
             chosen.set(step.group, step.to);
         }
-        if (step.to.kind === "ability") usedAbilities.add(step.to.hrid);
+        if (step.to.kind === "ability" && step.to.hrid) usedAbilities.add(step.to.hrid);
     }
     let picks = [...chosen.values()];
     if (picks.some((p) => p.slot === "two_hand")) picks = picks.filter((p) => p.slot !== "off_hand");
@@ -1262,8 +1282,8 @@ export function applyPlan(profile, plan) {
             equip(result, pick.slot, { hrid: pick.hrid, enhancementLevel: pick.enhancementLevel });
             if (pick.extraFood) putConsumable(result.food, "food" + pick.extraFoodSlot, pick.extraFood);
         } else if (pick.kind === "ability" || pick.kind === "abilityLevel") {
-            result.abilities[Number(pick.slot.replace("ability", ""))] = { hrid: pick.hrid, level: pick.level };
-            if (pick.triggers) result.abilityTriggers = { ...(result.abilityTriggers || {}), [pick.hrid]: pick.triggers };
+            result.abilities[Number(pick.slot.replace("ability", ""))] = pick.hrid ? { hrid: pick.hrid, level: pick.level } : null;
+            if (pick.triggers && pick.hrid) result.abilityTriggers = { ...(result.abilityTriggers || {}), [pick.hrid]: pick.triggers };
         } else if (pick.kind === "house") {
             result.houseRooms = { ...result.houseRooms, [pick.hrid]: pick.level };
         }
@@ -1325,13 +1345,9 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
     const seeds = (n) => Array.from({ length: n }, (_, i) => i);
     const drinks = profile.drinks.slice(0, slots.drinks);
     const food = profile.food.slice(0, slots.food);
-    const without = [];
-    for (let i = 1; i <= slots.abilities; i++) {
-        if (!profile.abilities[i]) continue;
-        const variant = cloneProfile(profile);
-        variant.abilities[i] = null;
-        without.push({ kind: "ability", index: i, profile: variant });
-    }
+    // Each ability taken out (the special's too): the weakest is the one to replace, and taking
+    // it out is a change to offer as well.
+    const without = abilityRemovals(profile, slots);
     // Taking a drink or food out is also a change to offer (it saves its cost).
     const removals = [...consumableCandidates(profile, "drinks", { onlyUseful: true }), ...consumableCandidates(profile, "food", { onlyUseful: true })].filter((c) => c.remove);
     const baseItem = { profile, seeds: seeds(settings.seeds * BASE_SEED_FACTOR) };
@@ -1344,7 +1360,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
     const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
     const scored = [...without, ...removals].map((c, i) => ({ ...c, score: score(summarize(stepOne[i], zone.tier, c.profile), goal), runs: stepOne[i] }));
     const weakest = (pick) => scored.filter(pick).sort((a, b) => b.score - a.score)[0] || null;
-    const ability = weakest((c) => c.kind === "ability");
+    const ability = weakest((c) => c.kind === "ability" && c.index > 0);
     const drink = weakest((c) => c.kind === "drinks");
     const meal = weakest((c) => c.kind === "food");
     const index = (c) => (c ? Number(c.slot.replace(/\D+/g, "")) : null);

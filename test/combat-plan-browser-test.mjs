@@ -246,6 +246,37 @@ try {
     await shot(page, `combat-plan-loadouts${MOBILE ? "-mobile" : ""}.png`);
     check("the box has the switch, on ⚔ Fights", (await page.$eval(".mwia-loadout-box .mwia-purpose-on", (n) => n.dataset.loadoutPurpose).catch(() => null)) === "fights" && /Build Magic for/.test(box), box.slice(0, 120));
 
+    // The game's picker for a slot: what the plan puts in and the panel lacks glows green, or Remove
+    // for a red slot when nothing the plan wants is in it; a tap on a green slot marks nothing.
+    const option = (sprite, id) => `<div class="opt"><svg width="40" height="40"><use href="/static/media/${sprite}_sprite.svg#${id}"></use></svg><span>Lv.1</span></div>`;
+    const openPicker = async (html) => {
+        await page.evaluate((inner) => {
+            document.getElementById("picker")?.remove();
+            document.body.insertAdjacentHTML("beforeend", `<div id="picker" style="position:fixed;top:0;left:0;background:#223">${inner}</div>`);
+        }, html);
+        await new Promise((r) => setTimeout(r, 1200));
+        return page.$$eval('#picker [data-mwia-slot="advised"]', (els) => els.map((e) => e.querySelector("use")?.getAttribute("href").split("#")[1] || e.textContent.trim()));
+    };
+    const tap = (selector, as = null) => page.evaluate((sel, state) => {
+        const el = document.querySelector(sel);
+        if (state) el.closest("[data-mwia-slot]").dataset.mwiaSlot = state; // a red slot, as the plan's loadout here has none
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }, selector, as);
+    const abilityPicker = `<div class="row"><div class="opt"><div>Remove</div></div>${option("abilities", "fireball")}${option("abilities", "ice_spear")}${option("abilities", "water_strike")}</div>`;
+    await tap('#loadouts use[href$="#water_strike"]');
+    let advisedNow = await openPicker(abilityPicker);
+    check("picker after a tap on a green slot: nothing marked", advisedNow.length === 0, JSON.stringify(advisedNow));
+    await tap("#loadouts .Loadouts_label");
+    advisedNow = await openPicker(abilityPicker);
+    check("picker after a tap on an empty slot: the plan's missing ability glows green, nothing else", JSON.stringify(advisedNow) === '["fireball"]', JSON.stringify(advisedNow));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `combat-plan-picker${MOBILE ? "-mobile" : ""}.png`) });
+    advisedNow = await openPicker(`<div class="ItemSelector_menu__x">${option("items", "attack_coffee")}${option("items", "wisdom_coffee")}</div>`);
+    check("the game's item selector: the plan's drink glows green", JSON.stringify(advisedNow) === '["wisdom_coffee"]', JSON.stringify(advisedNow));
+    await tap('#loadouts use[href$="#donut"]', "wrong");
+    advisedNow = await openPicker(`<div class="row"><div class="opt"><div>Remove</div></div>${option("items", "donut")}${option("items", "gummy")}</div>`);
+    check("a red slot and nothing the plan wants in the picker: Remove glows green", JSON.stringify(advisedNow) === '["Remove"]', JSON.stringify(advisedNow));
+    await page.evaluate(() => document.getElementById("picker")?.remove());
+
     // 🌀 Labyrinth: the Pi's Labyrinth build instead of the plan, and the mark sent to the Pi.
     await page.$eval('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', (n) => n.click()); // the advisor's window may lie over it here
     await page.waitForFunction(() => /Labyrinth build/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 20000 });

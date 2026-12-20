@@ -42,8 +42,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   recommends the zone with the most XP/h where you never die. Also shows estimated profit/day.
 - **Upgrades** – tries one change at a time (every magic weapon, armour piece, jewellery, pouch, charm – including
   enhanced +N copies for sale – new abilities (in the special slot too: auras, Revive, Invincible, Insanity – since
-  v0.123.0, and its triggers since v0.129.0), levelling equipped abilities with extra books, drinks and food you can
-  use and afford), ranks them by XP/h gained per coin, builds a shopping list within your budget (type e.g. `500k`
+  v0.123.0, and its triggers since v0.129.0), each ability taken out (its slot left empty – a free swap in that slot
+  must clearly beat that, so Revive, which does nothing alone, no longer stands in for a special that hurt), levelling
+  equipped abilities with extra books, drinks and food you can use and afford), ranks them by XP/h gained per coin, builds a shopping list within your budget (type e.g. `500k`
   or `2M`) and simulates the whole list together. *Spending* (Frugal / Balanced / All in) sets how much XP a purchase
   must give per coin; pricier +N versions are only bought when they are clearly better. Changes that make you die
   more often are never recommended. Food and drinks follow the game's rule of one of each kind – one food each for
@@ -420,11 +421,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   that loadout open it simulates it in the queued zone and tier by itself – abilities you know (no books to buy),
   their order, drinks and food, a round at a time: each round puts in what is sure to help and the next starts from
   there, at most 3 rounds, with the Upgrades tab's focus, always at the *Fast* accuracy.
-  To keep a full loadout quick, a round first measures the loadout without each of its abilities, drinks and food,
-  and then tries new ones in an empty slot, in place of one of their kind, or in place of the weakest; drinks that
+  To keep a full loadout quick, a round first measures the loadout without each of its abilities (the special's
+  too), drinks and food – each of those is also a change it can advise: take it out – and then tries new ones in an empty slot, in place of one of their kind, or in place of the weakest; drinks that
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
   (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP/h and profit over the
-  loadout as it is; slots in the panel the advice takes out glow red. **🛒 8 h** and **🛒 24 h** top every advised
+  loadout as it is; slots in the panel the advice takes out glow red. Tap a slot and in the game's picker what the
+  advice puts in glows green – or *Remove*, when the slot tapped is red and nothing it wants is in the list (the same
+  for the ⚔ plan's and the Labyrinth build's loadout). **🛒 8 h** and **🛒 24 h** top every advised
   drink and food up to that many hours in the 🛒 cart, at the pace the simulation used them, less what you
   have. The advice is kept in the browser until the loadout's gear, abilities, drinks or food, the zone or the
   focus change (once you've saved the advised loadout it says ✓ without simulating again); *↻ Simulate again*
@@ -558,11 +561,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     order, drink and food against what that loadout holds), ③ the triggers of each ability and food, ④ the fight
     queued. Red is what still differs. Each row a change makes starts with what that change gives on its own
     (+3.4% = 3.4% faster levels than without it, measured against the same loadout, so they add up only roughly):
-    a purchase, gear or ability it puts in, drink or food, trigger, and an ability out of place the order's gain –
+    a purchase, gear or ability it puts in or takes out (the special slot too), drink or food, trigger, and an
+    ability out of place the order's gain –
     to see how much each matters. Plans from before v0.106.0 have it on purchases and gear only.
   - In the game the same plan lights up: the Loadouts panel showing the plan's loadout marks its abilities, drinks
     and food green (as planned) or red (take it out) and lists what to put in, wear and set the triggers of – without
-    simulating anything in the browser; the trigger window's ▶ Fill in fills in the plan's triggers; the combat page's
+    simulating anything in the browser; tap a slot and the game's picker shows the plan's choice in green (*Remove*
+    for a red slot the plan leaves empty); the trigger window's ▶ Fill in fills in the plan's triggers; the combat page's
     drink and food slots glow as for the last Upgrades analysis.
 - **🔍 Group finder (in the game's Find Party tab)** – a box above the game's own party list. Only 15 combat zones
   take a party (11 zones of up to 3 with tiers 0–5, the 4 dungeons of up to 5 with tiers 0–2), and the game sends the
@@ -599,10 +604,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     stretches where the total fell more than 12% and was back inside a day – an item valued far too low while nobody
     bid on it, as in points taken before the usual bid.
   - *Skills*: every skill a line, *Levels gained* (all from 0 at the range's start, so a level-52 and a level-105 skill
-    compare) or *Level*, with decimals from the game's XP table; up to four in colour and named at their end (at first
-    the three that gained most), the rest thin and grey; All, Skilling or Combat. Below, the skills as a list – level
+    compare) or *Level*, with decimals from the game's XP table; up to five in colour and named at their end in the
+    line's colour (at first the five that gained most; the list names them in it too), the rest thin and grey; All, Skilling or Combat. Below, the skills as a list – level
     with a bar to the next, levels gained, XP a day and when the next level comes at that pace (eight, the rest behind
-    a tap); a tap on one puts it on the chart or takes it off (a fifth replaces the first picked).
+    a tap); a tap on one puts it on the chart or takes it off (a sixth replaces the first picked).
   - *Level-ups* by day (the last five days, the rest behind a tap).
   - One crosshair: touching or hovering a chart reads that moment on both. What the tab shows (the range, the views,
     the skills picked) follows you to your other devices with your settings. A point is taken only from a tab the game is talking to now (one another device's login cut off, or

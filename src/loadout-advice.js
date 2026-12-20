@@ -33,7 +33,9 @@ const COMBAT_ACTIONS = "/actions/combat/";
 
 // running: { sig, done, total, round } while a simulation runs; failed: sig -> message.
 // laby: { loadoutId, setup } while the box shows a Labyrinth build (for the trigger window's ▶ Fill in).
-const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null };
+// pick: { want (hrids), label } – what the box shown puts in, for the game's picker; panel: the
+// Loadouts panel last seen; tapped: { at, state } – the panel's slot last tapped ("right", "wrong", "empty").
+const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, panel: null, tapped: null };
 
 const ours = (el) => el.closest('[class*="mwia"]');
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
@@ -333,6 +335,8 @@ function scan() {
     // The switch: for a combat loadout shown in the panel (or a Labyrinth loadout, which needs none).
     const switchable = found?.combat && shown && (!shown.actionTypeHrid || shown.actionTypeHrid === "/action_types/combat" || shown.actionTypeHrid === LABYRINTH_TYPE) ? shown : null;
     if (found) g.laby = null; // kept while the panel is out of sight (the trigger window over it)
+    g.pick = null;
+    g.panel = found?.panel || null;
     if (switchable && loadoutPurpose(switchable) === "labyrinth") {
         at = found;
         html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
@@ -346,6 +350,7 @@ function scan() {
         at = found;
         html = purposeHtml(switchable);
     }
+    if (found?.combat && html) markPicker(found, marked);
     document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark(el));
     document.querySelectorAll(".mwia-loadout-box").forEach((box) => (html && at && found.panel.contains(box)) || box.remove());
     if (!html || !at) return;
@@ -385,6 +390,7 @@ function planBoxHtml(found, planned, loadout, marked) {
     };
     mark(found.abilities.slots, wantAbilities, abilityName);
     mark(found.consumables.slots, wantItems, itemName);
+    g.pick = { want: new Set([...wantAbilities, ...wantItems]), label: "the ⚔ plan" };
     const shownAbilities = new Set(found.abilities.slots.map((s) => s.hrid));
     const shownItems = new Set(found.consumables.slots.map((s) => s.hrid));
     const lines = [];
@@ -452,6 +458,7 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     }
     g.laby = { loadoutId: loadout.id, setup: want };
     const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
+    g.pick = { want: wantAbilities, label: "the Labyrinth build" };
     for (const slot of found.abilities.slots) {
         if (!slot.hrid) continue;
         const right = wantAbilities.has(slot.hrid);
@@ -634,6 +641,7 @@ function cartButton(items, hours) {
 function markSlots(found, final, marked) {
     const abilities = new Set([final.special, ...final.abilities].filter(Boolean));
     const consumables = new Set([...final.drinks, ...final.food].filter(Boolean));
+    g.pick = { want: new Set([...abilities, ...consumables]), label: "the advice" };
     const check = (slots, keep, label) => {
         for (const slot of slots) {
             if (!slot.hrid || keep.has(slot.hrid)) continue;
@@ -647,12 +655,83 @@ function markSlots(found, final, marked) {
     check(found.consumables.slots, consumables, itemName);
 }
 
+// ---------- the game's picker for a slot ----------
+// A tap on a slot opens the game's list of what can go in it, "Remove" first. While a box advises
+// the loadout, what it puts in and the panel lacks glows green there; when the slot tapped holds
+// something the advice takes out (red) and nothing it wants is in the list, Remove glows instead.
+
+// The picker: { root, remove (Remove's box, null without one), options: [{ el, hrid }] } – outside
+// the panel's slots. The game's selector menu (ItemSelector_menu for drinks and food, as on the tea
+// slots), else the box around a "Remove" choice with icons beside it.
+export function findPicker(found, doc = document) {
+    const data = getClientData();
+    if (!data) return null;
+    const inPanel = [...found.abilities.slots, ...found.consumables.slots].map((s) => s.el);
+    const roots = [...doc.querySelectorAll('[class*="Selector_menu"]')].filter((el) => visible(el) && !ours(el));
+    const texts = doc.evaluate(".//text()[normalize-space()='Remove']", doc.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < texts.snapshotLength; i++) {
+        const label = texts.snapshotItem(i).parentElement;
+        if (!label || ours(label) || !visible(label)) continue;
+        let root = label.parentElement;
+        for (let k = 0; root && root !== doc.body && k < 6 && !root.querySelector("svg use"); k++) root = root.parentElement;
+        if (root && root !== doc.body && !roots.some((r) => r.contains(root) || root.contains(r))) roots.push(root);
+    }
+    for (const root of roots) {
+        if (root.contains(found.panel) || inPanel.some((el) => root.contains(el) || el.contains(root))) continue;
+        const options = [];
+        for (const use of root.querySelectorAll("svg use")) {
+            if (ours(use)) continue;
+            const href = use.getAttribute("href") || use.getAttribute("xlink:href") || "";
+            const id = href.split("#")[1];
+            if (!id) continue;
+            const kind = /abilit/i.test(href) ? "abilities" : "items";
+            const hrid = `/${kind}/${id}`;
+            if (!(kind === "abilities" ? data.abilityDetailMap?.[hrid] : data.itemDetailMap?.[hrid])) continue;
+            let el = use.closest("svg");
+            for (let up = el.parentElement; up && up !== root && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
+            options.push({ el, hrid });
+        }
+        if (!options.length || options.length > 60) continue;
+        const label = [...root.querySelectorAll("*")].find((el) => ownText(el) === "Remove" && !ours(el));
+        let remove = label || null;
+        for (let up = label?.parentElement; up && up !== root && !up.querySelector("svg"); up = up.parentElement) remove = up;
+        return { root, remove, options };
+    }
+    return null;
+}
+
+const TAP_KEPT_MS = 60 * 1000;
+
+function markPicker(found, marked) {
+    const pick = g.pick;
+    if (!pick?.want) return;
+    const tapped = g.tapped && Date.now() - g.tapped.at < TAP_KEPT_MS ? g.tapped.state : null;
+    if (tapped === "right") return; // a slot that is as it should be: nothing to change there
+    const picker = findPicker(found);
+    if (!picker) return;
+    const shown = new Set([...found.abilities.slots, ...found.consumables.slots].map((s) => s.hrid));
+    const set = (el, title) => {
+        if (el.dataset.mwiaSlot !== "advised") el.dataset.mwiaSlot = "advised";
+        if (el.title !== title) el.title = title;
+        marked.add(el);
+    };
+    const name = (hrid) => (hrid.startsWith("/abilities/") ? abilityName(hrid) : itemName(hrid));
+    const advised = picker.options.filter((o) => pick.want.has(o.hrid) && !shown.has(o.hrid));
+    for (const o of advised) set(o.el, `${name(o.hrid)}: ${pick.label} puts it in (MWI Advisor)`);
+    if (!advised.length && tapped === "wrong" && picker.remove) set(picker.remove, `Remove: ${pick.label} takes it out (MWI Advisor)`);
+}
+
 function unmark(el) {
     delete el.dataset.mwiaSlot;
     el.removeAttribute("title");
 }
 
 async function onClick(event) {
+    // Which slot of the panel was tapped, for the picker it opens.
+    if (g.panel?.contains(event.target) && !ours(event.target)) {
+        const slot = event.target.closest?.("[data-mwia-slot]");
+        g.tapped = { at: Date.now(), state: slot && g.panel.contains(slot) ? slot.dataset.mwiaSlot : "empty" };
+    }
     const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
     if (purpose) {
         event.preventDefault();

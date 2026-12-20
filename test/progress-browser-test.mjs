@@ -121,6 +121,9 @@ try {
         rows: [...document.querySelectorAll(".mwia-pskill")].map((r) => r.innerText.replace(/\s+/g, " ").trim()),
         parts: document.querySelector(".mwia-plegend")?.innerText.replace(/\s+/g, " ") || "",
         ends: [...document.querySelectorAll(".mwia-pchart")].map((c) => [...c.querySelectorAll(".mwia-pchart-end")].map((e) => e.textContent)),
+        endColours: [...document.querySelectorAll(".mwia-pchart")[1]?.querySelectorAll(".mwia-pchart-end") || []].map((e) => e.style.color),
+        lineColours: [...document.querySelectorAll(".mwia-pchart")[1]?.querySelectorAll("svg path:not(.mwia-pchart-ghost):not(.mwia-pchart-ring)") || []].map((e) => e.style.stroke),
+        nameColours: [...document.querySelectorAll(".mwia-pskill-on .mwia-row-name")].map((e) => e.style.color),
         levelUps: document.querySelectorAll(".mwia-plevel").length,
         on: document.querySelector(".mwia-progress-on")?.textContent,
         text: document.querySelector(".mwia-progress")?.textContent || "",
@@ -130,6 +133,7 @@ try {
     check("7 days by default: what you own ~+7M, the total level ~+7 (milking a level a day, foraging one in four)", v.on === "7 days" && /^What you own ?1\d\d\.\dM ?\+(6\.9\d|7\.0\d)M \(\+4\.\d%\) in (6\.9|7\.0) days/.test(v.heroes[0]) && /^Total level ?\d+ ?\+(7|8|9) in (6\.9|7\.0) days/.test(v.heroes[1]), JSON.stringify(v.heroes));
     check("skill list: milking first with its levels gained and XP a day; an idle skill says so", /^Milking \d+ \+(6|7)\.\d lv 50\.0k XP a day/.test(v.rows[0] || "") && v.rows.some((r) => /^Attack 20 – no XP in/.test(r)), JSON.stringify(v.rows));
     check("the skills chart: the movers in colour, named at their ends (milking, foraging)", JSON.stringify(v.ends[1]) === '["Milking","Foraging"]' || JSON.stringify(v.ends[1]) === '["Foraging","Milking"]', JSON.stringify(v.ends));
+    check("a name at a line's end and in the list has the line's colour", v.endColours.length === 2 && v.endColours.every((c) => c && v.lineColours.includes(c)) && v.nameColours.length === 2 && v.nameColours.every((c) => v.lineColours.includes(c)), JSON.stringify([v.endColours, v.lineColours, v.nameColours]));
     check("what you own in parts: items (worn + inventory), coins, market orders, each with its change", /Items 25\.0M ±0/.test(v.parts) && /Coins 1\d\d\.\dM \+(6\.9\d|7\.0\d)M/.test(v.parts) && /Market orders 1\.00M ±0/.test(v.parts), v.parts);
     check("level-ups by day: five days, the rest behind a tap", v.levelUps === 5 && /All \d+ days/.test(v.text), String(v.levelUps));
     check("the note says where the older points come from", /older points come from your Pi/.test(v.text));

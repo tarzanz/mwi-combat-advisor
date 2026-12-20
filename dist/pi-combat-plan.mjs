@@ -753,7 +753,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.162.0" : "dev";
+    VERSION = true ? "0.163.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -1254,7 +1254,7 @@ function combatConsumables(kind) {
   const category = kind === "food" ? "/item_categories/food" : "/item_categories/drink";
   return Object.values(getClientData().itemDetailMap).filter((item) => item.categoryHrid === category && item.consumableDetail?.usableInActionTypeMap?.["/action_types/combat"]).filter((item) => askPrice(item.hrid, 0) !== null).map((item) => item.hrid);
 }
-function abilityCandidates(profile, budget, replace = null) {
+function abilityCandidates(profile, budget, replace = null, { removals = false } = {}) {
   const data = getClientData();
   const slots = slotCounts(profile, data);
   if (slots.abilities === 0) return [];
@@ -1315,7 +1315,18 @@ function abilityCandidates(profile, budget, replace = null) {
       candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now2, profile: variant });
     }
   }
+  if (removals) candidates.push(...abilityRemovals(profile, slots));
   return [...candidates, ...abilityLevelCandidates(profile, budget, books)];
+}
+function abilityRemovals(profile, slots = slotCounts(profile, getClientData())) {
+  const out = [];
+  profile.abilities.forEach((entry, index) => {
+    if (!entry?.hrid || (index === 0 ? !slots.special : index > slots.abilities)) return;
+    const variant = cloneProfile(profile);
+    variant.abilities[index] = null;
+    out.push({ kind: "ability", slot: "ability" + index, index, hrid: null, remove: true, level: null, cost: 0, owned: true, replaces: entry.hrid, profile: variant });
+  });
+  return out;
 }
 function abilityLevelCandidates(profile, budget, books) {
   const data = getClientData();
@@ -1529,7 +1540,7 @@ async function analyzeUpgrades(pool, profile, zone, settings, onProgress, onRefi
   const keep = style ? (c) => keepBase(c) && !(c.kind === "ability" && offStyleAbility(c.hrid, style, getClientData())) : keepBase;
   const candidates = [
     ...all ? gearCandidates(profile, settings) : [],
-    ...abilityCandidates(profile, budget),
+    ...abilityCandidates(profile, budget, null, { removals: true }),
     ...abilityOrderCandidates(profile),
     ...all ? houseCandidates(profile, budget) : [],
     ...all && !settings.noSkillLevels ? skillLevelCandidates(profile) : [],
@@ -1586,7 +1597,7 @@ function summaryOfTelemetry(t) {
 }
 async function tuneNewAbilities(pool, raw, settings, onProgress) {
   const rated = rateUpgrades(raw, settings);
-  const top = rated.abilities.filter((c) => c.kind === "ability" && c.delta > 0).slice(0, TUNED_ABILITIES);
+  const top = rated.abilities.filter((c) => c.kind === "ability" && c.hrid && c.delta > 0).slice(0, TUNED_ABILITIES);
   const tries = [];
   for (const rated2 of top) {
     const c = raw.candidates.find((x) => x.id === rated2.id);
@@ -1747,7 +1758,9 @@ function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity, m
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
-  for (const c of analysis.abilities.filter(buyable)) {
+  const removals = new Map(analysis.abilities.filter((c) => c.remove).map((c) => [c.slot, c]));
+  const beatsRemoval = (c) => c.remove || c.kind !== "ability" || !c.replaces || c.cost > 0 || !removals.has(c.slot) || stepConfidence(analysis, removals.get(c.slot), c) >= CONFIDENCE_LEVEL;
+  for (const c of analysis.abilities.filter((c2) => buyable(c2) && beatsRemoval(c2))) {
     const key = c.kind === "abilityLevel" || c.replaces ? c.slot : "new-ability:" + c.hrid;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
@@ -1777,7 +1790,7 @@ function buildPlan(analysis, budget, spending = "balanced", { cash = Infinity, m
     } else {
       chosen.set(step.group, step.to);
     }
-    if (step.to.kind === "ability") usedAbilities.add(step.to.hrid);
+    if (step.to.kind === "ability" && step.to.hrid) usedAbilities.add(step.to.hrid);
   }
   let picks = [...chosen.values()];
   if (picks.some((p) => p.slot === "two_hand")) picks = picks.filter((p) => p.slot !== "off_hand");
@@ -1819,8 +1832,8 @@ function applyPlan(profile, plan) {
       equip(result, pick.slot, { hrid: pick.hrid, enhancementLevel: pick.enhancementLevel });
       if (pick.extraFood) putConsumable(result.food, "food" + pick.extraFoodSlot, pick.extraFood);
     } else if (pick.kind === "ability" || pick.kind === "abilityLevel") {
-      result.abilities[Number(pick.slot.replace("ability", ""))] = { hrid: pick.hrid, level: pick.level };
-      if (pick.triggers) result.abilityTriggers = { ...result.abilityTriggers || {}, [pick.hrid]: pick.triggers };
+      result.abilities[Number(pick.slot.replace("ability", ""))] = pick.hrid ? { hrid: pick.hrid, level: pick.level } : null;
+      if (pick.triggers && pick.hrid) result.abilityTriggers = { ...result.abilityTriggers || {}, [pick.hrid]: pick.triggers };
     } else if (pick.kind === "house") {
       result.houseRooms = { ...result.houseRooms, [pick.hrid]: pick.level };
     }
@@ -2116,7 +2129,7 @@ async function chooseSkilling(options, ctx2, measure) {
 function putOn(profile, plan) {
   const next = applyPlan(profile, plan);
   for (const pick of plan.picks) {
-    if (pick.kind === "ability" || pick.kind === "abilityLevel") {
+    if ((pick.kind === "ability" || pick.kind === "abilityLevel") && pick.hrid) {
       next.learnedAbilities = { ...next.learnedAbilities, [pick.hrid]: Math.max(pick.level, next.learnedAbilities?.[pick.hrid] || 0) };
       const table = getClientData()?.levelExperienceTable;
       if (table?.[pick.level] !== void 0) next.abilityExperience = { ...next.abilityExperience, [pick.hrid]: Math.max(table[pick.level], next.abilityExperience?.[pick.hrid] || 0) };
@@ -2169,8 +2182,8 @@ async function planCombat(pool, input, data, { onProgress = () => {
   let partyNow = null;
   const seen = /* @__PURE__ */ new Set();
   const useful = /* @__PURE__ */ new Set();
-  const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
-  const keepNow = (c) => keep(c) && (seen.size === 0 || c.kind === "abilityOrder" || !seen.has(candidateKey(c)) || useful.has(candidateKey(c)));
+  const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid ?? "out:" + c.replaces, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
+  const keepNow = (c) => keep(c) && (seen.size === 0 || c.kind === "abilityOrder" || c.kind === "ability" && c.remove || !seen.has(candidateKey(c)) || useful.has(candidateKey(c)));
   let tuned = false;
   let block = 0;
   let lastRate = null;

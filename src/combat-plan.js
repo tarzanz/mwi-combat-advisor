@@ -346,7 +346,7 @@ export async function chooseSkilling(options, ctx, measure) {
 function putOn(profile, plan) {
     const next = applyPlan(profile, plan);
     for (const pick of plan.picks) {
-        if (pick.kind === "ability" || pick.kind === "abilityLevel") {
+        if ((pick.kind === "ability" || pick.kind === "abilityLevel") && pick.hrid) {
             next.learnedAbilities = { ...next.learnedAbilities, [pick.hrid]: Math.max(pick.level, next.learnedAbilities?.[pick.hrid] || 0) };
             const table = getClientData()?.levelExperienceTable;
             if (table?.[pick.level] !== undefined) next.abilityExperience = { ...next.abilityExperience, [pick.hrid]: Math.max(table[pick.level], next.abilityExperience?.[pick.hrid] || 0) };
@@ -410,8 +410,9 @@ export async function planCombat(pool, input, data, { onProgress = () => {}, onS
     // affordable), is tried again: what didn't help at all seldom starts to.
     const seen = new Set();
     const useful = new Set();
-    const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
-    const keepNow = (c) => keep(c) && (seen.size === 0 || c.kind === "abilityOrder" || !seen.has(candidateKey(c)) || useful.has(candidateKey(c)));
+    const candidateKey = (c) => [c.kind, c.slot === "main_hand" || c.slot === "two_hand" ? "weapon" : c.kind === "gear" ? c.slot : "", c.hrid ?? "out:" + c.replaces, c.enhancementLevel ?? "", c.level ?? "", c.extraFood ?? ""].join("|");
+    // An ability taken out is always tried again: a swap in its slot must beat it.
+    const keepNow = (c) => keep(c) && (seen.size === 0 || c.kind === "abilityOrder" || (c.kind === "ability" && c.remove) || !seen.has(candidateKey(c)) || useful.has(candidateKey(c)));
     let tuned = false;
     let block = 0;
     let lastRate = null;

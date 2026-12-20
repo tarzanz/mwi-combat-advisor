@@ -65,6 +65,20 @@ const check = (name, ok, detail = "") => {
     check("decisive: the old piece counts at 80% in the decision", decidePlan(only, 100e6, 0.025 / 2e6).picks.length === 0 && buildPlan(only, 100e6, "all", { minEfficiency: 0.025 / 2e6 }).picks.length === 1);
 }
 {
+    // A special that hurts: Revive in its place gains as much as the empty slot (it does nothing
+    // alone) – the plan takes the special out instead of swapping in Revive; a swap clearly better
+    // than the empty slot still wins.
+    const synth = (f, luck) => ({ significant: true, safe: true, confidence: 0.99, costPerHourDelta: 0, cost: 0, owned: true, ...f, runs: luck.map((l, seed) => ({ seed, xp: {}, xpTotal: 1 + f.delta + l, profit: 0 })) });
+    const out = synth({ kind: "ability", slot: "ability0", hrid: null, remove: true, replaces: "/abilities/insanity", delta: 0.041 }, [0, 0.002, -0.002, 0.001]);
+    const revive = synth({ kind: "ability", slot: "ability0", hrid: "/abilities/revive", level: 1, replaces: "/abilities/insanity", delta: 0.042 }, [0, 0.001, -0.003, 0.002]);
+    const analysis = { goal: { gold: 0, xpRef: 1, goldRef: 1 }, emptyAbilitySlots: [], gear: [], abilities: [revive, out], drinks: [], food: [] };
+    const plan = decidePlan(analysis, 0, 0);
+    check("a special that hurts is taken out, not swapped for Revive", plan.picks.length === 1 && plan.picks[0].hrid === null && plan.picks[0].replaces === "/abilities/insanity", JSON.stringify(plan.picks.map((p) => [p.slot, p.hrid])));
+    const aura = synth({ kind: "ability", slot: "ability0", hrid: "/abilities/fierce_aura", level: 1, replaces: "/abilities/insanity", delta: 0.09 }, [0, 0.001, -0.001, 0.0005]);
+    const better = decidePlan({ ...analysis, abilities: [revive, aura, out] }, 0, 0);
+    check("a special clearly better than the empty slot still goes in", better.picks.length === 1 && better.picks[0].hrid === "/abilities/fierce_aura", JSON.stringify(better.picks.map((p) => [p.slot, p.hrid])));
+}
+{
     // How many blocks of skilling first: lists measured with all of it on, the best sum first;
     // fight first when the coins at hand buy most of it.
     const item = (slot, cost, delta) => ({ kind: "gear", slot, hrid: "/items/" + slot, enhancementLevel: 0, cost, delta });

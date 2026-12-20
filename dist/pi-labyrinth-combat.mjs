@@ -2613,7 +2613,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.162.0" : "dev";
+    VERSION = true ? "0.163.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3012,7 +3012,7 @@ function combatConsumables(kind) {
   const category = kind === "food" ? "/item_categories/food" : "/item_categories/drink";
   return Object.values(getClientData().itemDetailMap).filter((item) => item.categoryHrid === category && item.consumableDetail?.usableInActionTypeMap?.["/action_types/combat"]).filter((item) => askPrice(item.hrid, 0) !== null).map((item) => item.hrid);
 }
-function abilityCandidates(profile, budget, replace = null) {
+function abilityCandidates(profile, budget, replace = null, { removals = false } = {}) {
   const data = getClientData();
   const slots = slotCounts(profile, data);
   if (slots.abilities === 0) return [];
@@ -3073,7 +3073,18 @@ function abilityCandidates(profile, budget, replace = null) {
       candidates.push({ kind: "ability", slot: "ability0", hrid: ability.hrid, bookHrid: book?.hrid, level, cost, owned: cost === 0, replaces: now2, profile: variant });
     }
   }
+  if (removals) candidates.push(...abilityRemovals(profile, slots));
   return [...candidates, ...abilityLevelCandidates(profile, budget, books)];
+}
+function abilityRemovals(profile, slots = slotCounts(profile, getClientData())) {
+  const out = [];
+  profile.abilities.forEach((entry, index) => {
+    if (!entry?.hrid || (index === 0 ? !slots.special : index > slots.abilities)) return;
+    const variant = cloneProfile(profile);
+    variant.abilities[index] = null;
+    out.push({ kind: "ability", slot: "ability" + index, index, hrid: null, remove: true, level: null, cost: 0, owned: true, replaces: entry.hrid, profile: variant });
+  });
+  return out;
 }
 function abilityLevelCandidates(profile, budget, books) {
   const data = getClientData();
