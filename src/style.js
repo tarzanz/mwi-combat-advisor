@@ -179,6 +179,35 @@ export const CSS = `
 .mwia-pchart-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,.35); pointer-events: none; }
 .mwia-pchart-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #3e8ef7; box-shadow: 0 0 0 2px #171b2e; pointer-events: none; }
 .mwia-pchart-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 6px; background: #0f1222; border: 1px solid #3c4677; font-size: 11px; white-space: nowrap; pointer-events: none; z-index: 2; }
+.mwia-pchart-tip-in { top: 2px; transform: none; z-index: 2; line-height: 1.45; }
+.mwia-pchart-tip-in > div { display: flex; align-items: center; gap: 5px; }
+.mwia-pchart-plot path.mwia-pchart-ghost { stroke-width: 1px; opacity: .7; }
+.mwia-pchart-plot path.mwia-pchart-ring { stroke: #171b2e; stroke-width: 5px; }
+.mwia-pchart-tall .mwia-pchart-plot { height: 180px; }
+.mwia-pchart-labels { padding-right: 84px; }
+.mwia-pchart-end { position: absolute; left: calc(100% + 6px); transform: translateY(-50%); font-size: 11px; font-weight: 600; color: #e8ebff; white-space: nowrap; max-width: 80px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.mwia-pchart-zero { border-top-color: rgba(255,255,255,.2); }
+.mwia-pchart-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 6px; }
+.mwia-pchart-head .mwia-pchart-title { margin: 0; }
+.mwia-pseg { display: inline-flex; gap: 4px; }
+.mwia-pseg .mwia-link, .mwia-pgaps { border: 1px solid #2c3459; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+.mwia-pseg .mwia-progress-on { border-color: #7c8cff; color: #fff; background: #232a48; }
+.mwia-plegend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; }
+.mwia-plegend .mwia-link { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; color: #c9cfee; }
+.mwia-plegend .mwia-poff { opacity: .45; text-decoration: line-through; }
+.mwia-pswatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.mwia-pkey { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; flex: none; }
+.mwia-pskill { cursor: pointer; padding: 4px 2px; }
+.mwia-pskill .mwia-row-name { font-weight: 400; color: #c9cfee; }
+.mwia-pskill-on .mwia-row-name { font-weight: 600; color: #e8ebff; }
+.mwia-pskill .mwia-pkey { opacity: .45; }
+.mwia-pskill-on .mwia-pkey { opacity: 1; }
+.mwia-pbar { display: inline-block; width: 56px; height: 4px; border-radius: 2px; background: #262d4d; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.mwia-pbar i { display: block; height: 100%; background: #7c8cff; border-radius: 2px; }
+.mwia-plevels-head { display: flex; justify-content: space-between; align-items: baseline; }
+.mwia-plevel { display: flex; gap: 10px; padding: 3px 0; border-bottom: 1px solid #262d4d; font-size: 12px; }
+.mwia-plevel > .mwia-dim { flex: 0 0 48px; }
+.mwia-pchip { display: inline-block; border: 1px solid #2c3459; background: #1d2440; border-radius: 5px; padding: 0 5px; margin: 1px 4px 1px 0; }
 .mwia-progress-table { border-collapse: collapse; margin: 2px 0 8px; }
 .mwia-progress-table th, .mwia-progress-table td { padding: 3px 12px 3px 0; text-align: right; white-space: nowrap; }
 .mwia-progress-table th:first-child, .mwia-progress-table td:first-child { text-align: left; }

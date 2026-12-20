@@ -589,9 +589,20 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   bids in the price history (the Pi's hours, merged into the browser's; the bid now where there is none; a +level
   nobody bids on takes +0's; the vendor's price where that is more), so an expensive +N item whose bid is gone for
   a few hours no longer drops out and drags the line down: coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
-  what waits to be collected). The tab shows both with their change over 24 h, 7 days, 30 days or all, a chart of
-  each (one scale each; touch or hover to read a moment and its change since the start), what you own split four
-  ways, and the skills: level, levels and XP gained, XP a day. A point is taken only from a tab the game is talking to now (one another device's login cut off, or
+  what waits to be collected). The tab shows both with their change over 24 h, 7 days, 30 days or all, then:
+  - *What you own* as its total, or *Where it came from*: the change since the range's start of items (worn and
+    inventory as one – a loadout change only moves value between them), coins and market orders beside the total's.
+    The legend gives each part now and its change; a tap leaves a part out. *Hide price gaps* (on) leaves out
+    stretches where the total fell more than 12% and was back inside a day – an item valued far too low while nobody
+    bid on it, as in points taken before the usual bid.
+  - *Skills*: every skill a line, *Levels gained* (all from 0 at the range's start, so a level-52 and a level-105 skill
+    compare) or *Level*, with decimals from the game's XP table; up to four in colour and named at their end (at first
+    the three that gained most), the rest thin and grey; All, Skilling or Combat. Below, the skills as a list – level
+    with a bar to the next, levels gained, XP a day and when the next level comes at that pace (eight, the rest behind
+    a tap); a tap on one puts it on the chart or takes it off (a fifth replaces the first picked).
+  - *Level-ups* by day (the last five days, the rest behind a tap).
+  - One crosshair: touching or hovering a chart reads that moment on both. What the tab shows (the range, the views,
+    the skills picked) follows you to your other devices with your settings. A point is taken only from a tab the game is talking to now (one another device's login cut off, or
   a phone just woken, keeps old levels), and a point with less XP in a skill than one before it is left out. The browser keeps the last two days an hour apart and
   a point a day before that; a linked Pi (`MWIA_ORDERS=1`) keeps them all (every hour for two weeks, then every day)
   for every device, and the tab reads them when it opens.
@@ -1257,6 +1268,7 @@ node test/healer-test.mjs                                 # 🩹 healer role and
 node test/party-finder-browser-test.mjs /tmp              # 🔍 group finder in a fake Find Party: one tap one list, marks, group ranking, a trio fight kept
 node test/progress-test.mjs                               # 📊 progress points: values, thinning, what changed in a range, the Pi's store
 node test/progress-browser-test.mjs /tmp                  # 📊 Progress tab against a real Pi: charts, crosshair, ranges, the page's own point (MOBILE=1: tabs at the bottom)
+node test/progress-mobile-browser-test.mjs /tmp           # the same at phone size (390×844), for CI
 node test/price-history-browser-test.mjs /tmp             # price history: marketplace box and Skilling warnings
 node test/pi-server-test.mjs                              # the Pi's history, server, key and CORS in Node
 node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to the Pi: link, merge, orders, jobs, Labyrinth attempts, states, the Pi's combat rooms and simulated runs, Pi down, unlink

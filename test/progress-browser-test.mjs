@@ -1,8 +1,10 @@
 // 📊 Progress tab end to end: a real Pi (pi/server.mjs) with 40 days of points,
 // a page linked to it; the tab reads them, shows what you own and the total
-// level with their change, two charts with a crosshair, the skills table, the
-// range buttons; the page's own point is taken and reaches the Pi. At phone
-// size (MOBILE=1) the tabs sit at the bottom of the panel.
+// level with their change, what you own (total, or where it came from) and the
+// skills as lines with one crosshair across both, the skill list (a tap puts a
+// skill on the chart), the level-ups, the range buttons; the page's own point
+// is taken and reaches the Pi. At phone size (MOBILE=1) the tabs sit at the
+// bottom of the panel.
 // Usage: node test/progress-browser-test.mjs <screenshot-dir>
 // BROWSER_PATH picks the browser (Chromium).
 import { spawn } from "node:child_process";
@@ -116,16 +118,20 @@ try {
     const view = () => page.evaluate(() => ({
         heroes: [...document.querySelectorAll(".mwia-progress-heroes > div")].map((d) => d.textContent.replace(/\s+/g, " ").trim()),
         charts: document.querySelectorAll(".mwia-pchart").length,
-        rows: [...document.querySelectorAll(".mwia-progress-table")].at(-1)?.innerText || "",
-        parts: document.querySelector(".mwia-progress-table")?.innerText || "",
+        rows: [...document.querySelectorAll(".mwia-pskill")].map((r) => r.innerText.replace(/\s+/g, " ").trim()),
+        parts: document.querySelector(".mwia-plegend")?.innerText.replace(/\s+/g, " ") || "",
+        ends: [...document.querySelectorAll(".mwia-pchart")].map((c) => [...c.querySelectorAll(".mwia-pchart-end")].map((e) => e.textContent)),
+        levelUps: document.querySelectorAll(".mwia-plevel").length,
         on: document.querySelector(".mwia-progress-on")?.textContent,
         text: document.querySelector(".mwia-progress")?.textContent || "",
     }));
     let v = await view();
     check("the tab reads the Pi's points: two charts", v.charts === 2, JSON.stringify(v));
     check("7 days by default: what you own ~+7M, the total level ~+7 (milking a level a day, foraging one in four)", v.on === "7 days" && /^What you own ?1\d\d\.\dM ?\+(6\.9\d|7\.0\d)M \(\+4\.\d%\) in (6\.9|7\.0) days/.test(v.heroes[0]) && /^Total level ?\d+ ?\+(7|8|9) in (6\.9|7\.0) days/.test(v.heroes[1]), JSON.stringify(v.heroes));
-    check("skills table: milking first, its levels and XP a day; idle skills in one line", /Milking\t\d+\t\+(6|7)\t3[45]\dk\t50\.0k/.test(v.rows) && /No XP in .*Attack 20/.test(v.rows), v.rows);
-    check("what you own split: coins, inventory, worn, market orders", /Coins\t1\d\d\.\dM\t\+(6\.9\d|7\.0\d)M/.test(v.parts) && /Inventory\t20\.0M\t±0/.test(v.parts) && /Market orders/.test(v.parts), v.parts);
+    check("skill list: milking first with its levels gained and XP a day; an idle skill says so", /^Milking \d+ \+(6|7)\.\d lv 50\.0k XP a day/.test(v.rows[0] || "") && v.rows.some((r) => /^Attack 20 – no XP in/.test(r)), JSON.stringify(v.rows));
+    check("the skills chart: the movers in colour, named at their ends (milking, foraging)", JSON.stringify(v.ends[1]) === '["Milking","Foraging"]' || JSON.stringify(v.ends[1]) === '["Foraging","Milking"]', JSON.stringify(v.ends));
+    check("what you own in parts: items (worn + inventory), coins, market orders, each with its change", /Items 25\.0M ±0/.test(v.parts) && /Coins 1\d\d\.\dM \+(6\.9\d|7\.0\d)M/.test(v.parts) && /Market orders 1\.00M ±0/.test(v.parts), v.parts);
+    check("level-ups by day: five days, the rest behind a tap", v.levelUps === 5 && /All \d+ days/.test(v.text), String(v.levelUps));
     check("the note says where the older points come from", /older points come from your Pi/.test(v.text));
 
     // The crosshair: over the middle of the first chart.
@@ -135,7 +141,34 @@ try {
     await wait(150);
     const tip = await page.$eval(".mwia-pchart .mwia-pchart-tip", (t) => (t.classList.contains("mwia-hidden") ? null : t.textContent));
     check("hover: the crosshair reads the value, the moment and the change since the start", /^1\d\d\.\dM .*· \+3\.\d\dM since the start/.test(tip || ""), tip);
+    const skillsTip = await page.$$eval(".mwia-pchart .mwia-pchart-tip", (tips) => (tips[1].classList.contains("mwia-hidden") ? null : tips[1].innerText.replace(/\s+/g, " ")));
+    check("one crosshair: the skills chart reads the same moment, a line each", /\+\d\.\d Milking/.test(skillsTip || "") && /[+±]\d\.\d Foraging/.test(skillsTip || ""), skillsTip);
     await page.screenshot({ path: path.join(shotDir, `progress${mobile ? "-mobile" : ""}.png`) });
+
+    // Where it came from: each part's change since the start beside the total's.
+    await page.evaluate(() => document.querySelector('[data-progress-view="worth:split"]').click());
+    await wait(200);
+    v = await view();
+    check("where it came from: the total and each part, named at their ends", ["Total", "Items", "Coins", "Market orders"].every((name) => v.ends[0].includes(name)), JSON.stringify(v.ends));
+    // A tap on Attack puts it on the chart, in a colour of its own; another takes it off.
+    await page.evaluate(() => document.querySelector('[data-progress-skill="attack"]').click());
+    await wait(200);
+    v = await view();
+    check("a tapped skill goes on the chart", v.ends[1].includes("Attack") && v.ends[1].includes("Milking"), JSON.stringify(v.ends));
+    await page.evaluate(() => document.querySelector('[data-progress-view="group:combat"]').click());
+    await wait(200);
+    v = await view();
+    check("Combat: only combat skills in the list", v.rows.length && v.rows.every((r) => /^(Attack|Defense|Stamina|Intelligence|Melee|Ranged|Magic) /.test(r)), JSON.stringify(v.rows));
+    await page.screenshot({ path: path.join(shotDir, `progress-split${mobile ? "-mobile" : ""}.png`), fullPage: true });
+    await page.evaluate(() => {
+        document.querySelector('[data-progress-skill="attack"]').click();
+    });
+    await wait(200);
+    await page.evaluate(() => document.querySelector('[data-progress-view="group:all"]').click());
+    await page.evaluate(() => document.querySelector('[data-progress-view="worth:total"]').click());
+    await wait(200);
+    v = await view();
+    check("tapped again, it comes off", !v.ends[1].includes("Attack"), JSON.stringify(v.ends));
 
     await page.evaluate(() => document.querySelector('[data-progress-range="all"]').click());
     await wait(200);

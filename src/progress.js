@@ -192,3 +192,88 @@ export function niceTicks(lo, hi, count = 3, { integer = false } = {}) {
     if (ticks[ticks.length - 1] < hi) ticks.push(ticks[ticks.length - 1] + step);
     return ticks;
 }
+
+// ----- the charts' numbers ------------------------------------------------------
+
+// The combat skills (the rest are skilling), for the skills chart's filter.
+export const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "defense", "melee", "ranged", "magic"];
+
+// A level with decimals from the game's XP table (table[level] = the XP it starts at):
+// 96.4 is level 96 and 40% of the way to 97. Without a table, the level as it is.
+export function fractionalLevel(table, xp, level = 0) {
+    if (!Array.isArray(table) || table.length < 3 || !Number.isFinite(xp)) return level;
+    let lo = 1;
+    let hi = table.length - 1;
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (table[mid] <= xp) lo = mid;
+        else hi = mid - 1;
+    }
+    if (lo >= table.length - 1) return lo;
+    return lo + (xp - table[lo]) / Math.max(1, table[lo + 1] - table[lo]);
+}
+
+// Each skill over a list of points: { skill, level, frac (the way to the next level, null without the table), gain (levels with decimals in the range),
+// xp, perDay, nextIn (ms to the next level at the range's pace, null when it didn't move) },
+// most levels gained first.
+export function skillProgress(points, table) {
+    if (!points?.length) return [];
+    const from = points[0];
+    const to = points[points.length - 1];
+    const days = Math.max((to.at - from.at) / DAY, 0);
+    return Object.keys(to.lv)
+        .map((skill) => {
+            const now = fractionalLevel(table, to.xp[skill], to.lv[skill]);
+            const start = fractionalLevel(table, from.xp[skill] ?? to.xp[skill], from.lv[skill] ?? to.lv[skill]);
+            const xp = (to.xp[skill] || 0) - (from.xp[skill] ?? to.xp[skill] ?? 0);
+            const perDay = days > 0 ? xp / days : 0;
+            const next = Array.isArray(table) ? table[to.lv[skill] + 1] : undefined;
+            const nextIn = perDay > 0 && days >= 0.2 && Number.isFinite(next) ? Math.max(0, ((next - to.xp[skill]) / perDay) * DAY) : null;
+            return { skill, level: to.lv[skill], frac: Array.isArray(table) ? now - Math.floor(now) : null, gain: now - start, xp, perDay, nextIn };
+        })
+        .sort((x, y) => y.gain - x.gain || y.level - x.level);
+}
+
+// The level-ups between points, newest day first: [{ day: start of the day (local), ups: [{ skill, from, to }] }].
+export function levelUps(points) {
+    const byDay = new Map();
+    for (let i = 1; i < (points || []).length; i++) {
+        const before = points[i - 1].lv;
+        const after = points[i].lv;
+        const d = new Date(points[i].at);
+        const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        for (const skill of Object.keys(after)) {
+            if (!(after[skill] > (before[skill] ?? after[skill]))) continue;
+            if (!byDay.has(day)) byDay.set(day, new Map());
+            const ups = byDay.get(day);
+            const seen = ups.get(skill);
+            ups.set(skill, { skill, from: seen ? seen.from : before[skill] + 1, to: after[skill] });
+        }
+    }
+    return [...byDay.entries()].sort((a, b) => b[0] - a[0]).map(([day, ups]) => ({ day, ups: [...ups.values()] }));
+}
+
+// Price gaps: where what you own falls more than 12% and is back within 5% inside a day – an item
+// valued far too low for a while (its bid gone), not something you lost. { ats: Set of the points'
+// times, stretches: [[from, to]] }.
+export function priceGaps(points) {
+    const ats = new Set();
+    const stretches = [];
+    if (!points?.length) return { ats, stretches };
+    let ref = worth(points[0]);
+    for (let i = 1; i < points.length; i++) {
+        const value = worth(points[i]);
+        if (value < ref * 0.88) {
+            let j = i + 1;
+            while (j < points.length && points[j].at - points[i].at < DAY && worth(points[j]) < ref * 0.95) j++;
+            if (j < points.length && points[j].at - points[i].at < DAY) {
+                stretches.push([points[i].at, points[j - 1].at]);
+                for (let k = i; k < j; k++) ats.add(points[k].at);
+                i = j - 1;
+                continue;
+            }
+        }
+        ref = value;
+    }
+    return { ats, stretches };
+}

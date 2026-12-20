@@ -6,7 +6,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, usualBid, validPoint, worth } from "../src/progress.js";
+import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, usualBid, validPoint, worth, fractionalLevel, skillProgress, levelUps, priceGaps } from "../src/progress.js";
 import { openProgressStore } from "../pi/progress-store.mjs";
 
 let failures = 0;
@@ -26,6 +26,19 @@ const hrs = (list) => list.map(([hour, b]) => ({ hour, b }));
 check("usual bid: the median of the week's bids, hours without a bid left out", usualBid(hrs([[100, 50], [130, 900], [131, 1000], [132, NaN], [133, 1100], [134, NaN]]), 0) === 950);
 check("usual bid: a +N item whose bid has been gone for 12 hours keeps its value", usualBid(hrs([[100, 5e8], [101, 5e8], [102, 5.2e8], ...Array.from({ length: 12 }, (_, k) => [103 + k, NaN])]), 0) === 5e8);
 check("usual bid: the bid now without any history, 0 without either (-1 = nobody bids)", usualBid([], 77) === 77 && usualBid(hrs([[1, NaN]]), -1) === 0);
+
+// The charts' numbers: levels with decimals, each skill's progress, level-ups by day, price gaps.
+const xpTable = Array.from({ length: 201 }, (_, l) => 50 * l * l);
+check("fractional level: 40% of the way from 96 to 97 is 96.4; without a table, the level", Math.abs(fractionalLevel(xpTable, xpTable[96] + 0.4 * (xpTable[97] - xpTable[96]), 96) - 96.4) < 1e-9 && fractionalLevel(null, 5, 7) === 7);
+const day0 = new Date(2026, 11, 1, 12).getTime();
+const lvPts = [0, 1, 2].map((d) => ({ at: day0 + d * DAY, lv: { milking: 30 + d, attack: 20 }, xp: { milking: xpTable[30 + d] + 10, attack: xpTable[20] }, w: { coins: 100, inv: 0, eq: 0, list: 0 } }));
+const sp = skillProgress(lvPts, xpTable);
+check("skill progress: most levels gained first, XP a day, the next level's time at that pace; an idle skill has none", sp[0].skill === "milking" && Math.abs(sp[0].gain - 2) < 0.01 && Math.round(sp[0].perDay) === 3100 && Math.round(sp[0].nextIn / HOUR) === 25 && sp[1].skill === "attack" && sp[1].gain === 0 && sp[1].nextIn === null, JSON.stringify(sp));
+const ups = levelUps(lvPts);
+check("level-ups: newest day first, a skill's levels in a day as one", ups.length === 2 && ups[0].ups[0].skill === "milking" && ups[0].ups[0].to === 32 && levelUps([lvPts[0], { ...lvPts[2], at: lvPts[0].at + HOUR }])[0].ups[0].from === 31, JSON.stringify(ups));
+const wp = (at, coins) => ({ at, lv: { milking: 1 }, xp: { milking: 0 }, w: { coins, inv: 0, eq: 0, list: 0 } });
+const gapped = priceGaps([wp(0, 1000), wp(HOUR, 780), wp(2 * HOUR, 790), wp(3 * HOUR, 1000), wp(4 * HOUR, 700), wp(4 * HOUR + 2 * DAY, 700)]);
+check("price gaps: a fall of more than 12% that is back inside a day is a gap; one that stays is not", gapped.stretches.length === 1 && gapped.ats.has(HOUR) && gapped.ats.has(2 * HOUR) && !gapped.ats.has(4 * HOUR), JSON.stringify([...gapped.ats]));
 
 const inv = "/item_locations/inventory";
 const p = pointFrom({
