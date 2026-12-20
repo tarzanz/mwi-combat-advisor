@@ -733,7 +733,9 @@ try {
         min.onclick = () => set(low);
         max.onclick = () => set(high);
     }, side, best, price, opts);
-    const listingBox = () => page.evaluate(() => ({ buttons: [...document.querySelectorAll(".listing-modal .mwia-listprice button")].map((b) => `${b.querySelector("b").textContent} ${b.querySelector("small").textContent}`), info: document.querySelector(".listing-modal .mwia-listprice-info")?.textContent || "", price: document.querySelector(".listing-modal .MarketplacePanel_priceInputs__x .field").textContent.replace(/\s/g, "") }));
+    // The price buttons only: 🧭 Profit (a buy of a material some job in the Skilling list uses) sits apart, above them,
+    // and shows or not by whether the Skilling tab has been worked out with such a job yet – checked on its own further down.
+    const listingBox = () => page.evaluate(() => ({ buttons: [...document.querySelectorAll(".listing-modal .mwia-listprice-buttons button")].map((b) => `${b.querySelector("b").textContent} ${b.querySelector("small").textContent}`), info: document.querySelector(".listing-modal .mwia-listprice-info")?.textContent || "", price: document.querySelector(".listing-modal .MarketplacePanel_priceInputs__x .field").textContent.replace(/\s/g, "") }));
     await openListing("Sell", "1 096", "1 092");
     await page.waitForSelector(".listing-modal .mwia-listprice button", { timeout: 4000 }).catch(() => null);
     const sellBox = await listingBox();
@@ -759,7 +761,7 @@ try {
     for (const socket of sockets) socket.send(JSON.stringify(levelBook));
     await page.waitForFunction(() => window.lastType === "market_item_order_books_updated");
     await openListing("Sell", "5 000", "5 000", { level: 3, min: 4000, max: 8000, rangeText: false });
-    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice button").length === 5, { timeout: 4000 }).catch(() => null);
+    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice-buttons button").length === 5, { timeout: 4000 }).catch(() => null);
     const plusBox = await listingBox();
     // 9,000 lies outside +3's range, so the wall is 5,200 (10 of the 12 in range).
     check("a +level gets its own book and the game's range", JSON.stringify(plusBox.buttons) === JSON.stringify(["Match 5,000", "Wall < 5,200", "<1h —", "<8h —", "<24h —"]) && /^0 listed cheaper, 1 at 5,000/.test(plusBox.info), JSON.stringify(plusBox));
@@ -771,7 +773,7 @@ try {
     await page.waitForFunction(() => /isn't the window's/.test(document.querySelector(".listing-modal .mwia-listprice-info")?.textContent || ""), { timeout: 4000 }).catch(() => null);
     check("a book that doesn't match the window says so", /order book's best \(5,000\) isn't the window's/.test((await listingBox()).info), (await listingBox()).info);
     await openListing("Buy", "1 040", "1 044");
-    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice button").length === 5, { timeout: 4000 }).catch(() => null);
+    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-listprice-buttons button").length === 5, { timeout: 4000 }).catch(() => null);
     await click(page, '.listing-modal [data-listprice="1"]');
     // The info line says so before the tap too: wait for the price the tap puts in.
     await page.waitForFunction(() => /^500 bid higher/.test(document.querySelector(".listing-modal .mwia-listprice-info")?.textContent || "") && document.querySelector(".listing-modal .MarketplacePanel_priceInputs__x .field")?.textContent.replace(/\s/g, "") === "1004", { timeout: 4000 }).catch(() => null);
