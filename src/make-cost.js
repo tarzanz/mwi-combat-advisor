@@ -347,3 +347,39 @@ export function routeMaterials(route, count = 1) {
     for (const tea of e.teas || []) add(tea, e.drinks * count, null);
     return [...out.values()].map((m) => ({ ...m, count: Math.ceil(m.count - 1e-9) }));
 }
+
+// One tea setup a skill for all of a plan's jobs of that skill – no swapping teas
+// between the jobs of a long queue. For each skill with more than one job, the
+// setup (of those that unlock all its jobs) that makes the whole plan cheapest:
+// its coins and your time, with the make/buy choices each setup gives; a setup
+// that leaves a part it would make locked (so it would run with other teas) is
+// passed over. teas(action): each job's own (for gold) – the base, and what the
+// other skills keep. demand: Map itemHrid -> count; policy as makeCosts'.
+// Returns { byType: { actionType: [teas] }, teas(action), total, base, cost (total − base, + = dearer) }.
+export function oneTeaSetup({ who, data, market, timeValue = 0, policy = () => "auto", teas, demand }) {
+    const run = (teasOf) => {
+        const tree = planTree(makeCosts(who, data, market, { timeValue, policy, teas: teasOf }), demand);
+        return { total: tree.cash + tree.hours * timeValue, tree };
+    };
+    const base = run(teas);
+    const jobs = base.tree.rows.filter((r) => r.choice === "make" && !r.cost.whatIf && r.actions > 0).map((r) => r.cost.make.action);
+    const byType = {};
+    const chosen = (action) => byType[action.type] || teas(action);
+    for (const type of new Set(jobs.map((a) => a.type))) {
+        const ofType = jobs.filter((a) => a.type === type);
+        if (ofType.length < 2) continue;
+        const mine = who.drinks?.[type] || [];
+        const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || mine.includes(hrid));
+        let best = null;
+        for (const setup of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
+            if (!ofType.every((a) => unlockLevel(a, who, data, setup) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
+            const r = run((action) => (action.type === type ? setup : chosen(action)));
+            const same = (list) => list.length === setup.length && list.every((hrid) => setup.includes(hrid));
+            if (r.tree.rows.some((row) => row.choice === "make" && row.actions > 0 && row.cost.make.action.type === type && !same(row.cost.make.teas || []))) continue;
+            if (!best || r.total < best.total - 1e-6) best = { setup, total: r.total };
+        }
+        if (best) byType[type] = best.setup;
+    }
+    const total = Object.keys(byType).length ? run(chosen).total : base.total;
+    return { byType, teas: chosen, total, base: base.total, cost: total - base.total };
+}

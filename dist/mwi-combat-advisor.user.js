@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.160.1
+// @version      0.161.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3342,7 +3342,17 @@
     version++;
   }
   var teaFocusKey = () => version;
+  var bypass = 0;
+  function withoutPlanTeas(fn) {
+    bypass++;
+    try {
+      return fn();
+    } finally {
+      bypass--;
+    }
+  }
   function teaFocusOf(actionHrid) {
+    if (bypass) return null;
     try {
       return provider(actionHrid) || null;
     } catch {
@@ -6979,7 +6989,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.160.1" : "dev";
+  var VERSION = true ? "0.161.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15987,6 +15997,33 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const tea of e2.teas || []) add2(tea, e2.drinks * count4, null);
     return [...out.values()].map((m2) => ({ ...m2, count: Math.ceil(m2.count - 1e-9) }));
   }
+  function oneTeaSetup({ who, data, market, timeValue: timeValue2 = 0, policy = () => "auto", teas, demand }) {
+    const run = (teasOf2) => {
+      const tree = planTree(makeCosts(who, data, market, { timeValue: timeValue2, policy, teas: teasOf2 }), demand);
+      return { total: tree.cash + tree.hours * timeValue2, tree };
+    };
+    const base = run(teas);
+    const jobs2 = base.tree.rows.filter((r2) => r2.choice === "make" && !r2.cost.whatIf && r2.actions > 0).map((r2) => r2.cost.make.action);
+    const byType = {};
+    const chosen = (action) => byType[action.type] || teas(action);
+    for (const type of new Set(jobs2.map((a) => a.type))) {
+      const ofType = jobs2.filter((a) => a.type === type);
+      if (ofType.length < 2) continue;
+      const mine2 = who.drinks?.[type] || [];
+      const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || mine2.includes(hrid));
+      let best = null;
+      for (const setup2 of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
+        if (!ofType.every((a) => unlockLevel(a, who, data, setup2) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
+        const r2 = run((action) => action.type === type ? setup2 : chosen(action));
+        const same3 = (list) => list.length === setup2.length && list.every((hrid) => setup2.includes(hrid));
+        if (r2.tree.rows.some((row2) => row2.choice === "make" && row2.actions > 0 && row2.cost.make.action.type === type && !same3(row2.cost.make.teas || []))) continue;
+        if (!best || r2.total < best.total - 1e-6) best = { setup: setup2, total: r2.total };
+      }
+      if (best) byType[type] = best.setup;
+    }
+    const total = Object.keys(byType).length ? run(chosen).total : base.total;
+    return { byType, teas: chosen, total, base: base.total, cost: total - base.total };
+  }
 
   // src/quick-sell.js
   var HORIZON = 8;
@@ -16272,36 +16309,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     M.workingOutTeas = true;
     let value = null;
     try {
-      const own = teasOf(who, settings2);
       const made = new Set(p2.targets.filter((t6) => t6.kind === "item").map((t6) => t6.hrid));
       const policy = (hrid) => p2.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
       const goals = p2.targets.map((t6) => ({ kind: t6.kind, hrid: t6.hrid, target: Math.max(1, goalOf(t6)) }));
       const { demand } = goalDemand(goals, data, houseLevels());
-      const run = (teas2) => {
-        const tree = planTree(makeCosts(who, data, market, { timeValue: time2, policy, teas: teas2 }), demand);
-        return { total: tree.cash + tree.hours * time2, tree };
-      };
-      const base = run(own);
-      const jobs2 = base.tree.rows.filter((r2) => r2.choice === "make" && !r2.cost.whatIf && r2.actions > 0).map((r2) => r2.cost.make.action);
-      const byType = {};
-      const teas = (action) => byType[action.type] || own(action);
-      for (const type of new Set(jobs2.map((a) => a.type))) {
-        const ofType = jobs2.filter((a) => a.type === type);
-        if (ofType.length < 2) continue;
-        const mine2 = who.drinks?.[type] || [];
-        const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || mine2.includes(hrid));
-        let best = null;
-        for (const setup2 of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
-          if (!ofType.every((a) => unlockLevel(a, who, data, setup2) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
-          const r2 = run((action) => action.type === type ? setup2 : teas(action));
-          const same3 = (list) => list.length === setup2.length && list.every((hrid) => setup2.includes(hrid));
-          if (r2.tree.rows.some((row2) => row2.choice === "make" && row2.actions > 0 && row2.cost.make.action.type === type && !same3(row2.cost.make.teas || []))) continue;
-          if (!best || r2.total < best.total - 1e-6) best = { setup: setup2, total: r2.total };
-        }
-        if (best) byType[type] = best.setup;
-      }
-      const total = run(teas).total;
-      value = { byType, cost: total - base.total, total, jobs: jobs2.length };
+      const one = oneTeaSetup({ who, data, market, timeValue: time2, policy, teas: teasOf(who, settings2), demand });
+      value = { byType: one.byType, cost: one.cost, total: one.total };
     } catch (error) {
       console.warn("[MWI Advisor] one tea setup", error);
     } finally {
@@ -16332,6 +16345,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   useTimeValue(() => timeValue());
   var ready2 = () => !!(state.character && getClientData() && pricesAge() !== null);
+  var planTeasMode = () => M.deps && state.character ? teasMode() : "gold";
   function makeContext() {
     return context2();
   }
@@ -18880,6 +18894,10 @@ ${teasText(c4)}`;
     const k = j2.action.type.split("/").pop();
     return k.charAt(0).toUpperCase() + k.slice(1);
   };
+  var typeLabel = (type) => {
+    const k = String(type).split("/").pop();
+    return k.charAt(0).toUpperCase() + k.slice(1);
+  };
   var days = (d) => d < 1 ? dur2(d * 24) : `${d < 10 ? d.toFixed(1) : Math.round(d)} days`;
   var nameOf2 = (j2) => `${esc(itemName(j2.itemHrid))}${j2.level ? ` <span class="mwia-enh">+${j2.level}</span>` : ""}`;
   function marketOf(sellAt) {
@@ -18911,9 +18929,35 @@ ${teasText(c4)}`;
     const have6 = heldStock(state.character, state.items, COIN16).inventory;
     const coinStep = have6 > 0 ? Math.round(Math.log(have6) * 20) : 0;
     const levels3 = (state.character.characterSkills || []).reduce((sum, s4) => sum + (s4.level || 0), 0);
-    return [pricesStamp(), historyVersion(), settings2.skillingSellAt, settings2.skillingTeas, timeValue().perHour, coinStep, levels3].join("|");
+    return [pricesStamp(), historyVersion(), settings2.skillingSellAt, settings2.skillingTeas, timeValue().perHour, coinStep, levels3, planTeasMode()].join("|");
   }
-  var costsFor = (settings2, time2, who, data, market) => makeCosts(who, data, market, { timeValue: time2.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings2)) || who.drinks?.[action.type] || [] });
+  var goldTeasOf = (settings2, who, own = false) => (action) => (own ? withoutPlanTeas(() => advisedTeas(action.hrid, goldOnly(settings2))) : advisedTeas(action.hrid, goldOnly(settings2))) || who.drinks?.[action.type] || [];
+  var costsFor = (settings2, time2, who, data, market, own = false) => makeCosts(who, data, market, { timeValue: time2.perHour, teas: goldTeasOf(settings2, who, own) });
+  var ONE_SETUP_CHECKS = 15;
+  function withOneSetup(jobs2, args) {
+    const list = [...jobs2];
+    const dropped = [];
+    for (let n10 = 0; n10 < ONE_SETUP_CHECKS; n10++) {
+      list.sort((a, b) => b.total - a.total);
+      const next = list.slice(0, ONE_OFF.shown).find((j2) => !j2.oneSetup);
+      if (!next) break;
+      const i = list.indexOf(next);
+      const one = oneTeaSetup({ who: args.who, data: args.data, market: args.market, timeValue: args.timeValue, teas: args.teas, demand: /* @__PURE__ */ new Map([[next.itemHrid, 1]]) });
+      if (!Object.keys(one.byType).length) {
+        list[i] = { ...next, oneSetup: { byType: {}, perUnit: 0 } };
+        continue;
+      }
+      const costs = makeCosts(args.who, args.data, args.market, { timeValue: args.timeValue, teas: one.teas });
+      const again = oneOffJobs({ items: [{ itemHrid: next.itemHrid, levels: [next.level] }], costs, enhance: args.enhance, market: args.oneOffMarket, sellAt: args.sellAt, coins: args.coins, timeValue: args.timeValue }).jobs[0];
+      const perUnit = again ? again.cash + again.hours * args.timeValue - (next.cash + next.hours * args.timeValue) : null;
+      if (again) list[i] = { ...again, since: next.since, oneSetup: { byType: one.byType, perUnit, costs } };
+      else {
+        list.splice(i, 1);
+        dropped.push({ ...next, oneSetup: { byType: one.byType } });
+      }
+    }
+    return { jobs: list.sort((a, b) => b.total - a.total), dropped };
+  }
   function rankAll(settings2, key3) {
     const started = Date.now();
     const data = getClientData();
@@ -18921,16 +18965,16 @@ ${teasText(c4)}`;
     const have6 = heldStock(state.character, state.items, COIN16).inventory;
     const { who, market } = makeContext();
     const items = [...makeSources(data).keys()].filter((hrid) => hasRecipe(data, hrid)).map((hrid) => ({ itemHrid: hrid, levels: [.../* @__PURE__ */ new Set([0, ...marketListings(hrid).map((l2) => l2.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
-    const costs = costsFor(settings2, time2, who, data, market);
-    const result = oneOffJobs({
-      items,
-      costs,
-      enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]),
-      market: marketOf(settings2.skillingSellAt),
-      sellAt: settings2.skillingSellAt === "bid" ? "bid" : "ask",
-      coins: have6,
-      timeValue: time2.perHour
-    });
+    const one = planTeasMode() === "one";
+    const costs = costsFor(settings2, time2, who, data, market, one);
+    const enhance = (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]);
+    const oneOffMarket = marketOf(settings2.skillingSellAt);
+    const sellAt = settings2.skillingSellAt === "bid" ? "bid" : "ask";
+    let result = oneOffJobs({ items, costs, enhance, market: oneOffMarket, sellAt, coins: have6, timeValue: time2.perHour });
+    if (one) {
+      const checked = withOneSetup(result.jobs, { who, data, market, timeValue: time2.perHour, teas: goldTeasOf(settings2, who, true), enhance, oneOffMarket, sellAt, coins: have6 });
+      result = { ...result, jobs: checked.jobs, droppedByOneSetup: checked.dropped };
+    }
     O.key = key3;
     O.costs = costs;
     O.result = { ...result, time: time2, coins: have6, ms: Date.now() - started };
@@ -19001,6 +19045,13 @@ ${teasText(c4)}`;
     const need = j2.need ? ` \u2013 waiting asks for a ${pct6(j2.need)} margin, it has ${pct6(j2.margin)}` : "";
     lines.push(`\u{1F4B0} Sells for ${coins9(j2.sell.price)}: ${FROM[j2.sell.from]}${window2}. ${seen}, so ${j2.count} take ~${days(wait)}${need}.`);
     if (j2.spike) lines.push(`\u26A1 ${Math.round(j2.spike * 100)}% above its week \u2013 perhaps a short-lived shortage.${j2.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
+    if (j2.oneSetup) {
+      const setups = Object.entries(j2.oneSetup.byType);
+      if (setups.length) {
+        const cost = Math.abs(j2.oneSetup.perUnit) < 1 ? "the same as each job its own" : j2.oneSetup.perUnit > 0 ? `${coins9(j2.oneSetup.perUnit)} a unit more than each job its own teas` : `${coins9(-j2.oneSetup.perUnit)} a unit less than each job its own teas`;
+        lines.push(`\u{1F375} One setup (the \u{1F528} Make tab's setting): ${setups.map(([type, teas]) => `${esc(typeLabel(type))}: ${esc(teas.map(itemName).join(" + ") || "no tea")}`).join(" \xB7 ")} \u2013 ${cost}.`);
+      }
+    }
     lines.push(`+${coins9(j2.gain)} a unit after tax, ${coins9(j2.profit)} more than ${r2.time.name ? esc(r2.time.name) : "your skilling"} (${coins9(r2.time.perHour)}/h) in the same time.${j2.limit ? ` How many: ${LIMIT[j2.limit]}.` : ""}`);
     return lines;
   }
@@ -19027,6 +19078,8 @@ ${teasText(c4)}`;
     const shown2 = r2.jobs.slice(0, ONE_OFF.shown);
     if (!shown2.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins9(r2.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins9(r2.time.perHour)}/h) right now.</p>`;
     else html += `<div class="mwia-rows">${shown2.map((j2) => rowHtml5(j2, r2)).join("")}</div>`;
+    const gone = r2.droppedByOneSetup || [];
+    if (gone.length) html += `<p class="mwia-dim" title="The \u{1F528} Make tab is set to one tea setup for the plan: with one setup a skill for its whole chain, these no longer beat your skilling.">\u{1F375} Not with one tea setup: ${gone.map((j2) => `${nameOf2(j2)}`).join(", ")}</p>`;
     const o2 = r2.outOfReach;
     if (o2) html += `<p class="mwia-dim" title="${esc(detailLines(o2, r2).join(" ").replace(/<[^>]+>/g, ""))}">\u{1F4B0} With ${coins9(o2.needs)}: ${nameOf2(o2)} \xD7${o2.count} +${coins9(o2.total)}</p>`;
     return html + `</section>`;
@@ -19104,7 +19157,7 @@ ${teasText(c4)}`;
   function followSuggestion(itemHrid, level, count4) {
     const job = O.result?.jobs?.find((j2) => j2.itemHrid === itemHrid && j2.level === (Number(level) || 0));
     if (!job || !O.costs) return null;
-    return startFollowing(job, O.costs, { count: count4, from: "oneoffs" });
+    return startFollowing(job, job.oneSetup?.costs || O.costs, { count: count4, from: "oneoffs" });
   }
   function followTarget(settings2, itemHrid, level = 0) {
     const t6 = makeTarget(itemHrid, level);
@@ -24444,7 +24497,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.160.1" : "dev";
+  var VERSION4 = true ? "0.161.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

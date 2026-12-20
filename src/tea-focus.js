@@ -22,7 +22,20 @@ export function teaFocusChanged() {
 // For caches of tea advice.
 export const teaFocusKey = () => version;
 
+// While fn runs, no job follows the 🔨 plan: each its own teas for the settings given
+// (💎 One-offs works out each item's own one setup from those).
+let bypass = 0;
+export function withoutPlanTeas(fn) {
+    bypass++;
+    try {
+        return fn();
+    } finally {
+        bypass--;
+    }
+}
+
 export function teaFocusOf(actionHrid) {
+    if (bypass) return null;
     try {
         return provider(actionHrid) || null;
     } catch {

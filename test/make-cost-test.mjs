@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer, skillingCharacter, unlockLevel } from "../src/skilling.js";
-import { hasRecipe, makeCosts, makeQuote, planActions, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
+import { hasRecipe, makeCosts, makeQuote, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -146,6 +146,22 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     check("artisan in the make option", artisan > 0, String(artisan));
     check("without margin: the mean (a unit's cost)", Math.abs(plain.buy.get(FABRIC) - mean) < 1e-9, `${plain.buy.get(FABRIC)} vs ${mean}`);
     check("with margin: the mean and 3.09 standard deviations, never more than the full recipe", safe.buy.get(FABRIC) === expected && expected > mean, `${safe.buy.get(FABRIC)} vs ${expected}`);
+}
+
+// One tea setup a skill for a plan's jobs: robe and fabric both Tailoring (time free, so the fabric is made too).
+{
+    const market = prices({ [ROBE]: 1e6, [FABRIC]: 1000, [COTTON]: 10 });
+    const own = (action) => (action.type === "/action_types/tailoring" ? (action.hrid.endsWith("cotton_fabric") ? ["/items/efficiency_tea"] : ["/items/artisan_tea"]) : []);
+    const demand = new Map([[ROBE, 3]]);
+    const one = oneTeaSetup({ who, data, market, timeValue: 0, policy: (hrid) => (hrid === COTTON ? "buy" : "auto"), teas: own, demand });
+    const setup = one.byType["/action_types/tailoring"];
+    check("one setup: Tailoring gets one for both its jobs", Array.isArray(setup), JSON.stringify(one.byType));
+    const plan = planTree(makeCosts(who, data, market, { timeValue: 0, policy: (hrid) => (hrid === COTTON ? "buy" : "auto"), teas: one.teas }), demand);
+    const made = plan.rows.filter((r) => r.choice === "make" && r.cost.make.action.type === "/action_types/tailoring");
+    check("one setup: every Tailoring job of the plan runs with it", made.length === 2 && made.every((r) => r.cost.make.teas.join() === setup.join()), JSON.stringify(made.map((r) => r.cost.make.teas)));
+    check("one setup: its cost is the plan's with it less the plan's with each job its own", Math.abs(one.cost - (one.total - one.base)) < 1e-6 && Math.abs(one.total - plan.cash) < 1e-6, JSON.stringify({ cost: one.cost, total: one.total, cash: plan.cash }));
+    const single = oneTeaSetup({ who, data, market, timeValue: 0, policy: (hrid) => (hrid === FABRIC || hrid === COTTON ? "buy" : "auto"), teas: own, demand });
+    check("one setup: a skill with one job keeps its own (nothing to choose)", Object.keys(single.byType).length === 0 && single.cost === 0, JSON.stringify(single.byType));
 }
 
 // +N: bought at +N, bought lower and enhanced, or the +0 bought or made and enhanced.

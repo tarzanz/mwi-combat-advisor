@@ -12,11 +12,11 @@
 import { getClientData, itemName, marketEntry, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
-import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planActions, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
+import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
 import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
-import { skillingCharacter, teaSetups, unlockLevel, usableTeas } from "./skilling.js";
+import { skillingCharacter } from "./skilling.js";
 import { advisedTeas, bestSkillingGold, skillingMarket, useTimeValue } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
 import { foodText, foodValue } from "./food-value.js";
@@ -125,38 +125,12 @@ function commonTeas() {
     M.workingOutTeas = true;
     let value = null;
     try {
-        const own = teasOf(who, settings);
         const made = new Set(p.targets.filter((t) => t.kind === "item").map((t) => t.hrid));
         const policy = (hrid) => p.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
         const goals = p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Math.max(1, goalOf(t)) }));
         const { demand } = goalDemand(goals, data, houseLevels());
-        const run = (teas) => {
-            const tree = planTree(makeCosts(who, data, market, { timeValue: time, policy, teas }), demand);
-            return { total: tree.cash + tree.hours * time, tree };
-        };
-        const base = run(own);
-        const jobs = base.tree.rows.filter((r) => r.choice === "make" && !r.cost.whatIf && r.actions > 0).map((r) => r.cost.make.action);
-        const byType = {};
-        const teas = (action) => byType[action.type] || own(action);
-        for (const type of new Set(jobs.map((a) => a.type))) {
-            const ofType = jobs.filter((a) => a.type === type);
-            if (ofType.length < 2) continue;
-            const mine = who.drinks?.[type] || [];
-            const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || mine.includes(hrid));
-            let best = null;
-            for (const setup of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
-                if (!ofType.every((a) => unlockLevel(a, who, data, setup) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
-                // Each setup's own plan: a part may turn from made to bought (or back) with these teas, and is counted so.
-                const r = run((action) => (action.type === type ? setup : teas(action)));
-                // A part made only with these teas that they don't unlock would run with other teas: not one setup.
-                const same = (list) => list.length === setup.length && list.every((hrid) => setup.includes(hrid));
-                if (r.tree.rows.some((row) => row.choice === "make" && row.actions > 0 && row.cost.make.action.type === type && !same(row.cost.make.teas || []))) continue;
-                if (!best || r.total < best.total - 1e-6) best = { setup, total: r.total };
-            }
-            if (best) byType[type] = best.setup;
-        }
-        const total = run(teas).total;
-        value = { byType, cost: total - base.total, total, jobs: jobs.length };
+        const one = oneTeaSetup({ who, data, market, timeValue: time, policy, teas: teasOf(who, settings), demand });
+        value = { byType: one.byType, cost: one.cost, total: one.total };
     } catch (error) {
         console.warn("[MWI Advisor] one tea setup", error);
     } finally {
@@ -199,6 +173,9 @@ useTimeValue(() => timeValue());
 // ---------- costs ----------
 
 const ready = () => !!(state.character && getClientData() && pricesAge() !== null);
+
+// The Make tab's 🍵 Teas: "gold" (each job), "one" (one setup a skill for the plan), "tab" – 💎 One-offs follows it.
+export const planTeasMode = () => (M.deps && state.character ? teasMode() : "gold");
 
 export function makeContext() {
     return context();

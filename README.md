@@ -970,7 +970,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     made locked is passed over. The tab names it and what it costs against each job with its own teas for gold (*🍵
     Tailoring: Artisan Tea + Efficiency Tea + Tailoring Tea · +580k (0.9%) against each job its own teas* for a Royal
     Nature Robe Bottoms); the action window's 🍵 box advises it (*· 🔨 plan: one setup*), as do the tea icons, 🚂 and
-    the plan's costs and counts.
+    the plan's costs and counts. 💎 One-offs follows the setting: its candidates are found as always (each job its
+    own teas), then the best are worked out again, each with one setup a skill for its own chain, until the ones shown
+    all have been – a row says its setup and what it costs a unit (tap it), and one that no longer pays drops out
+    (*🍵 Not with one tea setup: …* under the list).
   - **The 🔨 Make tab** keeps what you plan to make (per character): items with a count, or house rooms to a level,
     found by name. What you have of an item counts towards its count, unless you tick **on top of the N you have**
     under it (off by default): then the count is made on top – for a task that wants N made. The parts you have are

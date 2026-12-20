@@ -8,16 +8,16 @@
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
-import { hasRecipe, makeCosts, makeSources, planTree } from "./make-cost.js";
+import { hasRecipe, makeCosts, makeSources, oneTeaSetup, planTree } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
-import { makeContext, makeTarget, timeValue } from "./make-ui.js";
+import { makeContext, makeTarget, planTeasMode, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
 import { ONE_OFF, oneOffJobs, oneOffQuote, recentMarket } from "./one-offs.js";
 import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
-import { goldOnly } from "./tea-focus.js";
+import { goldOnly, withoutPlanTeas } from "./tea-focus.js";
 import { HORIZON, startListing } from "./quick-sell.js";
 import { fillHorizon, fillUnderAsk } from "./listing-price-ui.js";
 import { MARKET_TAX, heldStock } from "./skilling.js";
@@ -34,6 +34,7 @@ const dur = (hours) => {
     return `${(hours / 24).toFixed(1)} days`;
 };
 const skillName = (j) => { const k = j.action.type.split("/").pop(); return k.charAt(0).toUpperCase() + k.slice(1); };
+const typeLabel = (type) => { const k = String(type).split("/").pop(); return k.charAt(0).toUpperCase() + k.slice(1); };
 const days = (d) => (d < 1 ? dur(d * 24) : `${d < 10 ? d.toFixed(1) : Math.round(d)} days`);
 const nameOf = (j) => `${esc(itemName(j.itemHrid))}${j.level ? ` <span class="mwia-enh">+${j.level}</span>` : ""}`;
 
@@ -73,11 +74,43 @@ function rankingKey(settings) {
     const have = heldStock(state.character, state.items, COIN).inventory;
     const coinStep = have > 0 ? Math.round(Math.log(have) * 20) : 0;
     const levels = (state.character.characterSkills || []).reduce((sum, s) => sum + (s.level || 0), 0);
-    return [pricesStamp(), historyVersion(), settings.skillingSellAt, settings.skillingTeas, timeValue().perHour, coinStep, levels].join("|");
+    return [pricesStamp(), historyVersion(), settings.skillingSellAt, settings.skillingTeas, timeValue().perHour, coinStep, levels, planTeasMode()].join("|");
 }
 
-// What a part costs made or bought, its teas picked for gold.
-const costsFor = (settings, time, who, data, market) => makeCosts(who, data, market, { timeValue: time.perHour, teas: (action) => advisedTeas(action.hrid, goldOnly(settings)) || who.drinks?.[action.type] || [] });
+// What a part costs made or bought, its teas picked for gold. own: each job its own
+// teas, even a job of the 🔨 plan set to one setup (the base each item's one setup is worked out from).
+const goldTeasOf = (settings, who, own = false) => (action) => (own ? withoutPlanTeas(() => advisedTeas(action.hrid, goldOnly(settings))) : advisedTeas(action.hrid, goldOnly(settings))) || who.drinks?.[action.type] || [];
+const costsFor = (settings, time, who, data, market, own = false) => makeCosts(who, data, market, { timeValue: time.perHour, teas: goldTeasOf(settings, who, own) });
+
+// The 🔨 Make tab set to one tea setup for the plan: the best candidates are worked out
+// again, each with one setup a skill for its own chain (as the Make tab would plan it),
+// until the ones shown have all been; one that no longer pays drops out. Each row keeps
+// its setup and what it costs a unit against each job its own (oneSetup) and its costs (for 📒).
+const ONE_SETUP_CHECKS = 15;
+function withOneSetup(jobs, args) {
+    const list = [...jobs];
+    const dropped = [];
+    for (let n = 0; n < ONE_SETUP_CHECKS; n++) {
+        list.sort((a, b) => b.total - a.total);
+        const next = list.slice(0, ONE_OFF.shown).find((j) => !j.oneSetup);
+        if (!next) break;
+        const i = list.indexOf(next);
+        const one = oneTeaSetup({ who: args.who, data: args.data, market: args.market, timeValue: args.timeValue, teas: args.teas, demand: new Map([[next.itemHrid, 1]]) });
+        if (!Object.keys(one.byType).length) {
+            list[i] = { ...next, oneSetup: { byType: {}, perUnit: 0 } };
+            continue;
+        }
+        const costs = makeCosts(args.who, args.data, args.market, { timeValue: args.timeValue, teas: one.teas });
+        const again = oneOffJobs({ items: [{ itemHrid: next.itemHrid, levels: [next.level] }], costs, enhance: args.enhance, market: args.oneOffMarket, sellAt: args.sellAt, coins: args.coins, timeValue: args.timeValue }).jobs[0];
+        const perUnit = again ? again.cash + again.hours * args.timeValue - (next.cash + next.hours * args.timeValue) : null;
+        if (again) list[i] = { ...again, since: next.since, oneSetup: { byType: one.byType, perUnit, costs } };
+        else {
+            list.splice(i, 1);
+            dropped.push({ ...next, oneSetup: { byType: one.byType } });
+        }
+    }
+    return { jobs: list.sort((a, b) => b.total - a.total), dropped };
+}
 
 // Every skill's one-offs, worked out again when prices, your character or the settings change.
 function rankAll(settings, key) {
@@ -89,16 +122,16 @@ function rankAll(settings, key) {
     const items = [...makeSources(data).keys()]
         .filter((hrid) => hasRecipe(data, hrid))
         .map((hrid) => ({ itemHrid: hrid, levels: [...new Set([0, ...marketListings(hrid).map((l) => l.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
-    const costs = costsFor(settings, time, who, data, market);
-    const result = oneOffJobs({
-        items,
-        costs,
-        enhance: (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]),
-        market: marketOf(settings.skillingSellAt),
-        sellAt: settings.skillingSellAt === "bid" ? "bid" : "ask",
-        coins: have,
-        timeValue: time.perHour,
-    });
+    const one = planTeasMode() === "one";
+    const costs = costsFor(settings, time, who, data, market, one);
+    const enhance = (hrid) => selfEnhanceCosts(hrid, who, data, market, [0]);
+    const oneOffMarket = marketOf(settings.skillingSellAt);
+    const sellAt = settings.skillingSellAt === "bid" ? "bid" : "ask";
+    let result = oneOffJobs({ items, costs, enhance, market: oneOffMarket, sellAt, coins: have, timeValue: time.perHour });
+    if (one) {
+        const checked = withOneSetup(result.jobs, { who, data, market, timeValue: time.perHour, teas: goldTeasOf(settings, who, true), enhance, oneOffMarket, sellAt, coins: have });
+        result = { ...result, jobs: checked.jobs, droppedByOneSetup: checked.dropped };
+    }
     O.key = key;
     O.costs = costs;
     O.result = { ...result, time, coins: have, ms: Date.now() - started };
@@ -189,6 +222,13 @@ function detailLines(j, r) {
     const need = j.need ? ` – waiting asks for a ${pct(j.need)} margin, it has ${pct(j.margin)}` : "";
     lines.push(`💰 Sells for ${coins(j.sell.price)}: ${FROM[j.sell.from]}${window}. ${seen}, so ${j.count} take ~${days(wait)}${need}.`);
     if (j.spike) lines.push(`⚡ ${Math.round(j.spike * 100)}% above its week – perhaps a short-lived shortage.${j.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
+    if (j.oneSetup) {
+        const setups = Object.entries(j.oneSetup.byType);
+        if (setups.length) {
+            const cost = Math.abs(j.oneSetup.perUnit) < 1 ? "the same as each job its own" : j.oneSetup.perUnit > 0 ? `${coins(j.oneSetup.perUnit)} a unit more than each job its own teas` : `${coins(-j.oneSetup.perUnit)} a unit less than each job its own teas`;
+            lines.push(`🍵 One setup (the 🔨 Make tab's setting): ${setups.map(([type, teas]) => `${esc(typeLabel(type))}: ${esc(teas.map(itemName).join(" + ") || "no tea")}`).join(" · ")} – ${cost}.`);
+        }
+    }
     lines.push(`+${coins(j.gain)} a unit after tax, ${coins(j.profit)} more than ${r.time.name ? esc(r.time.name) : "your skilling"} (${coins(r.time.perHour)}/h) in the same time.${j.limit ? ` How many: ${LIMIT[j.limit]}.` : ""}`);
     return lines;
 }
@@ -220,6 +260,8 @@ function sectionHtml(r) {
     const shown = r.jobs.slice(0, ONE_OFF.shown);
     if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour)}/h) right now.</p>`;
     else html += `<div class="mwia-rows">${shown.map((j) => rowHtml(j, r)).join("")}</div>`;
+    const gone = r.droppedByOneSetup || [];
+    if (gone.length) html += `<p class="mwia-dim" title="The 🔨 Make tab is set to one tea setup for the plan: with one setup a skill for its whole chain, these no longer beat your skilling.">🍵 Not with one tea setup: ${gone.map((j) => `${nameOf(j)}`).join(", ")}</p>`;
     const o = r.outOfReach;
     if (o) html += `<p class="mwia-dim" title="${esc(detailLines(o, r).join(" ").replace(/<[^>]+>/g, ""))}">💰 With ${coins(o.needs)}: ${nameOf(o)} ×${o.count} +${coins(o.total)}</p>`;
     return html + `</section>`;
@@ -311,7 +353,7 @@ function startFollowing(quote, costs, { count, from, since = null }) {
 export function followSuggestion(itemHrid, level, count) {
     const job = O.result?.jobs?.find((j) => j.itemHrid === itemHrid && j.level === (Number(level) || 0));
     if (!job || !O.costs) return null;
-    return startFollowing(job, O.costs, { count, from: "oneoffs" });
+    return startFollowing(job, job.oneSetup?.costs || O.costs, { count, from: "oneoffs" });
 }
 
 // 📒 on an item in the Make tab: followed with what it would give now, since it was planned (else the last day).
