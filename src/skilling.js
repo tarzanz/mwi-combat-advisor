@@ -429,11 +429,15 @@ export function bestTeas(action, who, data, market, evaluate, score = (r) => r.g
             if (shared(result) > shared(best) + 1e-9 || (Math.abs(shared(result) - shared(best)) <= 1e-9 && scored(result) > scored(best) + 1e-12)) best = result;
         }
     }
-    const worth = best.teas.map((hrid) => {
-        const without = evaluate(best.teas.filter((t) => t !== hrid), score);
-        return { itemHrid: hrid, gainPerDay: best.goldPerDay - without.goldPerDay, xpPerDay: best.xpPerDay - without.xpPerDay };
+    return { result: best, worth: teaWorth(best, evaluate, score) };
+}
+
+// What each tea of a setup adds: the setup against it without that tea.
+export function teaWorth(result, evaluate, score) {
+    return result.teas.map((hrid) => {
+        const without = evaluate(result.teas.filter((t) => t !== hrid), score);
+        return { itemHrid: hrid, gainPerDay: result.goldPerDay - without.goldPerDay, xpPerDay: result.xpPerDay - without.xpPerDay };
     });
-    return { result: best, worth };
 }
 
 // The coins an XP may be worth when an alchemy chain is chosen: 0 is the most
@@ -1154,7 +1158,8 @@ function shortlist(candidates, keep = () => false) {
 // owned(hrid), fixed: { hrid, target } – an action always listed, at the target set in the game }.
 // goldWeight: one focus for all, or a function of the action type ("/action_types/alchemy") – a focus per skill.
 // payBack: { perDay } – Enhancing and Alchemy ranked by XP with their cost earned back at that gold a day (see paybackScore), not by goldWeight.
-export function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {} } = {}) {
+// fixedTeas: { actionType: [teas] } – the setup that counts as best for that type's actions (a 🔨 plan's one setup).
+export function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {}, fixedTeas = null } = {}) {
     const xpOf = levelProgress(who, data, countLevels);
     const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
     const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
@@ -1227,7 +1232,9 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     const available = doable.map(({ action, evaluate, reach }) => {
         const teaScore = scoreFor(skillRefs[action.type], action.type);
         const current = evaluate(who.drinks[action.type] || [], teaScore);
-        const best = bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
+        const fixed = fixedTeas?.[action.type];
+        const best = fixed ? { result: evaluate(fixed, teaScore), worth: null } : bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
+        if (fixed) best.worth = teaWorth(best.result, evaluate, teaScore);
         // Your teas don't unlock it: shown with the best teas, which hold the level tea it takes.
         let shown = teaMode === "best" || current.locked ? best.result : current;
         // Alchemy: what it gives may be worth more processed further (a chain) – when that suits the focus better.
@@ -1284,7 +1291,8 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],
             pouch: who.pouch,
-            betterTeas: (current.locked && !best.result.locked) || (!sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9),
+            // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
+            betterTeas: (current.locked && !best.result.locked) || (!sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)),
         };
         if (plan) {
             // Teas for the suggested job; a gathering job runs for the hours planned.

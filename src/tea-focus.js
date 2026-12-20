@@ -5,7 +5,8 @@
 // their teas for gold, whatever the tab's focus for that skill is. make-ui.js
 // says which jobs (setTeaFocus).
 
-let provider = () => null; // actionHrid -> null | { focus: "gold", by }
+// With "one setup for the plan" the plan also says the setup ({ teas }), which then counts as the best for the job.
+let provider = () => null; // actionHrid -> null | { focus: "gold", by, teas? }
 let version = 0;
 
 export function setTeaFocus(fn) {

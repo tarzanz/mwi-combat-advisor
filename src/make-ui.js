@@ -16,7 +16,7 @@ import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, planActions, planTr
 import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
-import { skillingCharacter } from "./skilling.js";
+import { skillingCharacter, teaSetups, unlockLevel, usableTeas } from "./skilling.js";
 import { advisedTeas, bestSkillingGold, skillingMarket, useTimeValue } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
 import { foodText, foodValue } from "./food-value.js";
@@ -40,6 +40,8 @@ const M = {
     auto: { key: "", costs: null },
     enhance: { key: "", map: new Map() },
     chain: null, // { owner, actions: Set } – the plan's jobs, for their teas
+    common: null, // { key, value } – one tea setup a skill for the plan's jobs (p.teas "one")
+    workingOutTeas: false, // while the one setup is worked out, the jobs are advised for gold each
     timer: null,
     byName: null,
 };
@@ -75,9 +77,13 @@ function save() {
 
 // ---------- the plan's teas ----------
 
-// The plan's jobs pick their teas for gold (p.teas "gold", the default) or as the
-// Skilling tab does ("tab"): the action window's 🍵 box, the tea icons, 🚂 and the costs here.
+// The plan's jobs pick their teas for gold (p.teas "gold", the default), one setup
+// a skill for all of them ("one" – no swapping teas between the jobs of a long
+// queue), or as the Skilling tab does ("tab"): the action window's 🍵 box, the
+// tea icons, 🚂 and the costs here.
 const goldTeas = (p = plan()) => p.teas !== "tab";
+const oneSetup = (p = plan()) => p.teas === "one";
+const teasMode = (p = plan()) => (p.teas === "tab" || p.teas === "one" ? p.teas : "gold");
 
 // The actions of the plan's chain (cached until the plan changes).
 function chainActions() {
@@ -96,7 +102,66 @@ function chainActions() {
 
 function planTeaFocus(actionHrid) {
     if (!goldTeas()) return null;
-    return chainActions()?.has(actionHrid) ? { focus: "gold", by: "🔨 plan" } : null;
+    if (!chainActions()?.has(actionHrid)) return null;
+    if (!oneSetup() || M.workingOutTeas) return { focus: "gold", by: "🔨 plan" };
+    const type = getClientData()?.actionDetailMap?.[actionHrid]?.type;
+    const teas = commonTeas()?.byType[type];
+    return teas ? { focus: "gold", by: "🔨 plan", teas, one: true } : { focus: "gold", by: "🔨 plan" };
+}
+
+// One tea setup a skill for all the plan's jobs of that skill: the setup that makes
+// the whole plan cheapest (its coins and your time), among those that unlock every
+// one of those jobs; a skill with one job keeps that job's own. Against each job
+// with its own teas for gold: cost (coins, + = dearer). Worked out again when the
+// plan, the prices, your time or your levels change.
+function commonTeas() {
+    const p = plan();
+    if (!oneSetup(p) || !ready() || !p.targets.length || !M.deps) return null;
+    const time = timeValue().perHour;
+    const settings = M.deps.settings();
+    const { data, who, market } = context();
+    const key = [charId(), JSON.stringify(p), pricesStamp(), time, JSON.stringify(settings), JSON.stringify(who.levels), JSON.stringify(who.slots), JSON.stringify(who.drinks)].join("|");
+    if (M.common?.key === key) return M.common.value;
+    M.workingOutTeas = true;
+    let value = null;
+    try {
+        const own = teasOf(who, settings);
+        const made = new Set(p.targets.filter((t) => t.kind === "item").map((t) => t.hrid));
+        const policy = (hrid) => p.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
+        const goals = p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Math.max(1, goalOf(t)) }));
+        const { demand } = goalDemand(goals, data, houseLevels());
+        const run = (teas) => {
+            const tree = planTree(makeCosts(who, data, market, { timeValue: time, policy, teas }), demand);
+            return { total: tree.cash + tree.hours * time, tree };
+        };
+        const base = run(own);
+        const jobs = base.tree.rows.filter((r) => r.choice === "make" && !r.cost.whatIf && r.actions > 0).map((r) => r.cost.make.action);
+        const byType = {};
+        const teas = (action) => byType[action.type] || own(action);
+        for (const type of new Set(jobs.map((a) => a.type))) {
+            const ofType = jobs.filter((a) => a.type === type);
+            if (ofType.length < 2) continue;
+            const mine = who.drinks?.[type] || [];
+            const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || mine.includes(hrid));
+            let best = null;
+            for (const setup of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
+                if (!ofType.every((a) => unlockLevel(a, who, data, setup) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
+                const total = run((action) => (action.type === type ? setup : teas(action))).total;
+                if (!best || total < best.total - 1e-6) best = { setup, total };
+            }
+            if (best) byType[type] = best.setup;
+        }
+        const total = run(teas).total;
+        value = { byType, cost: total - base.total, total, jobs: jobs.length };
+    } catch (error) {
+        console.warn("[MWI Advisor] one tea setup", error);
+    } finally {
+        M.workingOutTeas = false;
+    }
+    M.common = { key, value };
+    // Advice worked out meanwhile (each job for gold) is stale now.
+    teaFocusChanged();
+    return value;
 }
 
 // ---------- your time ----------
@@ -601,6 +666,20 @@ function enhanceButton(t, route) {
     return `<button class="mwia-btn mwia-btn-quiet" data-action="make-enhance" data-hrid="${esc(t.hrid)}" data-start="${route.start}" data-target="${t.level}" ${held ? "" : "disabled"} title="${held ? `Opens Enhancing with your ${esc(itemName(t.hrid))}${route.start ? ` +${route.start}` : ""} and +${t.level} set; you put in the protection and tap Start` : `When you have it at +${route.start}, this opens Enhancing with it`}">⚒ Enhance +${route.start} → +${t.level}</button>`;
 }
 
+// "One setup for the plan": the setup of each skill and what it costs against each job its own.
+function oneSetupHtml(p) {
+    if (!oneSetup(p) || !p.targets.length) return "";
+    const c = commonTeas();
+    if (!c) return "";
+    const skills = Object.entries(c.byType);
+    if (!skills.length) return `<div class="mwia-make-onetea mwia-dim">No skill has more than one job in this plan: each keeps its own teas.</div>`;
+    const typeName = (type) => skillName(`/skills/${type.split("/").pop()}`);
+    const lines = skills.map(([type, teas]) => `${esc(typeName(type))}: ${esc(teas.map(itemName).join(" + ") || "no tea")}`).join(" · ");
+    const pct = c.total - c.cost > 0 ? Math.abs((c.cost / (c.total - c.cost)) * 100) : 0;
+    const cost = Math.abs(c.cost) < 1 ? "the same as each job its own" : c.cost > 0 ? `+${coins(c.cost)} (${pct.toFixed(1)}%) against each job its own teas` : `${coins(-c.cost)} cheaper than each job its own teas`;
+    return `<div class="mwia-make-onetea" title="The whole plan's coins and your time with these teas in every job of the skill, against each job with the teas that give it the most gold.">🍵 ${lines} <span class="mwia-dim">· ${cost}</span></div>`;
+}
+
 export function renderMake() {
     if (!state.character) return `<p>The script hasn't seen your character yet. <b>Reload the page (F5)</b> with the script enabled.</p>`;
     if (!ready()) {
@@ -612,7 +691,7 @@ export function renderMake() {
     let html = `<div class="mwia-make">
       <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold an hour; the rest goes in 🛒. Tap a part's make/buy to choose yourself.</p>
       <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value (e.g. 500k) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins(time.perHour))}/h" value="${time.manual ? esc(coins(time.perHour)) : ""}"> <span class="mwia-dim">${time.manual ? "set by you" : `${coins(time.perHour)}/h${time.name ? ` – ${esc(time.name)}` : ""}`}</span></label>
-      <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with – in the game's action window (🍵), the tea icons, 🚂 and the costs here. For gold: the most gold whatever the Skilling tab's XP–gold focus for that skill. As Skilling: the tab's focus.">🍵 Teas: <select data-make-teas><option value="gold" ${goldTeas(p) ? "selected" : ""}>for gold (this plan)</option><option value="tab" ${goldTeas(p) ? "" : "selected"}>as the Skilling tab</option></select></label>
+      <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with – in the game's action window (🍵), the tea icons, 🚂 and the costs here. For gold, each job: the most gold for each job, whatever the Skilling tab's XP–gold focus. One setup: the same teas for all the plan's jobs of a skill – the setup that makes the whole plan cheapest – so a long queue runs without swapping teas between its jobs. As Skilling: the tab's focus.">🍵 Teas: <select data-make-teas><option value="gold" ${teasMode(p) === "gold" ? "selected" : ""}>for gold, each job</option><option value="one" ${teasMode(p) === "one" ? "selected" : ""}>one setup for the plan</option><option value="tab" ${teasMode(p) === "tab" ? "selected" : ""}>as the Skilling tab</option></select></label>${oneSetupHtml(p)}
       <input type="search" class="mwia-make-search" placeholder="🔍 Find an item or a house room" value="${esc(M.search)}">
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
     if (!p.targets.length) return html + `<p class="mwia-dim">Nothing planned yet: find something above, or tap 🔨 Make or buy in an item's menu.</p></div>`;
@@ -742,7 +821,7 @@ function onChange(event) {
         save();
         M.deps.rerender();
     } else if (el.dataset.makeTeas !== undefined) {
-        if (el.value === "tab") p.teas = "tab";
+        if (el.value === "tab" || el.value === "one") p.teas = el.value;
         else delete p.teas;
         save();
         M.deps.rerender();

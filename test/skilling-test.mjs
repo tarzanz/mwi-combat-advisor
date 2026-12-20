@@ -386,5 +386,16 @@ check("thin margin under the price's swing", thinMargin({ costPerAction: 1, prof
     check("tea advice: 2 % behind, the best is advised", bestTeas(action, who, data, market, evaluate, (r) => r.goldPerDay, { tie: TEA_TIE }).result.teas.join() === "/items/artisan_tea");
 }
 
+// A fixed setup (a 🔨 plan's one setup) counts as the best for its type's actions, and is advised even where it does less.
+{
+    const who = skillingCharacter(character, new Map(character.characterItems.map((i) => [i.hash, i])), data);
+    const type = "/action_types/tailoring";
+    const fixed = ["/items/wisdom_tea"];
+    const list = rankSkilling(who, data, market, { skill: "tailoring", fixedTeas: { [type]: fixed } }).available.filter((e) => e.action.type === type);
+    const free = rankSkilling(who, data, market, { skill: "tailoring" }).available.filter((e) => e.action.type === type);
+    check("fixed teas: every tailoring action's best is the plan's setup, advised over your slots", list.length > 0 && list.every((e) => e.best.result.teas.join() === fixed.join() && (e.betterTeas || e.current.teas.join() === fixed.join())), JSON.stringify(list.slice(0, 2).map((e) => [e.best.result.teas, e.betterTeas])));
+    check("fixed teas: without them, the best of the setups as before", free.some((e) => e.best.result.teas.join() !== fixed.join()));
+}
+
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");
 process.exit(failures ? 1 : 0);

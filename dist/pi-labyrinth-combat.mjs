@@ -1354,6 +1354,7 @@ __export(skilling_exports, {
   teaBuffs: () => teaBuffs,
   teaPurchase: () => teaPurchase,
   teaSetups: () => teaSetups,
+  teaWorth: () => teaWorth,
   thinMargin: () => thinMargin,
   totals: () => totals,
   unlockLevel: () => unlockLevel,
@@ -1651,11 +1652,13 @@ function bestTeas(action, who, data, market, evaluate, score = (r) => r.goldPerD
       if (shared(result) > shared(best) + 1e-9 || Math.abs(shared(result) - shared(best)) <= 1e-9 && scored(result) > scored(best) + 1e-12) best = result;
     }
   }
-  const worth = best.teas.map((hrid) => {
-    const without = evaluate(best.teas.filter((t) => t !== hrid), score);
-    return { itemHrid: hrid, gainPerDay: best.goldPerDay - without.goldPerDay, xpPerDay: best.xpPerDay - without.xpPerDay };
+  return { result: best, worth: teaWorth(best, evaluate, score) };
+}
+function teaWorth(result, evaluate, score) {
+  return result.teas.map((hrid) => {
+    const without = evaluate(result.teas.filter((t) => t !== hrid), score);
+    return { itemHrid: hrid, gainPerDay: result.goldPerDay - without.goldPerDay, xpPerDay: result.xpPerDay - without.xpPerDay };
   });
-  return { result: best, worth };
 }
 function focusScore(goldWeight, refs, xpOf = XP_PER_DAY) {
   return (r) => goldWeight * r.goldPerDay / refs.gold + (1 - goldWeight) * xpOf(r) / refs.xp;
@@ -2182,7 +2185,7 @@ function shortlist(candidates, keep = () => false) {
   for (const key of ["gold", "xp", "perCoin"]) [...tried].sort((a, b) => b[key] - a[key]).slice(0, SHORTLIST).forEach((t) => kept.add(t.c));
   return candidates.filter((c) => kept.has(c));
 }
-function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {} } = {}) {
+function rankSkilling(who, data, market, { skill = "all", teaMode = "current", plan = null, goldWeight = 1, countLevels = false, payBack = null, leveling: levelingOptions = {}, fixedTeas = null } = {}) {
   const xpOf = levelProgress(who, data, countLevels);
   const weightOf = typeof goldWeight === "function" ? goldWeight : () => goldWeight;
   const alchemyOptions = { plusBuy: levelingOptions.plusBuy, plusHeld: levelingOptions.plusHeld };
@@ -2239,7 +2242,9 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   const available = doable.map(({ action, evaluate, reach }) => {
     const teaScore = scoreFor(skillRefs[action.type], action.type);
     const current = evaluate(who.drinks[action.type] || [], teaScore);
-    const best = bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
+    const fixed = fixedTeas?.[action.type];
+    const best = fixed ? { result: evaluate(fixed, teaScore), worth: null } : bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
+    if (fixed) best.worth = teaWorth(best.result, evaluate, teaScore);
     let shown = teaMode === "best" || current.locked ? best.result : current;
     if (action.function === ALCHEMY_FUNCTION) {
       const single = shown;
@@ -2284,7 +2289,8 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
       teaSlots: who.slots[action.type],
       pouch: who.pouch,
-      betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && teaScore(best.result) > teaScore(current) + 1e-9
+      // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
+      betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)
     };
     if (plan) {
       const runs = action.function === "/action_functions/gathering" || action.function === ENHANCE_FUNCTION;
@@ -2607,7 +2613,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.159.0" : "dev";
+    VERSION = true ? "0.160.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

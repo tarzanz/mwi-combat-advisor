@@ -236,16 +236,24 @@ function skillingHtml(entry, count = null) {
     ];
     const verdict = !entry.betterTeas
         ? best.length
-            ? "✓ Best teas"
+            ? entry.teaFocus?.one
+                ? "✓ The plan's teas"
+                : "✓ Best teas"
             : "No tea pays here"
-        : `Better teas <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b>`;
+        : entry.teaFocus?.one
+          ? "Switch to the plan's teas"
+          : `Better teas <b class="mwia-ok">${entry.best.result.goldPerDay >= entry.current.goldPerDay ? `+${coins(entry.best.result.goldPerDay - entry.current.goldPerDay)}/day` : `+${coins(entry.best.result.xpPerDay - entry.current.xpPerDay)} XP/day`}</b>`;
     // Teas for the suggested job, or a day's worth of the ones you have too few of.
     const plan = entry.teaPlan;
     const items = plan?.items.length ? plan.items.map(({ hrid, quantity }) => ({ hrid, quantity })) : best.filter((hrid) => have(hrid) < perDay).map((hrid) => ({ hrid, quantity: perDay - have(hrid) }));
     const label = plan?.items.length ? `🛒 ${plan.hours < 1 ? Math.max(1, Math.round(plan.hours * 60)) + " min" : Math.round(plan.hours * 10) / 10 + " h"}` : "🛒 1 day";
     // A 🔨 plan's job: its teas for gold, whatever the tab's focus (tea-focus.js).
     const focus = entry.teaFocus?.focus === "gold" ? 100 : focusFor(settings, String(entry.skill || "").split("/").pop());
-    const planTag = entry.teaFocus ? ` <span class="mwia-guide-dim" title="Part of your 🔨 Make plan, so its teas are picked for gold whatever the Skilling tab's focus (the Make tab's 🍵 Teas setting)">· ${esc(entry.teaFocus.by)}: gold</span>` : "";
+    const planTag = entry.teaFocus?.one
+        ? ` <span class="mwia-guide-dim" title="Part of your 🔨 Make plan, set to one tea setup for all its jobs of a skill, so the queue runs without swapping teas (the Make tab's 🍵 Teas setting)">· ${esc(entry.teaFocus.by)}: one setup</span>`
+        : entry.teaFocus
+          ? ` <span class="mwia-guide-dim" title="Part of your 🔨 Make plan, so its teas are picked for gold whatever the Skilling tab's focus (the Make tab's 🍵 Teas setting)">· ${esc(entry.teaFocus.by)}: gold</span>`
+          : "";
     // What it rests on, for a long press / hover.
     const why = [
         `MWI Advisor · ${entry.action.itemHrid ? `${adviceName(entry)} · ` : ""}${focus === 100 ? "gold" : focus === 0 ? "XP" : `${100 - focus}% XP · ${focus}% gold`}${entry.teaFocus ? ` (${entry.teaFocus.by})` : ""}`,

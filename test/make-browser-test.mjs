@@ -164,6 +164,17 @@ try {
     check("…worked out for the tab's XP focus, the plan's for gold", / · XP$/.test(xpWhy) && / · gold \(🔨 plan\)$/.test(goldWhy), `tab: ${xpWhy} | plan: ${goldWhy}`);
     check("…and back to gold", await wait(page, () => /🔨 plan: gold/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000), await teaHead());
     await page.screenshot({ path: path.join(shotDir, "make-0b-plan-teas.png") });
+    // One setup for the plan: the setup of each skill with more than one job and what it costs, and the window's box advises it.
+    await page.select("[data-make-teas]", "one");
+    await wait(page, () => !!document.querySelector(".mwia-make-onetea"), null, 30000);
+    const oneLine = await page.evaluate(() => document.querySelector(".mwia-make-onetea")?.textContent.replace(/\s+/g, " ").trim() || "");
+    const tailoring = /^🍵 Tailoring: .+ · (\+.+ \(\d+\.\d%\) against each job its own teas|.+ cheaper than each job its own teas|the same as each job its own)$/.test(oneLine);
+    check("one setup: the Make tab names the skill's setup and its cost against each job its own", tailoring || /No skill has more than one job/.test(oneLine), oneLine);
+    if (tailoring) check("…and the window's 🍵 box advises the plan's one setup", await wait(page, () => /🔨 plan: one setup/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000), await teaHead());
+    check("…kept with the plan", await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mwia-make:")).some((k) => JSON.parse(localStorage.getItem(k)).teas === "one")));
+    await page.screenshot({ path: path.join(shotDir, "make-0c-one-setup.png") });
+    await page.select("[data-make-teas]", "gold");
+    await wait(page, () => /🔨 plan: gold/.test(document.querySelector(".modal .mwia-guide-head")?.textContent || ""), null, 30000);
     // The Skilling tab back to gold for the rest.
     await page.click('[data-tab="skilling"]');
     await page.waitForSelector('[data-setting="skillingGold"]', { timeout: 60000 });

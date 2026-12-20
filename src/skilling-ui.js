@@ -103,7 +103,7 @@ const KEPT_RANKINGS = 12;
 // fixed: { hrid, target } – an Enhancing or Alchemy action always listed, at the target set in the game.
 function ranking(settings, fixed = null) {
     const payBack = LEVELING_SKILLS.includes(settings.skillingSkill) ? payBackRate(settings) : null;
-    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed)].join("|");
+    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed), JSON.stringify(settings.planTeas || null)].join("|");
     if (!rankings.has(key)) {
         rankings.set(key, computeRanking(settings, fixed, payBack));
         while (rankings.size > KEPT_RANKINGS) rankings.delete(rankings.keys().next().value);
@@ -119,7 +119,9 @@ export function skillingAdvice(actionHrid, settings, job = null) {
     // A 🔨 plan's job: its teas for gold, whatever the tab's focus (tea-focus.js).
     const focus = teaFocusOf(actionHrid);
     if (focus?.focus === "gold") {
-        const entry = skillingAdviceFor(actionHrid, goldOnly(settings), job);
+        // One setup for the plan's jobs of a skill: that setup counts as the best (planTeas).
+        const type = focus.teas ? getClientData()?.actionDetailMap?.[actionHrid]?.type : null;
+        const entry = skillingAdviceFor(actionHrid, type ? { ...goldOnly(settings), planTeas: { [type]: focus.teas } } : goldOnly(settings), job);
         return entry && { ...entry, teaFocus: focus };
     }
     return skillingAdviceFor(actionHrid, settings, job);
@@ -175,7 +177,7 @@ function computeRanking(settings, fixed = null, payBack = null) {
             inputMarket: (hrid, level = 0) => ({ liquidity: liquidityRating(priceSummary(hrid, level)), book: level ? orderBookAt(hrid, level) : state.orderBooks.get(hrid) || null }),
         };
         const leveling = { ...levelingOptions(settings, data), fixed };
-        const result = rankSkilling(who, data, market, { skill: settings.skillingSkill, teaMode: settings.skillingTeas, plan, goldWeight: (type) => focusFor(settings, String(type).split("/").pop()) / 100, countLevels: !!settings.countLevels, payBack, leveling });
+        const result = rankSkilling(who, data, market, { skill: settings.skillingSkill, teaMode: settings.skillingTeas, plan, goldWeight: (type) => focusFor(settings, String(type).split("/").pop()) / 100, countLevels: !!settings.countLevels, payBack, leveling, fixedTeas: settings.planTeas || null });
         result.payBack = payBack;
         for (const entry of [...result.available, ...result.upcoming]) {
             if (entry.payBack) entry.payBack = { ...entry.payBack, skill: payBack.skill, manual: payBack.manual };
