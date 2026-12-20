@@ -204,6 +204,14 @@ try {
     check("tree order", r === "make Cotton Robe Top | make Cotton Fabric | gather Cotton", r);
     const fabric = await page.evaluate(() => document.querySelectorAll(".mwia-make-row")[1].textContent);
     check("fabric: 16 wanted, 5 held, 11 actions", /16 \(have 5\)/.test(fabric) && /11 actions/.test(fabric), fabric);
+    // Two Tailoring jobs now (robe and fabric): one setup for the plan names Tailoring's and what it costs.
+    await page.select("[data-make-teas]", "one");
+    await wait(page, () => /^🍵 Tailoring: /.test(document.querySelector(".mwia-make-onetea")?.textContent.trim() || ""), null, 30000);
+    const twoJobs = await page.evaluate(() => document.querySelector(".mwia-make-onetea")?.textContent.replace(/\s+/g, " ").trim() || "");
+    check("one setup, two Tailoring jobs: the setup and its cost against each job its own", /^🍵 Tailoring: .+ · (\+.+ \(\d+\.\d%\) against each job its own teas|.+ cheaper than each job its own teas|the same as each job its own)$/.test(twoJobs) && !/Gathering|Foraging/.test(twoJobs), twoJobs);
+    await page.screenshot({ path: path.join(shotDir, "make-2b-one-setup.png") });
+    await page.select("[data-make-teas]", "gold");
+    await wait(page, () => !document.querySelector(".mwia-make-onetea"), null, 10000);
 
     // "On top of what you have": 1 Cotton Fabric planned too – off, the 5 held count towards it; on, it is made on top.
     const fabricRow = () => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "";
