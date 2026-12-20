@@ -88,6 +88,9 @@ function chainActions() {
     const goals = p.targets.map((t) => ({ kind: t.kind, hrid: t.hrid, target: Math.max(1, Number(t.target) || 1) }));
     const { demand } = goalDemand(goals, data, houseLevels());
     M.chain = { owner: charId(), actions: planActions(data, [...demand.keys()]) };
+    // Advice worked out before the plan's jobs were known (the game's data still loading after a reload)
+    // used the Skilling tab's focus: worked out again, with the plan's.
+    teaFocusChanged();
     return M.chain.actions;
 }
 
@@ -474,7 +477,7 @@ function worked() {
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
-    const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0);
+    const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0, { margin: true });
     // All bought ready-made: what you're short of, at the ask (the +N items below, at their +level).
     let readyMade = 0;
     const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c) => c.route?.key === "make").length), data, houseLevels()).demand;

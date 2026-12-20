@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { rankUpgrades } from "../src/skilling-upgrades.js";
-import { PLAN_MODES, REUSED_MARKET, SKILLING_SKILLS, daily, decomposeCraft, evaluateAction, liquidityRating, marketPricer, rankSkilling, skillingCharacter, suggestChainCount, suggestCount, thinMargin } from "../src/skilling.js";
+import { PLAN_MODES, REUSED_MARKET, SKILLING_SKILLS, TEA_TIE, bestTeas, daily, decomposeCraft, evaluateAction, liquidityRating, marketPricer, rankSkilling, skillingCharacter, suggestChainCount, suggestCount, thinMargin } from "../src/skilling.js";
 import { BOOK_CHECK_FRESH_MS, BOOK_CHECK_TOP, booksToCheck } from "../src/book-check.js";
 import { catalystsFor } from "../src/alchemy.js";
 
@@ -370,6 +370,20 @@ check("thin margin under the price's swing", thinMargin({ costPerAction: 1, prof
     who.drinks["/action_types/tailoring"] = ["/items/ultra_tailoring_tea"];
     const slotted = rankSkilling(who, data, market, { skill: "tailoring", goldWeight: 1 }).available.find((e) => e.hrid === "/actions/tailoring/linen_robe_top");
     check("with the tea in your slots: no note", slotted && slotted.unlockTea === null && !slotted.current.locked);
+}
+
+// Near-equal tea setups: the advice keeps the one nearest your slots (within TEA_TIE of the best), comparisons take the best.
+{
+    const action = data.actionDetailMap["/actions/tailoring/cotton_robe_top"] || Object.values(data.actionDetailMap).find((a) => a.type === "/action_types/tailoring");
+    const who = { drinks: { [action.type]: ["/items/efficiency_tea"] }, slots: { [action.type]: 1 } };
+    const market = { buy: () => 1 };
+    const gold = { "/items/artisan_tea": 1000, "/items/efficiency_tea": 995 };
+    const evaluate = (teas) => ({ teas, locked: false, goldPerDay: teas.length ? gold[teas[0]] ?? 500 : 400, xpPerDay: 0 });
+    const plain = bestTeas(action, who, data, market, evaluate).result.teas;
+    const tied = bestTeas(action, who, data, market, evaluate, (r) => r.goldPerDay, { tie: TEA_TIE }).result.teas;
+    check("tea advice: within 1 % of the best, your own teas stay; without the tie, the best", plain.join() === "/items/artisan_tea" && tied.join() === "/items/efficiency_tea", JSON.stringify({ plain, tied }));
+    gold["/items/efficiency_tea"] = 980;
+    check("tea advice: 2 % behind, the best is advised", bestTeas(action, who, data, market, evaluate, (r) => r.goldPerDay, { tie: TEA_TIE }).result.teas.join() === "/items/artisan_tea");
 }
 
 console.log(failures ? `${failures} check(s) failed` : "All checks passed");

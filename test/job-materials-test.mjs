@@ -60,6 +60,10 @@ const leafLine = withQueue.find((l) => l.hrid === "/items/tea_leaf");
 check("held tea leaves go to the queue first", leafLine.queued > 0 && leafLine.buy === leafLine.need + leafLine.queued - 150 && leafLine.buy > 0, JSON.stringify(leafLine));
 check("plums no one else needs: nothing to buy", withQueue.find((l) => l.hrid === "/items/plum").buy === 0);
 
+// A reduced count that is whole is used exactly (30 × 0.9 = 27, as the game's window asks "/ 27"); 14 × 0.9 = 12.6 is 12 or 13.
+const whole = inputUse({ inputItems: [{ itemHrid: "/items/a", count: 30 }, { itemHrid: "/items/b", count: 14 }] }, 0.1);
+check("Artisan rounds at random: a whole reduced count has no spread, 12.6 has 0.24", whole[0].variance < 1e-9 && Math.abs(whole[0].mean - 27) < 1e-9 && Math.abs(whole[1].variance - 0.24) < 1e-9, JSON.stringify(whole));
+
 // The upgrade item is one an action, no saving.
 const up = inputUse({ inputItems: [], upgradeItemHrid: "/items/old" }, 0.1);
 check("upgrade item: one an action", up.length === 1 && up[0].mean === 1 && up[0].variance === 0);

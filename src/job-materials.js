@@ -12,15 +12,17 @@ const COIN = "/items/coin";
 
 const itemOfHash = (hash) => String(hash || "").split("::")[2] || null;
 
-// One action's use of each material: mean and variance. The game rounds the
-// reduced count up or down at random (the fraction is the chance of up); if it
-// instead saves each piece on its own, the spread is c·a·(1−a) – whichever is larger.
+// One action's use of each material: mean and variance. The game asks for the
+// reduced count to start an action (its window shows "/ 12.6" of 14, "/ 27" of
+// 30) and uses it rounded up or down at random, the fraction the chance of up:
+// 12.6 is 12 or 13, 27 is always 27.
 export function inputUse(action, artisan = 0) {
     const a = Math.min(1, Math.max(0, artisan || 0));
     const uses = (action.inputItems || []).map(({ itemHrid, count }) => {
         const mean = count * (1 - a);
-        const frac = mean - Math.floor(mean);
-        return { hrid: itemHrid, mean, variance: Math.max(frac * (1 - frac), count * a * (1 - a)), most: count };
+        // Rounded, so 30 × 0.9 isn't taken for 27.000000000000004.
+        const frac = Math.max(0, mean - Math.floor(mean + 1e-9));
+        return { hrid: itemHrid, mean, variance: frac * (1 - frac), most: count };
     });
     if (action.upgradeItemHrid) uses.push({ hrid: action.upgradeItemHrid, mean: 1, variance: 0, most: 1 });
     return uses;

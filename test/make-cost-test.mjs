@@ -131,6 +131,22 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     check("hours: 2 robes and 27 fabric at their own rates", Math.abs(plan.hours - (2 / costs(ROBE).make.actionsPerHour + 27 / costs(FABRIC).make.actionsPerHour)) < 1e-9);
 }
 
+// With Artisan the plan buys a margin, as the action window does: 27 robes of fabric each saved 10 % at random.
+{
+    const market = prices({ [ROBE]: 1e6, [FABRIC]: 1000 });
+    const tailoringArtisan = (action) => (action.type === "/action_types/tailoring" ? ["/items/artisan_tea"] : []);
+    const costs = makeCosts(who, data, market, { timeValue: 0, policy: (hrid) => (hrid === FABRIC ? "buy" : "auto"), teas: tailoringArtisan });
+    const count = data.actionDetailMap[costs(ROBE).make.action.hrid].inputItems.find((i) => i.itemHrid === FABRIC).count;
+    const artisan = costs(ROBE).make.artisan;
+    const mean = 27 * count * (1 - artisan);
+    const frac = count * (1 - artisan) - Math.floor(count * (1 - artisan) + 1e-9);
+    const plain = planTree(costs, new Map([[ROBE, 27]]));
+    const safe = planTree(costs, new Map([[ROBE, 27]]), () => 0, { margin: true });
+    const expected = Math.min(27 * count, Math.ceil(mean + 3.09 * Math.sqrt(27 * frac * (1 - frac)) - 1e-9));
+    check("artisan in the make option", artisan > 0, String(artisan));
+    check("without margin: the mean (a unit's cost)", Math.abs(plain.buy.get(FABRIC) - mean) < 1e-9, `${plain.buy.get(FABRIC)} vs ${mean}`);
+    check("with margin: the mean and 3.09 standard deviations, never more than the full recipe", safe.buy.get(FABRIC) === expected && expected > mean, `${safe.buy.get(FABRIC)} vs ${expected}`);
+}
 
 // +N: bought at +N, bought lower and enhanced, or the +0 bought or made and enhanced.
 {

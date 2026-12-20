@@ -172,7 +172,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   coins – so a fortune your coins can't buy materials for doesn't shrink everything else – not with the teas in your
   slots, so following the advice doesn't change it); a craft that loses gold is planned within your coins too, so its
   XP counts only for what you can afford; the best teas follow it, picked within the action's own skill so they are
-  the same whichever skill the list shows, so an XP focus picks Wisdom Tea. **Focus per skill** (tick it) gives each skill a focus of its own – Alchemy for XP, Foraging for gold: pick the skill and set its slider; *All skills* sets the focus of the skills without one (the label says *the rest*) and ranks every action with its own skill's focus, and its teas are picked with it (the 🍵 window too). **⛓ Yourself** compares buying the materials with making every one your levels
+  the same whichever skill the list shows, so an XP focus picks Wisdom Tea. Setups within 1 % of the best count as
+  equally good, and the one nearest the teas in your slots is advised among them – so the advice doesn't swap
+  between near-equal setups with every price update or reload. **Focus per skill** (tick it) gives each skill a focus of its own – Alchemy for XP, Foraging for gold: pick the skill and set its slider; *All skills* sets the focus of the skills without one (the label says *the rest*) and ranks every action with its own skill's focus, and its teas are picked with it (the 🍵 window too). **⛓ Yourself** compares buying the materials with making every one your levels
   allow (gathered or crafted, each step with that skill's teas): gold per hour of the whole chain and how the hour
   splits between the steps; a row says when it beats buying. When the chain pays at least as well as buying, **🚂 Train
   N** starts an advisor train for it: the raw materials gathered, the crafted materials made, then the item – N sized
@@ -340,7 +342,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   instead – counted with the advised teas, not the ones in your slots now, so it doesn't matter whether you change
   the teas before or after – with what you have and what to buy, and 🛒 puts it all in the 🛒 cart. Artisan
   saves materials at random: the count covers its bad luck 999 times in 1000 (never above the full recipe), small
-  jobs too. What you hold that the queue still needs – the materials and teas of the jobs with a count, enhancing
+  jobs too. As the game does it: an action asks for the reduced count (its window shows "/ 12.6" of 14) and uses it
+  rounded up or down at random, so 12.6 is 12 or 13 and a whole one (30 → 27) is exact. What you hold that the queue still needs – the materials and teas of the jobs with a count, enhancing
   costs, alchemy items – is held back first (a job of the same skill counted with the smaller Artisan saving of
   your teas and the advised ones); a queued job without a count is named, as it can't be held back. For a combat zone it
   shows the drinks and food from the latest advice for that zone – the ⚔ plan's (when it fights there) or your latest
@@ -924,7 +927,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
   ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
   Each job is counted with the teas the advisor advises for it (the action window's 🍵 box), not the ones in your
-  slots now; your slots' for what has no advice (a locked recipe).
+  slots now; your slots' for what has no advice (a locked recipe). The plan's counts to make and buy (and its 🛒)
+  cover Artisan's random savings as the action window does – 999 times in 1000, never above the full recipe – so a
+  27-unit chain isn't one short at the end; a unit's cost stays the mean.
   - **In the game's own item tooltip** (hover, or the game's long press on a phone) one compact line:
     *🔨 buy 1.2M · make 716k (680k + 36k for 12 min)* – a unit bought at the lowest ask against made: in all, then
     the coins in materials and teas (the parts at their best choice – made where that pays, else bought at the ask)

@@ -11,6 +11,7 @@
 // Pure: who (skillingCharacter), data (client data), market (marketPricer).
 
 import { evaluateAction, skillingActions, teaSetups, unlockLevel, usableTeas } from "./skilling.js";
+import { SAFETY_Z, inputUse } from "./job-materials.js";
 
 export const COIN = "/items/coin";
 
@@ -204,6 +205,7 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
             // One action's own: its teas less its other drops, and its XP.
             ownCashPerAction: teaPerAction - others,
             actionXp: r.xpPerAction,
+            artisan: r.artisan || 0,
         };
     };
 
@@ -227,7 +229,10 @@ export function makeQuote(costs, itemHrid) {
 // The rows are in tree order (each made item followed by its parts); an item
 // in more than one place is listed once, where it is first needed, with the
 // total. have(hrid) – what you hold.
-export function planTree(costs, demand, have = () => 0) {
+// margin: counts to make and buy cover Artisan's random savings as the action
+// window does (job-materials.js: 99.9 %, never more than the full recipe) –
+// what you actually get and run; without it, the mean (a unit's cost).
+export function planTree(costs, demand, have = () => 0, { margin = false } = {}) {
     // Consumers first, so each item knows its total before it is made.
     const order = [];
     const seen = new Set();
@@ -241,8 +246,13 @@ export function planTree(costs, demand, have = () => 0) {
         order.push(hrid);
     };
     for (const hrid of demand.keys()) visit(hrid, 0);
-    const wanted = new Map(demand);
-    const add = (hrid, n) => wanted.set(hrid, (wanted.get(hrid) || 0) + n);
+    // Each item's use: the mean, its spread from Artisan, and the full recipe's count (the most it can take).
+    const wanted = new Map([...demand].map(([hrid, n]) => [hrid, { mean: n, variance: 0, most: n }]));
+    const add = (hrid, mean, variance = 0, most = mean) => {
+        const w = wanted.get(hrid) || { mean: 0, variance: 0, most: 0 };
+        wanted.set(hrid, { mean: w.mean + mean, variance: w.variance + variance, most: w.most + most });
+    };
+    const needOf = (w) => (!w ? 0 : margin ? Math.max(0, Math.min(Math.ceil(w.most - 1e-9), Math.ceil(w.mean + SAFETY_Z * Math.sqrt(w.variance) - 1e-9))) : w.mean);
     const rows = new Map();
     const buy = new Map();
     const xp = {};
@@ -251,7 +261,7 @@ export function planTree(costs, demand, have = () => 0) {
     const unpriced = [];
     for (const hrid of [...order].reverse()) {
         const c = costs(hrid);
-        const need = wanted.get(hrid) || 0;
+        const need = needOf(wanted.get(hrid));
         const held = hrid === COIN ? 0 : Math.max(0, have(hrid) || 0);
         const short = Math.max(0, need - held);
         const row = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held, short, choice: c.choice, cost: c };
@@ -259,7 +269,8 @@ export function planTree(costs, demand, have = () => 0) {
             const m = c.make;
             row.actions = Math.max(0, Math.ceil(short / m.perAction - 1e-9));
             const units = row.actions * m.perAction;
-            for (const input of m.inputs) add(input.itemHrid, input.count * units);
+            if (margin && m.action) for (const use of inputUse(m.action, m.artisan)) add(use.hrid, use.mean * row.actions, use.variance * row.actions, use.most * row.actions);
+            else for (const input of m.inputs) add(input.itemHrid, input.count * units);
             const own = row.actions / m.actionsPerHour;
             hours += own;
             row.hours = own;

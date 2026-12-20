@@ -405,15 +405,29 @@ export const daily = (result) => ({ ...result, goldPerDay: result.profitPerHour 
 
 // The tea setup that scores best (gold a day by default), and what each of its teas adds.
 // evaluate(teas, score): the score lets Enhancing and Alchemy pick their target and catalyst by it.
-export function bestTeas(action, who, data, market, evaluate, score = (r) => r.goldPerDay) {
+// For the advice (tie: TEA_TIE): setups within this share of the best count as
+// equally good, and the one nearest the teas in your slots is advised among
+// them, so the advice doesn't swap between near-equal setups with every price
+// update or reload. Comparisons (an upgrade's worth, the plans) leave it at 0.
+export const TEA_TIE = 0.01;
+
+export function bestTeas(action, who, data, market, evaluate, score = (r) => r.goldPerDay, { tie = 0 } = {}) {
     const type = action.type;
-    const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || (who.drinks[type] || []).includes(hrid));
+    const own = who.drinks[type] || [];
+    const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || own.includes(hrid));
     // A setup the action's level requirement shuts out (no level tea, or Artisan's +5) never wins.
     const scored = (r) => (r.locked ? -Infinity : score(r));
-    let best = null;
-    for (const teas of teaSetups(data, type, who.slots[type], candidates)) {
-        const result = evaluate(teas, score);
-        if (!best || scored(result) > scored(best) + 1e-12) best = result;
+    const results = teaSetups(data, type, who.slots[type], candidates).map((teas) => evaluate(teas, score));
+    let top = null;
+    for (const result of results) if (!top || scored(result) > scored(top) + 1e-12) top = result;
+    let best = top;
+    if (tie > 0 && top && Number.isFinite(scored(top))) {
+        const floor = scored(top) - tie * Math.abs(scored(top));
+        const shared = (r) => r.teas.filter((hrid) => own.includes(hrid)).length - r.teas.filter((hrid) => !own.includes(hrid)).length * 1e-3;
+        for (const result of results) {
+            if (!(scored(result) >= floor - 1e-12)) continue;
+            if (shared(result) > shared(best) + 1e-9 || (Math.abs(shared(result) - shared(best)) <= 1e-9 && scored(result) > scored(best) + 1e-12)) best = result;
+        }
     }
     const worth = best.teas.map((hrid) => {
         const without = evaluate(best.teas.filter((t) => t !== hrid), score);
@@ -1213,7 +1227,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
     const available = doable.map(({ action, evaluate, reach }) => {
         const teaScore = scoreFor(skillRefs[action.type], action.type);
         const current = evaluate(who.drinks[action.type] || [], teaScore);
-        const best = bestTeas(action, who, data, market, evaluate, teaScore);
+        const best = bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
         // Your teas don't unlock it: shown with the best teas, which hold the level tea it takes.
         let shown = teaMode === "best" || current.locked ? best.result : current;
         // Alchemy: what it gives may be worth more processed further (a chain) – when that suits the focus better.

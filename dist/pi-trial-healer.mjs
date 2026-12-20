@@ -1335,6 +1335,7 @@ __export(skilling_exports, {
   SALES_DAYS: () => SALES_DAYS,
   SHORTLIST: () => SHORTLIST,
   SKILLING_SKILLS: () => SKILLING_SKILLS,
+  TEA_TIE: () => TEA_TIE,
   WIDE_SPREAD: () => WIDE_SPREAD,
   actionYield: () => actionYield,
   bestTeas: () => bestTeas,
@@ -1645,14 +1646,22 @@ function teaSetups(data, type, slots, candidates) {
   grow(0, []);
   return setups;
 }
-function bestTeas(action, who, data, market, evaluate, score2 = (r) => r.goldPerDay) {
+function bestTeas(action, who, data, market, evaluate, score2 = (r) => r.goldPerDay, { tie = 0 } = {}) {
   const type = action.type;
-  const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || (who.drinks[type] || []).includes(hrid));
+  const own = who.drinks[type] || [];
+  const candidates = usableTeas(data, type).filter((hrid) => market.buy(hrid) !== null || own.includes(hrid));
   const scored = (r) => r.locked ? -Infinity : score2(r);
-  let best = null;
-  for (const teas of teaSetups(data, type, who.slots[type], candidates)) {
-    const result = evaluate(teas, score2);
-    if (!best || scored(result) > scored(best) + 1e-12) best = result;
+  const results = teaSetups(data, type, who.slots[type], candidates).map((teas) => evaluate(teas, score2));
+  let top = null;
+  for (const result of results) if (!top || scored(result) > scored(top) + 1e-12) top = result;
+  let best = top;
+  if (tie > 0 && top && Number.isFinite(scored(top))) {
+    const floor = scored(top) - tie * Math.abs(scored(top));
+    const shared = (r) => r.teas.filter((hrid) => own.includes(hrid)).length - r.teas.filter((hrid) => !own.includes(hrid)).length * 1e-3;
+    for (const result of results) {
+      if (!(scored(result) >= floor - 1e-12)) continue;
+      if (shared(result) > shared(best) + 1e-9 || Math.abs(shared(result) - shared(best)) <= 1e-9 && scored(result) > scored(best) + 1e-12) best = result;
+    }
   }
   const worth = best.teas.map((hrid) => {
     const without = evaluate(best.teas.filter((t) => t !== hrid), score2);
@@ -2242,7 +2251,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   const available = doable.map(({ action, evaluate, reach }) => {
     const teaScore = scoreFor(skillRefs[action.type], action.type);
     const current = evaluate(who.drinks[action.type] || [], teaScore);
-    const best = bestTeas(action, who, data, market, evaluate, teaScore);
+    const best = bestTeas(action, who, data, market, evaluate, teaScore, { tie: TEA_TIE });
     let shown = teaMode === "best" || current.locked ? best.result : current;
     if (action.function === ALCHEMY_FUNCTION) {
       const single = shown;
@@ -2314,7 +2323,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2362,6 +2371,7 @@ var init_skilling = __esm({
     teasByData = /* @__PURE__ */ new WeakMap();
     meanCount2 = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
     daily = (result) => ({ ...result, goldPerDay: result.profitPerHour * HOURS_PER_DAY, xpPerDay: result.xpPerHour * HOURS_PER_DAY });
+    TEA_TIE = 0.01;
     CHAIN_XP_VALUES = [0, 3, 10, 30, 100];
     XP_PER_DAY = (r) => r.xpPerDay;
     coinsPerXp = (r) => coinsPer(r, XP_PER_DAY);
@@ -2680,7 +2690,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.158.0" : "dev";
+    VERSION = true ? "0.159.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
