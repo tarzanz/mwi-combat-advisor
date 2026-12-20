@@ -235,6 +235,13 @@ const deep = simulatePlan(snapshot, data, paper, [], { days: 1 });
 check("earning jobs are ranked within the market's limits", deep.timeline[0].ran[0]?.r.name === "Cheese", deep.timeline[0].ran.map((x) => x.r.name).join(" + "));
 check("…and so is the end value of levels", deep.endRate > 0 && Math.abs(deep.endRate - 3 * (deep.timeline.at(-1).income - deep.timeline.at(-1).costs)) < 0.2 * deep.endRate, `${Math.round(deep.endRate)} a day`);
 
+// Kept to one skill: every plan's jobs and levels are in it, earning the most too.
+const cheese = planHorizon(snapshot, data, prices, { days: 3, skill: "cheesesmithing" });
+const cheeseSkills = new Set(cheese.plans.flatMap((p) => [...p.segments.map((x) => x.skill).filter(Boolean), ...Object.keys(p.levels), ...p.phases.map((ph) => ph.skill), ...(p.first?.jobs || []).map((j) => j.skill)]));
+check("one skill: every plan keeps to it", cheese.options.skill === "/skills/cheesesmithing" && cheese.plans.length >= 2 && [...cheeseSkills].every((x) => x === "/skills/cheesesmithing") && cheeseSkills.size === 1, [...cheeseSkills].join(", "));
+check("…and earning the most every block is within it", cheese.baseline >= 0 && cheese.plans[cheese.baseline].segments.every((x) => !x.skill || x.skill === "/skills/cheesesmithing"));
+check("a skill the character doesn't have plans with all of them", planHorizon(snapshot, data, prices, { days: 1, skill: "fishing" }).options.skill === null);
+
 // A missing level table is said, not guessed.
 let error = null;
 try {

@@ -59,7 +59,8 @@ import { MARKET_TAX, SKILLING_SKILLS, WIDE_SPREAD, bestTeas, daily, evaluateActi
 import { itemSkillBuffs } from "./skilling-upgrades.js";
 import { experienceOf, fractionalLevel } from "./levels.js";
 
-export const HORIZON_DEFAULTS = { days: 30, blockHours: 8, marketShare: 0.5, levelDays: 7 };
+// skill: plan within this skill only (null: every gathering and production skill).
+export const HORIZON_DEFAULTS = { days: 30, blockHours: 8, marketShare: 0.5, levelDays: 7, skill: null };
 // The search (see propose): detours to levels within DP_REACH of now, up to
 // DP_DETOURS of them before the final skill, DP_BEAM partial plans kept per
 // depth; what-if runs for the DP_FINALS best final skills, DP_VARIANTS each
@@ -166,7 +167,11 @@ function context(snapshot, data, prices, options) {
     const table = data.levelExperienceTable;
     if (!Array.isArray(table) || table.length < 3) throw new Error("the game's level table (levelExperienceTable) is missing");
     const who = snapshot.who;
-    const skills = SKILLING_SKILLS.map((s) => "/skills/" + s).filter((s) => who.levels[s] !== undefined);
+    const known = SKILLING_SKILLS.map((s) => "/skills/" + s).filter((s) => who.levels[s] !== undefined);
+    // One skill only (options.skill: "tailoring" or "/skills/tailoring"), when the character has it; else all of them.
+    const picked = o.skill ? (String(o.skill).startsWith("/skills/") ? String(o.skill) : "/skills/" + o.skill) : null;
+    o.skill = known.includes(picked) ? picked : null;
+    const skills = o.skill ? [o.skill] : known;
     const actions = skillingActions(data).filter((a) => skills.includes(a.levelRequirement.skillHrid));
     // Tools per tool type, lowest tier first, and what the character wears now.
     const tiers = {};

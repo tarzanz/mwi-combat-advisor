@@ -62,7 +62,8 @@ export function startHorizonSync({ settings, prepare = async () => {} }) {
     });
 }
 
-export const horizonOptions = (settings) => ({ days: Number(settings.horizonDays) || 30, levelDays: Number(settings.horizonLevelDays ?? 7) });
+// skill: "all", or the one skill the plan keeps to ("foraging").
+export const horizonOptions = (settings) => ({ days: Number(settings.horizonDays) || 30, levelDays: Number(settings.horizonLevelDays ?? 7), skill: settings.horizonSkill && settings.horizonSkill !== "all" ? String(settings.horizonSkill) : null });
 
 // What the tab shows: the plan (the Pi's, else the one kept), and how things stand.
 export function horizonState() {

@@ -441,7 +441,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the Labyrinth saves switching back and forth. A Labyrinth-type loadout is always for the Labyrinth.
 - **📈 Plan (N days ahead, worked out on your Pi)** – which order of 8-hour skilling jobs leaves your character
   worth the most in 30 days (7 to 90): keep to what earns most now (say Tailoring), or first level another skill
-  towards a job or a tool that unlocks soon. The browser sends your character (levels, XP, buffs, teas, tools,
+  towards a job or a tool that unlocks soon. **Skill** keeps the plan to one skill (All skills, or say Foraging): only
+  its jobs, tools, clothes and house room are weighed, its detours train that skill, and the other skills' levels
+  stay as they are – the best way to earn within a style you want to keep to. The browser sends your character (levels, XP, buffs, teas, tools,
   clothes, coins) to your Pi at most every 30 minutes, and after a game patch the part of the game's data the plan
   needs (under 1 MB); the Pi works the plan out every 4 hours from the newest snapshot and prices (10 minutes after
   the first snapshot or a game patch), in a process of its own at the lowest priority (nice 19, given back when done), and the tab reads it with every
@@ -1255,7 +1257,7 @@ node test/pi-sync-browser-test.mjs /tmp                   # a browser linked to 
 node test/labyrinth-combat-test.mjs                        # the Pi's Labyrinth combat run (dist/pi-labyrinth-combat.mjs, after npm run build) and its store (Auto, 6 h, weekly prices)
 node test/triggers-test.mjs                               # the trigger advice's rules (an area spell set for more monsters than ever come at once)
 node test/combat-plan-test.mjs                             # the ⚔ combat plan on the Pi (dist/pi-combat-plan.mjs, after npm run build) and its store
-node test/horizon-test.mjs                                # the 📈 plan in Node: blocks, the market's share, coins, tools, clothes, +levels, house, training, cautious prices, no community buffs
+node test/horizon-test.mjs                                # the 📈 plan in Node: one skill only, blocks, the market's share, coins, tools, clothes, +levels, house, training, cautious prices, no community buffs
 node test/horizon-browser-test.mjs /tmp                   # the 📈 plan end to end: snapshot to a real Pi, ▶ Plan now, the tab, the blue dot
 node test/version-tag-browser-test.mjs /tmp                # the version next to the name, red when a newer one is out
 node test/export-browser-test.mjs /tmp                    # Export for chat: under the inventory, share sheet or download

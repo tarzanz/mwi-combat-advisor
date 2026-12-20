@@ -145,6 +145,17 @@ try {
     await page.select('[data-setting="horizonDays"]', "14");
     const changed = await page.$eval(".mwia-body", (b) => b.textContent);
     check("other settings: tap ▶ Plan now", /with other settings/.test(changed));
+    // One skill: the heading says it, and the next snapshot asks the Pi for it.
+    await page.select('[data-setting="horizonSkill"]', "tailoring");
+    const heading = await page.$eval(".mwia-body h3", (h) => h.textContent);
+    check("one skill: the heading says it", /in Tailoring/.test(heading), heading);
+    await page.click('[data-action="horizon-run"]');
+    let limited = null;
+    for (let i = 0; i < 40 && limited?.options?.skill !== "tailoring"; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        limited = JSON.parse(readFileSync(path.join(planDir, "1", "snapshot.json"), "utf8"));
+    }
+    check("…and the snapshot carries it", limited.options?.skill === "tailoring", JSON.stringify(limited.options));
     check("no page errors", !errors.length, errors.join(" | "));
 } finally {
     await browser.close();

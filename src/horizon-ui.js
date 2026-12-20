@@ -4,6 +4,7 @@
 // step by step.
 
 import { itemName } from "./game-data.js";
+import { SKILLING_SKILLS } from "./skilling.js";
 import { esc, shortCoins } from "./format.js";
 import { horizonOptions, horizonState, markHorizonSeen } from "./horizon-sync.js";
 
@@ -50,13 +51,16 @@ function purchaseText(x, day) {
     const sold = x.sold ? `, sell ${plusName(x.sold, x.soldLevel)} for ${coins(x.resale)}` : "";
     return `${icon} ${when}${x.owned ? `${verb("put on")} ${what} (you have it)` : `${verb("buy")} ${what} for ${coins(x.price)}`}${sold}${gain}`;
 }
+// The plan's skill limit as a word: null for every skill.
+const limitOf = (options) => (options?.skill ? skillLabel(options.skill) : null);
 const teaText = (teas) => (teas?.length ? teas.map((t) => esc(itemName(t))).join(", ") : "no teas");
 
 function settingsHtml(settings) {
     const o = horizonOptions(settings);
-    const option = (value, label, current) => `<option value="${value}" ${Number(current) === value ? "selected" : ""}>${label}</option>`;
+    const option = (value, label, current) => `<option value="${value}" ${String(current) === String(value) ? "selected" : ""}>${label}</option>`;
     return `<div class="mwia-settings">
       <label title="How far ahead the plan looks.">Days <select data-setting="horizonDays">${DAY_CHOICES.map((d) => option(d, `${d} days`, o.days)).join("")}</select></label>
+      <label title="Plan with every gathering and production skill, or keep to one: its jobs, tools, clothes and house room only.">Skill <select data-setting="horizonSkill">${option("all", "All skills", o.skill || "all")}${SKILLING_SKILLS.map((name) => option(name, skillLabel(name), o.skill || "all")).join("")}</select></label>
       <label title="Levels can't be sold, so the plan counts what the character can earn a day at the end, this many times, on top of what it is worth. With 0 a plan never trains near its end.">Levels worth <select data-setting="horizonLevelDays">${LEVEL_DAY_CHOICES.map((d) => option(d, d ? `${d} days of income` : "nothing", o.levelDays)).join("")}</select></label>
       <button class="mwia-btn" data-action="horizon-run" title="Send your character to the Pi now and have it work the plan out (it takes the Pi a minute or two).">▶ Plan now</button>
     </div>`;
@@ -67,8 +71,9 @@ function statusHtml(st, settings) {
     const plan = st.plan;
     if (plan) {
         const o = horizonOptions(settings);
-        const changed = plan.options && (plan.options.days !== o.days || plan.options.levelDays !== o.levelDays);
-        lines.push(`Worked out ${ago(plan.at)} (${Math.round((plan.ms || 0) / 100) / 10} s on the Pi, ${plan.weighed ? `${plan.weighed.toLocaleString("en-US")} plans weighed, ${plan.tried} simulated` : `${plan.tried} plans tried`}) from your character as it was ${ago(plan.snapshotAt)}${changed ? ` – <b>with other settings</b> (${plan.options.days} days, levels worth ${plan.options.levelDays} days): tap ▶ Plan now` : ""}.`);
+        const planSkill = plan.options?.skill ? String(plan.options.skill).split("/").pop() : null;
+        const changed = plan.options && (plan.options.days !== o.days || plan.options.levelDays !== o.levelDays || planSkill !== o.skill);
+        lines.push(`Worked out ${ago(plan.at)} (${Math.round((plan.ms || 0) / 100) / 10} s on the Pi, ${plan.weighed ? `${plan.weighed.toLocaleString("en-US")} plans weighed, ${plan.tried} simulated` : `${plan.tried} plans tried`}) from your character as it was ${ago(plan.snapshotAt)}${changed ? ` – <b>with other settings</b> (${limitOf(plan.options) || "all skills"}, ${plan.options.days} days, levels worth ${plan.options.levelDays} days): tap ▶ Plan now` : ""}.`);
     }
     if (st.waiting) lines.push(`<span class="mwia-warn">⏳ The Pi is working the plan out…</span>`);
     else if (st.status?.running) lines.push(`<span class="mwia-warn">⏳ The Pi is working the plan out…</span>`);
@@ -159,13 +164,14 @@ function aboutHtml(plan) {
       The skill's house room goes up a level when its extra gold over the days left pays for the coins and materials (at the ask, no more of a material than the market sells in a week); it can't be sold again.
       Worth = coins + tools and clothes at the bid for their +level + stock (at the bid for up to a day of sales, the shop price for the rest). The score adds ${o.levelDays} days of what the character earns a day at the end, so levels and house rooms count.
       Prices stay as they are now for the whole plan, and so do the community buffs${plan.community ? " – the best plans are also run without them (“no community buffs”)" : ""}.
-      Plans compared: up to three detours – a skill to a level where a job, tool or clothes unlock (or a multiple of 5), earning in it or at its fastest XP – and then one skill to the end. Each skill is first run on its own to the end; any such plan is then valued by looking up those runs (a search over hundreds of thousands of plans), and the best few dozen are simulated as they are, with earning the most every block and keeping to each skill. A purchase made on a detour pays only until the detour ends. Of plans within 0.25% of the best, the simplest is shown first. Gathering and production only – no Enhancing, Alchemy or combat yet, and materials are bought, not gathered yourself.${unknown}
+      Plans compared: up to three detours – a skill to a level where a job, tool or clothes unlock (or a multiple of 5), earning in it or at its fastest XP – and then one skill to the end. Each skill is first run on its own to the end; any such plan is then valued by looking up those runs (a search over hundreds of thousands of plans), and the best few dozen are simulated as they are, with earning the most every block and keeping to each skill. A purchase made on a detour pays only until the detour ends. Of plans within 0.25% of the best, the simplest is shown first. ${o.skill ? `This plan keeps to ${esc(limitOf(o))}: other skills' jobs aren't weighed, and their levels stay as they are. ` : ""}Gathering and production only – no Enhancing, Alchemy or combat yet, and materials are bought, not gathered yourself.${unknown}
     </p></details>`;
 }
 
 export function renderHorizon(settings) {
     const st = horizonState();
-    let html = `<h3>📈 Plan ${horizonOptions(settings).days} days ahead</h3>`;
+    const o = horizonOptions(settings);
+    let html = `<h3>📈 Plan ${o.days} days ahead${o.skill ? ` in ${skillLabel(o.skill)}` : ""}</h3>`;
     if (!st.linked) return html + `<p>The plan is worked out on your own Pi, a few times a day: link this browser to it first (the price box in the marketplace, <i>Chart and details</i>; setup in <code>pi/README.md</code>).</p>`;
     if (st.piOk && !st.makesPlans) return html + `<p>Your Pi doesn't make plans: it needs <code>MWIA_ORDERS=1</code> in <code>pi/.env</code> and the newest server (<code>git pull && docker compose up -d --build</code> in <code>pi/</code>).</p>`;
     html += settingsHtml(settings) + statusHtml(st, settings);
@@ -173,7 +179,8 @@ export function renderHorizon(settings) {
     if (!plan?.plans?.length) return html + `<p>No plan yet. ${st.makesPlans ? "Your character goes to the Pi with the next sync (every 15 minutes) and the plan comes 10 minutes later – or tap <b>▶ Plan now</b>." : "Waiting for the Pi…"}</p>`;
     markHorizonSeen();
     const best = plan.plans[plan.best];
-    html += `<div class="mwia-horizon-best"><p>📈 <b>${esc(best.name)}</b>: ${signed(best.gain)} in ${plan.options.days} days, then ${coins(best.endRate)}/day.</p>${firstHtml(plan, best)}${compareHtml(plan)}</div>`;
+    const limit = limitOf(plan.options);
+    html += `<div class="mwia-horizon-best"><p>📈 <b>${esc(best.name)}</b>${limit && !best.phases?.length ? ` in ${esc(limit)}` : ""}: ${signed(best.gain)} in ${plan.options.days} days, then ${coins(best.endRate)}/day.</p>${firstHtml(plan, best)}${compareHtml(plan)}</div>`;
     html += `<h3>Plans</h3>${plansHtml(plan)}${aboutHtml(plan)}`;
     return html;
 }

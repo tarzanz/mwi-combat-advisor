@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.155.0
+// @version      0.156.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6914,7 +6914,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.155.0" : "dev";
+  var VERSION = true ? "0.156.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -21726,7 +21726,7 @@ ${triggerWindowReport()}`, false);
       if (Date.now() - h3.sentAt > SEND_EVERY_MS) sendSnapshot();
     });
   }
-  var horizonOptions = (settings2) => ({ days: Number(settings2.horizonDays) || 30, levelDays: Number(settings2.horizonLevelDays ?? 7) });
+  var horizonOptions = (settings2) => ({ days: Number(settings2.horizonDays) || 30, levelDays: Number(settings2.horizonLevelDays ?? 7), skill: settings2.horizonSkill && settings2.horizonSkill !== "all" ? String(settings2.horizonSkill) : null });
   function horizonState() {
     const plan2 = h3.plan || mine().plan || null;
     return { linked: !!piConfig(), makesPlans: !!piStatus().plan, piOk: piStatus().ok, plan: plan2, status: h3.status, error: h3.error, sentAt: h3.sentAt, asked: h3.asked, waiting: h3.asked > 0 && !(plan2?.snapshotAt >= h3.asked) && h3.polls < POLLS3 };
@@ -21890,12 +21890,14 @@ ${triggerWindowReport()}`, false);
     const sold = x.sold ? `, sell ${plusName(x.sold, x.soldLevel)} for ${coins11(x.resale)}` : "";
     return `${icon} ${when3}${x.owned ? `${verb("put on")} ${what} (you have it)` : `${verb("buy")} ${what} for ${coins11(x.price)}`}${sold}${gain}`;
   }
+  var limitOf = (options) => options?.skill ? skillLabel5(options.skill) : null;
   var teaText = (teas) => teas?.length ? teas.map((t6) => esc(itemName(t6))).join(", ") : "no teas";
   function settingsHtml(settings2) {
     const o2 = horizonOptions(settings2);
-    const option = (value, label3, current) => `<option value="${value}" ${Number(current) === value ? "selected" : ""}>${label3}</option>`;
+    const option = (value, label3, current) => `<option value="${value}" ${String(current) === String(value) ? "selected" : ""}>${label3}</option>`;
     return `<div class="mwia-settings">
       <label title="How far ahead the plan looks.">Days <select data-setting="horizonDays">${DAY_CHOICES.map((d) => option(d, `${d} days`, o2.days)).join("")}</select></label>
+      <label title="Plan with every gathering and production skill, or keep to one: its jobs, tools, clothes and house room only.">Skill <select data-setting="horizonSkill">${option("all", "All skills", o2.skill || "all")}${SKILLING_SKILLS.map((name) => option(name, skillLabel5(name), o2.skill || "all")).join("")}</select></label>
       <label title="Levels can't be sold, so the plan counts what the character can earn a day at the end, this many times, on top of what it is worth. With 0 a plan never trains near its end.">Levels worth <select data-setting="horizonLevelDays">${LEVEL_DAY_CHOICES.map((d) => option(d, d ? `${d} days of income` : "nothing", o2.levelDays)).join("")}</select></label>
       <button class="mwia-btn" data-action="horizon-run" title="Send your character to the Pi now and have it work the plan out (it takes the Pi a minute or two).">\u25B6 Plan now</button>
     </div>`;
@@ -21905,8 +21907,9 @@ ${triggerWindowReport()}`, false);
     const plan2 = st.plan;
     if (plan2) {
       const o2 = horizonOptions(settings2);
-      const changed3 = plan2.options && (plan2.options.days !== o2.days || plan2.options.levelDays !== o2.levelDays);
-      lines.push(`Worked out ${ago3(plan2.at)} (${Math.round((plan2.ms || 0) / 100) / 10} s on the Pi, ${plan2.weighed ? `${plan2.weighed.toLocaleString("en-US")} plans weighed, ${plan2.tried} simulated` : `${plan2.tried} plans tried`}) from your character as it was ${ago3(plan2.snapshotAt)}${changed3 ? ` \u2013 <b>with other settings</b> (${plan2.options.days} days, levels worth ${plan2.options.levelDays} days): tap \u25B6 Plan now` : ""}.`);
+      const planSkill = plan2.options?.skill ? String(plan2.options.skill).split("/").pop() : null;
+      const changed3 = plan2.options && (plan2.options.days !== o2.days || plan2.options.levelDays !== o2.levelDays || planSkill !== o2.skill);
+      lines.push(`Worked out ${ago3(plan2.at)} (${Math.round((plan2.ms || 0) / 100) / 10} s on the Pi, ${plan2.weighed ? `${plan2.weighed.toLocaleString("en-US")} plans weighed, ${plan2.tried} simulated` : `${plan2.tried} plans tried`}) from your character as it was ${ago3(plan2.snapshotAt)}${changed3 ? ` \u2013 <b>with other settings</b> (${limitOf(plan2.options) || "all skills"}, ${plan2.options.days} days, levels worth ${plan2.options.levelDays} days): tap \u25B6 Plan now` : ""}.`);
     }
     if (st.waiting) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out\u2026</span>`);
     else if (st.status?.running) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out\u2026</span>`);
@@ -21988,12 +21991,13 @@ ${triggerWindowReport()}`, false);
       The skill's house room goes up a level when its extra gold over the days left pays for the coins and materials (at the ask, no more of a material than the market sells in a week); it can't be sold again.
       Worth = coins + tools and clothes at the bid for their +level + stock (at the bid for up to a day of sales, the shop price for the rest). The score adds ${o2.levelDays} days of what the character earns a day at the end, so levels and house rooms count.
       Prices stay as they are now for the whole plan, and so do the community buffs${plan2.community ? " \u2013 the best plans are also run without them (\u201Cno community buffs\u201D)" : ""}.
-      Plans compared: up to three detours \u2013 a skill to a level where a job, tool or clothes unlock (or a multiple of 5), earning in it or at its fastest XP \u2013 and then one skill to the end. Each skill is first run on its own to the end; any such plan is then valued by looking up those runs (a search over hundreds of thousands of plans), and the best few dozen are simulated as they are, with earning the most every block and keeping to each skill. A purchase made on a detour pays only until the detour ends. Of plans within 0.25% of the best, the simplest is shown first. Gathering and production only \u2013 no Enhancing, Alchemy or combat yet, and materials are bought, not gathered yourself.${unknown}
+      Plans compared: up to three detours \u2013 a skill to a level where a job, tool or clothes unlock (or a multiple of 5), earning in it or at its fastest XP \u2013 and then one skill to the end. Each skill is first run on its own to the end; any such plan is then valued by looking up those runs (a search over hundreds of thousands of plans), and the best few dozen are simulated as they are, with earning the most every block and keeping to each skill. A purchase made on a detour pays only until the detour ends. Of plans within 0.25% of the best, the simplest is shown first. ${o2.skill ? `This plan keeps to ${esc(limitOf(o2))}: other skills' jobs aren't weighed, and their levels stay as they are. ` : ""}Gathering and production only \u2013 no Enhancing, Alchemy or combat yet, and materials are bought, not gathered yourself.${unknown}
     </p></details>`;
   }
   function renderHorizon(settings2) {
     const st = horizonState();
-    let html = `<h3>\u{1F4C8} Plan ${horizonOptions(settings2).days} days ahead</h3>`;
+    const o2 = horizonOptions(settings2);
+    let html = `<h3>\u{1F4C8} Plan ${o2.days} days ahead${o2.skill ? ` in ${skillLabel5(o2.skill)}` : ""}</h3>`;
     if (!st.linked) return html + `<p>The plan is worked out on your own Pi, a few times a day: link this browser to it first (the price box in the marketplace, <i>Chart and details</i>; setup in <code>pi/README.md</code>).</p>`;
     if (st.piOk && !st.makesPlans) return html + `<p>Your Pi doesn't make plans: it needs <code>MWIA_ORDERS=1</code> in <code>pi/.env</code> and the newest server (<code>git pull && docker compose up -d --build</code> in <code>pi/</code>).</p>`;
     html += settingsHtml(settings2) + statusHtml3(st, settings2);
@@ -22001,7 +22005,8 @@ ${triggerWindowReport()}`, false);
     if (!plan2?.plans?.length) return html + `<p>No plan yet. ${st.makesPlans ? "Your character goes to the Pi with the next sync (every 15 minutes) and the plan comes 10 minutes later \u2013 or tap <b>\u25B6 Plan now</b>." : "Waiting for the Pi\u2026"}</p>`;
     markHorizonSeen();
     const best = plan2.plans[plan2.best];
-    html += `<div class="mwia-horizon-best"><p>\u{1F4C8} <b>${esc(best.name)}</b>: ${signed6(best.gain)} in ${plan2.options.days} days, then ${coins11(best.endRate)}/day.</p>${firstHtml(plan2, best)}${compareHtml(plan2)}</div>`;
+    const limit = limitOf(plan2.options);
+    html += `<div class="mwia-horizon-best"><p>\u{1F4C8} <b>${esc(best.name)}</b>${limit && !best.phases?.length ? ` in ${esc(limit)}` : ""}: ${signed6(best.gain)} in ${plan2.options.days} days, then ${coins11(best.endRate)}/day.</p>${firstHtml(plan2, best)}${compareHtml(plan2)}</div>`;
     html += `<h3>Plans</h3>${plansHtml(plan2)}${aboutHtml(plan2)}`;
     return html;
   }
@@ -22433,7 +22438,7 @@ ${triggerWindowReport()}`, false);
 
   // src/ui.js
   var SETTINGS_KEY = "mwia-settings";
-  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, skillingPayBack: true, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
+  var DEFAULT_SETTINGS = { goldWeight: 0, countLevels: false, combatGear: "auto", combatStyle: "current", accuracy: "normal", budget: 2e6, spending: "balanced", maxTier: 1, zone: "auto", skillingSkill: "all", skillingSellAt: "ask", skillingTeas: "current", skillingMode: "away", skillingGold: 100, skillingPayBack: true, labyCoffee: "slots", labyFood: "slots", labyLevel: 30, horizonDays: 30, horizonLevelDays: 7, horizonSkill: "all", cplanStyle: "magic", cplanMelee: "any", cplanDays: 30, cplanReserve: 5e6, cplanCharms: false, cplanSetup: "auto", role: "damage", healerMates: 2, healerMatesGear: "auto", trialGear: "auto", trialMatesGear: "auto", trialHrid: "auto", trialSize: "auto", trialTank: "none", trialAuto: true, labyAuto: true };
   var SKILL_NAMES = {
     stamina: "Stamina",
     intelligence: "Intelligence",
@@ -24042,7 +24047,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.155.0" : "dev";
+  var VERSION4 = true ? "0.156.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
