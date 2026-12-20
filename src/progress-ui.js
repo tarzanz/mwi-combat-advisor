@@ -6,9 +6,10 @@
 // gained in the range, XP a day.
 
 import { getClientData, loadClientData, loadPrices, marketEntry } from "./game-data.js";
+import { loadHistory, recentHours } from "./price-history.js";
 import { gameLive, onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { DAY, POINT_EVERY_MS, compactPoints, dropStale, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, worth } from "./progress.js";
+import { DAY, POINT_EVERY_MS, compactPoints, dropStale, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, usualBid, worth } from "./progress.js";
 
 const STORE_PREFIX = "mwia-progress:";
 const RANGE_KEY = "mwia-progress-range";
@@ -121,11 +122,13 @@ async function maybeTake(force = false) {
         try {
             const data = getClientData() || (await loadClientData(P.win));
             await loadPrices();
+            // The price history (with the Pi's hours) for the usual bids; without it, the bids now.
+            await loadHistory().catch(() => {});
             const point = pointFrom({
                 skills: state.character.characterSkills || [],
                 items: [...state.items.values()],
                 listings: state.character.myMarketListings || [],
-                bidOf: (hrid, level) => marketEntry(hrid, level)?.b || 0,
+                bidOf: (hrid, level) => usualBid(recentHours(hrid, level, 7), marketEntry(hrid, level)?.b || 0),
                 vendorOf: (hrid) => data?.itemDetailMap?.[hrid]?.sellPrice || 0,
             });
             if (!Object.keys(point.lv).length) return;
@@ -215,7 +218,7 @@ export function renderProgress() {
 function sourceLine(all) {
     const first = all[0];
     const pi = P.sync.linked ? (P.sync.error ? ` Pi: ${esc(P.sync.error)}.` : P.remote ? " The older points come from your Pi." : " Reading your Pi …") : " Not linked to a Pi: this browser keeps the last two days an hour apart and a point a day before that.";
-    return `<p class="mwia-dim">What you own is valued at the best bid now (what selling would give; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
+    return `<p class="mwia-dim">What you own is valued at the usual best bid – the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
 }
 
 // A line chart: points [[at, value]], one scale, a crosshair (onPointer) to read it.

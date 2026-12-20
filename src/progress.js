@@ -6,7 +6,10 @@
 // inv, eq, list } } – skills by their short name (attack, milking …), worth in
 // coins at the best bid (what selling now would give; the vendor's price where
 // that is more or nobody bids), split into coins, the inventory, what you wear
-// and what your market orders hold.
+// and what your market orders hold. The bid is the usual one from the price
+// history (usualBid), not the bid of that very minute: an expensive +N item
+// whose bid is gone for a few hours would otherwise fall to the +0 bid and take
+// hundreds of millions with it.
 
 export const HOUR = 3600 * 1000;
 export const DAY = 24 * HOUR;
@@ -17,11 +20,29 @@ const INVENTORY = "/item_locations/inventory";
 
 const short = (hrid) => String(hrid || "").split("/").pop();
 
+const medianOf = (values) => {
+    const list = [...values].sort((a, b) => a - b);
+    const mid = list.length >> 1;
+    return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+};
+
+// The usual best bid of an item from its hours in the price history (the Pi's,
+// merged into the browser's; recentHours over a week: [{ hour, b }], NaN where
+// nobody bid): the median of the week's bids, else the bid now. A week keeps
+// what you own steady – one hour's odd bid, or a day without one, hardly moves it.
+export function usualBid(hours, current = 0) {
+    const bids = (hours || []).map((h) => h.b).filter((b) => Number.isFinite(b) && b > 0);
+    if (bids.length) return medianOf(bids);
+    return current > 0 ? current : 0;
+}
+
 // What an item is worth a unit: the best bid at its +level (else at +0 for an
 // enhanced one nobody bids on), or the vendor's price when that is more.
 export function unitValue(itemHrid, level, { bidOf, vendorOf }) {
     if (itemHrid === COIN) return 1;
-    const bid = bidOf(itemHrid, level) || (level ? bidOf(itemHrid, 0) : 0) || 0;
+    // The market file says -1 where nobody bids: that is no bid, so an enhanced item falls back to +0's.
+    const own = bidOf(itemHrid, level);
+    const bid = own > 0 ? own : level ? bidOf(itemHrid, 0) : 0;
     return Math.max(bid > 0 ? bid : 0, vendorOf(itemHrid) || 0);
 }
 

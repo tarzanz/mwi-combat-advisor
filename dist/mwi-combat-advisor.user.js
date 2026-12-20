@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.156.1
+// @version      0.157.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3474,20 +3474,20 @@
     const ask = entry?.a > 0 ? entry.a : null;
     const bid = entry?.b > 0 ? entry.b : null;
     const usualAsk = usual?.a.med7 > 0 ? usual.a.med7 : null;
-    const usualBid = usual?.b.med7 > 0 ? usual.b.med7 : null;
+    const usualBid2 = usual?.b.med7 > 0 ? usual.b.med7 : null;
     const soldNow = summary2?.liquidity?.sold;
     const sold = soldNow?.enough ? soldNow.perDay : null;
     const lower = marketBids(itemHrid).filter((b) => b.enhancementLevel < level).sort((a, b) => b.enhancementLevel - a.enhancementLevel)[0];
     const vendor = data.itemDetailMap[itemHrid]?.sellPrice || 0;
     const floor = lower ? lower.bid * (1 - MARKET_TAX) : vendor;
-    const base = { ask, bid, usualAsk, usualBid, history: !!usual, sold, floor, floorLevel: lower ? lower.enhancementLevel : null };
+    const base = { ask, bid, usualAsk, usualBid: usualBid2, history: !!usual, sold, floor, floorLevel: lower ? lower.enhancementLevel : null };
     const out = (price, source, from = level) => ({ ...base, price: price * (1 - MARKET_TAX), source, level: from });
     const backed = bid || usualAsk || sold > 0;
     if (sellAt === "ask" && backed && (ask || usualAsk)) {
       const ceiling = usualAsk || (bid ? WIDE_SPREAD * bid : soldNow?.price || Infinity);
       return out(Math.min(ask || usualAsk, ceiling), ask ? ask > ceiling ? usualAsk ? "usual" : "spread" : "ask" : "usual");
     }
-    if (bid || usualBid) return out(bid || usualBid, bid ? "bid" : "usualbid");
+    if (bid || usualBid2) return out(bid || usualBid2, bid ? "bid" : "usualbid");
     const unbacked = sellAt === "ask" && ask ? ask : null;
     if (lower) return { ...out(lower.bid, "lower", lower.enhancementLevel), unbacked };
     return { ...base, price: vendor, source: "vendor", level: null, unbacked };
@@ -6914,7 +6914,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.156.1" : "dev";
+  var VERSION = true ? "0.157.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10283,9 +10283,20 @@ i.mwia-history-bid { background: #7ee2b0; }
   var COIN9 = "/items/coin";
   var INVENTORY4 = "/item_locations/inventory";
   var short = (hrid) => String(hrid || "").split("/").pop();
+  var medianOf = (values) => {
+    const list = [...values].sort((a, b) => a - b);
+    const mid = list.length >> 1;
+    return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+  };
+  function usualBid(hours3, current = 0) {
+    const bids = (hours3 || []).map((h4) => h4.b).filter((b) => Number.isFinite(b) && b > 0);
+    if (bids.length) return medianOf(bids);
+    return current > 0 ? current : 0;
+  }
   function unitValue(itemHrid, level, { bidOf, vendorOf }) {
     if (itemHrid === COIN9) return 1;
-    const bid = bidOf(itemHrid, level) || (level ? bidOf(itemHrid, 0) : 0) || 0;
+    const own = bidOf(itemHrid, level);
+    const bid = own > 0 ? own : level ? bidOf(itemHrid, 0) : 0;
     return Math.max(bid > 0 ? bid : 0, vendorOf(itemHrid) || 0);
   }
   function pointFrom({ skills = [], items = [], listings = [], now: now2 = Date.now(), bidOf, vendorOf }) {
@@ -10507,11 +10518,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       try {
         const data = getClientData() || await loadClientData(P.win);
         await loadPrices();
+        await loadHistory().catch(() => {
+        });
         const point = pointFrom({
           skills: state.character.characterSkills || [],
           items: [...state.items.values()],
           listings: state.character.myMarketListings || [],
-          bidOf: (hrid, level) => marketEntry(hrid, level)?.b || 0,
+          bidOf: (hrid, level) => usualBid(recentHours(hrid, level, 7), marketEntry(hrid, level)?.b || 0),
           vendorOf: (hrid) => data?.itemDetailMap?.[hrid]?.sellPrice || 0
         });
         if (!Object.keys(point.lv).length) return;
@@ -10593,7 +10606,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function sourceLine(all) {
     const first = all[0];
     const pi = P.sync.linked ? P.sync.error ? ` Pi: ${esc(P.sync.error)}.` : P.remote ? " The older points come from your Pi." : " Reading your Pi \u2026" : " Not linked to a Pi: this browser keeps the last two days an hour apart and a point a day before that.";
-    return `<p class="mwia-dim">What you own is valued at the best bid now (what selling would give; the vendor's price where that is more) \u2013 coins, your inventory, what you wear and what your market orders hold. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
+    return `<p class="mwia-dim">What you own is valued at the usual best bid \u2013 the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) \u2013 coins, your inventory, what you wear and what your market orders hold. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
   }
   function chart(title, points, kind) {
     const values = points.map((p2) => p2[1]);
@@ -19993,7 +20006,7 @@ ${triggerWindowReport()}`, false);
       const summary2 = summaryOf(hrid, level);
       const history = summary2 && summary2.hours7 >= MIN_HOURS;
       const usualAsk = history ? summary2.a.med7 : null;
-      const usualBid = history ? summary2.b.med7 : null;
+      const usualBid2 = history ? summary2.b.med7 : null;
       const ceiling = usualAsk > 0 ? usualAsk : bid ? WIDE_SPREAD * bid : Infinity;
       const listPrice = ask ? Math.min(ask, ceiling) : usualAsk > 0 ? usualAsk : null;
       const net = (price) => price ? price * count4 * (1 - MARKET_TAX) : 0;
@@ -20014,7 +20027,7 @@ ${triggerWindowReport()}`, false);
         listValue: net(listPrice),
         value: Math.max(net(bid), net(listPrice)),
         // Buyers paying well above their usual bid: a good moment. An ask well below usual: waiting may pay.
-        bidVsUsual: versusUsual(bid, usualBid),
+        bidVsUsual: versusUsual(bid, usualBid2),
         askVsUsual: versusUsual(ask, usualAsk),
         perDay: perDay3,
         daysToSell: perDay3 ? count4 / perDay3 : null,
@@ -24050,7 +24063,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.156.1" : "dev";
+  var VERSION4 = true ? "0.157.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

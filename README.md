@@ -585,8 +585,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     slots with) is outlined green with the slot's role (Damage, Support, Tank, Any role), the slot too; the rest are
     dimmed. Each zone's button shows what was seen there last (✓n parties with room for you, – none), kept 12 h.
 - **📊 Progress** – how your levels and what you own have grown: a point an hour while the game is open (the
-  first about 20 seconds after it loads). What you own is valued at the best bid now (the vendor's price where that
-  is more): coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
+  first about 20 seconds after it loads). What you own is valued at the usual best bid: the median of the week's
+  bids in the price history (the Pi's hours, merged into the browser's; the bid now where there is none; a +level
+  nobody bids on takes +0's; the vendor's price where that is more), so an expensive +N item whose bid is gone for
+  a few hours no longer drops out and drags the line down: coins, the inventory, what you wear and what your market orders hold (items not sold, coins not spent,
   what waits to be collected). The tab shows both with their change over 24 h, 7 days, 30 days or all, a chart of
   each (one scale each; touch or hover to read a moment and its change since the start), what you own split four
   ways, and the skills: level, levels and XP gained, XP a day. A point is taken only from a tab the game is talking to now (one another device's login cut off, or

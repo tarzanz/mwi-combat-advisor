@@ -6,7 +6,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, validPoint, worth } from "../src/progress.js";
+import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, usualBid, validPoint, worth } from "../src/progress.js";
 import { openProgressStore } from "../pi/progress-store.mjs";
 
 let failures = 0;
@@ -18,7 +18,14 @@ const check = (name, ok, detail = "") => {
 const bids = { "/items/cheese": { 0: 40 }, "/items/cheese_sword": { 0: 900, 5: 50000 }, "/items/egg": { 0: -1 } };
 const vendor = { "/items/cheese": 10, "/items/egg": 5, "/items/cheese_sword": 100, "/items/gizmo": 70 };
 const deps = { bidOf: (h, l) => bids[h]?.[l] ?? 0, vendorOf: (h) => vendor[h] || 0 };
+check("value: an enhanced item whose +level has a bid of -1 (nobody bids) takes +0's bid, not the vendor's price", unitValue("/items/cheese_sword", 7, { ...deps, bidOf: (h, l) => (l === 7 ? -1 : bids[h]?.[l] ?? 0) }) === 900);
 check("value: the bid, the vendor where nobody bids, +0's bid for an enhanced item nobody bids on, coins at face", unitValue("/items/cheese", 0, deps) === 40 && unitValue("/items/egg", 0, deps) === 5 && unitValue("/items/cheese_sword", 3, deps) === 900 && unitValue("/items/cheese_sword", 5, deps) === 50000 && unitValue("/items/coin", 0, deps) === 1);
+
+// The usual bid: the week's median of the hours with a bid, else the bid now.
+const hrs = (list) => list.map(([hour, b]) => ({ hour, b }));
+check("usual bid: the median of the week's bids, hours without a bid left out", usualBid(hrs([[100, 50], [130, 900], [131, 1000], [132, NaN], [133, 1100], [134, NaN]]), 0) === 950);
+check("usual bid: a +N item whose bid has been gone for 12 hours keeps its value", usualBid(hrs([[100, 5e8], [101, 5e8], [102, 5.2e8], ...Array.from({ length: 12 }, (_, k) => [103 + k, NaN])]), 0) === 5e8);
+check("usual bid: the bid now without any history, 0 without either (-1 = nobody bids)", usualBid([], 77) === 77 && usualBid(hrs([[1, NaN]]), -1) === 0);
 
 const inv = "/item_locations/inventory";
 const p = pointFrom({
