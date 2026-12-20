@@ -965,7 +965,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **🍵 One setup for the plan**: the same teas for all the plan's jobs of a skill, so a long queue (Cotton → Linen →
     … → Radiant Robe Bottoms) runs without swapping teas between its jobs. The setup is the one that makes the whole
     plan cheapest – its coins and your time – among those that unlock every job of that skill; a skill with one job
-    keeps that job's own. The tab names it and what it costs against each job with its own teas for gold (*🍵
+    keeps that job's own. Each setup is weighed with the plan it gives: a part made with the best teas that comes out
+    cheaper bought with these (or the other way round) is counted so, and a setup that leaves a part it would have
+    made locked is passed over. The tab names it and what it costs against each job with its own teas for gold (*🍵
     Tailoring: Artisan Tea + Efficiency Tea + Tailoring Tea · +580k (0.9%) against each job its own teas* for a Royal
     Nature Robe Bottoms); the action window's 🍵 box advises it (*· 🔨 plan: one setup*), as do the tea icons, 🚂 and
     the plan's costs and counts.

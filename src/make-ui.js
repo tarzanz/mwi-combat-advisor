@@ -146,8 +146,12 @@ function commonTeas() {
             let best = null;
             for (const setup of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
                 if (!ofType.every((a) => unlockLevel(a, who, data, setup) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
-                const total = run((action) => (action.type === type ? setup : teas(action))).total;
-                if (!best || total < best.total - 1e-6) best = { setup, total };
+                // Each setup's own plan: a part may turn from made to bought (or back) with these teas, and is counted so.
+                const r = run((action) => (action.type === type ? setup : teas(action)));
+                // A part made only with these teas that they don't unlock would run with other teas: not one setup.
+                const same = (list) => list.length === setup.length && list.every((hrid) => setup.includes(hrid));
+                if (r.tree.rows.some((row) => row.choice === "make" && row.actions > 0 && row.cost.make.action.type === type && !same(row.cost.make.teas || []))) continue;
+                if (!best || r.total < best.total - 1e-6) best = { setup, total: r.total };
             }
             if (best) byType[type] = best.setup;
         }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.160.0
+// @version      0.160.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6979,7 +6979,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.160.0" : "dev";
+  var VERSION = true ? "0.160.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16293,8 +16293,10 @@ i.mwia-history-bid { background: #7ee2b0; }
         let best = null;
         for (const setup2 of teaSetups(data, type, who.slots?.[type] ?? 3, candidates)) {
           if (!ofType.every((a) => unlockLevel(a, who, data, setup2) <= (who.levels?.[a.levelRequirement.skillHrid] ?? 1))) continue;
-          const total2 = run((action) => action.type === type ? setup2 : teas(action)).total;
-          if (!best || total2 < best.total - 1e-6) best = { setup: setup2, total: total2 };
+          const r2 = run((action) => action.type === type ? setup2 : teas(action));
+          const same3 = (list) => list.length === setup2.length && list.every((hrid) => setup2.includes(hrid));
+          if (r2.tree.rows.some((row2) => row2.choice === "make" && row2.actions > 0 && row2.cost.make.action.type === type && !same3(row2.cost.make.teas || []))) continue;
+          if (!best || r2.total < best.total - 1e-6) best = { setup: setup2, total: r2.total };
         }
         if (best) byType[type] = best.setup;
       }
@@ -24442,7 +24444,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.160.0" : "dev";
+  var VERSION4 = true ? "0.160.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
