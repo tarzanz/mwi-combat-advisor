@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.164.0
+// @version      0.165.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7022,7 +7022,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.164.0" : "dev";
+  var VERSION = true ? "0.165.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -19301,8 +19301,48 @@ ${teasText(c4)}`;
   var SLACK_MS = 5 * 60 * 1e3;
   var emptyLog = () => ({ jobs: [] });
   var pk = (hrid) => `${hrid}::0`;
-  function newJob(quote, { char, now: now2 = Date.now(), count: count4 = null, parts = [], timeValue: timeValue2 = 0, from = "oneoffs", since = null }) {
-    return {
+  var COIN16 = "/items/coin";
+  function jobTree(costs, quote) {
+    const order = [];
+    const seen = /* @__PURE__ */ new Set();
+    const visit = (hrid) => {
+      if (hrid === COIN16 || seen.has(hrid)) return;
+      seen.add(hrid);
+      const c4 = costs(hrid);
+      if (c4?.choice === "make" && c4.make) for (const input of c4.make.inputs) visit(input.itemHrid);
+      order.push(hrid);
+    };
+    const top = (quote.make?.inputs || []).filter((i) => i.itemHrid !== COIN16);
+    for (const input of top) visit(input.itemHrid);
+    order.reverse();
+    const need = new Map(order.map((hrid) => [hrid, 0]));
+    for (const input of top) need.set(input.itemHrid, need.get(input.itemHrid) + input.count);
+    const nodes = /* @__PURE__ */ new Map();
+    for (const hrid of order) {
+      const c4 = costs(hrid);
+      const n10 = need.get(hrid);
+      if (c4?.choice === "make" && c4.make) {
+        const inputs = c4.make.inputs.filter((i) => i.itemHrid !== COIN16);
+        for (const input of inputs) need.set(input.itemHrid, need.get(input.itemHrid) + n10 * input.count);
+        nodes.set(hrid, [hrid, n10, c4.make.cash, c4.make.hours, inputs.map((i) => [i.itemHrid, round(i.count)])]);
+      } else nodes.set(hrid, [hrid, n10, c4?.ask ?? null, 0, null]);
+    }
+    const bought = (hrid, n10, price) => {
+      if (!hrid || hrid === COIN16 || !(n10 > 0)) return;
+      const had = nodes.get(hrid);
+      if (had) had[1] += n10;
+      else nodes.set(hrid, [hrid, n10, price ?? null, 0, null]);
+    };
+    const e2 = quote.enhance;
+    if (e2) {
+      for (const m2 of e2.materials || []) bought(m2.itemHrid, m2.count * e2.attempts, m2.price);
+      if (e2.protect) bought(e2.protect.itemHrid, e2.protections, e2.protect.price);
+    }
+    return [...nodes.values()].filter(([, n10]) => n10 > 0).map(([hrid, n10, cash, hours3, inputs]) => [hrid, round(n10), cash === null ? null : Math.round(cash * 100) / 100, Math.round(hours3 * 1e6) / 1e6, inputs]);
+  }
+  function newJob(quote, { char, now: now2 = Date.now(), count: count4 = null, parts = null, tree = null, timeValue: timeValue2 = 0, from = "oneoffs", since = null }) {
+    parts ?? (parts = (tree || []).filter((n10) => !n10[4]).map(([hrid, n10, price]) => [hrid, n10, price]));
+    const job = {
       id: `${now2.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       char: String(char),
       item: quote.itemHrid,
@@ -19317,6 +19357,8 @@ ${teasText(c4)}`;
       done: null,
       end: null
     };
+    if (tree) job.tree = tree;
+    return job;
   }
   var round = (n10) => Math.round(n10 * 1e4) / 1e4;
   function addJob(log3, job) {
@@ -19366,23 +19408,37 @@ ${teasText(c4)}`;
   }
   function boughtFor(jobs2, purchases) {
     const lots = Object.values(purchases || {}).filter((p2) => p2.filled > 0 && p2.key).map((p2) => ({ key: p2.key, at: p2.at, left: p2.filled, unit: p2.cost / p2.filled })).sort((a, b) => a.at - b.at);
+    const take = (job, hrid, need) => {
+      let qty3 = 0;
+      let paid = 0;
+      for (const lot of lots) {
+        if (need <= 1e-9) break;
+        if (lot.key !== pk(hrid) || lot.left <= 1e-9 || lot.at < job.at - SLACK_MS || job.done && lot.at > job.done) continue;
+        const n10 = Math.min(need, lot.left);
+        lot.left -= n10;
+        need -= n10;
+        qty3 += n10;
+        paid += n10 * lot.unit;
+      }
+      return { qty: qty3, paid };
+    };
     const out = /* @__PURE__ */ new Map();
     for (const job of [...jobs2].sort((a, b) => a.at - b.at)) {
       const list = [];
-      for (const [hrid, perUnit, price] of job.parts) {
-        let need = perUnit * job.count;
-        let qty3 = 0;
-        let paid = 0;
-        for (const lot of lots) {
-          if (need <= 1e-9) break;
-          if (lot.key !== pk(hrid) || lot.left <= 1e-9 || lot.at < job.at - SLACK_MS || job.done && lot.at > job.done) continue;
-          const take = Math.min(need, lot.left);
-          lot.left -= take;
-          need -= take;
-          qty3 += take;
-          paid += take * lot.unit;
+      if (Array.isArray(job.tree)) {
+        const covered = /* @__PURE__ */ new Map();
+        for (const [hrid, perUnit, cash, hours3, inputs] of job.tree) {
+          const total = perUnit * job.count;
+          const cov = Math.min(total, covered.get(hrid) || 0);
+          const { qty: qty3, paid } = take(job, hrid, total - cov);
+          if (qty3 > 0) list.push({ hrid, qty: qty3, paid, planned: qty3 * (cash ?? lot0(paid, qty3)), hours: qty3 * (hours3 || 0), made: !!inputs });
+          if (inputs) for (const [part2, per] of inputs) covered.set(part2, (covered.get(part2) || 0) + (cov + qty3) * per);
         }
-        if (qty3 > 0) list.push({ hrid, qty: qty3, paid, planned: qty3 * (price ?? lot0(paid, qty3)) });
+      } else {
+        for (const [hrid, perUnit, price] of job.parts) {
+          const { qty: qty3, paid } = take(job, hrid, perUnit * job.count);
+          if (qty3 > 0) list.push({ hrid, qty: qty3, paid, planned: qty3 * (price ?? lot0(paid, qty3)), hours: 0, made: false });
+        }
       }
       out.set(job.id, list);
     }
@@ -19396,23 +19452,30 @@ ${teasText(c4)}`;
     const soldNet = allSold > 0 ? Object.values(job.sells).reduce((s4, o2) => s4 + o2.net, 0) * sold / allSold : 0;
     const paid = f ? f.paid : bought.reduce((s4, b) => s4 + b.paid, 0);
     const plannedBought = f ? f.planned : bought.reduce((s4, b) => s4 + b.planned, 0);
+    const hoursBought = f ? f.hours || 0 : bought.reduce((s4, b) => s4 + (b.hours || 0), 0);
     const kinds = f ? f.kinds : bought.length;
+    const tv = job.unit.tv || 0;
     const cost = job.unit.cash * job.count - plannedBought + paid;
+    const hours3 = Math.max(0, (job.unit.hours || 0) * job.count - hoursBought);
     const unitCost = cost / job.count;
-    const profit = soldNet - unitCost * sold;
-    const planned = (job.unit.net - job.unit.cash) * sold;
+    const unitHours = hours3 / job.count;
+    const profit = soldNet - (unitCost + unitHours * tv) * sold;
+    const planned = (job.unit.net - job.unit.cash - (job.unit.hours || 0) * tv) * sold;
     return {
       sold,
       soldNet,
       cost,
       unitCost,
+      hours: hours3,
+      unitHours,
       paid,
       plannedBought,
+      hoursBought,
       kinds,
       profit,
       planned,
-      // Where the difference came from: the sale price, what the bought parts cost.
-      diff: { sale: soldNet - job.unit.net * sold, parts: -(paid - plannedBought) * (sold / job.count) }
+      // Where the difference came from: the sale price, what the bought parts cost against making them.
+      diff: { sale: soldNet - job.unit.net * sold, parts: -(paid - plannedBought - hoursBought * tv) * (sold / job.count) }
     };
   }
   function finish2(job, bought, now2 = Date.now(), end = "stopped") {
@@ -19429,7 +19492,7 @@ ${teasText(c4)}`;
   }
   function freeze(job, bought = []) {
     if (job.final) return;
-    job.final = { paid: Math.round(bought.reduce((s4, b) => s4 + b.paid, 0)), planned: Math.round(bought.reduce((s4, b) => s4 + b.planned, 0)), kinds: bought.length };
+    job.final = { paid: Math.round(bought.reduce((s4, b) => s4 + b.paid, 0)), planned: Math.round(bought.reduce((s4, b) => s4 + b.planned, 0)), hours: Math.round(bought.reduce((s4, b) => s4 + (b.hours || 0), 0) * 1e4) / 1e4, kinds: bought.length };
   }
   function totals2(jobs2, results) {
     const done2 = jobs2.filter((j2) => j2.done && results.get(j2.id)?.sold > 0);
@@ -19443,7 +19506,7 @@ ${teasText(c4)}`;
   }
 
   // src/one-offs-ui.js
-  var COIN16 = "/items/coin";
+  var COIN17 = "/items/coin";
   var O = { key: "", result: null, timer: null };
   var coins9 = (n10) => (n10 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n10));
   var dur2 = (hours3) => {
@@ -19489,7 +19552,7 @@ ${teasText(c4)}`;
   }
   function rankingKey(settings2) {
     if (!getClientData() || !state.character) return null;
-    const have6 = heldStock(state.character, state.items, COIN16).inventory;
+    const have6 = heldStock(state.character, state.items, COIN17).inventory;
     const coinStep = have6 > 0 ? Math.round(Math.log(have6) * 20) : 0;
     const levels3 = (state.character.characterSkills || []).reduce((sum, s4) => sum + (s4.level || 0), 0);
     return [pricesStamp(), historyVersion(), settings2.skillingSellAt, settings2.skillingTeas, timeValue().perHour, coinStep, levels3, planTeasMode()].join("|");
@@ -19525,7 +19588,7 @@ ${teasText(c4)}`;
     const started = Date.now();
     const data = getClientData();
     const time2 = timeValue();
-    const have6 = heldStock(state.character, state.items, COIN16).inventory;
+    const have6 = heldStock(state.character, state.items, COIN17).inventory;
     const { who, market } = makeContext();
     const items = [...makeSources(data).keys()].filter((hrid) => hasRecipe(data, hrid)).map((hrid) => ({ itemHrid: hrid, levels: [.../* @__PURE__ */ new Set([0, ...marketListings(hrid).map((l2) => l2.enhancementLevel), ...marketBids(hrid).map((b) => b.enhancementLevel)])] }));
     const one = planTeasMode() === "one";
@@ -19687,24 +19750,6 @@ ${teasText(c4)}`;
       L.deps?.rerender();
     });
   }
-  function partsOf(costs, quote) {
-    const demand = /* @__PURE__ */ new Map();
-    for (const input of quote.make.inputs || []) demand.set(input.itemHrid, (demand.get(input.itemHrid) || 0) + input.count * 100);
-    const parts = /* @__PURE__ */ new Map();
-    const add2 = (hrid, n10, price) => {
-      if (!hrid || hrid === COIN16 || !(n10 > 0)) return;
-      const had = parts.get(hrid) || [hrid, 0, price ?? null];
-      had[1] += n10;
-      parts.set(hrid, had);
-    };
-    for (const [hrid, n10] of planTree(costs, demand).buy) add2(hrid, n10 / 100, costs(hrid).ask);
-    const e2 = quote.enhance;
-    if (e2) {
-      for (const m2 of e2.materials || []) add2(m2.itemHrid, m2.count * e2.attempts, m2.price);
-      if (e2.protect) add2(e2.protect.itemHrid, e2.protections, e2.protect.price);
-    }
-    return [...parts.values()];
-  }
   function startFollowing(quote, costs, { count: count4, from, since = null }) {
     const L0 = log2();
     const had = findJob(L0, charId2(), quote.itemHrid, quote.level);
@@ -19713,7 +19758,7 @@ ${teasText(c4)}`;
       saveLog();
       return had;
     }
-    const job = addJob(L0, newJob(quote, { char: charId2(), count: count4, parts: partsOf(costs, quote), timeValue: timeValue().perHour, from, since }));
+    const job = addJob(L0, newJob(quote, { char: charId2(), count: count4, tree: jobTree(costs, quote), timeValue: timeValue().perHour, from, since }));
     saveLog();
     return job;
   }
@@ -19792,16 +19837,20 @@ ${teasText(c4)}`;
   }
   function followLines(job, r2, bought) {
     const u = job.unit;
+    const tv = u.tv || 0;
     const lines = [];
     const said = job.suggested && job.suggested !== job.count ? ` \u{1F48E} said \xD7${job.suggested}; the plan makes ${job.count}.` : "";
-    lines.push(`Expected ${dateOf(job.at)}: ${coins9(u.cash)} a unit in, ${dur2(u.hours)} of making${job.level ? " and enhancing" : ""}, sells for ${coins9(u.price)} \u2192 <b>${signed4(u.net - u.cash)}</b> a unit after tax${u.tv > 0 ? ` (${signed4(u.net - u.cash - u.hours * u.tv)} over your skilling then)` : ""}.${said}`);
+    const time2 = `${dur2(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins9(u.hours * tv)} of your time at ${coins9(tv)}/h)` : ""}`;
+    lines.push(`Expected ${dateOf(job.at)}: ${coins9(u.cash)} a unit in, ${time2}, sells for ${coins9(u.price)} \u2192 <b>${signed4(u.net - u.cash - u.hours * tv)}</b> a unit after tax${tv > 0 ? " over your skilling" : ""}.${said}`);
     if (r2.kinds) {
-      const list = (bought || []).map((b) => `${qty2(b.qty)} ${esc(itemName(b.hrid))}`).join(", ");
-      lines.push(`\u{1F6D2} Bought for it since: ${list || `${r2.kinds} kind${r2.kinds === 1 ? "" : "s"} of part`} \u2013 ${coins9(r2.paid)} (expected ${coins9(r2.plannedBought)}). The rest \u2013 what you had, teas${job.level ? ", enhancing" : ""} \u2013 at the expected prices.`);
+      const list = (bought || []).map((b) => `${qty2(b.qty)} ${esc(itemName(b.hrid))}${b.made ? " (\u{1F48E} had you make it)" : ""}`).join(", ");
+      const hours3 = r2.hoursBought >= 0.05 ? ` + ${dur2(r2.hoursBought)} of making` : "";
+      lines.push(`\u{1F6D2} Bought for it since: ${list || `${r2.kinds} kind${r2.kinds === 1 ? "" : "s"} of part`} \u2013 ${coins9(r2.paid)} (expected ${coins9(r2.plannedBought)}${hours3}). The rest \u2013 what you had, teas${job.level ? ", enhancing" : ""} \u2013 at the expected prices.`);
     } else lines.push(`\u{1F6D2} None of its parts bought by order since: they count at the expected prices.`);
     if (r2.sold) lines.push(`\u{1F4B0} Sold ${r2.sold} for ${coins9(r2.soldNet)} after tax (expected ${coins9(u.net * r2.sold)}).`);
     if (r2.sold) {
       const why = [Math.abs(r2.diff.sale) >= 1 && `sale ${signed4(r2.diff.sale)}`, Math.abs(r2.diff.parts) >= 1 && `parts ${signed4(r2.diff.parts)}`].filter(Boolean).join(", ");
+      if (tv > 0 && r2.unitHours * r2.sold >= 0.05) lines.push(`\u23F1 ${dur2(r2.unitHours * r2.sold)} of your time counted, at ${coins9(tv)}/h.`);
       lines.push(`= <b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b> on ${r2.sold} sold, expected ${signed4(r2.planned)}${why ? ` (${why})` : ""}.`);
     }
     return lines;
@@ -19809,7 +19858,7 @@ ${teasText(c4)}`;
   var qty2 = (n10) => Math.abs(n10 - Math.round(n10)) < 1e-6 ? Math.round(n10).toLocaleString("en-US") : n10.toLocaleString("en-US", { maximumFractionDigits: 1 });
   function followRow(job, r2, bought) {
     const key3 = `follow|${job.id}`;
-    const num3 = r2.sold ? `<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">\u2248 ${signed4((job.unit.net - job.unit.cash) * job.count)}</span>`;
+    const num3 = r2.sold ? `<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax and your time (over your skilling)">\u2248 ${signed4((job.unit.net - job.unit.cash - job.unit.hours * (job.unit.tv || 0)) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key3)}"${isOpen(key3) ? " open" : ""}><summary>${stage(job, r2)}</summary>${followLines(job, r2, bought).map((l2) => `<p>${l2}</p>`).join("")}</details>`;
     const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">\u21BA</button>` : "";
     const toList = job.done ? 0 : listable(job, r2);
@@ -19879,7 +19928,7 @@ ${teasText(c4)}`;
       const t6 = totals2(list, results);
       if (t6.jobs) {
         const share2 = t6.planned > 0 ? ` \u2013 ${Math.round(100 * t6.profit / t6.planned)} % of it` : "";
-        head3 = `<p class="mwia-oneoff-sum">${t6.jobs} sold: <b class="${t6.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(t6.profit)}</b> real against ${signed4(t6.planned)} expected${share2}.</p>`;
+        head3 = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold an hour then)">${t6.jobs} sold: <b class="${t6.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(t6.profit)}</b> real against ${signed4(t6.planned)} expected${share2}.</p>`;
       }
     }
     return `<section class="mwia-oneoff-log${done2 ? " mwia-oneoff-done" : ""}"><h3>\u{1F4D2} ${done2 ? "How they went" : "On the go"}</h3>${head3}<div class="mwia-rows">${list.map((j2) => followRow(j2, results.get(j2.id), bought.get(j2.id))).join("")}</div></section>`;
@@ -22700,7 +22749,7 @@ ${triggerWindowReport()}`, false);
   var SEND_EVERY_MS = 30 * 60 * 1e3;
   var POLL_MS4 = 15 * 1e3;
   var POLLS3 = 12;
-  var COIN17 = "/items/coin";
+  var COIN18 = "/items/coin";
   var INVENTORY13 = "/item_locations/inventory";
   var h3 = { plan: null, status: null, error: "", sentAt: 0, sending: null, reading: null, piHash: null, asked: 0, polls: 0, settings: () => ({}), listeners: /* @__PURE__ */ new Set(), packed: null };
   var characterId10 = () => state.character?.character?.id ?? null;
@@ -22775,7 +22824,7 @@ ${triggerWindowReport()}`, false);
       at: Date.now(),
       version: scriptVersion(),
       who,
-      coins: heldStock(state.character, state.items, COIN17).inventory,
+      coins: heldStock(state.character, state.items, COIN18).inventory,
       owned,
       gear: [...gear.values()],
       options,
@@ -24362,7 +24411,7 @@ ${triggerWindowReport()}`, false);
   }
   function cartItems3(c4) {
     const forOneDay = (hrid) => Math.max(1, Math.ceil(perDay2(c4.result?.consumables?.[hrid] || 0)));
-    if (c4.kind === "house") return c4.materials.filter((m2) => m2.hrid !== COIN18).map((m2) => ({ hrid: m2.hrid, quantity: m2.count }));
+    if (c4.kind === "house") return c4.materials.filter((m2) => m2.hrid !== COIN19).map((m2) => ({ hrid: m2.hrid, quantity: m2.count }));
     if (c4.kind === "abilityOrder" || c4.kind === "skillLevel" || c4.kind === "trigger") return [];
     if (c4.enhance) return mergeCart([...enhanceCart(c4), ...c4.extraFood ? [{ hrid: c4.extraFood, quantity: forOneDay(c4.extraFood) }] : []]);
     if (c4.kind === "abilityLevel") return [{ hrid: c4.bookHrid, quantity: c4.books }];
@@ -24372,11 +24421,11 @@ ${triggerWindowReport()}`, false);
     if (c4.extraFood) items.push({ hrid: c4.extraFood, quantity: forOneDay(c4.extraFood) });
     return items;
   }
-  var COIN18 = "/items/coin";
+  var COIN19 = "/items/coin";
   function enhanceCart(c4) {
     const e2 = c4.enhance;
     const items = e2.start === "buy" ? [{ hrid: c4.hrid, quantity: 1, enhancementLevel: 0 }] : [];
-    for (const m2 of e2.materials) if (m2.itemHrid !== COIN18) items.push({ hrid: m2.itemHrid, quantity: Math.ceil(m2.count * e2.attempts) });
+    for (const m2 of e2.materials) if (m2.itemHrid !== COIN19) items.push({ hrid: m2.itemHrid, quantity: Math.ceil(m2.count * e2.attempts) });
     if (e2.protect && e2.protections > 0) items.push({ hrid: e2.protect.itemHrid, quantity: Math.ceil(e2.protections), enhancementLevel: 0 });
     for (const tea of e2.teas) items.push({ hrid: tea, quantity: Math.ceil(e2.drinks) });
     return items;
@@ -24863,7 +24912,7 @@ ${triggerWindowReport()}`, false);
     return html + `</tbody></table>`;
   }
   function houseMaterials(c4) {
-    return c4.materials.map((m2) => m2.hrid === COIN18 ? `${coins13(m2.count)} coins` : `${int(m2.count)}\xD7 ${esc(itemName(m2.hrid))}`).join(", ");
+    return c4.materials.map((m2) => m2.hrid === COIN19 ? `${coins13(m2.count)} coins` : `${int(m2.count)}\xD7 ${esc(itemName(m2.hrid))}`).join(", ");
   }
   function orderTable(list) {
     const shown2 = list.filter((c4) => c4.delta > 0).slice(0, 5);
@@ -25085,7 +25134,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.164.0" : "dev";
+  var VERSION4 = true ? "0.165.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -25663,9 +25712,9 @@ ${triggerWindowReport()}`, false);
 
   // src/inventory-value.js
   var SORT_MODES = ["bid", "ask", "off"];
-  var COIN19 = "/items/coin";
+  var COIN20 = "/items/coin";
   function unitWorth(itemHrid, level, mode2, { entryOf: entryOf2, vendorOf }) {
-    if (itemHrid === COIN19) return 1;
+    if (itemHrid === COIN20) return 1;
     const entry = entryOf2(itemHrid, level) || null;
     const vendor = Number(vendorOf(itemHrid)) || 0;
     if (mode2 === "ask" && entry?.a > 0) return Math.max(entry.a, vendor);

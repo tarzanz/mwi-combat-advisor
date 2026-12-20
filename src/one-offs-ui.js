@@ -8,13 +8,13 @@
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
-import { hasRecipe, makeCosts, makeSources, oneTeaSetup, planTree } from "./make-cost.js";
+import { hasRecipe, makeCosts, makeSources, oneTeaSetup } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
 import { makeContext, makeTarget, planTeasMode, timeValue } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
 import { ONE_OFF, oneOffJobs, oneOffQuote, recentMarket } from "./one-offs.js";
-import { addJob, boughtFor, emptyLog, findJob, finish, freeze, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
+import { addJob, boughtFor, emptyLog, findJob, finish, freeze, jobTree, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { goldOnly, withoutPlanTeas } from "./tea-focus.js";
@@ -315,27 +315,6 @@ export function startOneOffLog(deps) {
     });
 }
 
-// What a unit buys: the parts the tree buys (100 made, so a part used a little
-// at a time isn't rounded up), and what enhancing it uses. [[hrid, a unit, price]]
-function partsOf(costs, quote) {
-    const demand = new Map();
-    for (const input of quote.make.inputs || []) demand.set(input.itemHrid, (demand.get(input.itemHrid) || 0) + input.count * 100);
-    const parts = new Map();
-    const add = (hrid, n, price) => {
-        if (!hrid || hrid === COIN || !(n > 0)) return;
-        const had = parts.get(hrid) || [hrid, 0, price ?? null];
-        had[1] += n;
-        parts.set(hrid, had);
-    };
-    for (const [hrid, n] of planTree(costs, demand).buy) add(hrid, n / 100, costs(hrid).ask);
-    const e = quote.enhance;
-    if (e) {
-        for (const m of e.materials || []) add(m.itemHrid, m.count * e.attempts, m.price);
-        if (e.protect) add(e.protect.itemHrid, e.protections, e.protect.price);
-    }
-    return [...parts.values()];
-}
-
 function startFollowing(quote, costs, { count, from, since = null }) {
     const L0 = log();
     const had = findJob(L0, charId(), quote.itemHrid, quote.level);
@@ -344,7 +323,7 @@ function startFollowing(quote, costs, { count, from, since = null }) {
         saveLog();
         return had;
     }
-    const job = addJob(L0, newJob(quote, { char: charId(), count, parts: partsOf(costs, quote), timeValue: timeValue().perHour, from, since }));
+    const job = addJob(L0, newJob(quote, { char: charId(), count, tree: jobTree(costs, quote), timeValue: timeValue().perHour, from, since }));
     saveLog();
     return job;
 }
@@ -439,16 +418,20 @@ function stage(job, r) {
 
 function followLines(job, r, bought) {
     const u = job.unit;
+    const tv = u.tv || 0;
     const lines = [];
     const said = job.suggested && job.suggested !== job.count ? ` 💎 said ×${job.suggested}; the plan makes ${job.count}.` : "";
-    lines.push(`Expected ${dateOf(job.at)}: ${coins(u.cash)} a unit in, ${dur(u.hours)} of making${job.level ? " and enhancing" : ""}, sells for ${coins(u.price)} → <b>${signed(u.net - u.cash)}</b> a unit after tax${u.tv > 0 ? ` (${signed(u.net - u.cash - u.hours * u.tv)} over your skilling then)` : ""}.${said}`);
+    const time = `${dur(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins(u.hours * tv)} of your time at ${coins(tv)}/h)` : ""}`;
+    lines.push(`Expected ${dateOf(job.at)}: ${coins(u.cash)} a unit in, ${time}, sells for ${coins(u.price)} → <b>${signed(u.net - u.cash - u.hours * tv)}</b> a unit after tax${tv > 0 ? " over your skilling" : ""}.${said}`);
     if (r.kinds) {
-        const list = (bought || []).map((b) => `${qty(b.qty)} ${esc(itemName(b.hrid))}`).join(", ");
-        lines.push(`🛒 Bought for it since: ${list || `${r.kinds} kind${r.kinds === 1 ? "" : "s"} of part`} – ${coins(r.paid)} (expected ${coins(r.plannedBought)}). The rest – what you had, teas${job.level ? ", enhancing" : ""} – at the expected prices.`);
+        const list = (bought || []).map((b) => `${qty(b.qty)} ${esc(itemName(b.hrid))}${b.made ? " (💎 had you make it)" : ""}`).join(", ");
+        const hours = r.hoursBought >= 0.05 ? ` + ${dur(r.hoursBought)} of making` : "";
+        lines.push(`🛒 Bought for it since: ${list || `${r.kinds} kind${r.kinds === 1 ? "" : "s"} of part`} – ${coins(r.paid)} (expected ${coins(r.plannedBought)}${hours}). The rest – what you had, teas${job.level ? ", enhancing" : ""} – at the expected prices.`);
     } else lines.push(`🛒 None of its parts bought by order since: they count at the expected prices.`);
     if (r.sold) lines.push(`💰 Sold ${r.sold} for ${coins(r.soldNet)} after tax (expected ${coins(u.net * r.sold)}).`);
     if (r.sold) {
         const why = [Math.abs(r.diff.sale) >= 1 && `sale ${signed(r.diff.sale)}`, Math.abs(r.diff.parts) >= 1 && `parts ${signed(r.diff.parts)}`].filter(Boolean).join(", ");
+        if (tv > 0 && r.unitHours * r.sold >= 0.05) lines.push(`⏱ ${dur(r.unitHours * r.sold)} of your time counted, at ${coins(tv)}/h.`);
         lines.push(`= <b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b> on ${r.sold} sold, expected ${signed(r.planned)}${why ? ` (${why})` : ""}.`);
     }
     return lines;
@@ -458,7 +441,7 @@ const qty = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? Math.round(n).toLocaleS
 
 function followRow(job, r, bought) {
     const key = `follow|${job.id}`;
-    const num = r.sold ? `<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax, before your time">≈ ${signed((job.unit.net - job.unit.cash) * job.count)}</span>`;
+    const num = r.sold ? `<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>` : `<span class="mwia-dim" title="Expected, after tax and your time (over your skilling)">≈ ${signed((job.unit.net - job.unit.cash - job.unit.hours * (job.unit.tv || 0)) * job.count)}</span>`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${stage(job, r)}</summary>${followLines(job, r, bought).map((l) => `<p>${l}</p>`).join("")}</details>`;
     const reopenBtn = job.done && job.end !== "sold" ? `<button class="mwia-link" data-action="oneoff-reopen" data-id="${esc(job.id)}" title="Follow it again: what sells from now on counts">↺</button>` : "";
     const toList = job.done ? 0 : listable(job, r);
@@ -547,7 +530,7 @@ function followHtml(jobs, results, bought, done) {
         const t = totals(list, results);
         if (t.jobs) {
             const share = t.planned > 0 ? ` – ${Math.round((100 * t.profit) / t.planned)} % of it` : "";
-            head = `<p class="mwia-oneoff-sum">${t.jobs} sold: <b class="${t.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(t.profit)}</b> real against ${signed(t.planned)} expected${share}.</p>`;
+            head = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold an hour then)">${t.jobs} sold: <b class="${t.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(t.profit)}</b> real against ${signed(t.planned)} expected${share}.</p>`;
         }
     }
     return `<section class="mwia-oneoff-log${done ? " mwia-oneoff-done" : ""}"><h3>📒 ${done ? "How they went" : "On the go"}</h3>${head}<div class="mwia-rows">${list.map((j) => followRow(j, results.get(j.id), bought.get(j.id))).join("")}</div></section>`;

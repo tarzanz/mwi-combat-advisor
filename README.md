@@ -920,7 +920,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     buy. The count is the Make plan's while the item is in it – make 1 where 💎 said 8 and 1 is followed (*💎 said
     ×8; the plan makes 1*). Your buy orders for its parts filled since (the Loot log's purchases, each counted once,
     the oldest job first) are its cost at what you paid; the rest – parts you had, teas, enhancing – at the expected
-    prices. Your sell orders for the item at its +level placed since are its sales (at their price less the tax, or the
+    prices. The whole tree 💎 counted with is kept, the parts it had you make too: one you buy instead – the 🔨 plan
+    may well say buy it, and a part made from hours of gathering looks nearly free in coins, its other drops counted –
+    counts at what you paid, its expected coins and hours out, and what it is made of is no longer wanted. The
+    result is after your time (at your skilling's gold an hour when you started), so making and buying compare: the
+    hours you didn't spend are no longer counted. Your sell orders for the item at its +level placed since are its sales (at their price less the tax, or the
     coins waiting to be collected when more). A row says where it stands – *🔨 in the making*, *💰 ready – you have 1:
     list it* (a 💰 line in 🏠 *Now* too; **💰** on the row closes the advisor and opens the item on the marketplace with a
     new sell listing for what is left to sell, priced one step under the lowest ask of others – first in line – or,

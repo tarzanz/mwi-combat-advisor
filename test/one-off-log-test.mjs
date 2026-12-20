@@ -2,7 +2,7 @@
 // (your sell orders since), the parts bought for it (your buy orders since), and
 // the real result against the expected.
 // Usage: node test/one-off-log-test.mjs
-import { MAX_JOBS, addJob, boughtFor, emptyLog, findJob, finish, newJob, noteSells, outcome, reopen, soldOf, totals, validLog } from "../src/one-off-log.js";
+import { MAX_JOBS, addJob, boughtFor, emptyLog, findJob, finish, freeze, jobTree, newJob, noteSells, outcome, reopen, soldOf, totals, validLog } from "../src/one-off-log.js";
 import { oneOffQuote } from "../src/one-offs.js";
 
 let failures = 0;
@@ -15,8 +15,8 @@ const near = (a, b, eps = 1) => Math.abs(a - b) <= eps;
 const T0 = Date.UTC(2026, 11, 15, 12);
 const H = 3600e3;
 const CHARM = "/items/basic_brewing_charm";
-// 💎 said 8: 10M in a unit, sells 12.5M (12M after tax), 2 h.
-const quote = { itemHrid: CHARM, level: 0, cash: 10e6, net: 12e6, sell: { price: 12.5e6, from: "sold" }, hours: 2, count: 8 };
+// 💎 said 8: 10M in a unit, sells 12.5M (12M after tax), half an hour.
+const quote = { itemHrid: CHARM, level: 0, cash: 10e6, net: 12e6, sell: { price: 12.5e6, from: "sold" }, hours: 0.5, count: 8 };
 const parts = [["/items/holy_milk", 50, 100e3], ["/items/star_fragment", 2, 1e6]];
 
 const log = emptyLog();
@@ -53,9 +53,9 @@ check("seen again: nothing new", !noteSells(log, 7, listings, T0 + 8 * H));
 
 bought = boughtFor(log.jobs, purchases).get(job.id);
 r = outcome(job, bought);
-// Cost: 10M less the milk at its expected 5M plus what was paid (5.8M) = 10.8M; sold 12M·0.96 = 11.52M.
-check("the real result: sale less the cost (bought parts at what you paid)", near(r.cost, 10.8e6) && near(r.soldNet, 12e6 * 0.96) && near(r.profit, 11.52e6 - 10.8e6), JSON.stringify(r));
-check("…against the expected, and why", near(r.planned, 2e6) && near(r.diff.sale, 11.52e6 - 12e6) && near(r.diff.parts, -0.8e6), JSON.stringify(r.diff));
+// Cost: 10M less the milk at its expected 5M plus what was paid (5.8M) = 10.8M; sold 12M·0.96 = 11.52M; half an hour at 1M.
+check("the real result: sale less the cost (bought parts at what you paid) and your time", near(r.cost, 10.8e6) && near(r.soldNet, 12e6 * 0.96) && near(r.hours, 0.5, 1e-9) && near(r.profit, 11.52e6 - 10.8e6 - 0.5e6), JSON.stringify(r));
+check("…against the expected (after your time too), and why", near(r.planned, 1.5e6) && near(r.diff.sale, 11.52e6 - 12e6) && near(r.diff.parts, -0.8e6), JSON.stringify(r.diff));
 
 // Collected coins worth more than its price (sold to a higher bid).
 const log2 = emptyLog();
@@ -97,6 +97,47 @@ check("a purchase isn't counted twice", shared.get(a.id)[0].qty === 50 && shared
 const results = new Map(log4.jobs.map((j) => [j.id, outcome(j, shared.get(j.id))]));
 const t = totals(log4.jobs, results);
 check("the totals of the done ones", t.jobs === 2 && t.sold === 2 && near(t.planned, 4e6), JSON.stringify(t));
+
+// The whole tree kept: a part 💎 had you make (fabric from gathered fiber – nearly free in
+// coins, the fiber's other drops counted, but hours of your time) bought instead (the 🔨 plan said buy).
+const ROBE = "/items/royal_robe";
+const made = (cash, hours, inputs) => ({ choice: "make", ask: null, make: { cash, hours, inputs } });
+const treeCosts = (hrid) =>
+    ({
+        "/items/cloth": { choice: "buy", ask: 5e6 },
+        "/items/bottoms": made(-50e3, 0.9, [{ itemHrid: "/items/fabric", count: 113.4 }]),
+        "/items/fabric": made(-500, 0.0079, [{ itemHrid: "/items/fiber", count: 1.8 }]),
+        "/items/fiber": made(-300, 0.004, []),
+    })[hrid];
+// A unit: 7.2 cloth (36M) and 27 bottoms (−1.35M, 24.3 h) = 34.65M in, 24.3 h; sells for 60M after tax; your time 0.5M/h.
+const robeQuote = { itemHrid: ROBE, level: 0, cash: 34.65e6, net: 60e6, sell: { price: 62.5e6, from: "ask" }, hours: 24.3, count: 1, make: { inputs: [{ itemHrid: "/items/cloth", count: 7.2 }, { itemHrid: "/items/bottoms", count: 27 }, { itemHrid: "/items/coin", count: 1000 }] } };
+const tree = jobTree(treeCosts, robeQuote);
+const node = (hrid) => tree.find((n) => n[0] === hrid);
+check("the tree: every part, each before what it is made of, a unit's count down the chain", tree.length === 4 && near(node("/items/fabric")[1], 27 * 113.4, 1e-6) && near(node("/items/fiber")[1], 27 * 113.4 * 1.8, 1e-3) && node("/items/cloth")[4] === null && node("/items/bottoms")[4][0][0] === "/items/fabric" && tree.findIndex((n) => n[0] === "/items/bottoms") < tree.findIndex((n) => n[0] === "/items/fabric") && tree.findIndex((n) => n[0] === "/items/fabric") < tree.findIndex((n) => n[0] === "/items/fiber") && !node("/items/coin"), JSON.stringify(tree));
+const log5 = emptyLog();
+const robe = addJob(log5, newJob(robeQuote, { char: 7, now: T0, count: 1, tree, timeValue: 0.5e6 }));
+check("…its bought parts kept as before", robe.parts.length === 1 && robe.parts[0][0] === "/items/cloth" && robe.tree === tree);
+const fabricNeed = 27 * 113.4;
+const robeBuys = {
+    c: { key: "/items/cloth::0", filled: 8, cost: 8 * 5e6, at: T0 + H },
+    f: { key: "/items/fabric::0", filled: 3100, cost: 3100 * 4900, at: T0 + H }, // a little more than it needs
+    x: { key: "/items/fiber::0", filled: 500, cost: 500 * 1000, at: T0 + H }, // not needed: the fabric came bought
+};
+noteSells(log5, 7, [{ id: 51, itemHrid: ROBE, isSell: true, price: 62.5e6, orderQuantity: 1, filledQuantity: 1, createdTimestamp: T0 + 2 * H }], T0 + 3 * H);
+const rb = boughtFor(log5.jobs, robeBuys).get(robe.id);
+const fab = rb.find((b) => b.hrid === "/items/fabric");
+check("a part 💎 had you make, bought: counted at what you paid, its expected coins and hours out", rb.length === 2 && fab.made && near(fab.qty, fabricNeed, 1e-6) && near(fab.planned, -500 * fabricNeed) && near(fab.hours, 0.0079 * fabricNeed, 1e-6) && !rb.some((b) => b.hrid === "/items/fiber"), JSON.stringify(rb));
+const rr = outcome(robe, rb);
+// Coins: 34.65M, the cloth as expected, the fabric at 4,900 instead of −500; the hours: what's left of 24.3 h, at 0.5M.
+const fabricPaid = fabricNeed * 4900;
+const robeCost = 34.65e6 + fabricPaid + 500 * fabricNeed;
+const robeHours = 24.3 - 0.0079 * fabricNeed;
+check("…the real result: the coins it took, only the hours still yours", near(rr.cost, robeCost) && near(rr.hours, robeHours, 1e-6) && near(rr.profit, 60e6 - robeCost - robeHours * 0.5e6, 10) && near(rr.planned, 60e6 - 34.65e6 - 12.15e6), JSON.stringify(rr));
+check("…the parts' difference weighs the hours saved", near(rr.diff.parts, -(fabricPaid + 500 * fabricNeed - 0.0079 * fabricNeed * 0.5e6)), JSON.stringify(rr.diff));
+freeze(robe, rb);
+check("…frozen with the hours", near(robe.final.hours, 0.0079 * fabricNeed, 1e-4) && near(outcome(robe).profit, rr.profit, 1e3), JSON.stringify(robe.final));
+const half = boughtFor([{ ...robe, final: undefined, id: "h", tree: tree.map((n) => [...n]) }], { f: { key: "/items/fabric::0", filled: fabricNeed / 2, cost: (fabricNeed / 2) * 4900, at: T0 + H }, x: { key: "/items/fiber::0", filled: 10000, cost: 1e7, at: T0 + H } }).get("h");
+check("half the fabric bought: half the fiber still wanted", near(half.find((b) => b.hrid === "/items/fiber")?.qty || 0, (fabricNeed / 2) * 1.8, 1e-6), JSON.stringify(half));
 
 // Kept small; checked when it comes from another device.
 const big = emptyLog();
