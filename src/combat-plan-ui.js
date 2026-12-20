@@ -4,6 +4,7 @@
 
 import { abilityName, actionName, getClientData, itemName } from "./game-data.js";
 import { esc, shortCoins } from "./format.js";
+import { clockText } from "./action-time.js";
 import { state } from "./game-state.js";
 import { buildProfile, combatLoadouts, slotCounts } from "./profile.js";
 import { heldStock } from "./skilling.js";
@@ -247,7 +248,7 @@ function settingsHtml(settings, setups) {
       <label title="Coins never go below this; everything above it, and what skilling earns, may be spent.">Keep <select data-setting="cplanReserve">${RESERVE_CHOICES.map((r) => option(r, r ? coins(r) : "nothing", o.reserve)).join("")}</select></label>
       <label title="The game loadout the plan builds in (its gear, abilities, drinks, food and triggers).">Loadout <select data-setting="cplanSetup">${option("auto", "Auto (the style's)", o.setupId)}${loadouts.map((l) => option(l.id, l.name || "Loadout", o.setupId)).join("")}</select></label>
       <label title="Charms put extra XP into one skill only; off, the plan never buys one."><input type="checkbox" data-setting="cplanCharms" ${o.charms ? "checked" : ""}> Charms</label>
-      <button class="mwia-btn" data-action="cplan-run" title="Have the Pi work the plan out now (it takes the Pi about an hour; it runs every night anyway).">▶ Work it out now</button>
+      <button class="mwia-btn" data-action="cplan-run" title="Have the Pi work the plan out now with these settings (it takes the Pi about an hour; it runs every night anyway). A run going with other settings is stopped; a changed setting on its own starts a run after 2 minutes without more changes.">▶ Work it out now</button>
     </div>`;
 }
 
@@ -255,9 +256,12 @@ function statusHtml(st) {
     const lines = [];
     const r = st.result;
     if (r) lines.push(`Worked out ${ago(r.finishedAt || r.at)} (${Math.round((r.ms || 0) / 60000)} min on the Pi, from your loadouts as they were ${ago(r.loadoutsAt)}).`);
-    if (st.stale) lines.push(`<span class="mwia-warn">Made with other settings – tap ▶ Work it out now (or wait for the night).</span>`);
+    if (st.stale && !st.status?.startsAt) lines.push(`<span class="mwia-warn">Made with other settings – tap ▶ Work it out now (or wait for the night).</span>`);
     const p = st.status?.progress;
-    if (st.status?.running) lines.push(`<span class="mwia-warn">⏳ The Pi is working the plan out${p ? ` – ${esc(p.stage)} ${p.done}/${p.total}` : ""}…</span>`);
+    // Changed settings wait for more changes; a run going with the old ones starts over then.
+    const starts = st.status?.startsAt ? `${st.status.running ? "Starts over" : "⏳ Starts"} at ${clockText(st.status.startsAt)} with your new settings – another change waits again, ▶ starts at once.` : "";
+    if (st.status?.running) lines.push(`<span class="mwia-warn">⏳ The Pi is working the plan out${p ? ` – ${esc(p.stage)} ${p.done}/${p.total}` : ""}…${starts ? ` ${starts}` : ""}</span>`);
+    else if (starts) lines.push(`<span class="mwia-warn">${starts}</span>`);
     else if (st.waiting) lines.push(`<span class="mwia-warn">⏳ Waiting for the Pi (it runs one heavy job at a time)…</span>`);
     else if (st.status?.next) lines.push(`Next plan ${inTime(st.status.next)}.`);
     if (st.status?.error) lines.push(`<span class="mwia-bad">The Pi's last try failed: ${esc(st.status.error)}</span>`);

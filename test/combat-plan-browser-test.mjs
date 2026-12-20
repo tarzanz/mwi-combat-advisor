@@ -230,8 +230,9 @@ try {
         sent = JSON.parse(readFileSync(settingsFile, "utf8"));
     }
     check("a changed setting is sent to the Pi", sent?.settings?.days === 14 && sent.settings.style === "magic", JSON.stringify(sent) + " " + posts.join(" | ") + " days=" + (await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-settings")).cplanDays)) + " kept=" + (await page.evaluate(() => localStorage.getItem("mwia-combat-plan")?.slice(0, 50))) + " status=" + (await page.$eval(".mwia-body", (n) => n.innerText.slice(n.innerText.indexOf("Worked"), n.innerText.indexOf("Worked") + 300))));
-    await page.waitForFunction(() => /other settings/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 20000 }).catch(() => {});
-    check("the tab says the plan was made with other settings", /other settings/.test(await page.$eval(".mwia-body", (n) => n.innerText)));
+    // The Pi waits a couple of minutes for more changes before it starts: the tab says when.
+    await page.waitForFunction(() => /Starts at .* with your new settings/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 20000 }).catch(() => {});
+    check("the tab says when the plan starts with the new settings", /Starts at \d\d:\d\d with your new settings/.test(await page.$eval(".mwia-body", (n) => n.innerText)), await page.$eval(".mwia-body", (n) => n.innerText.slice(0, 400)));
 
     // The Loadouts panel showing the plan's loadout: green and red, no simulation.
     await page.click(".mwia-launcher");

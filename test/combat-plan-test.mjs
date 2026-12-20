@@ -181,7 +181,7 @@ function piFolder() {
     const dir = piFolder();
     let clock = Date.UTC(2026, 10, 15, 14, 0);
     const logs = [];
-    const store = openCombatPlan(dir, { log: (line) => logs.push(line), hour: 3, checkMs: 0, busy: () => false, now: () => clock, workers: 2 });
+    const store = openCombatPlan(dir, { log: (line) => logs.push(line), hour: 3, checkMs: 0, settleMs: 0, busy: () => false, now: () => clock, workers: 2 });
     check("store: settings are needed, a character id that is a number", !store.put({ character: { id: 1 } }).ok && !store.put({ character: { id: "../x" }, settings: {} }).ok);
     const first = store.put({ character: { id: 1 }, settings: { style: "magic", days: 1, accuracy: "fast" }, version: "t" });
     check("store: the first settings start a run", first.ok && first.started === true && first.loadouts === true, JSON.stringify(first));
@@ -210,7 +210,7 @@ function piFolder() {
     const sleeper = path.join(dir, "sleep.mjs");
     writeFileSync(sleeper, "setTimeout(() => {}, 120000);");
     let clock = Date.UTC(2026, 10, 16, 3, 5);
-    const store = openCombatPlan(dir, { hour: 3, checkMs: 0, busy: () => false, memory: () => mem, now: () => clock, runner: sleeper });
+    const store = openCombatPlan(dir, { hour: 3, checkMs: 0, settleMs: 0, busy: () => false, memory: () => mem, now: () => clock, runner: sleeper });
     mkdirSync(path.join(dir, "combat-plan", "1"), { recursive: true });
     writeFileSync(path.join(dir, "combat-plan", "1", "settings.json"), JSON.stringify({ settings: { style: "magic" }, at: 1 }));
     store.tick();
@@ -229,6 +229,49 @@ function piFolder() {
     await new Promise((r) => setTimeout(r, 300));
     check("memory: tried again the same night once there is room", !!store.get(1).status.running);
     mem = { swapFree: 30, available: 800 };
+    await store.idle();
+}
+
+// Changed settings wait for more changes before a run; a run going with older settings is
+// stopped and started over; ▶ now stops it and starts over at once.
+{
+    const dir = piFolder();
+    const sleeper = path.join(dir, "sleep.mjs");
+    writeFileSync(sleeper, "setTimeout(() => {}, 120000);");
+    const logs = [];
+    const store = openCombatPlan(dir, { log: (line) => logs.push(line), hour: 3, checkMs: 0, settleMs: 400, busy: () => false, memory: () => null, runner: sleeper });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const put = (days, now = false) => store.put({ character: { id: 1 }, settings: { style: "magic", days }, now });
+    const first = put(7);
+    check("settle: a change doesn't start a run at once, it says when", first.ok && first.started === false && first.startsAt > Date.now() && store.get(1).status.queued && store.get(1).status.startsAt === first.startsAt, JSON.stringify(first));
+    await wait(250);
+    put(14);
+    await wait(250);
+    check("settle: another change waits again", !store.get(1).status.running && store.get(1).status.queued);
+    await wait(350);
+    check("settle: starts once the settings stand still", !!store.get(1).status.running && !store.get(1).status.startsAt);
+    const runningSince = store.get(1).status.running;
+    put(30);
+    check("settle: a change while running leaves it going for now", store.get(1).status.running === runningSince && !!store.get(1).status.startsAt);
+    await wait(700);
+    const st = store.get(1).status;
+    check("settle: …then the old run is stopped and started over, no error", !!st.running && st.error === null && logs.some((l) => /stopped for newer settings/.test(l)), JSON.stringify(st) + " " + logs.join(" | "));
+    const again = put(30, true);
+    await wait(300);
+    check("▶ now: stops the run going and starts over at once", again.started === true && !again.startsAt && logs.filter((l) => /stopped for newer settings/.test(l)).length === 2 && !!store.get(1).status.running, logs.join(" | "));
+    writeFileSync(path.join(dir, "combat-plan", "1", "result.json"), "{}");
+    const same = put(30);
+    check("settle: the same settings again change nothing", same.started === false && !same.startsAt);
+    store.stop();
+    // Leave nothing running.
+    const pids = (await import("node:child_process")).execSync(`pgrep -f ${sleeper} || true`).toString().trim().split(/\s+/).filter(Boolean);
+    for (const pid of pids) {
+        try {
+            process.kill(Number(pid), "SIGKILL");
+        } catch {
+            // pgrep's own shell, already gone
+        }
+    }
     await store.idle();
 }
 

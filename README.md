@@ -516,8 +516,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   levels your chosen style trains (*Style*: magic, ranged or melee – with melee you can keep to stab, slash or smash –
   its own skill and the attack, defense, stamina and intelligence the game gives XP with it) in 7 to 90 days, with
   the coins above *Keep* (5M by default) and what skilling earns spent on getting there faster. Worked out every night
-  after the Labyrinth's run (at the Pi's lowest priority, one heavy job at a time, about an hour), or now with ▶; the
-  loadouts go with the Labyrinth's requests, the coins and skilling's gold a day come from the 📈 plan.
+  after the Labyrinth's run (at the Pi's lowest priority, one heavy job at a time, about an hour), or now with ▶; a
+  changed setting starts a run once the settings have stood still for 2 minutes (each change waits again, so you can
+  set several in a row – the tab says when it starts), a run still going with older settings is then stopped and
+  started over, and ▶ stops it and starts over at once; the loadouts go with the Labyrinth's requests, the coins and skilling's gold a day come from the 📈 plan.
   - Time goes in 8-hour blocks of combat (a zone and tier, the loadout of the moment) or skilling (the 📈 plan's job
     of that day, for its gold – skilling levels count for nothing here). About ten times in a plan the character is
     looked at again at its levels then: the zones near the best (every zone and tier the first time) and every

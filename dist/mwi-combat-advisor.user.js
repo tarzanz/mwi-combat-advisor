@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.156.0
+// @version      0.156.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6914,7 +6914,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.156.0" : "dev";
+  var VERSION = true ? "0.156.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -22091,7 +22091,8 @@ ${triggerWindowReport()}`, false);
         c3.sent = sig;
         c3.error = answer.loadouts === false ? "The Pi has none of your loadouts yet: they go with the Labyrinth's requests a minute or so after the page loads." : "";
         keep3();
-        if (answer.started) {
+        if (answer.startsAt) c3.status = { ...c3.status || {}, startsAt: answer.startsAt, queued: true };
+        if (answer.started || answer.startsAt) {
           c3.asked = at2;
           c3.polls = 0;
           setTimeout(poll4, POLL_MS5);
@@ -22376,16 +22377,18 @@ ${triggerWindowReport()}`, false);
       <label title="Coins never go below this; everything above it, and what skilling earns, may be spent.">Keep <select data-setting="cplanReserve">${RESERVE_CHOICES.map((r2) => option(r2, r2 ? coins12(r2) : "nothing", o2.reserve)).join("")}</select></label>
       <label title="The game loadout the plan builds in (its gear, abilities, drinks, food and triggers).">Loadout <select data-setting="cplanSetup">${option("auto", "Auto (the style's)", o2.setupId)}${loadouts.map((l2) => option(l2.id, l2.name || "Loadout", o2.setupId)).join("")}</select></label>
       <label title="Charms put extra XP into one skill only; off, the plan never buys one."><input type="checkbox" data-setting="cplanCharms" ${o2.charms ? "checked" : ""}> Charms</label>
-      <button class="mwia-btn" data-action="cplan-run" title="Have the Pi work the plan out now (it takes the Pi about an hour; it runs every night anyway).">\u25B6 Work it out now</button>
+      <button class="mwia-btn" data-action="cplan-run" title="Have the Pi work the plan out now with these settings (it takes the Pi about an hour; it runs every night anyway). A run going with other settings is stopped; a changed setting on its own starts a run after 2 minutes without more changes.">\u25B6 Work it out now</button>
     </div>`;
   }
   function statusHtml4(st) {
     const lines = [];
     const r2 = st.result;
     if (r2) lines.push(`Worked out ${ago4(r2.finishedAt || r2.at)} (${Math.round((r2.ms || 0) / 6e4)} min on the Pi, from your loadouts as they were ${ago4(r2.loadoutsAt)}).`);
-    if (st.stale) lines.push(`<span class="mwia-warn">Made with other settings \u2013 tap \u25B6 Work it out now (or wait for the night).</span>`);
+    if (st.stale && !st.status?.startsAt) lines.push(`<span class="mwia-warn">Made with other settings \u2013 tap \u25B6 Work it out now (or wait for the night).</span>`);
     const p2 = st.status?.progress;
-    if (st.status?.running) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out${p2 ? ` \u2013 ${esc(p2.stage)} ${p2.done}/${p2.total}` : ""}\u2026</span>`);
+    const starts = st.status?.startsAt ? `${st.status.running ? "Starts over" : "\u23F3 Starts"} at ${clockText(st.status.startsAt)} with your new settings \u2013 another change waits again, \u25B6 starts at once.` : "";
+    if (st.status?.running) lines.push(`<span class="mwia-warn">\u23F3 The Pi is working the plan out${p2 ? ` \u2013 ${esc(p2.stage)} ${p2.done}/${p2.total}` : ""}\u2026${starts ? ` ${starts}` : ""}</span>`);
+    else if (starts) lines.push(`<span class="mwia-warn">${starts}</span>`);
     else if (st.waiting) lines.push(`<span class="mwia-warn">\u23F3 Waiting for the Pi (it runs one heavy job at a time)\u2026</span>`);
     else if (st.status?.next) lines.push(`Next plan ${inTime2(st.status.next)}.`);
     if (st.status?.error) lines.push(`<span class="mwia-bad">The Pi's last try failed: ${esc(st.status.error)}</span>`);
@@ -24047,7 +24050,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.156.0" : "dev";
+  var VERSION4 = true ? "0.156.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

@@ -94,7 +94,9 @@ export function sendSettings(now) {
             c.sent = sig;
             c.error = answer.loadouts === false ? "The Pi has none of your loadouts yet: they go with the Labyrinth's requests a minute or so after the page loads." : "";
             keep();
-            if (answer.started) {
+            // Started, or starting once the settings have stood still a couple of minutes (startsAt).
+            if (answer.startsAt) c.status = { ...(c.status || {}), startsAt: answer.startsAt, queued: true };
+            if (answer.started || answer.startsAt) {
                 c.asked = at;
                 c.polls = 0;
                 setTimeout(poll, POLL_MS);
