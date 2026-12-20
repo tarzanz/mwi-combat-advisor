@@ -12,13 +12,16 @@ import { askPrice, getClientData, itemName, loadClientData, loadPrices, pricesSt
 import { inventoryCounts } from "./plan-train.js";
 import { setReactInput } from "./game-nav.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
-import { allyIndexByName } from "./allies-ui.js";
+import { allyByName, allyIndexByName, ensureAllies } from "./allies-ui.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
-import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, signupAdvice, tierWork } from "./guild-trials.js";
+import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, nextBuffCosts, scaleOf, signupAdvice, tierWork, trialGear } from "./guild-trials.js";
 
-const FACTORS_KEY = "mwia-trial-factors"; // { characterId: { trialHrid: factor } }
+// The finished trials' Stats, a week each (the last 6), kept on this device: what each member's
+// factor and each skill's scale are worked out from, with the gear the 📚 library has now.
+// [{ week, at, parties: { trialHrid: { cleared, progress } }, levels: { id: level }, stats: [{ characterId, trialHrid, workDone, healingDone }] }]
+const HISTORY_KEY = "mwia-trial-history";
 const PLAN_KEY = "mwia-shrine-plan"; // { buffHrid: level } – the planner's targets, shared through the Pi
 const RATES_KEY = "mwia-trial-rates"; // { skill: { rate, level, at } } – your own, measured in a trial
 const G = { guild: null, characters: {}, names: {}, levels: {}, weekly: null, buildings: {}, buffs: {}, samples: [], live: null, pricesAsked: false, html: new WeakMap(), filled: new WeakSet(), win: null };
@@ -54,7 +57,7 @@ function onMessage(raw) {
     if (m.guildTrialSignupLevelMap) G.levels = m.guildTrialSignupLevelMap;
     if (m.characterGuildBuffMap) G.buffs = m.characterGuildBuffMap;
     if (type === "guild_trial_signup_updated" && G.characters[m.characterId]) G.characters[m.characterId] = { ...G.characters[m.characterId], ...m };
-    if (type === "guild_trial_stats_updated") learnFactors(m.guildTrialStatList || []);
+    if (type === "guild_trial_stats_updated") saveTrialStats(m.guildTrialStatList || []);
     if (type === "new_guild_skilling" || type === "guild_skilling_updated") {
         if (G.live?.trialHrid !== m.trialHrid) G.samples = [];
         G.live = m;
@@ -65,15 +68,124 @@ function onMessage(raw) {
     if (type === "end_guild_skilling") G.live = null;
 }
 
-// Each member's pace against the median of their level, from a finished trial's stats.
-function learnFactors(stats) {
+// A finished week's Stats, kept (once the week's trials are done: before that the levels and how
+// far each got aren't the ones the Stats are about).
+function saveTrialStats(list) {
+    const week = G.guild?.currentWeekStartAt;
+    let data = null;
+    try {
+        data = JSON.parse(G.guild?.currentTrialsData || "{}");
+    } catch {
+        data = null;
+    }
+    const done = data?.skilling ? data.skilling.status === "completed" : data?.combat?.status === "completed";
+    if (!week || !list.length || !done) return;
+    const parties = {};
+    for (const [hrid, p] of Object.entries({ ...(data.skilling?.parties || {}), ...(data.combat?.parties || {}) })) if (p?.done) parties[hrid] = { cleared: p.highestTier || 0, progress: p.nextTierProgress || 0 };
     const levels = {};
     for (const [id, l] of Object.entries(G.levels)) if (l.skillingTrialLevel) levels[id] = l.skillingTrialLevel;
-    const found = memberFactors(stats.filter((s) => s.workDone > 0), levels);
-    if (!Object.keys(found).length) return;
-    const all = readJson(FACTORS_KEY, {});
-    for (const [id, byTrial] of Object.entries(found)) all[id] = { ...(all[id] || {}), ...byTrial };
-    writeJson(FACTORS_KEY, all);
+    const stats = list.filter((s) => s.workDone > 0 || s.healingDone > 0).map((s) => ({ characterId: s.characterId, trialHrid: s.trialHrid, workDone: s.workDone || 0, healingDone: s.healingDone || 0 }));
+    const history = readJson(HISTORY_KEY, []).filter((h) => h.week !== week);
+    history.push({ week, at: Date.now(), parties, levels, stats });
+    history.sort((a, b) => String(a.week).localeCompare(String(b.week)));
+    writeJson(HISTORY_KEY, history.slice(-6));
+    G.learned = null;
+}
+
+// Your healing in a finished combat trial of this week, as the game's Stats count it (on yourself too).
+export function myTrialHealing(trialHrid) {
+    const week = G.guild?.currentWeekStartAt;
+    const h = readJson(HISTORY_KEY, []).find((x) => x.week === week);
+    const row = h?.stats.find((s) => String(s.characterId) === String(myId()) && s.trialHrid === trialHrid);
+    return row ? row.healingDone : null;
+}
+
+// A member's trial gear in a skill: yours from the skilling loadout you signed up with (else the
+// best of what you wear and your loadouts), the others' from the 📚 library (what they wore when
+// logged – their tools always), else null (the median of their level stands in).
+function gearOf(id, skill) {
+    const data = getClientData();
+    if (!data) return null;
+    if (String(id) === String(myId())) return myGear(skill, data);
+    const ally = allyByName(G.names[id]);
+    return ally?.worn?.equipment ? trialGear(ally.worn.equipment, ally.house, skill, data) : null;
+}
+
+function myGear(skill, data) {
+    const house = {};
+    for (const room of Object.values(state.character?.characterHouseRoomMap || {})) if (room?.houseRoomHrid) house[room.houseRoomHrid] = room.level || 0;
+    const worn = {};
+    for (const item of (state.items || new Map()).values()) {
+        const where = item.itemLocationHrid?.split("/").pop();
+        if (item.itemHrid && where && where !== "inventory") worn[where] = { hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+    }
+    const fromLoadout = (l) => {
+        const eq = {};
+        for (const [location, hash] of Object.entries(l?.wearableMap || {})) {
+            const parts = String(hash || "").split("::");
+            const hrid = parts.find((p) => p.startsWith("/items/"));
+            if (hrid) eq[location.split("/").pop()] = { hrid, enhancementLevel: Number(parts[parts.length - 1]) || 0 };
+        }
+        return eq;
+    };
+    const loadouts = state.character?.characterLoadoutMap || {};
+    const signed = loadouts[G.characters[myId()]?.signedUpSkillingLoadoutID];
+    if (signed) return trialGear(fromLoadout(signed), house, skill, data);
+    const sets = [worn, ...Object.values(loadouts).map(fromLoadout)];
+    return sets.map((eq) => trialGear(eq, house, skill, data)).sort((a, b) => gearUnits(100, b) - gearUnits(100, a))[0];
+}
+
+// Each member's factor and each skill's scale from the weeks kept (the newest week a member did a
+// trial wins), worked out again when the history or the library's records change.
+function learned() {
+    const history = readJson(HISTORY_KEY, []);
+    const names = [...new Set(history.flatMap((h) => h.stats.map((s) => G.names[s.characterId])).filter(Boolean))];
+    const have = names.filter((n) => allyByName(n)).length;
+    const key = `${history.map((h) => h.at).join()}|${have}|${Object.keys(G.names).length}`;
+    if (G.learned?.key === key) return G.learned;
+    if (!G.alliesAsked && names.length > have) {
+        G.alliesAsked = true;
+        ensureAllies(names).then(() => {
+            G.learned = null;
+            render();
+        });
+    }
+    const factors = {};
+    const scaleSum = {};
+    for (const h of history) {
+        const skillStats = h.stats.filter((s) => s.workDone > 0 && s.trialHrid.includes("/guild_skilling/"));
+        const units = (id, trial, level) => {
+            const gear = gearOf(id, skillOf(trial));
+            return gear ? gearUnits(level, gear) : null;
+        };
+        const allGeared = (trial) => skillStats.filter((s) => s.trialHrid === trial).every((s) => units(s.characterId, trial, h.levels[s.characterId] || 1) !== null);
+        const scales = {};
+        const found = memberFactors(skillStats, h.levels, {
+            parties: h.parties,
+            scales,
+            unitScale: (trial) => (allGeared(trial) ? scaleOf(skillOf(trial)) : 0),
+            rateOf: (id, trial, level) => {
+                const u = units(id, trial, level);
+                return u === null ? null : u * scaleOf(skillOf(trial));
+            },
+        });
+        for (const [id, byTrial] of Object.entries(found)) factors[id] = { ...(factors[id] || {}), ...byTrial };
+        for (const [trial, scale] of Object.entries(scales)) (scaleSum[skillOf(trial)] ||= []).push(scale);
+    }
+    const scales = Object.fromEntries(Object.entries(scaleSum).map(([skill, list]) => [skill, list.reduce((a, b) => a + b, 0) / list.length]));
+    G.learned = { key, factors, scales };
+    return G.learned;
+}
+
+// A member's pace in a trial (work a second at full success): their gear × the skill's scale, else
+// the median of their level; times their own factor from a past week in that trial.
+function rateFor(id, level, trialHrid) {
+    const { factors, scales } = learned();
+    const skill = skillOf(trialHrid);
+    const gear = gearOf(id, skill);
+    const base = gear ? gearRate(level, gear, scaleOf(skill, scales)) : medianRate(level);
+    const f = factors[id]?.[trialHrid];
+    return { rate: base * (f > 0 ? f : 1), known: f > 0, gear: !!gear };
 }
 
 const skillOf = (trialHrid) => getClientData()?.guildTrialDetailMap?.[trialHrid]?.skillHrid?.split("/").pop() || trialHrid.split("/").pop();
@@ -97,7 +209,6 @@ function weekTrials() {
     const week = G.guild?.currentWeekStartAt;
     const hrids = G.weekly?.skillHrids || [];
     if (!data || !week || !hrids.length) return [];
-    const factors = readJson(FACTORS_KEY, {});
     const slots = data.guildBuildingDetailMap?.["/guild_buildings/skilling_encampment"]?.skillingTrialSlotsPerLevel || 0;
     const cap = 20 + slots * (G.buildings["/guild_buildings/skilling_encampment"] || 0);
     return hrids.map((hrid) => {
@@ -105,25 +216,28 @@ function weekTrials() {
             .filter((c) => c.status === "joined" && c.signedUpSkillingTrialHrid === hrid && sameWeek(c.signupWeekStartAt, week))
             .map((c) => {
                 const level = G.levels[c.characterID]?.skillingTrialLevel || 0;
-                return { id: c.characterID, level, rate: memberRate(level, factors[c.characterID]?.[hrid]), known: !!factors[c.characterID]?.[hrid] };
+                const r = rateFor(c.characterID, level, hrid);
+                return { id: c.characterID, level, rate: r.rate, known: r.known, gear: r.gear };
             });
         return { hrid, skill: skillOf(hrid), cap, members };
     });
 }
 const sameWeek = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
 
-// Your pace in a skill: measured in a trial (scaled to your level now), your factor from a past
-// trial's stats, else the median of your level.
+// Your pace in a skill: measured in a trial (scaled to your level now), else from your gear (with
+// your factor from a past trial's Stats), else the median of your level.
 function myRates(trials) {
     const rates = readJson(RATES_KEY, {});
-    const factors = readJson(FACTORS_KEY, {})[myId()] || {};
     const out = {};
     for (const t of trials) {
         const level = myLevel(t.skill);
         if (!level) continue;
         const seen = rates[t.skill];
         if (seen?.rate > 0 && seen.level > 0) out[t.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), measured: true };
-        else out[t.skill] = { level, rate: memberRate(level, factors[t.hrid]), measured: !!factors[t.hrid] };
+        else {
+            const r = rateFor(myId(), level, t.hrid);
+            out[t.skill] = { level, rate: r.rate, measured: r.known, gear: r.gear };
+        }
     }
     return out;
 }
@@ -140,11 +254,11 @@ function adviceHtml() {
         .map((a) => {
             const gain = a.gain === null ? "–" : `<b>+${pts(a.gain)}</b>`;
             const where = a.with === null ? "" : ` → ${pts(a.with)} (tier ${a.cleared}${a.progress > 0.05 ? ` +${Math.round(a.progress * 100)} %` : ""})`;
-            const note = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : ", pace guessed"}` : "no level"].filter(Boolean).join(" · ");
+            const note = [a.mine ? "you are here" : "", a.full ? "full" : "", a.level ? `you Lv.${a.level}${a.measured ? "" : a.gear ? ", pace from gear" : ", pace guessed"}` : "no level"].filter(Boolean).join(" · ");
             return `<tr${a === best ? ' style="background:rgba(80,200,120,.15)"' : ""}><td>${esc(cap1(a.skill))}</td><td style="text-align:right">${a.members}</td><td style="text-align:right">${pts(a.without)}${where}</td><td style="text-align:right">${gain}</td><td style="opacity:.75">${esc(note)}</td></tr>`;
         })
         .join("");
-    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level and the median pace for it, or their own from a past trial's Stats (open Stats after a trial); yours measured in a trial. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
+    const why = "The guild's points from each trial with the sign-ups now, without you and with you. Others at their sign-up level with the pace their gear gives (📚 library: tools, house, what they wore), else the median for the level, each corrected by their own from a past trial's Stats (open Stats after a trial); yours measured in a trial, else from the skilling loadout you signed up with. A big trial gains little from one more member, a small one a lot. Combat barely scores until a party clears tier 1.";
     return `<details class="mwia-guild-box" style="${BOX}">
       <summary style="cursor:pointer" title="${esc(why)}">🏰 ${best ? `Sign up for <b>${esc(cap1(best.skill))}</b>: +${pts(best.gain)} points${best.mine ? " ✓" : ""}` : "No skilling trial to advise"}</summary>
       <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="opacity:.7"><td>Trial</td><td style="text-align:right">Others</td><td style="text-align:right">Points</td><td style="text-align:right">You add</td><td></td></tr>${rows}</table>${guildPlanHtml(trials)}</details>`;
@@ -154,7 +268,6 @@ function adviceHtml() {
 // members signed up for a skilling trial; their levels from the 📚 library (else they stay put, at
 // their sign-up level), their pace from a past trial's Stats when known. Worked out on a tap.
 function guildPeople(trials) {
-    const factors = readJson(FACTORS_KEY, {});
     const week = G.guild?.currentWeekStartAt;
     const mine = myRates(trials);
     return Object.values(G.characters)
@@ -164,9 +277,9 @@ function guildPeople(trials) {
             const name = G.names[id] || String(id);
             const me = String(id) === String(myId());
             const skills = me ? null : allyIndexByName(name)?.skills;
-            const rates = me ? mine : skills ? Object.fromEntries(trials.filter((t) => skills[t.skill]).map((t) => [t.skill, { level: skills[t.skill], rate: memberRate(skills[t.skill], factors[id]?.[t.hrid]) }])) : null;
+            const rates = me ? mine : skills ? Object.fromEntries(trials.filter((t) => skills[t.skill]).map((t) => [t.skill, { level: skills[t.skill], rate: rateFor(id, skills[t.skill], t.hrid).rate }])) : null;
             const level = G.levels[id]?.skillingTrialLevel || 1;
-            return { id, name: me ? "you" : name, at: c.signedUpSkillingTrialHrid, rates, fixed: !rates, level, rate: memberRate(level, factors[id]?.[c.signedUpSkillingTrialHrid]) };
+            return { id, name: me ? "you" : name, at: c.signedUpSkillingTrialHrid, rates, fixed: !rates, level, rate: rateFor(id, level, c.signedUpSkillingTrialHrid).rate };
         });
 }
 

@@ -11,6 +11,14 @@
 //   tarzwall in Foraging), which a member's own past work or your own measured rate replaces.
 // - Points: 200 for the first tier, 100 for each further one, and up to 50 % of the unfinished
 //   tier in proportion to its progress (exactly what the guild got).
+// - Gear (found from the second week, 2026-12-20): an action's work is level × (1 + efficiency)
+//   (Foraging 105 × 1.4214 = 149, Enhancing 77 × 1 = 77, as the game sent them), its time the skill's
+//   base over (1 + speed). So a member's work a second at full success is level × (1 + efficiency) ×
+//   (1 + speed) × the skill's scale ((1 + double progress) / base time, fitted: 0.115–0.156). The
+//   efficiency is the gear's and the house room's (1.5 % a level); speed the tool's and the gear's.
+//   Against the two weeks' Stats it leaves members a third less apart than the median by level
+//   (log spread 0.10 against 0.15); a member's own factor takes what's left (clothes not seen,
+//   double progress).
 
 export const TRIAL_SECONDS = 3600;
 export const BASE_WORK = 40000;
@@ -27,6 +35,43 @@ export function successChance(memberLevel, level) {
 
 // Work a second at full success for a member of that level (the median member).
 export const medianRate = (level) => 27 * Math.pow(Math.max(1, level) / 102, 1.6);
+
+// The skill's scale (work a second at full success per level × (1 + efficiency) × (1 + speed)), as
+// fitted to the trials of 2026-12-13 and 2026-12-20; a skill not seen yet takes their middle.
+export const SKILL_SCALE = { foraging: 0.142, woodcutting: 0.13, alchemy: 0.13, crafting: 0.117, cheesesmithing: 0.115, enhancing: 0.156 };
+export const DEFAULT_SCALE = 0.13;
+export const scaleOf = (skill, learned = {}) => learned[skill] || SKILL_SCALE[skill] || DEFAULT_SCALE;
+
+// Level × (1 + efficiency) × (1 + speed): the part of a member's pace their gear sets.
+export const gearUnits = (level, gear) => Math.max(1, level) * (1 + (gear?.efficiency || 0)) * (1 + (gear?.speed || 0));
+export const gearRate = (level, gear, scale = DEFAULT_SCALE) => scale * gearUnits(level, gear);
+
+// The efficiency and speed equipment ({ slot: { hrid, enhancementLevel } }) and house rooms
+// ({ roomHrid: level }) give in a skill – no teas, a trial takes none. data: the game's
+// itemDetailMap, enhancementLevelTotalBonusMultiplierTable and houseRoomDetailMap.
+export function trialGear(equipment, houseRooms, skill, data) {
+    const items = data?.itemDetailMap || {};
+    const mult = data?.enhancementLevelTotalBonusMultiplierTable || [];
+    let efficiency = 0;
+    let speed = 0;
+    for (const it of Object.values(equipment || {})) {
+        const detail = it?.hrid && items[it.hrid]?.equipmentDetail;
+        if (!detail) continue;
+        const stat = (key) => (detail.noncombatStats?.[key] || 0) + (detail.noncombatEnhancementBonuses?.[key] || 0) * (mult[it.enhancementLevel || 0] || 0);
+        efficiency += stat(skill + "Efficiency") + stat("skillingEfficiency");
+        speed += stat(skill + "Speed") + stat("skillingSpeed");
+    }
+    for (const [hrid, level] of Object.entries(houseRooms || {})) {
+        const room = data?.houseRoomDetailMap?.[hrid];
+        if (!(level > 0) || !room?.usableInActionTypeMap?.["/action_types/" + skill]) continue;
+        for (const b of room.actionBuffs || []) {
+            const v = (b.flatBoost || 0) + (b.flatBoostLevelBonus || 0) * (level - 1);
+            if (b.typeHrid === "/buff_types/efficiency") efficiency += v;
+            if (b.typeHrid === "/buff_types/action_speed") speed += v;
+        }
+    }
+    return { efficiency, speed };
+}
 
 // The skilling base points for tiers cleared, plus the unfinished one's share.
 export function skillingPoints(cleared, progress = 0) {
@@ -81,14 +126,20 @@ export function signupAdvice(trials, you) {
             const full = !mine && t.cap > 0 && t.members.length >= t.cap;
             if (!me) return { hrid: t.hrid, skill: t.skill, without: base.get(t.hrid), with: null, gain: null, full, mine, members: others(t).length };
             const run = runTrial([...others(t), { id: you.id, level: me.level, rate: me.rate }]);
-            return { hrid: t.hrid, skill: t.skill, without: base.get(t.hrid), with: run.points, gain: run.points - base.get(t.hrid), cleared: run.cleared, progress: run.progress, full, mine, members: others(t).length, total: totalBase + run.points - base.get(t.hrid), level: me.level, measured: !!me.measured };
+            return { hrid: t.hrid, skill: t.skill, without: base.get(t.hrid), with: run.points, gain: run.points - base.get(t.hrid), cleared: run.cleared, progress: run.progress, full, mine, members: others(t).length, total: totalBase + run.points - base.get(t.hrid), level: me.level, measured: !!me.measured, gear: !!me.gear };
         })
         .sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
 }
 
-// A member's factor from a finished trial: their work against what the median member of their level
-// would have done in it, the trial's tiers re-run with everyone at the median.
-export function memberFactors(stats, levels) {
+// A member's factor from a finished trial: their work against what their base pace (opts.rateOf(id,
+// trialHrid, level) – from their gear –, else the median of their level) would have done in it.
+// With opts.parties ({ trialHrid: { cleared, progress } }, how far each got) the tiers' times are
+// the ones the trial had – the base paces scaled so its tiers take the hour –, else as a party of
+// median members would have climbed them. Returns { id: { trialHrid: factor } }. opts.scales (an
+// object) gets the scale fitted to a trial whose members' paces all came from their gear
+// (opts.unitScale(trialHrid): the scale they were worked out with, else 0); its factors are then
+// against that scale.
+export function memberFactors(stats, levels, opts = {}) {
     const byTrial = new Map();
     for (const s of stats) {
         if (!(s.workDone > 0) || !levels[s.characterId]) continue;
@@ -97,19 +148,35 @@ export function memberFactors(stats, levels) {
     }
     const out = {};
     for (const [trial, members] of byTrial) {
-        const median = members.map((m) => ({ level: m.level, rate: medianRate(m.level) }));
-        // The tiers as a party of median members would have climbed them; each member's work against
-        // what the median member of their level does in that time.
-        const run = runTrial(median);
-        const timeline = [0, ...run.tierEnds, TRIAL_SECONDS];
-        const expected = members.map((m) => {
-            let sum = 0;
-            for (let i = 0; i + 1 < timeline.length; i++) sum += medianRate(m.level) * successChance(m.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
-            return sum;
-        });
-        members.forEach((m, i) => {
-            if (expected[i] > 0) (out[m.id] ||= {})[trial] = m.work / expected[i];
-        });
+        for (const m of members) m.rate = opts.rateOf?.(m.id, trial, m.level) || medianRate(m.level);
+        let timeline;
+        let k = 1; // how much faster than the base paces the trial went, when its scale is fitted
+        const party = opts.parties?.[trial];
+        if (party && party.cleared >= 0) {
+            const n = members.length;
+            const needs = Array.from({ length: Math.min(MAX_TIER, party.cleared + 1) }, (_, i) => tierWork(i + 1, n) * (i < party.cleared ? 1 : Math.max(0, party.progress || 0)));
+            const raw = needs.map((need, i) => need / Math.max(1e-9, members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(i + 1)), 0)));
+            const total = raw.reduce((a, b) => a + b, 0);
+            if (total > 0) {
+                timeline = [0];
+                for (const t of raw) timeline.push(timeline[timeline.length - 1] + (t * TRIAL_SECONDS) / total);
+                // The scale that makes these paces take the hour (the rates were scale × units for
+                // everyone): the factors are then against it.
+                if (opts.scales && opts.unitScale?.(trial) > 0) {
+                    k = total / TRIAL_SECONDS;
+                    opts.scales[trial] = opts.unitScale(trial) * k;
+                }
+            }
+        }
+        if (!timeline) {
+            const run = runTrial(members.map((m) => ({ level: m.level, rate: medianRate(m.level) })));
+            timeline = [0, ...run.tierEnds, TRIAL_SECONDS];
+        }
+        for (const m of members) {
+            let expected = 0;
+            for (let i = 0; i + 1 < timeline.length; i++) expected += k * m.rate * successChance(m.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
+            if (expected > 0) (out[m.id] ||= {})[trial] = m.work / expected;
+        }
     }
     return out;
 }

@@ -629,9 +629,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - *Trials tab – Where to sign up*: for each skilling trial this week, the guild's points with the sign-ups as they
     are and with you in it (out of the one you are in), the best one marked. The model was fitted on the first trial
     seen (2026-12-13): a tier needs 40 000 × (1 + 10 % a tier) × (1 + 1 % a participant) work (exact for all four
-    trials); a member's chance an action counts falls 0.8 points a level the tier is above them; their work a second
-    at full success grows with level (~27 × (level/102)^1.6, the median member) – or is their own, learnt from a past
-    trial's Stats (each member's work against the median of their level), and yours is measured live in a trial.
+    trials); a member's chance an action counts falls 0.8 points a level the tier is above them. Their work a second
+    at full success is level × (1 + efficiency) × (1 + speed) × the skill's scale (found 2026-12-20: an action's work
+    is level × (1 + efficiency) and its time the skill's base over (1 + speed)) – efficiency from the gear and the
+    house room (1.5 % a level), speed from the tool and gear, no teas; from the 📚 library for the others (their
+    tools, house and what they wore when logged), from the skilling loadout you signed up with for you. The scale is
+    fitted to each finished trial whose members' gear is known (0.115–0.156 so far), and each member's own factor
+    from a past trial's Stats takes what gear doesn't explain (clothes not seen, double progress); without gear in
+    the library, the median of the level (~27 × (level/102)^1.6). The week's Stats are kept on the device (6 weeks;
+    open the trial's Stats once after it ends). Yours is measured live in a trial when you have been in one.
     One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
     **👥 Plan the guild's sign-ups** (on a tap): who of those signed up for a skilling trial should move where for
     the most points in all – their skilling levels from the 📚 library, their pace from a past trial's Stats; one
@@ -663,7 +669,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   their books, their order and triggers (party heals by the lowest ally's HP or the party's missing HP; Revive held
   until 1, 2, 3 or 5 are down – it takes the first dead ally, which can't be chosen) – ranked by your **healing a
   second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
-  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h); **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Changes that look like less than +2 % get no extra runs (most of them sit around ±0 and were run up to 18 times), and each change's last gain is kept: one far from helping waits before it is tried again – a day around ±0, up to two weeks at −15 % and worse – so the long tail is spread over a fortnight. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
+  shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Healing on
+  yourself is shown apart and not ranked; the game's trial Stats count it too, so the fit holds your healing with
+  it against the Stats (2026-12-20 Jellyfish, 29: 54 HP/s simulated, 52 in the game – 42 into the others alone). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h); **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Changes that look like less than +2 % get no extra runs (most of them sit around ±0 and were run up to 18 times), and each change's last gain is kept: one far from helping waits before it is tried again – a day around ±0, up to two weeks at −15 % and worse – so the long tail is spread over a fortnight. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
   (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
   speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
   member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,

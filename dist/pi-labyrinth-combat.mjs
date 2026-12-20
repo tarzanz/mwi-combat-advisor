@@ -2613,7 +2613,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.161.0" : "dev";
+    VERSION = true ? "0.162.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2815,7 +2815,7 @@ var init_sim_cache = __esm({
     memory = null;
     memoryMax = MAX_ENTRIES;
     opening = null;
-    SIM_CODE = true ? "2be7e9bde3ff0bf8" : null;
+    SIM_CODE = true ? "c2b6a823836bf134" : null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);

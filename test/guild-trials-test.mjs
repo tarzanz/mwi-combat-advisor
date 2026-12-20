@@ -2,7 +2,7 @@
 // live estimate, and the cheapest guild credits.
 // Usage: node test/guild-trials-test.mjs
 
-import { cheapestCredits, cheapestFor, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
+import { cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, scaleOf, trialGear, liveEstimate, liveRate, medianRate, memberFactors, memberRate, nextBuffCosts, runTrial, signupAdvice, skillingPoints, successChance, tierWork } from "../src/guild-trials.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -98,6 +98,42 @@ const people = [...Array.from({ length: 10 }, (_, i) => forager(i)), { id: "x", 
 const gplan = guildPlan(gTrials, people);
 check("guild plan: the alchemist moves to alchemy, the guild gains, the fixed one stays", gplan.moves.length >= 1 && gplan.moves[0].name === "Alch" && gplan.moves[0].to === "/guild_skilling/alchemy" && gplan.gain > 0 && !gplan.moves.some((m) => m.name === "Fixed"), JSON.stringify(gplan));
 check("guild plan: totals add up", Math.abs(gplan.after - Object.values(gplan.totals).reduce((a, b) => a + b, 0)) < 1e-6 && Math.abs(gplan.after - gplan.before - gplan.gain) < 1e-6);
+
+// Gear (2026-12-20): tarzwall's Foraging as the game sent it – work an action 149 at Lv.105
+// (efficiency 0.4214: the clothes' 0.3614 and Garden 4's 6 %), 4.543 s an action (speed 1.048).
+const gearData = {
+    enhancementLevelTotalBonusMultiplierTable: [0, 1, 2.1, 3.3, 4.6, 6, 7.5, 9.1, 10.8],
+    itemDetailMap: {
+        "/items/shears": { equipmentDetail: { noncombatStats: { foragingSpeed: 0.6 }, noncombatEnhancementBonuses: { foragingSpeed: 0.068 } } },
+        "/items/top": { equipmentDetail: { noncombatStats: { foragingEfficiency: 0.1 }, noncombatEnhancementBonuses: { foragingEfficiency: 0.007 } } },
+        "/items/neck": { equipmentDetail: { noncombatStats: { skillingSpeed: 0.04 } } },
+        "/items/sword": { equipmentDetail: { combatStats: { stabDamage: 0.5 } } },
+    },
+    houseRoomDetailMap: { "/house_rooms/garden": { usableInActionTypeMap: { "/action_types/foraging": true }, actionBuffs: [{ typeHrid: "/buff_types/efficiency", flatBoost: 0.015, flatBoostLevelBonus: 0.015 }] } },
+};
+const g = trialGear({ foraging_tool: { hrid: "/items/shears", enhancementLevel: 6 }, body: { hrid: "/items/top", enhancementLevel: 8 }, neck: { hrid: "/items/neck" }, main_hand: { hrid: "/items/sword" } }, { "/house_rooms/garden": 4, "/house_rooms/forge": 3 }, "foraging", gearData);
+check("trial gear: tool speed + enhancement, clothes' efficiency, the house room's 1.5 % a level, nothing from combat gear", near(g.speed, 0.6 + 0.068 * 7.5 + 0.04, 1e-9) && near(g.efficiency, 0.1 + 0.007 * 10.8 + 0.06, 1e-9), JSON.stringify(g));
+check("trial gear: another skill gets none of it but the necklace", JSON.stringify(trialGear({ foraging_tool: { hrid: "/items/shears", enhancementLevel: 6 }, neck: { hrid: "/items/neck" } }, { "/house_rooms/garden": 4 }, "woodcutting", gearData)) === JSON.stringify({ efficiency: 0, speed: 0.04 }));
+check("gear pace: tarzwall's Foraging (Lv.105, eff 0.4214, speed 1.048) ≈ 149 × 1.3682 / 4.543 s", near(gearRate(105, { efficiency: 0.4214, speed: 1.048 }, scaleOf("foraging")) / ((149 * 1.3682) / 4.543), 1, 0.05));
+check("scale: learned beats the table, the table beats the default", scaleOf("foraging", { foraging: 0.2 }) === 0.2 && scaleOf("foraging") === 0.142 && scaleOf("milking") === 0.13);
+
+// Factors and the skill's scale from a trial whose members' gear is known: a party at a true scale of
+// 0.15 (one member 1.3× their gear), worked out with the table's 0.13 – the scale comes out a little
+// over 0.15 (it carries the party's mean), the others' factors alike and the strong one 1.3× theirs.
+const gMembers = [100, 95, 90, 85, 80].map((level, i) => ({ id: "g" + i, level, units: gearUnits(level, { efficiency: 0.1 * i, speed: 0.5 + 0.1 * i }), boost: i === 2 ? 1.3 : 1 }));
+const gRun = runTrial(gMembers.map((m) => ({ level: m.level, rate: 0.15 * m.units * m.boost })));
+const gTimeline = [0, ...gRun.tierEnds, 3600];
+const gStats = gMembers.map((m) => {
+    let w = 0;
+    for (let i = 0; i + 1 < gTimeline.length; i++) w += 0.15 * m.units * m.boost * successChance(m.level, 100 + 10 * i) * (gTimeline[i + 1] - gTimeline[i]);
+    return { characterId: m.id, trialHrid: "/guild_skilling/alchemy", workDone: w };
+});
+const gScales = {};
+const gF = memberFactors(gStats, Object.fromEntries(gMembers.map((m) => [m.id, m.level])), { parties: { "/guild_skilling/alchemy": { cleared: gRun.cleared, progress: gRun.progress } }, scales: gScales, unitScale: () => 0.13, rateOf: (id) => 0.13 * gMembers.find((m) => m.id === id).units });
+const gf = gMembers.map((m) => gF[m.id]["/guild_skilling/alchemy"]);
+check("factors from gear: the scale fitted to the trial, the members against it", gScales["/guild_skilling/alchemy"] > 0.15 && gScales["/guild_skilling/alchemy"] < 0.15 * 1.3 && gf.filter((_, i) => i !== 2).every((f) => near(f, gf[0], 0.01)) && near(gf[2] / gf[0], 1.3, 0.01), `scale ${gScales["/guild_skilling/alchemy"]?.toFixed(4)} factors ${gf.map((f) => f.toFixed(3)).join(" ")}`);
+const back = runTrial(gMembers.map((m, i) => ({ level: m.level, rate: gScales["/guild_skilling/alchemy"] * m.units * gf[i] })));
+check("factors from gear: scale × units × factor climbs as far as the trial did", near(back.cleared + back.progress, gRun.cleared + gRun.progress, 0.02), `${back.cleared}+${back.progress.toFixed(3)} vs ${gRun.cleared}+${gRun.progress.toFixed(3)}`);
 
 console.log(failures ? `${failures} FAILED` : "guild trials: all passed");
 process.exit(failures ? 1 : 0);

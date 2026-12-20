@@ -67,6 +67,8 @@ new WebSocketServer({ server }).on("connection", (socket) => {
     socket.send(JSON.stringify(fixtureCharacter()));
     socket.send(JSON.stringify({ type: "guild_updated", guild: { id: 9, currentWeekStartAt: trialWeek, currentTrialsData: JSON.stringify({ combat: { status: "completed", parties: { "/guild_combat/swarm": { highestTier: 0, nextTierProgress: 0.02, budgetRemainingMs: 3600000 - 30000, done: true } } } }) }, guildWeeklyTrialSet: { skillHrids: [], combatHrids: ["/guild_combat/swarm"] }, guildBuildingLevelMap: {} }));
     socket.send(JSON.stringify({ type: "guild_characters_updated", guildCharacterMap: { 1: combatMember(1), 2: combatMember(2) }, guildSharableCharacterMap: { 1: { name: "TestMage" }, 2: { name: "B" } }, guildTrialSignupLevelMap: {} }));
+    // The trial's Stats: your healing as the game counts it (on yourself too), 300 HP in its 30 s.
+    socket.send(JSON.stringify({ type: "guild_trial_stats_updated", guildId: 9, guildTrialStatList: [{ characterId: 1, trialHrid: "/guild_combat/swarm", damageDealt: 50, healingDone: 300, premitigatedDamageTaken: 900, workDone: 0 }] }));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -105,6 +107,7 @@ try {
     check("…short: Auto, ▶ Run on the Pi and when (no local Analyze)", /Auto/.test(text) && /▶ Run on the Pi/.test(text) && /🥧 just now/.test(text) && !(await page.$('[data-action="trial-analyze"]')), text.slice(0, 900));
     const fit = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-trial-calibration") || "null"));
     check("the copies fitted to the week's finished trial on their own (shared through the Pi)", fit && fit.trialHrid === "/guild_combat/swarm" && fit.damage > 0 && fit.taken > 0, JSON.stringify(fit));
+    check("…with your healing in it as the game's Stats count it, and the fitted run's with yourself", fit?.target?.hps === 10 && typeof fit?.got?.hpsAll === "number" && fit.got.hpsAll >= fit.got.hps, JSON.stringify(fit));
     check("…and sent with the fit", (posts[posts.length - 1]?.input?.zone?.mates?.[0]?.extraBuffs || []).length > 0, JSON.stringify(posts[posts.length - 1]?.input?.zone?.mates?.[0]?.extraBuffs));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, "trial-healer-pi.png") });
     // A level up: the input changes and is sent again (asked now here, to skip the 5-minute spacing).

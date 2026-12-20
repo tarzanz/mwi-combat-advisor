@@ -67,7 +67,7 @@ import { lastLabyrinthCheck, rememberLabyrinth, roomPrediction, scheduleScan as 
 import { skipRule } from "./labyrinth-skip.js";
 import { attemptSummary, labyrinthAttempts, labyrinthCheckChanged, onAttemptsChanged, roomLoadoutId, startLabyrinthLog } from "./labyrinth-log.js";
 import { startEnhancePlan } from "./enhance-plan-ui.js";
-import { guildCombatTrials } from "./guild-ui.js";
+import { guildCombatTrials, myTrialHealing } from "./guild-ui.js";
 import { allyByName, allyIndexByName, alliesList, ensureAllies } from "./allies-ui.js";
 import { allyProfile, classLabel } from "./allies.js";
 import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlchemy, openEnhancing, openMarketplace, setReactInput, visible } from "./game-nav.js";
@@ -1330,14 +1330,15 @@ function trialParty(trial, size, cal) {
 // ±20 % in healing/s, which made two all-but-equal abilities look 20 % apart.
 const TRIAL_REPEATS = 4;
 
-// Runs a trial for a setup a few times: { score, seconds, hps } on average.
+// Runs a trial for a setup a few times: { score, seconds, hps, hpsAll } on average (hpsAll: with the
+// healing on yourself, as the game's Stats count it).
 async function trialMean(profile, zone, seeds) {
     const data = getClientData();
     const player = toDTO(profile, data);
     const jobs = Array.from({ length: seeds }, (_, i) => ({ player, extraBuffs: profile.extraBuffs, mates: zone.mates, trial: zone.trial, seed: 9001 + 7919 * i }));
     const results = await ui.pool.runAll(jobs);
     const mean = (f) => results.reduce((a, r) => a + f(r), 0) / results.length;
-    return { score: mean((r) => r.trial.score), seconds: mean((r) => r.trial.seconds), hps: mean((r) => r.trial.hps) };
+    return { score: mean((r) => r.trial.score), seconds: mean((r) => r.trial.seconds), hps: mean((r) => r.trial.hps), hpsAll: mean((r) => r.trial.hps + (r.trial.selfHps || 0)) };
 }
 
 // Fits the copies in the party (the members not in the 📚 library) to the last trial seen this week:
@@ -1349,9 +1350,23 @@ async function doCalibrate(force = false) {
     if (!last) throw new Error("No combat trial of this week has finished yet to fit the team to.");
     const old = readCalibration();
     const target = { score: last.result.cleared + last.result.progress, seconds: last.result.seconds };
+    // Your healing in it as the game counts it (on yourself too): to hold the fitted run against.
+    const healed = last.mine ? myTrialHealing(last.hrid) : null;
+    if (healed > 0 && target.seconds > 0) target.hps = healed / target.seconds;
     await ensureAllies((last.members || []).map((m) => m.name));
     const knownNow = (last.members || []).filter((m) => !m.me && m.name && allyByName(m.name)).length;
-    if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear && old.known === knownNow) return old;
+    if (!force && old && old.trialHrid === last.hrid && Math.abs(old.target.seconds - target.seconds) < 0.5 && old.mates === ui.settings.trialMatesGear && old.known === knownNow && (old.got?.hpsAll !== undefined || !(target.hps > 0))) {
+        // The game's Stats (your healing) come a little after the trial ends: added to the fit made before.
+        if (!(target.hps > 0) || old.target.hps === target.hps) return old;
+        const withHps = { ...old, target: { ...old.target, hps: target.hps } };
+        try {
+            localStorage.setItem(CALIBRATION_KEY, JSON.stringify(withHps));
+        } catch {
+            // for this page
+        }
+        prefsChanged();
+        return withHps;
+    }
     await ensureReady();
     const size = Math.max(1, last.roster);
     const tankSetting = ui.settings.trialTank;
@@ -1406,7 +1421,7 @@ async function trialHealerInput() {
     if (!picked) return null;
     // The copies fitted to the week's finished trial (a few quick runs here) when there is a new one.
     let cal = readCalibration();
-    if (!ui.busy && guildCombatTrials().some((t) => t.result && (!cal || t.hrid !== cal.trialHrid || Math.abs(t.result.seconds - cal.target.seconds) >= 0.5))) {
+    if (!ui.busy && guildCombatTrials().some((t) => t.result && (!cal || t.hrid !== cal.trialHrid || Math.abs(t.result.seconds - cal.target.seconds) >= 0.5 || (t.mine && !(cal.target.hps > 0) && myTrialHealing(t.hrid) > 0)))) {
         try {
             cal = await doCalibrate(false);
         } catch {
@@ -1474,7 +1489,8 @@ function renderTrialHealer() {
     const tankOptions = [["none", "None"], ...tanks.map((a) => [`ally:${a.name}`, `📚 ${a.name}`]), ...loadouts.map((l) => [l.id, `Your ${l.name || "loadout"}`])].map(([k, v]) => `<option value="${esc(k)}" ${String(ui.settings.trialTank || "none") === k ? "selected" : ""}>${esc(v)}</option>`).join("");
     const trialOptions = trials.map((t) => `<option value="${esc(t.hrid)}" ${picked?.hrid === t.hrid ? "selected" : ""}>${esc(t.name)}${t.mine ? " ✓" : ""} (${t.roster})</option>`).join("");
     const sizes = [["auto", `As signed up (${size})`], ...[5, 10, 15, 20, 25, 30, 40].map((n) => [String(n), String(n)])].map(([k, v]) => `<option value="${k}" ${String(ui.settings.trialSize || "auto") === k ? "selected" : ""}>${v}</option>`).join("");
-    const fit = cal ? `Copies fitted to ${cal.name}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s (damage ×${dec(cal.damage, 2)}, taken ×${dec(cal.taken, 2)}).` : "Copies not fitted yet (the week's first finished combat trial).";
+    const check = cal?.target?.hps > 0 && cal.got?.hpsAll > 0 ? ` Your healing then: ${dec(cal.target.hps, 0)} HP/s in the game, ${dec(cal.got.hpsAll, 0)} simulated (both with yourself).` : "";
+    const fit = cal ? `Copies fitted to ${cal.name}: ${trialReach({ score: cal.target.score })} in ${Math.round(cal.target.seconds)} s (damage ×${dec(cal.damage, 2)}, taken ×${dec(cal.taken, 2)}).${check}` : "Copies not fitted yet (the week's first finished combat trial).";
     const pi = trialHealerState();
     let html = `<div class="mwia-settings">
         <label>Your loadout <select data-setting="trialGear">${options("trialGear")}</select></label>
@@ -1502,7 +1518,7 @@ function upgradeResultsHtml() {
     const label = xpLabel();
     if (result.role === "trial") {
         const t = base.trial || {};
-        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${dec(t.hps || 0, 1)} HP/s</b> into the others (${Math.round(t.healing || 0).toLocaleString("en-US")} HP in ${Math.round(t.seconds || 0)} s)${t.youDied ? `, falling in ${Math.round(100 * t.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t)} ≈ ${Math.floor(t.points || 0)} points.</span></p>`;
+        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${dec(t.hps || 0, 1)} HP/s</b> into the others (${Math.round(t.healing || 0).toLocaleString("en-US")} HP in ${Math.round(t.seconds || 0)} s${t.selfHps > 0 ? `; +${dec(t.selfHps, 1)} on yourself` : ""})${t.youDied ? `, falling in ${Math.round(100 * t.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t)} ≈ ${Math.floor(t.points || 0)} points.</span></p>`;
     } else if (result.role === "healer") {
         const mates = result.zone.mates?.length || 0;
         html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;

@@ -103,9 +103,13 @@ export async function runSim(job) {
 }
 
 // The HP that player's heal and revive abilities put into the rest of the party (simResult counts it
-// per unit that got it; only what went in, not past full). Heals on yourself don't count: food covers those.
+// per unit that got it; only what went in, not past full). Heals on yourself don't count: food covers those
+// (and the advice shouldn't favour them). out.self has them apart: the game's trial Stats count
+// healing on yourself too, so that's what to hold against them (2026-12-20: 42.5/s into the others
+// and 54.3/s with yourself simulated, 52.3/s in the game).
 function countHealing(simulator, player) {
-    const out = { total: 0 };
+    const out = { total: 0, self: 0 };
+    const gainedSelf = () => Object.values(simulator.simResult.hitpointsGained?.[player.hrid] || {}).reduce((a, b) => a + b, 0);
     const gained = () => {
         let sum = 0;
         for (const [hrid, bySource] of Object.entries(simulator.simResult.hitpointsGained || {})) {
@@ -119,8 +123,10 @@ function countHealing(simulator, player) {
         simulator[name] = (source, ...rest) => {
             if (source !== player) return original(source, ...rest);
             const before = gained();
+            const beforeSelf = gainedSelf();
             const value = original(source, ...rest);
             out.total += gained() - before;
+            out.self += gainedSelf() - beforeSelf;
             return value;
         };
     }
@@ -353,7 +359,7 @@ async function trialFight(job, monsters, level, budgetNs, wantTelemetry) {
     const max = enemies.reduce((a, m) => a + m.combatDetails.maxHitpoints, 0);
     const seconds = (end ?? budgetNs) / 1e9;
     const deaths = players.reduce((sum, p) => sum + (simulator.simResult.deaths[p.hrid] || 0), 0);
-    return { won: left <= 0, progress: max > 0 ? 1 - left / max : 0, seconds, healing: healing.total, deaths, youDied: (simulator.simResult.deaths.player1 || 0) > 0, telemetry: telemetry ? { ...telemetry, hours: seconds / 3600 } : null };
+    return { won: left <= 0, progress: max > 0 ? 1 - left / max : 0, seconds, healing: healing.total, selfHealing: healing.self, deaths, youDied: (simulator.simResult.deaths.player1 || 0) > 0, telemetry: telemetry ? { ...telemetry, hours: seconds / 3600 } : null };
 }
 
 // A trial run ends at the party's first wipe (a minute or two), so one run says little: a run is
@@ -367,6 +373,7 @@ export async function runTrialSim(job) {
     const out = { ...runs[0] };
     out.trial = Object.fromEntries(Object.keys(runs[0].trial).map((k) => [k, mean((r) => r.trial[k] || 0)]));
     out.trial.hps = out.trial.seconds > 0 ? out.trial.healing / out.trial.seconds : 0;
+    out.trial.selfHps = out.trial.seconds > 0 ? out.trial.selfHealing / out.trial.seconds : 0;
     out.trial.repeats = repeats;
     for (const k of ["hours", "deaths", "healing"]) out[k] = mean((r) => r[k] || 0);
     if (job.telemetry) out.telemetry = mergeTelemetry(runs.map((r) => r.telemetry).filter(Boolean));
@@ -383,6 +390,7 @@ async function runTrialOnce(job) {
         let tier = 1;
         let last = null;
         let healing = 0;
+        let selfHealing = 0;
         let deaths = 0;
         let fights = 0;
         let youDied = 0;
@@ -392,6 +400,7 @@ async function runTrialOnce(job) {
             fights++;
             left -= last.seconds * 1e9;
             healing += last.healing;
+            selfHealing += last.selfHealing || 0;
             deaths += last.deaths;
             youDied += last.youDied ? 1 : 0;
             if (last.telemetry) telemetry.push(last.telemetry);
@@ -403,7 +412,7 @@ async function runTrialOnce(job) {
         const points = (cleared > 0 ? 400 + 200 * (cleared - 1) : 0) + 0.5 * progress * (cleared > 0 ? 200 : 400);
         const seconds = (job.trial.seconds || TRIAL_SECONDS) - left / 1e9;
         return {
-            trial: { cleared, progress, score: cleared + progress, points, seconds, fights, healing, hps: seconds > 0 ? healing / seconds : 0, deaths, youDied: youDied / Math.max(1, fights) },
+            trial: { cleared, progress, score: cleared + progress, points, seconds, fights, healing, hps: seconds > 0 ? healing / seconds : 0, selfHealing, selfHps: seconds > 0 ? selfHealing / seconds : 0, deaths, youDied: youDied / Math.max(1, fights) },
             // As a zone run for the advisor's other sums: per fight, no XP or loot.
             hours: seconds / 3600,
             xp: {},
