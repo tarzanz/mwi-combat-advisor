@@ -118,7 +118,7 @@ export function sameOrMore(matrix, pick) {
     const all = matrix.cells.flat().filter((c) => c.price);
     let best = null;
     for (const c of all) if (c !== pick && atLeast(c.stat, pick.stat) && (!best || c.price.cost < best.price.cost)) best = c;
-    const cheaper = best && pick.price && best.price.cost < pick.price.cost ? best : null;
+    const cheaper = best && (!pick.price || best.price.cost < pick.price.cost) ? best : null;
     const byTier = matrix.cells.map((row, tier) => {
         let found = null;
         for (const c of row) if (c.price && c !== pick && atLeast(c.stat, pick.stat) && (!found || c.price.cost < found.price.cost)) found = c;

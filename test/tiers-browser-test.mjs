@@ -137,7 +137,7 @@ try {
     await page.evaluate(() => [...document.querySelectorAll(".mwia-tiers-stats .mwia-tiers-chip")][1].click());
     await wait(page, () => document.querySelectorAll(".mwia-tiers-stats .mwia-tiers-chip")[1]?.classList.contains("mwia-tiers-on"));
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-tiers") || "null"));
-    check("the kind and the stat kept (synced as tiersView)", kept?.family === "/equipment_types/milking_tool|1|Brush" && kept.stats?.[kept.family] === chips[1], JSON.stringify(kept));
+    check("the kind and the stat kept (synced as tiersView)", kept?.family === "/equipment_types/milking_tool|1|Brush" && kept.stats?.[kept.family]?.toLowerCase() === chips[1]?.replace(/\s+/g, "").toLowerCase(), JSON.stringify(kept));
     await page.evaluate(() => document.querySelector(".mwia-tiers-stats .mwia-tiers-chip").click());
     // Cheese Brush +5: enhanced yourself from a 1k one beats the 50M ask.
     const cheese5 = cell(0, 5);

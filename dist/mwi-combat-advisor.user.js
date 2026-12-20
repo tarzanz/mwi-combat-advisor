@@ -18792,7 +18792,7 @@ ${teasText(c4)}`;
     const all = matrix.cells.flat().filter((c4) => c4.price);
     let best = null;
     for (const c4 of all) if (c4 !== pick3 && atLeast(c4.stat, pick3.stat) && (!best || c4.price.cost < best.price.cost)) best = c4;
-    const cheaper = best && pick3.price && best.price.cost < pick3.price.cost ? best : null;
+    const cheaper = best && (!pick3.price || best.price.cost < pick3.price.cost) ? best : null;
     const byTier = matrix.cells.map((row2, tier2) => {
       let found = null;
       for (const c4 of row2) if (c4.price && c4 !== pick3 && atLeast(c4.stat, pick3.stat) && (!found || c4.price.cost < found.price.cost)) found = c4;

@@ -60,4 +60,8 @@ assert.equal(same.byTier[2].cell, m2.cells[2][1]);
 const fromBasic = sameOrMore(m2, m2.cells[1][0]);
 assert.equal(fromBasic.cheaper, null, "the cheapest there is is itself");
 assert.equal(fromBasic.byTier[1].cell, m2.cells[1][1], "in its own tier: +5 gives more");
+// A cell nobody sells: the cheapest that gives at least as much is still named.
+const unpriced = m2.cells[2].find((c) => c.level === 0);
+const noPrice = { ...unpriced, price: null };
+assert.equal(sameOrMore(m2, noPrice).cheaper, m2.cells[2][1], "no price of its own: the cheapest with as much");
 console.log("tiers-test: all passed");
