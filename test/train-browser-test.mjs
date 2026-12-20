@@ -282,7 +282,8 @@ try {
             return panel && panel.closest(".modal").querySelector("input").value === String(count);
         }, { timeout: 8000 }, stop.actionName, stop.count).catch(() => { throw new Error(`stop ${i + 1} (${stop.actionName}) did not open with count ${stop.count}`); });
         await page.click(".modal .queue");
-        await page.waitForFunction((n) => !document.querySelector(".mwia-train-current") || document.querySelectorAll(".mwia-train-done").length > n, { timeout: 5000 }, i);
+        // A busy CI machine can take more than 5 s to see the job queued and move on.
+        await page.waitForFunction((n) => !document.querySelector(".mwia-train-current") || document.querySelectorAll(".mwia-train-done").length > n, { timeout: 10000 }, i).catch(() => { throw new Error(`stop ${i + 1} (${stop.actionName}) queued but the train didn't move on`); });
     };
     for (let i = 0; i < 3; i++) await runStop(i);
     check("first three stops opened, filled and advanced", true);
