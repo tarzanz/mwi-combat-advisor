@@ -284,7 +284,7 @@ function worthSection(points, v, gapsShown) {
     const last = points[points.length - 1];
     const sum = (p) => parts.reduce((a, [key]) => a + partValue(p, key), 0);
     const times = points.map((p) => p.at);
-    const gapButton = gapsShown || !v.gaps ? `<button class="mwia-link mwia-pgaps" data-progress-view="gaps:toggle" title="Where what you own falls more than 12% and is back inside a day, those points are left out: an item valued far too low while nobody bid on it, not something you lost">${v.gaps ? "☑" : "☐"} Hide price gaps${gapsShown ? ` (${gapsShown})` : ""}</button>` : "";
+    const gapButton = gapsShown || !v.gaps ? `<button class="mwia-link mwia-pgaps" data-progress-view="gaps:toggle">${v.gaps ? "☑" : "☐"} Hide price gaps${gapsShown ? ` (${gapsShown})` : ""}</button>` : "";
     let html = `<div class="mwia-pchart-box"><div class="mwia-pchart-head"><span class="mwia-pchart-title">What you own</span>${seg("worth", [["total", "Total"], ["split", "Where it came from"]], v.worth)}${gapButton}</div>`;
     if (v.worth === "split") {
         const series = [{ label: "Total", color: TOTAL_COLOR, values: points.map((p) => sum(p) - sum(first)) }, ...parts.map(([key, label, color]) => ({ label, color, values: points.map((p) => partValue(p, key) - partValue(first, key)) }))];
@@ -292,7 +292,7 @@ function worthSection(points, v, gapsShown) {
     } else html += chart({ title: "What you own", times, series: [{ label: "", color: SLOTS[0], values: points.map(sum) }], kind: "coins" });
     html += `<div class="mwia-plegend">${PARTS.map(([key, label, color]) => {
         const change = partValue(last, key) - partValue(first, key);
-        return `<button class="mwia-link${v.hidden.includes(key) ? " mwia-poff" : ""}" data-progress-part="${key}" title="Tap to leave it out of the chart"><span class="mwia-pswatch" style="background:${color}"></span>${label} ${shortCoins(partValue(last, key))} <span class="${change > 0 ? "mwia-up" : change < 0 ? "mwia-down" : "mwia-dim"}">${signed(change, shortCoins)}</span></button>`;
+        return `<button class="mwia-link${v.hidden.includes(key) ? " mwia-poff" : ""}" data-progress-part="${key}"><span class="mwia-pswatch" style="background:${color}"></span>${label} ${shortCoins(partValue(last, key))} <span class="${change > 0 ? "mwia-up" : change < 0 ? "mwia-down" : "mwia-dim"}">${signed(change, shortCoins)}</span></button>`;
     }).join("")}</div></div>`;
     return html;
 }
@@ -320,7 +320,7 @@ function skillsSection(points, v, span) {
         const moved = k.xp > 0;
         const bar = k.frac === null ? "" : `<span class="mwia-pbar"><i style="width:${Math.round(k.frac * 100)}%"></i></span>${Math.floor(k.frac * 100)}% · `;
         const line2 = bar + (moved ? `${shortCoins(k.perDay)} XP a day${k.nextIn !== null ? ` · ${k.level + 1} in ${durationText(k.nextIn / 1000)}` : ""}` : `no XP in ${span}`);
-        return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}" title="Tap to ${color ? "take it off" : "put it on"} the chart"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
+        return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
     }).join("")}</div>`;
     if (listed.length > LIST_SKILLS) html += `<button class="mwia-link" data-progress-more="skills">${P.more.skills ? "Fewer" : `All ${listed.length} skills`}</button>`;
     return html + "</div>";
@@ -341,7 +341,7 @@ function levelUpsSection(points) {
 function sourceLine(all) {
     const first = all[0];
     const pi = P.sync.linked ? (P.sync.error ? ` Pi: ${esc(P.sync.error)}.` : P.remote ? " The older points come from your Pi." : " Reading your Pi …") : " Not linked to a Pi: this browser keeps the last two days an hour apart and a point a day before that.";
-    return `<p class="mwia-dim">What you own is valued at the usual best bid – the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. Levels have decimals from the game's XP table. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
+    return `<p class="mwia-dim">What you own is valued at the usual best bid – the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. Hide price gaps leaves out stretches where that fell more than 12% and was back inside a day (an item valued far too low while nobody bid on it). Tap a part of what you own to leave it out, a skill to put it on the chart or take it off. Levels have decimals from the game's XP table. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
 }
 
 // ----- a chart -----------------------------------------------------------------
