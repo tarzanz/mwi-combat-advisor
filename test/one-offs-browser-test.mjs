@@ -160,6 +160,23 @@ try {
     await page.waitForSelector(".mwia-skill-row", { timeout: 60000 });
     check("…and gone from the Skilling tab", await page.evaluate(() => !document.querySelector(".mwia-oneoffs")));
 
+    // The Make tab set to one tea setup for the plan: the list is worked out again, its best each with one setup for its
+    // own chain – the robe still listed (with its setup if its chain has two jobs of a skill) or said to drop out.
+    await tab("make");
+    await page.waitForSelector("[data-make-teas]", { timeout: 60000 });
+    await page.select("[data-make-teas]", "one");
+    await tab("oneoffs");
+    check("one setup: the list worked out again", await wait(page, () => !document.querySelector(".mwia-oneoffs.mwia-pending") && !!document.querySelector(".mwia-oneoffs") && !/Couldn't work them out/.test(document.querySelector(".mwia-oneoffs").textContent), null, 60000), await page.evaluate(() => document.querySelector(".mwia-oneoffs")?.textContent));
+    const oneText = await page.evaluate(() => document.querySelector(".mwia-oneoffs")?.textContent.replace(/\s+/g, " ") || "");
+    check("…the robe still there, or said to drop out with one setup", /Cotton Robe Top/.test(oneText) && (!!(await page.$(".mwia-oneoffs .mwia-row")) || /🍵 Not with one tea setup: .*Cotton Robe Top/.test(oneText)), oneText);
+    console.log("worked out with one setup in", await page.$eval(".mwia-oneoffs", (s) => s.dataset.ms), "ms");
+    await tab("make");
+    await page.select("[data-make-teas]", "gold");
+    await tab("oneoffs");
+    await wait(page, () => !document.querySelector(".mwia-oneoffs.mwia-pending") && !!document.querySelector(".mwia-oneoffs .mwia-row"), null, 60000);
+    await tab("skilling");
+    await page.waitForSelector(".mwia-skill-row", { timeout: 60000 });
+
     // 🏠: a 💎 tile among Earn's four, and the one-off as a line in Now, opening the tab.
     await tab("home");
     check("🏠 Now: a 💎 line for the one-off", await wait(page, (name) => [...document.querySelectorAll(".mwia-home-line")].some((l) => l.textContent.includes("💎") && l.textContent.includes(`One-off: ${name}`) && l.dataset.tab === "oneoffs"), row.name, 60000), await page.evaluate(() => [...document.querySelectorAll(".mwia-home-line")].map((l) => l.textContent).join(" | ")));
