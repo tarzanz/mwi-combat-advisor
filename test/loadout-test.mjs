@@ -83,6 +83,11 @@ check("the rest of the inventory is kept", inv("/items/donut") === 300 && inv("/
 check("food and drinks from the loadout", p.food[0] === "/items/donut" && p.food[1] === null && p.drinks[0] === "/items/stamina_coffee");
 check("abilities in the loadout's order at your levels; one you haven't learned is skipped",
     p.abilities[1]?.hrid === "/abilities/fireball" && p.abilities[1].level === 3 && p.abilities[2]?.hrid === "/abilities/water_strike" && p.abilities[2].level === 6 && !p.abilities[3]);
+check("an older map (a normal ability under key 1): each key is its slot", JSON.stringify(p.slotAbilities) === JSON.stringify([null, "/abilities/fireball", "/abilities/water_strike", null, null]), JSON.stringify(p.slotAbilities));
+// The game's map: key 1 the special slot, 2-5 the normal slots 1-4, "" an empty one.
+const gap = applyLoadout(worn, { ...chooseLoadout(character, "auto"), abilityMap: { 1: "", 2: "/abilities/water_strike", 3: "", 4: "/abilities/fireball", 5: "" } }, items, data);
+check("an empty slot between: the fights get the order, the slots stay where they are",
+    gap.abilities[1]?.hrid === "/abilities/water_strike" && gap.abilities[2]?.hrid === "/abilities/fireball" && JSON.stringify(gap.slotAbilities) === JSON.stringify([null, "/abilities/water_strike", null, "/abilities/fireball", null]), JSON.stringify(gap.slotAbilities));
 check("the loadout's triggers win", p.abilityTriggers["/abilities/fireball"]?.[0]?.value === 1);
 check("levels and the rest are the character's", p.levels.magic === worn.levels.magic && p.houseRooms === worn.houseRooms);
 check("the worn profile is untouched", worn.equipment.legs?.hrid === "/items/cotton_robe_bottoms" && !worn.loadout);

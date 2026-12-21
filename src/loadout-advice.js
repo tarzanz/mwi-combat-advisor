@@ -163,7 +163,20 @@ export function findLoadoutPanel(doc = document) {
                 for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
                 return { el, hrid };
             });
-    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
+    // Every ability slot from the left, the empty ones too (the game's dashed "Special Ability" and
+    // "Ability" boxes), so a slot's place is its own: Spike Shell after an empty slot 3 is in slot 4.
+    // special: the special slot (its box, or a special ability in it). Without such boxes, the filled ones.
+    const filled = slots("abilities");
+    const empty = [];
+    for (const el of panel.querySelectorAll("*")) {
+        const text = ownText(el).toLowerCase();
+        if ((text !== "ability" && text !== "special ability") || ours(el) || el.querySelector("svg") || !follows(abilitiesHead, el) || follows(consumablesHead, el) || !visible(el)) continue;
+        let box = el;
+        for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && !up.querySelector("svg"); up = up.parentElement) box = up;
+        empty.push({ el: box, hrid: null, special: text === "special ability" });
+    }
+    const places = [...filled.map((s) => ({ ...s, special: !!data?.abilityDetailMap?.[s.hrid]?.isSpecialAbility })), ...empty].sort((a, b) => (a.el === b.el ? 0 : a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
+    return { panel, name, abilities: { slots: filled, places }, consumables: { slots: slots("items") }, combat: true };
 }
 
 // What a loadout puts in its ability and consumable slots, sorted, to compare with the panel.
@@ -370,20 +383,27 @@ function scan() {
 }
 
 // The panel's abilities against the slots advised, slot by slot: the special slot, then the normal
-// slots from the left (the game fills them from the left, so the order is the casting order).
+// slots from the left, empty ones counted (the slots' order is the casting order).
 // Green: in its slot; amber: advised, but for another slot; red: not advised. A slot that should
 // hold something else remembers what (g.slotWant), so the picker it opens shows that one.
 // special: hrid or null; normal: the normal slots' hrids (nulls left out); green: mark the right ones too.
 function markAbilities(found, special, normal, marked, label, green = true) {
-    const data = getClientData();
-    const isSpecial = (hrid) => !!data?.abilityDetailMap?.[hrid]?.isSpecialAbility;
     const want = normal.filter(Boolean);
     const advised = new Set([special, ...want].filter(Boolean));
     const where = (hrid) => (hrid === special ? "the special slot" : `slot ${want.indexOf(hrid) + 1}`);
     let next = 0;
-    for (const slot of found.abilities.slots) {
-        if (!slot.hrid) continue;
-        const target = isSpecial(slot.hrid) ? special : want[next++] || null;
+    for (const slot of found.abilities.places || found.abilities.slots) {
+        const target = slot.special ? special : want[next++] || null;
+        if (!slot.hrid) {
+            // An empty slot the advice fills: it glows green, and the picker it opens shows what goes in.
+            if (!target) continue;
+            g.slotWant.set(slot.el, target);
+            const title = `Put ${abilityName(target)} here – ${label}'s order: ${want.map(abilityName).join(" → ")} (MWI Advisor)`;
+            if (slot.el.dataset.mwiaSlot !== "advised") slot.el.dataset.mwiaSlot = "advised";
+            if (slot.el.title !== title) slot.el.title = title;
+            marked.add(slot.el);
+            continue;
+        }
         const value = slot.hrid === target ? "right" : advised.has(slot.hrid) ? "moved" : "wrong";
         if (target && value !== "right") g.slotWant.set(slot.el, target);
         if (value === "right" && !green) continue;
@@ -402,6 +422,12 @@ function markAbilities(found, special, normal, marked, label, green = true) {
 
 // The normal slots' abilities of a setup ({ hrid } entries, the special slot first), nulls left out.
 const normalOf = (abilities) => (abilities || []).slice(1).map((a) => a?.hrid || null).filter(Boolean);
+// A loadout's normal slots as it holds them, empty slots kept but for those at the end.
+function slotOrder(profile) {
+    const list = profile.slotAbilities ? profile.slotAbilities.slice(1) : normalOf(profile.abilities);
+    while (list.length && !list[list.length - 1]) list.pop();
+    return list;
+}
 
 // The plan's loadout: slots it keeps glow green, slots it changes red (amber: an ability for another slot); what to put in, wear
 // and set the triggers of is listed. planned: { setupId, phase } (the first combat phase).
@@ -505,7 +531,7 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
     if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
     // The slots from the left, as marked in the panel (the casting order but for abilities without a cooldown, which the game casts last).
-    const order = normalOf(profile.abilities);
+    const order = slotOrder(profile);
     if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
         lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
     } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" → "))}</div>`);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.165.2
+// @version      0.165.3
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5868,6 +5868,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (data.abilityDetailMap[hrid]?.isSpecialAbility) abilities[0] = entry;
       else if (next <= 4) abilities[next++] = entry;
     }
+    const shifted = !slots.some(([key3, hrid]) => key3 === "1" && !data.abilityDetailMap[hrid]?.isSpecialAbility);
+    const slotAbilities = [null, null, null, null, null];
+    for (const [key3, hrid] of slots) {
+      if (!profile.learnedAbilities[hrid]) continue;
+      const at2 = data.abilityDetailMap[hrid]?.isSpecialAbility ? 0 : Number(key3) - (shifted ? 1 : 0);
+      if (at2 >= 0 && at2 <= 4 && !slotAbilities[at2]) slotAbilities[at2] = hrid;
+    }
     return {
       ...profile,
       equipment,
@@ -5875,6 +5882,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       food: consumables(loadout.foodItemHrids) ?? profile.food,
       drinks: consumables(loadout.drinkItemHrids) ?? profile.drinks,
       abilities: loadout.abilityMap ? abilities : profile.abilities,
+      ...loadout.abilityMap ? { slotAbilities } : {},
       abilityTriggers: { ...profile.abilityTriggers, ...loadout.abilityCombatTriggersMap || {} },
       consumableTriggers: { ...profile.consumableTriggers, ...loadout.consumableCombatTriggersMap || {} },
       loadout: { id: loadout.id, name: loadout.name || "Loadout", missing }
@@ -7023,7 +7031,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.165.2" : "dev";
+  var VERSION = true ? "0.165.3" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -13924,7 +13932,17 @@ i.mwia-history-bid { background: #7ee2b0; }
       for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && up.querySelectorAll("svg").length === 1; up = up.parentElement) el = up;
       return { el, hrid };
     });
-    return { panel, name, abilities: { slots: slots("abilities") }, consumables: { slots: slots("items") }, combat: true };
+    const filled = slots("abilities");
+    const empty = [];
+    for (const el of panel.querySelectorAll("*")) {
+      const text = ownText2(el).toLowerCase();
+      if (text !== "ability" && text !== "special ability" || ours2(el) || el.querySelector("svg") || !follows(abilitiesHead, el) || follows(consumablesHead, el) || !visible(el)) continue;
+      let box = el;
+      for (let up = el.parentElement; up && up !== panel && !up.contains(abilitiesHead) && !up.contains(consumablesHead) && !up.querySelector("svg"); up = up.parentElement) box = up;
+      empty.push({ el: box, hrid: null, special: text === "special ability" });
+    }
+    const places = [...filled.map((s4) => ({ ...s4, special: !!data?.abilityDetailMap?.[s4.hrid]?.isSpecialAbility })), ...empty].sort((a, b) => a.el === b.el ? 0 : a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1);
+    return { panel, name, abilities: { slots: filled, places }, consumables: { slots: slots("items") }, combat: true };
   }
   var loadoutContent = (l2) => [...Object.values(l2.abilityMap || {}), ...l2.foodItemHrids || [], ...l2.drinkItemHrids || []].filter(Boolean).sort().join(",");
   function shownLoadout(found, character, prefer = null) {
@@ -14080,15 +14098,21 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   function markAbilities(found, special, normal2, marked, label4, green = true) {
-    const data = getClientData();
-    const isSpecial = (hrid) => !!data?.abilityDetailMap?.[hrid]?.isSpecialAbility;
     const want = normal2.filter(Boolean);
     const advised = new Set([special, ...want].filter(Boolean));
     const where2 = (hrid) => hrid === special ? "the special slot" : `slot ${want.indexOf(hrid) + 1}`;
     let next = 0;
-    for (const slot of found.abilities.slots) {
-      if (!slot.hrid) continue;
-      const target = isSpecial(slot.hrid) ? special : want[next++] || null;
+    for (const slot of found.abilities.places || found.abilities.slots) {
+      const target = slot.special ? special : want[next++] || null;
+      if (!slot.hrid) {
+        if (!target) continue;
+        g3.slotWant.set(slot.el, target);
+        const title2 = `Put ${abilityName(target)} here \u2013 ${label4}'s order: ${want.map(abilityName).join(" \u2192 ")} (MWI Advisor)`;
+        if (slot.el.dataset.mwiaSlot !== "advised") slot.el.dataset.mwiaSlot = "advised";
+        if (slot.el.title !== title2) slot.el.title = title2;
+        marked.add(slot.el);
+        continue;
+      }
       const value = slot.hrid === target ? "right" : advised.has(slot.hrid) ? "moved" : "wrong";
       if (target && value !== "right") g3.slotWant.set(slot.el, target);
       if (value === "right" && !green) continue;
@@ -14100,6 +14124,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
   var normalOf = (abilities) => (abilities || []).slice(1).map((a) => a?.hrid || null).filter(Boolean);
+  function slotOrder(profile) {
+    const list = profile.slotAbilities ? profile.slotAbilities.slice(1) : normalOf(profile.abilities);
+    while (list.length && !list[list.length - 1]) list.pop();
+    return list;
+  }
   var planLine = (html) => `<div class="mwia-guide-note mwia-guide-low">\u2717 ${html}</div>`;
   function planBoxHtml(found, planned, loadout, marked) {
     const want = planned.phase.loadout;
@@ -14193,7 +14222,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const takeOut = [...has].filter((h4) => !wantAbilities.has(h4));
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
     if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    const order = normalOf(profile.abilities);
+    const order = slotOrder(profile);
     if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
       lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
     } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" \u2192 "))}</div>`);
@@ -23395,8 +23424,9 @@ ${triggerWindowReport()}`, false);
       rows.push(row(good, `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${note3}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
-    const hasAbilities = normalAbilities(has?.abilities);
-    wantAbilities.forEach((hrid, i) => {
+    const hasAbilities = has?.slotAbilities ? has.slotAbilities.slice(1) : normalAbilities(has?.abilities);
+    const abilityCount = Math.max(wantAbilities.length, hasAbilities.length);
+    Array.from({ length: abilityCount }, (_, i) => wantAbilities[i] || null).forEach((hrid, i) => {
       if (!hrid && !hasAbilities[i]) return;
       const good = hrid === (hasAbilities[i] || null);
       const added = changes.find((c4) => c4.kind === "ability" && (hrid ? c4.hrid === hrid : !c4.hrid && c4.replaces === hasAbilities[i]));
@@ -25185,7 +25215,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.165.2" : "dev";
+  var VERSION4 = true ? "0.165.3" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

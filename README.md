@@ -426,8 +426,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
   (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP/h and profit over the
   loadout as it is; slots in the panel the advice takes out glow red, and abilities it moves to another slot amber.
-  Abilities are checked slot by slot from the left (the casting order), for the ⚔ plan's and the Labyrinth build's
-  loadout too: green only in the slot advised, amber when the ability is advised for another slot. Tap a slot and in the game's picker what the
+  Abilities are checked slot by slot from the left (the casting order), empty slots counted (an ability after an empty
+  slot 3 is in slot 4), for the ⚔ plan's and the Labyrinth build's loadout too – as the ⚔ checklist counts them:
+  green only in the slot advised, amber when the ability is advised for another slot, an empty slot the advice fills
+  glowing green. Tap a slot and in the game's picker what the
   advice puts in glows green (for an amber or red slot, the ability that belongs in that slot) – or *Remove*, when the slot tapped is red and nothing it wants is in the list (the same
   for the ⚔ plan's and the Labyrinth build's loadout). **🛒 8 h** and **🛒 24 h** top every advised
   drink and food up to that many hours in the 🛒 cart, at the pace the simulation used them, less what you

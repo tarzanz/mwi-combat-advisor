@@ -272,6 +272,17 @@ export function applyLoadout(profile, loadout, items, data) {
         if (data.abilityDetailMap[hrid]?.isSpecialAbility) abilities[0] = entry;
         else if (next <= 4) abilities[next++] = entry;
     }
+    // The same abilities where the loadout holds them, empty slots kept (hrids; index 0 the special
+    // slot): the game's abilityMap keys 1-5 are the special slot and the normal slots 1-4, "" for an
+    // empty one. The fights only need the order (abilities, above); the Loadouts panel and the ⚔
+    // checklist say which slot. A normal ability under key 1 (an older map) counts its key as its slot.
+    const shifted = !slots.some(([key, hrid]) => key === "1" && !data.abilityDetailMap[hrid]?.isSpecialAbility);
+    const slotAbilities = [null, null, null, null, null];
+    for (const [key, hrid] of slots) {
+        if (!profile.learnedAbilities[hrid]) continue;
+        const at = data.abilityDetailMap[hrid]?.isSpecialAbility ? 0 : Number(key) - (shifted ? 1 : 0);
+        if (at >= 0 && at <= 4 && !slotAbilities[at]) slotAbilities[at] = hrid;
+    }
 
     return {
         ...profile,
@@ -280,6 +291,7 @@ export function applyLoadout(profile, loadout, items, data) {
         food: consumables(loadout.foodItemHrids) ?? profile.food,
         drinks: consumables(loadout.drinkItemHrids) ?? profile.drinks,
         abilities: loadout.abilityMap ? abilities : profile.abilities,
+        ...(loadout.abilityMap ? { slotAbilities } : {}),
         abilityTriggers: { ...profile.abilityTriggers, ...(loadout.abilityCombatTriggersMap || {}) },
         consumableTriggers: { ...profile.consumableTriggers, ...(loadout.consumableCombatTriggersMap || {}) },
         loadout: { id: loadout.id, name: loadout.name || "Loadout", missing },

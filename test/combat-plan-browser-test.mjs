@@ -113,10 +113,12 @@ writeFileSync(path.join(piData, "labyrinth", "combat", "1", "result.json"), JSON
 
 const gear = `<button class="Loadouts_gear"><svg width="16" height="16"><use href="/static/media/misc_sprite.svg#settings"></use></svg></button>`;
 const slot = (sprite, id) => `<div class="Loadouts_slotWrap"><div class="slot"><svg width="40" height="40"><use href="/static/media/${sprite}_sprite.svg#${id}"></use></svg></div>${gear}</div>`;
+// An ability "" is an empty slot, as the game draws it (a dashed box with its name).
+const emptySlot = (label) => `<div class="Loadouts_slotWrap"><div class="slot empty"><div>${label}</div></div></div>`;
 const panelRows = (loadout) => `
   <div class="Loadouts_buttons"><button>Import Current Setup</button><button>Equip Loadout</button></div>
   <div class="Loadouts_grid"><div class="Loadouts_label">Equipment</div><div class="slot">…</div>
-  <div class="Loadouts_label">Abilities</div>${Object.values(loadout.abilityMap).map((h) => slot("abilities", h.split("/").pop())).join("")}
+  <div class="Loadouts_label">Abilities</div>${Object.values(loadout.abilityMap).map((h, i) => (h ? slot("abilities", h.split("/").pop()) : emptySlot(i === 0 && loadout.special ? "Special Ability" : "Ability"))).join("")}
   <div class="Loadouts_label">Consumables</div>${[...loadout.foodItemHrids, ...loadout.drinkItemHrids].filter(Boolean).map((h) => slot("items", h.split("/").pop())).join("")}</div>`;
 const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>.slot { width: 44px; height: 44px; border: 1px solid #556 } .Loadouts_grid { display: grid; grid-template-columns: repeat(5, 50px); gap: 4px } .Loadouts_label { grid-column: 1 / -1 }</style>
@@ -288,6 +290,15 @@ try {
     await tap('#loadouts use[href$="#fireball"]');
     advisedNow = await openPicker(abilityPicker);
     check("picker after a tap on an amber slot: the ability for that slot glows", JSON.stringify(advisedNow) === '["water_strike"]', JSON.stringify(advisedNow));
+    await page.evaluate(() => document.getElementById("picker")?.remove());
+    // Empty slots count: Fireball after an empty slot 2 is in slot 3, so it is amber, and the empty slot 2 glows for it.
+    await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows({ ...character.characterLoadoutMap[7], special: true, abilityMap: { 1: "", 2: "/abilities/water_strike", 3: "", 4: "/abilities/fireball", 5: "" } }));
+    await page.waitForFunction(() => document.querySelectorAll('#loadouts [data-mwia-slot="advised"]').length === 1, { timeout: 20000 }).catch(() => {});
+    const gapped = await page.$$eval("#loadouts [data-mwia-slot]", (els) => els.map((e) => `${e.querySelector("use")?.getAttribute("href").split("#")[1] || e.textContent.trim()}:${e.dataset.mwiaSlot}`));
+    check("an empty slot in between counts: the ability after it amber, the empty slot glows for it", JSON.stringify(gapped) === '["water_strike:right","Ability:advised","fireball:moved","donut:right"]', JSON.stringify(gapped));
+    await tap('#loadouts [data-mwia-slot="advised"] .slot');
+    advisedNow = await openPicker(abilityPicker);
+    check("picker after a tap on that empty slot: the ability for it glows", JSON.stringify(advisedNow) === '["fireball"]', JSON.stringify(advisedNow));
     await page.evaluate(() => document.getElementById("picker")?.remove());
     await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows(character.characterLoadoutMap[7]));
     await page.waitForSelector('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', { timeout: 20000 });

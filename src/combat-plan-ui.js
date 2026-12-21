@@ -149,8 +149,10 @@ function loadoutRows(phase, game) {
         rows.push(row(good, `${slot.replace("_", " ")}: <b>${plus(w.hrid, w.enhancementLevel)}</b>${note}`, gear?.delta));
     }
     const wantAbilities = normalAbilities(want.abilities);
-    const hasAbilities = normalAbilities(has?.abilities);
-    wantAbilities.forEach((hrid, i) => {
+    // Where the loadout holds them, empty slots kept (Spike Shell after an empty slot 3 is in slot 4, not 3).
+    const hasAbilities = has?.slotAbilities ? has.slotAbilities.slice(1) : normalAbilities(has?.abilities);
+    const abilityCount = Math.max(wantAbilities.length, hasAbilities.length);
+    Array.from({ length: abilityCount }, (_, i) => wantAbilities[i] || null).forEach((hrid, i) => {
         if (!hrid && !hasAbilities[i]) return;
         const good = hrid === (hasAbilities[i] || null);
         // A new ability's own gain; else, out of place, what the plan's order gives.
