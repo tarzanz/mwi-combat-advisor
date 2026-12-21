@@ -860,7 +860,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     chance for the room. When starting over clears the room sooner on average than carrying on (the chance a second
     left against a fresh try's chance a room; a fight's by a clear margin), it adds *↻ a fresh try N%*. Each logged
     attempt also keeps the game's own numbers for it (`live`: a skilling room's success rate, work, actions; how far a
-    fight got), to calibrate against.
+    fight got) and the 🧭 chance as that try went (`live.trace`: a point each action – `{a, c}` – or simulation –
+    `{s, c, m, hp}`: the second, the chance, the monster's HP and yours – thinned to 60; `live.fresh`, `live.try`),
+    to calibrate against. A try is found by the room's fails before it, so a loss logged after the next try has begun
+    keeps its own numbers.
   - **Marks on the Labyrinth map** – in a run, every room with a monster in sight gets a frame in the verdict's
     colour (green: you win at least 90% of such rooms, yellow: at least half, red: less), at that room's own level as
     the game sends it, and the share won in tiny type at its right, halfway down (the rest of the cell is the game's).

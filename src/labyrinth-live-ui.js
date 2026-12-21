@@ -9,7 +9,7 @@
 import { onRawMessage, state } from "./game-state.js";
 import { winAt } from "./labyrinth.js";
 import { lastLabyrinthCheck } from "./labyrinth-marks.js";
-import { ROOM_MS, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance } from "./labyrinth-live.js";
+import { ROOM_MS, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance } from "./labyrinth-live.js";
 
 const CURRENT = '[class*="Header_currentAction"]';
 const ROW = '[class*="Header_progressBarAndButton"]';
@@ -21,7 +21,7 @@ const SIM_ATTEMPTS = 48;
 const TRAVEL_S = 1;
 const TYPES = /"type":"(labyrinth_room_progress|new_battle|battle_updated)"/;
 
-const L = { deps: null, facts: new Map(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null };
+const L = { deps: null, tries: createTryLog(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null };
 const pct = (x) => `${Math.round(100 * x)}%`;
 
 const inLabyrinth = () => !!state.labyrinth?.isActive && /labyrinth/.test(state.character?.characterActions?.find((a) => !a.isDone)?.actionHrid || "");
@@ -41,20 +41,11 @@ export function currentRoom(lab = state.labyrinth) {
     return { ...room, x: at.x, y: at.y, key: `${lab.startedAt}|${lab.currentFloor}|${at.x},${at.y}` };
 }
 
-// What the game said of a room's latest try, for the attempt log (by run, floor and cell).
-const FACTS_KEPT = 30;
+// What the game said of each try of a room and the chance as it went, for the attempt log
+// (by run, floor and cell; the try by the room's fails before it – labyrinth-live.js createTryLog).
 const factKey = (lab, row, col) => `${lab?.startedAt}|${lab?.currentFloor}|${col},${row}`;
-function keepFacts(key, facts) {
-    if (!key) return;
-    L.facts.delete(key);
-    L.facts.set(key, { ...facts, at: Date.now() });
-    while (L.facts.size > FACTS_KEPT) L.facts.delete(L.facts.keys().next().value);
-}
-export function liveFacts(lab, row, col) {
-    const f = L.facts.get(factKey(lab, row, col));
-    if (!f) return null;
-    const { at, ...rest } = f;
-    return Date.now() - at < 10 * 60 * 1000 ? rest : null;
+export function liveFacts(lab, row, col, attempt) {
+    return L.tries.forAttempt(factKey(lab, row, col), attempt?.outcome, attempt?.fails);
 }
 const r3 = (x) => (Number.isFinite(Number(x)) ? Math.round(1000 * Number(x)) / 1000 : null);
 
@@ -71,7 +62,12 @@ function onRaw(raw) {
     if (type === "labyrinth_room_progress") {
         L.progress = { ...msg, at: Date.now(), roomKey: currentRoom()?.key ?? null };
         const room = currentRoom();
-        if (room) keepFacts(room.key, { successRate: r3(msg.successRate), work: msg.progressPerAction ?? null, double: r3(msg.doubleProgressChance), actionMs: msg.actionTimeMs ?? null, target: msg.targetWorkValue ?? null, done: msg.currentWorkValue ?? null, enh: msg.currentEnhLevel ?? null, actions: msg.actionCounter ?? null });
+        const tryId = msg.timeoutAt ?? null;
+        if (room) L.tries.facts(room.key, tryId, room.failCount, { successRate: r3(msg.successRate), work: msg.progressPerAction ?? null, double: r3(msg.doubleProgressChance), actionMs: msg.actionTimeMs ?? null, target: msg.targetWorkValue ?? null, done: msg.currentWorkValue ?? null, enh: msg.currentEnhLevel ?? null, actions: msg.actionCounter ?? null });
+        if (room?.skillHrid) {
+            const live = skillingLiveChance(msg, room.skillHrid.endsWith("/enhancing"));
+            if (live) L.tries.point(room.key, tryId, room.failCount, { a: msg.actionCounter ?? null, c: r3(live.chance) });
+        }
         L.battle = null;
     } else if (type === "new_battle") {
         L.battle = null;
@@ -80,7 +76,8 @@ function onRaw(raw) {
         const players = msg.players || [];
         const me = Math.max(0, players.findIndex((p) => p?.character?.id === myId));
         const unit = (u) => ({ cHP: u?.currentHitpoints ?? u?.combatDetails?.currentHitpoints, mHP: u?.maxHitpoints ?? u?.combatDetails?.maxHitpoints, cMP: u?.currentManapoints ?? u?.combatDetails?.currentManapoints, mMP: u?.maxManapoints ?? u?.combatDetails?.maxManapoints });
-        L.battle = { id: msg.battleId, at: Date.now(), roomKey: currentRoom()?.key ?? null, startedAt: Date.parse(msg.combatStartTime) || Date.now(), meIndex: me, me: unit(players[me]), monsters: (msg.monsters || []).map(unit) };
+        const room = currentRoom();
+        L.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || Date.now(), meIndex: me, me: unit(players[me]), monsters: (msg.monsters || []).map(unit) };
         L.progress = null;
         L.sim = null;
         L.simFor = null;
@@ -91,7 +88,7 @@ function onRaw(raw) {
         for (const [i, u] of Object.entries(msg.pMap || {})) if (Number(i) === L.battle.meIndex) take(L.battle.me, u);
         for (const [i, u] of Object.entries(msg.mMap || {})) if (L.battle.monsters[i]) take(L.battle.monsters[i], u);
         const from = fightFrom(L.battle);
-        if (from && L.battle.roomKey) keepFacts(L.battle.roomKey, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp) });
+        if (from && L.battle.roomKey) L.tries.facts(L.battle.roomKey, L.battle.id, L.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp) });
     }
     tick();
 }
@@ -104,6 +101,7 @@ function forRoom(kept, room, now) {
     if (kept.roomKey === room.key) return true;
     if (now - kept.at > ADOPT_MS) return false;
     kept.roomKey = room.key;
+    kept.startFails = room.failCount ?? 0;
     return true;
 }
 
@@ -193,6 +191,9 @@ async function simulate(room, from) {
         const result = await deps.simulate(job);
         if (L.battle !== battle) return;
         L.sim = { ...result, fighter: fighter.name };
+        // The chance as it went, for the attempt log: when in the fight, the monster's HP and yours.
+        const got = fightChance(result);
+        if (got) L.tries.point(battle.roomKey, battle.id, battle.startFails, { s: Math.round(ROOM_MS / 1000 - from.seconds), c: r3(got.chance), m: r3(from.monsterHp), hp: r3(from.hp) });
         tick();
         // The room from the start with the same loadout, once (for "a fresh try").
         const key = freshKey(room);
@@ -200,6 +201,7 @@ async function simulate(room, from) {
             const start = await deps.simulate({ ...job, from: { monsterHp: 1, hp: 1, mp: 1, seconds: ROOM_MS / 1000 }, seed: job.seed + 1 });
             L.fresh = { key, chance: fightChance(start)?.chance ?? null };
         }
+        if (L.fresh?.key === key && L.fresh.chance !== null) L.tries.facts(battle.roomKey, battle.id, battle.startFails, { fresh: r3(L.fresh.chance) });
     } catch (error) {
         console.warn("[MWI Advisor] live Labyrinth chance", error);
     } finally {

@@ -1,6 +1,6 @@
 // 🧭 The live chance in a Labyrinth room (labyrinth-live.js): a skilling room's worked out from
 // the state the game sends after every action, a fight's state read from its battle messages.
-import { ROOM_MS, actionsLeft, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance } from "../src/labyrinth-live.js";
+import { ROOM_MS, actionsLeft, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance } from "../src/labyrinth-live.js";
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -53,6 +53,22 @@ check("fight: the state as shares and the time left", near(from.monsterHp, 0.3) 
 check("fight: nothing to go on", fightFrom({ ...battle, monsters: [] }, now) === null && fightFrom({ ...battle, me: null }, now) === null);
 check("fight: simulate again once it moved", fightMoved(null, from) && !fightMoved(from, { ...from, seconds: 78 }) && fightMoved(from, { ...from, monsterHp: 0.26 }) && fightMoved(from, { ...from, hp: 0.4 }) && fightMoved(from, { ...from, seconds: 73 }));
 check("fight: the outcomes as shares", JSON.stringify(fightChance({ attempts: 48, wins: 24, deaths: 12, timeouts: 12 })) === JSON.stringify({ chance: 0.5, deaths: 0.25, timeouts: 0.25, attempts: 48 }) && fightChance({ attempts: 0 }) === null);
+
+// The tries of a room for the attempt log: the first lost (fails 1 after it), the next under way –
+// the loss logged late still finds its own try, not the next one's numbers.
+const log = createTryLog({ points: 6 });
+log.facts("r", 7, 0, { seconds: 83, hp: 0 }, now);
+for (let s = 10; s <= 80; s += 10) log.point("r", 7, 0, { s, c: s / 100 }, now);
+log.facts("r", 8, 0, { seconds: 20, hp: 0.6 }, now); // the room's fails not yet updated: still try 1
+log.point("r", 8, 0, { s: 5, c: 0.9 }, now);
+const lost = log.forAttempt("r", "loss", 1, now);
+check("tries: a loss finds its own try", lost?.try === 0 && lost.seconds === 83 && lost.hp === 0, JSON.stringify(lost));
+check("tries: the trace thinned past its points, the first and the newest kept", lost.trace.length <= 6 && lost.trace[0].s === 10 && lost.trace[lost.trace.length - 1].s === 80, JSON.stringify(lost.trace));
+const next = log.forAttempt("r", "win", 1, now);
+check("tries: the next try is numbered after it", next?.try === 1 && next.seconds === 20 && next.trace.length === 1, JSON.stringify(next));
+check("tries: none rather than another try's", log.forAttempt("r", "loss", 3, now) === null && log.forAttempt("other", "win", 0, now) === null);
+check("tries: the first try seen numbered by the room's fails", (() => { const l = createTryLog(); l.facts("q", "t", 2, { a: 1 }, now); return l.forAttempt("q", "win", 2, now)?.try === 2; })());
+check("tries: old ones forgotten", log.forAttempt("r", "win", 1, now + 11 * 60 * 1000) === null);
 
 console.log(failed ? `${failed} check(s) failed` : "All checks passed");
 process.exit(failed ? 1 : 0);

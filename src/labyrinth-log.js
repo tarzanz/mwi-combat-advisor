@@ -143,7 +143,7 @@ function record(x, snap, now, late) {
     const predicted = snap.predictions[`${x.row},${x.col}`] || null;
     let live = null;
     try {
-        live = g.live?.(lab, x.row, x.col) || null;
+        live = g.live?.(lab, x.row, x.col, x) || null;
     } catch {
         /* without it */
     }
@@ -167,7 +167,7 @@ function record(x, snap, now, late) {
         predicted: predicted && predicted.how === "check" ? { ...predicted, forChosen: String(predicted.best) === String(loadoutId) } : predicted,
         run: lab.startedAt || null,
         // The game's own numbers for the try (labyrinth-live-ui.js): a skilling room's success rate, work and
-        // actions; how far a fight got.
+        // actions; how far a fight got; the 🧭 chance as the try went (trace) and which try it was.
         ...(live ? { live } : {}),
     };
 }

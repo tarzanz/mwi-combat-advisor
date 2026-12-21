@@ -103,3 +103,50 @@ export function fightChance(result) {
     if (!n) return null;
     return { chance: num(result.wins) / n, deaths: num(result.deaths) / n, timeouts: num(result.timeouts) / n, attempts: n };
 }
+
+// The tries of the rooms, for the attempt log (labyrinth-log.js): what the game said of each try
+// and the 🧭 chance as it went (a point a simulation or action: { s, c, ... }). A room's tries are
+// told apart by an id (the battle's, or the skilling try's timeout) and numbered by the fails
+// before them, so an attempt finds its own try even when the next one has begun: a loss with
+// `fails` after it is try fails - 1, a win try fails.
+export function createTryLog({ rooms: keptRooms = 30, tries: keptTries = 8, points = 60, maxAgeMs = 10 * 60 * 1000 } = {}) {
+    const rooms = new Map();
+    function tryFor(key, id, startFails, now) {
+        if (!key || id === undefined || id === null) return null;
+        const list = rooms.get(key) || [];
+        let t = list.find((x) => x.id === id);
+        if (!t) {
+            const prev = list[list.length - 1];
+            t = { id, n: prev ? prev.n + 1 : Math.max(0, Math.floor(num(startFails))), facts: {}, trace: [], at: now };
+            list.push(t);
+            if (list.length > keptTries) list.shift();
+        }
+        t.at = now;
+        rooms.delete(key);
+        rooms.set(key, list);
+        while (rooms.size > keptRooms) rooms.delete(rooms.keys().next().value);
+        return t;
+    }
+    return {
+        facts(key, id, startFails, facts, now = Date.now()) {
+            const t = tryFor(key, id, startFails, now);
+            if (t) Object.assign(t.facts, facts);
+        },
+        // A point of the chance; past `points` every other one goes (the first and the newest stay).
+        point(key, id, startFails, p, now = Date.now()) {
+            const t = tryFor(key, id, startFails, now);
+            if (!t) return;
+            t.trace.push(p);
+            if (t.trace.length > points) t.trace = t.trace.filter((_, i, all) => i % 2 === 0 || i === all.length - 1);
+        },
+        forAttempt(key, outcome, fails, now = Date.now()) {
+            const list = rooms.get(key);
+            if (!list?.length) return null;
+            const want = outcome === "loss" ? num(fails) - 1 : num(fails);
+            // Another try's numbers would mislead: none rather than those.
+            const t = outcome === "loss" || outcome === "win" ? list.find((x) => x.n === want) : list[list.length - 1];
+            if (!t || now - t.at > maxAgeMs) return null;
+            return { ...t.facts, try: t.n, ...(t.trace.length ? { trace: t.trace.slice() } : {}) };
+        },
+    };
+}

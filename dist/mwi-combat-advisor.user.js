@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.165.3
+// @version      0.165.4
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7031,7 +7031,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.165.3" : "dev";
+  var VERSION = true ? "0.165.4" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9986,7 +9986,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const predicted = snap.predictions[`${x.row},${x.col}`] || null;
     let live2 = null;
     try {
-      live2 = g2.live?.(lab, x.row, x.col) || null;
+      live2 = g2.live?.(lab, x.row, x.col, x) || null;
     } catch {
     }
     return {
@@ -10009,7 +10009,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       predicted: predicted && predicted.how === "check" ? { ...predicted, forChosen: String(predicted.best) === String(loadoutId) } : predicted,
       run: lab.startedAt || null,
       // The game's own numbers for the try (labyrinth-live-ui.js): a skilling room's success rate, work and
-      // actions; how far a fight got.
+      // actions; how far a fight got; the 🧭 chance as the try went (trace) and which try it was.
       ...live2 ? { live: live2 } : {}
     };
   }
@@ -21463,6 +21463,46 @@ ${triggerWindowReport()}`, false);
     if (!n10) return null;
     return { chance: num2(result.wins) / n10, deaths: num2(result.deaths) / n10, timeouts: num2(result.timeouts) / n10, attempts: n10 };
   }
+  function createTryLog({ rooms: keptRooms = 30, tries: keptTries = 8, points = 60, maxAgeMs = 10 * 60 * 1e3 } = {}) {
+    const rooms = /* @__PURE__ */ new Map();
+    function tryFor(key3, id, startFails, now2) {
+      if (!key3 || id === void 0 || id === null) return null;
+      const list = rooms.get(key3) || [];
+      let t6 = list.find((x) => x.id === id);
+      if (!t6) {
+        const prev = list[list.length - 1];
+        t6 = { id, n: prev ? prev.n + 1 : Math.max(0, Math.floor(num2(startFails))), facts: {}, trace: [], at: now2 };
+        list.push(t6);
+        if (list.length > keptTries) list.shift();
+      }
+      t6.at = now2;
+      rooms.delete(key3);
+      rooms.set(key3, list);
+      while (rooms.size > keptRooms) rooms.delete(rooms.keys().next().value);
+      return t6;
+    }
+    return {
+      facts(key3, id, startFails, facts, now2 = Date.now()) {
+        const t6 = tryFor(key3, id, startFails, now2);
+        if (t6) Object.assign(t6.facts, facts);
+      },
+      // A point of the chance; past `points` every other one goes (the first and the newest stay).
+      point(key3, id, startFails, p2, now2 = Date.now()) {
+        const t6 = tryFor(key3, id, startFails, now2);
+        if (!t6) return;
+        t6.trace.push(p2);
+        if (t6.trace.length > points) t6.trace = t6.trace.filter((_, i, all) => i % 2 === 0 || i === all.length - 1);
+      },
+      forAttempt(key3, outcome2, fails, now2 = Date.now()) {
+        const list = rooms.get(key3);
+        if (!list?.length) return null;
+        const want = outcome2 === "loss" ? num2(fails) - 1 : num2(fails);
+        const t6 = outcome2 === "loss" || outcome2 === "win" ? list.find((x) => x.n === want) : list[list.length - 1];
+        if (!t6 || now2 - t6.at > maxAgeMs) return null;
+        return { ...t6.facts, try: t6.n, ...t6.trace.length ? { trace: t6.trace.slice() } : {} };
+      }
+    };
+  }
 
   // src/labyrinth-live-ui.js
   var CURRENT = '[class*="Header_currentAction"]';
@@ -21473,7 +21513,7 @@ ${triggerWindowReport()}`, false);
   var SIM_ATTEMPTS = 48;
   var TRAVEL_S = 1;
   var TYPES3 = /"type":"(labyrinth_room_progress|new_battle|battle_updated)"/;
-  var L3 = { deps: null, facts: /* @__PURE__ */ new Map(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null };
+  var L3 = { deps: null, tries: createTryLog(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null };
   var pct7 = (x) => `${Math.round(100 * x)}%`;
   var inLabyrinth = () => !!state.labyrinth?.isActive && /labyrinth/.test(state.character?.characterActions?.find((a) => !a.isDone)?.actionHrid || "");
   function currentRoom(lab = state.labyrinth) {
@@ -21489,19 +21529,9 @@ ${triggerWindowReport()}`, false);
     if (!room || room.isCleared || !(room.monsterHrid || room.skillHrid)) return null;
     return { ...room, x: at2.x, y: at2.y, key: `${lab.startedAt}|${lab.currentFloor}|${at2.x},${at2.y}` };
   }
-  var FACTS_KEPT = 30;
   var factKey = (lab, row2, col) => `${lab?.startedAt}|${lab?.currentFloor}|${col},${row2}`;
-  function keepFacts(key3, facts) {
-    if (!key3) return;
-    L3.facts.delete(key3);
-    L3.facts.set(key3, { ...facts, at: Date.now() });
-    while (L3.facts.size > FACTS_KEPT) L3.facts.delete(L3.facts.keys().next().value);
-  }
-  function liveFacts(lab, row2, col) {
-    const f = L3.facts.get(factKey(lab, row2, col));
-    if (!f) return null;
-    const { at: at2, ...rest } = f;
-    return Date.now() - at2 < 10 * 60 * 1e3 ? rest : null;
+  function liveFacts(lab, row2, col, attempt4) {
+    return L3.tries.forAttempt(factKey(lab, row2, col), attempt4?.outcome, attempt4?.fails);
   }
   var r3 = (x) => Number.isFinite(Number(x)) ? Math.round(1e3 * Number(x)) / 1e3 : null;
   function onRaw(raw) {
@@ -21517,7 +21547,12 @@ ${triggerWindowReport()}`, false);
     if (type === "labyrinth_room_progress") {
       L3.progress = { ...msg, at: Date.now(), roomKey: currentRoom()?.key ?? null };
       const room = currentRoom();
-      if (room) keepFacts(room.key, { successRate: r3(msg.successRate), work: msg.progressPerAction ?? null, double: r3(msg.doubleProgressChance), actionMs: msg.actionTimeMs ?? null, target: msg.targetWorkValue ?? null, done: msg.currentWorkValue ?? null, enh: msg.currentEnhLevel ?? null, actions: msg.actionCounter ?? null });
+      const tryId = msg.timeoutAt ?? null;
+      if (room) L3.tries.facts(room.key, tryId, room.failCount, { successRate: r3(msg.successRate), work: msg.progressPerAction ?? null, double: r3(msg.doubleProgressChance), actionMs: msg.actionTimeMs ?? null, target: msg.targetWorkValue ?? null, done: msg.currentWorkValue ?? null, enh: msg.currentEnhLevel ?? null, actions: msg.actionCounter ?? null });
+      if (room?.skillHrid) {
+        const live2 = skillingLiveChance(msg, room.skillHrid.endsWith("/enhancing"));
+        if (live2) L3.tries.point(room.key, tryId, room.failCount, { a: msg.actionCounter ?? null, c: r3(live2.chance) });
+      }
       L3.battle = null;
     } else if (type === "new_battle") {
       L3.battle = null;
@@ -21526,7 +21561,8 @@ ${triggerWindowReport()}`, false);
       const players = msg.players || [];
       const me = Math.max(0, players.findIndex((p2) => p2?.character?.id === myId2));
       const unit2 = (u) => ({ cHP: u?.currentHitpoints ?? u?.combatDetails?.currentHitpoints, mHP: u?.maxHitpoints ?? u?.combatDetails?.maxHitpoints, cMP: u?.currentManapoints ?? u?.combatDetails?.currentManapoints, mMP: u?.maxManapoints ?? u?.combatDetails?.maxManapoints });
-      L3.battle = { id: msg.battleId, at: Date.now(), roomKey: currentRoom()?.key ?? null, startedAt: Date.parse(msg.combatStartTime) || Date.now(), meIndex: me, me: unit2(players[me]), monsters: (msg.monsters || []).map(unit2) };
+      const room = currentRoom();
+      L3.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || Date.now(), meIndex: me, me: unit2(players[me]), monsters: (msg.monsters || []).map(unit2) };
       L3.progress = null;
       L3.sim = null;
       L3.simFor = null;
@@ -21537,7 +21573,7 @@ ${triggerWindowReport()}`, false);
       for (const [i, u] of Object.entries(msg.pMap || {})) if (Number(i) === L3.battle.meIndex) take(L3.battle.me, u);
       for (const [i, u] of Object.entries(msg.mMap || {})) if (L3.battle.monsters[i]) take(L3.battle.monsters[i], u);
       const from = fightFrom(L3.battle);
-      if (from && L3.battle.roomKey) keepFacts(L3.battle.roomKey, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp) });
+      if (from && L3.battle.roomKey) L3.tries.facts(L3.battle.roomKey, L3.battle.id, L3.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp) });
     }
     tick3();
   }
@@ -21547,6 +21583,7 @@ ${triggerWindowReport()}`, false);
     if (kept4.roomKey === room.key) return true;
     if (now2 - kept4.at > ADOPT_MS) return false;
     kept4.roomKey = room.key;
+    kept4.startFails = room.failCount ?? 0;
     return true;
   }
   function put(html, kind, title) {
@@ -21620,12 +21657,15 @@ ${triggerWindowReport()}`, false);
       const result = await deps.simulate(job);
       if (L3.battle !== battle) return;
       L3.sim = { ...result, fighter: fighter.name };
+      const got = fightChance(result);
+      if (got) L3.tries.point(battle.roomKey, battle.id, battle.startFails, { s: Math.round(ROOM_MS / 1e3 - from.seconds), c: r3(got.chance), m: r3(from.monsterHp), hp: r3(from.hp) });
       tick3();
       const key3 = freshKey(room);
       if (L3.fresh?.key !== key3) {
         const start2 = await deps.simulate({ ...job, from: { monsterHp: 1, hp: 1, mp: 1, seconds: ROOM_MS / 1e3 }, seed: job.seed + 1 });
         L3.fresh = { key: key3, chance: fightChance(start2)?.chance ?? null };
       }
+      if (L3.fresh?.key === key3 && L3.fresh.chance !== null) L3.tries.facts(battle.roomKey, battle.id, battle.startFails, { fresh: r3(L3.fresh.chance) });
     } catch (error) {
       console.warn("[MWI Advisor] live Labyrinth chance", error);
     } finally {
@@ -25215,7 +25255,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.165.3" : "dev";
+  var VERSION4 = true ? "0.165.4" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
