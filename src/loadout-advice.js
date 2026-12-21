@@ -16,7 +16,7 @@ import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
 import { LOADOUT_ROUNDS } from "./analysis.js";
-import { battleAbilityOrder, combatLoadouts, slotCounts } from "./profile.js";
+import { combatLoadouts, slotCounts } from "./profile.js";
 import { labyrinthBuildFor, labyrinthLoadoutIdsOf } from "./labyrinth.js";
 import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
@@ -35,7 +35,7 @@ const COMBAT_ACTIONS = "/actions/combat/";
 // laby: { loadoutId, setup } while the box shows a Labyrinth build (for the trigger window's ▶ Fill in).
 // pick: { want (hrids), label } – what the box shown puts in, for the game's picker; panel: the
 // Loadouts panel last seen; tapped: { at, state } – the panel's slot last tapped ("right", "wrong", "empty").
-const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, panel: null, tapped: null };
+const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, slotWant: new Map(), panel: null, tapped: null };
 
 const ours = (el) => el.closest('[class*="mwia"]');
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
@@ -336,6 +336,7 @@ function scan() {
     const switchable = found?.combat && shown && (!shown.actionTypeHrid || shown.actionTypeHrid === "/action_types/combat" || shown.actionTypeHrid === LABYRINTH_TYPE) ? shown : null;
     if (found) g.laby = null; // kept while the panel is out of sight (the trigger window over it)
     g.pick = null;
+    g.slotWant = new Map();
     g.panel = found?.panel || null;
     if (switchable && loadoutPurpose(switchable) === "labyrinth") {
         at = found;
@@ -368,7 +369,41 @@ function scan() {
     }
 }
 
-// The plan's loadout: slots it keeps glow green, slots it changes red; what to put in, wear
+// The panel's abilities against the slots advised, slot by slot: the special slot, then the normal
+// slots from the left (the game fills them from the left, so the order is the casting order).
+// Green: in its slot; amber: advised, but for another slot; red: not advised. A slot that should
+// hold something else remembers what (g.slotWant), so the picker it opens shows that one.
+// special: hrid or null; normal: the normal slots' hrids (nulls left out); green: mark the right ones too.
+function markAbilities(found, special, normal, marked, label, green = true) {
+    const data = getClientData();
+    const isSpecial = (hrid) => !!data?.abilityDetailMap?.[hrid]?.isSpecialAbility;
+    const want = normal.filter(Boolean);
+    const advised = new Set([special, ...want].filter(Boolean));
+    const where = (hrid) => (hrid === special ? "the special slot" : `slot ${want.indexOf(hrid) + 1}`);
+    let next = 0;
+    for (const slot of found.abilities.slots) {
+        if (!slot.hrid) continue;
+        const target = isSpecial(slot.hrid) ? special : want[next++] || null;
+        const value = slot.hrid === target ? "right" : advised.has(slot.hrid) ? "moved" : "wrong";
+        if (target && value !== "right") g.slotWant.set(slot.el, target);
+        if (value === "right" && !green) continue;
+        const instead = target && value !== "right" ? `; ${abilityName(target)} goes here` : "";
+        const title =
+            value === "right"
+                ? `${abilityName(slot.hrid)}: as ${label} says (MWI Advisor)`
+                : value === "moved"
+                  ? `${abilityName(slot.hrid)} goes in ${where(slot.hrid)} – ${label}'s order: ${want.map(abilityName).join(" → ")}${instead} (MWI Advisor)`
+                  : `Take out ${abilityName(slot.hrid)} – ${label} doesn't use it${instead} (MWI Advisor)`;
+        if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
+        if (slot.el.title !== title) slot.el.title = title;
+        marked.add(slot.el);
+    }
+}
+
+// The normal slots' abilities of a setup ({ hrid } entries, the special slot first), nulls left out.
+const normalOf = (abilities) => (abilities || []).slice(1).map((a) => a?.hrid || null).filter(Boolean);
+
+// The plan's loadout: slots it keeps glow green, slots it changes red (amber: an ability for another slot); what to put in, wear
 // and set the triggers of is listed. planned: { setupId, phase } (the first combat phase).
 const planLine = (html) => `<div class="mwia-guide-note mwia-guide-low">✗ ${html}</div>`;
 
@@ -388,7 +423,8 @@ function planBoxHtml(found, planned, loadout, marked) {
             marked.add(slot.el);
         }
     };
-    mark(found.abilities.slots, wantAbilities, abilityName);
+    const wantOrder = normalOf(want.abilities);
+    markAbilities(found, want.abilities?.[0]?.hrid || null, wantOrder, marked, "the ⚔ plan");
     mark(found.consumables.slots, wantItems, itemName);
     g.pick = { want: new Set([...wantAbilities, ...wantItems]), label: "the ⚔ plan" };
     const shownAbilities = new Set(found.abilities.slots.map((s) => s.hrid));
@@ -396,6 +432,7 @@ function planBoxHtml(found, planned, loadout, marked) {
     const lines = [];
     const putIn = [...[...wantAbilities].filter((h) => !shownAbilities.has(h)).map(abilityName), ...[...wantItems].filter((h) => !shownItems.has(h)).map(itemName)];
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.join(", "))}`));
+    if (found.abilities.slots.some((s) => s.el.dataset.mwiaSlot === "moved")) lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
     const profile = g.deps.profileOf(loadout);
     if (profile && data) {
         const wear = [];
@@ -413,7 +450,7 @@ function planBoxHtml(found, planned, loadout, marked) {
         if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map((h) => (h.startsWith("/abilities/") ? abilityName(h) : itemName(h))).join(", "))} <span class="mwia-guide-dim">(⚙, then ▶ Fill in and Save)</span>`));
     }
     const zone = planned.phase.zone;
-    const intro = `<div class="mwia-guide-note">The ⚔ plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; red: take it out.</div>`;
+    const intro = `<div class="mwia-guide-note">The ⚔ plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; amber: in another slot; red: take it out.</div>`;
     const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">✓ Everything as the plan says.</div>`;
     return `<div class="mwia-guide-head"><b>⚔ Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
 }
@@ -459,25 +496,19 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     g.laby = { loadoutId: loadout.id, setup: want };
     const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
     g.pick = { want: wantAbilities, label: "the Labyrinth build" };
-    for (const slot of found.abilities.slots) {
-        if (!slot.hrid) continue;
-        const right = wantAbilities.has(slot.hrid);
-        const value = right ? "right" : "wrong";
-        const title = right ? `${abilityName(slot.hrid)}: as the Labyrinth build says (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} – the Labyrinth build doesn't use it (MWI Advisor)`;
-        if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
-        if (slot.el.title !== title) slot.el.title = title;
-        marked.add(slot.el);
-    }
+    const wantOrder = normalOf(want.abilities);
+    markAbilities(found, want.abilities[0]?.hrid || null, wantOrder, marked, "the Labyrinth build");
     const lines = [];
     const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
     const putIn = [...wantAbilities].filter((h) => !has.has(h));
     const takeOut = [...has].filter((h) => !wantAbilities.has(h));
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
     if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    const order = battleAbilityOrder(profile, data).map((e) => e.hrid);
-    if (!putIn.length && !takeOut.length && want.order.length > 1 && want.order.join() !== order.join()) {
-        lines.push(planLine(`<b>In this order:</b> ${esc(want.order.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
-    } else if (putIn.length && want.order.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(want.order.map(abilityName).join(" → "))}</div>`);
+    // The slots from the left, as marked in the panel (the casting order but for abilities without a cooldown, which the game casts last).
+    const order = normalOf(profile.abilities);
+    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
+        lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" → "))}</div>`);
     const triggers = [...wantAbilities].filter((h) => has.has(h) && JSON.stringify(cleanTriggers(want.abilityTriggers[h] || [])) !== JSON.stringify(abilityTriggers(profile, h, data)));
     if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(⚙, then ▶ Fill in and Save)</span>`));
     const wear = [];
@@ -637,7 +668,7 @@ function cartButton(items, hours) {
     return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(title)}">🛒 ${hours === null ? "What to buy" : `${hours} h`}</button>`;
 }
 
-// Red: an ability, drink or food in the panel that the advice takes out.
+// Red: an ability, drink or food in the panel that the advice takes out; amber: an ability it moves to another slot.
 function markSlots(found, final, marked) {
     const abilities = new Set([final.special, ...final.abilities].filter(Boolean));
     const consumables = new Set([...final.drinks, ...final.food].filter(Boolean));
@@ -651,7 +682,7 @@ function markSlots(found, final, marked) {
             marked.add(slot.el);
         }
     };
-    check(found.abilities.slots, abilities, abilityName);
+    markAbilities(found, final.special || null, final.abilities || [], marked, "the advice", false);
     check(found.consumables.slots, consumables, itemName);
 }
 
@@ -705,10 +736,20 @@ const TAP_KEPT_MS = 60 * 1000;
 function markPicker(found, marked) {
     const pick = g.pick;
     if (!pick?.want) return;
-    const tapped = g.tapped && Date.now() - g.tapped.at < TAP_KEPT_MS ? g.tapped.state : null;
+    const tap = g.tapped && Date.now() - g.tapped.at < TAP_KEPT_MS ? g.tapped : null;
+    const tapped = tap?.state || null;
     if (tapped === "right") return; // a slot that is as it should be: nothing to change there
     const picker = findPicker(found);
     if (!picker) return;
+    // A slot that should hold another ability (one in another slot, too): that one glows, if the list has it.
+    const own = tap?.want && picker.options.find((o) => o.hrid === tap.want);
+    if (own) {
+        const title = `${abilityName(own.hrid)}: ${pick.label} puts it in this slot (MWI Advisor)`;
+        if (own.el.dataset.mwiaSlot !== "advised") own.el.dataset.mwiaSlot = "advised";
+        if (own.el.title !== title) own.el.title = title;
+        marked.add(own.el);
+        return;
+    }
     const shown = new Set([...found.abilities.slots, ...found.consumables.slots].map((s) => s.hrid));
     const set = (el, title) => {
         if (el.dataset.mwiaSlot !== "advised") el.dataset.mwiaSlot = "advised";
@@ -730,7 +771,8 @@ async function onClick(event) {
     // Which slot of the panel was tapped, for the picker it opens.
     if (g.panel?.contains(event.target) && !ours(event.target)) {
         const slot = event.target.closest?.("[data-mwia-slot]");
-        g.tapped = { at: Date.now(), state: slot && g.panel.contains(slot) ? slot.dataset.mwiaSlot : "empty" };
+        const inPanel = slot && g.panel.contains(slot);
+        g.tapped = { at: Date.now(), state: inPanel ? slot.dataset.mwiaSlot : "empty", want: inPanel ? g.slotWant.get(slot) || null : null };
     }
     const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
     if (purpose) {

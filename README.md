@@ -425,8 +425,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   too), drinks and food – each of those is also a change it can advise: take it out – and then tries new ones in an empty slot, in place of one of their kind, or in place of the weakest; drinks that
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
   (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP/h and profit over the
-  loadout as it is; slots in the panel the advice takes out glow red. Tap a slot and in the game's picker what the
-  advice puts in glows green – or *Remove*, when the slot tapped is red and nothing it wants is in the list (the same
+  loadout as it is; slots in the panel the advice takes out glow red, and abilities it moves to another slot amber.
+  Abilities are checked slot by slot from the left (the casting order), for the ⚔ plan's and the Labyrinth build's
+  loadout too: green only in the slot advised, amber when the ability is advised for another slot. Tap a slot and in the game's picker what the
+  advice puts in glows green (for an amber or red slot, the ability that belongs in that slot) – or *Remove*, when the slot tapped is red and nothing it wants is in the list (the same
   for the ⚔ plan's and the Labyrinth build's loadout). **🛒 8 h** and **🛒 24 h** top every advised
   drink and food up to that many hours in the 🛒 cart, at the pace the simulation used them, less what you
   have. The advice is kept in the browser until the loadout's gear, abilities, drinks or food, the zone or the
@@ -435,7 +437,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **⚔ Fights or 🌀 Labyrinth** – at the top of the box, for every combat loadout open in the panel (with a fight
     queued or not): what the loadout is built for, kept in the browser per loadout. *⚔ Fights* is all of the above
     (the ⚔ plan's loadout, else the next fight simulated). *🌀 Labyrinth* shows the Pi's Labyrinth build for
-    it instead – the abilities to put in and take out (slots green or red), their order, the triggers to set (the
+    it instead – the abilities to put in and take out (slots green, amber or red), their order, the triggers to set (the
     trigger window's ▶ Fill in fills in the build's), the gear to wear and 🛒 for what to buy – compared with the
     loadout as it is now, so it turns green as you change it; drinks and food aren't used there (only the crates).
     The Pi builds every loadout marked 🌀, whatever room types the check picks it for; the box says which

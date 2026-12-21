@@ -277,6 +277,20 @@ try {
     check("a red slot and nothing the plan wants in the picker: Remove glows green", JSON.stringify(advisedNow) === '["Remove"]', JSON.stringify(advisedNow));
     await page.evaluate(() => document.getElementById("picker")?.remove());
 
+    // The slots' order counts: the plan's abilities in the other order glow amber, not green, the box
+    // says the order, and a tap on one opens the picker with the ability for that slot glowing.
+    await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows({ ...character.characterLoadoutMap[7], abilityMap: { 1: "/abilities/fireball", 2: "/abilities/water_strike" } }));
+    await page.waitForFunction(() => document.querySelectorAll('#loadouts [data-mwia-slot="moved"]').length === 2, { timeout: 20000 }).catch(() => {});
+    const swapped = await page.$$eval("#loadouts [data-mwia-slot]", (els) => els.map((e) => `${e.querySelector("use")?.getAttribute("href").split("#")[1]}:${e.dataset.mwiaSlot}`));
+    const swappedBox = await page.$eval(".mwia-loadout-box", (n) => n.innerText);
+    check("the plan's abilities in the wrong slots glow amber", JSON.stringify(swapped) === '["fireball:moved","water_strike:moved","donut:right"]', JSON.stringify(swapped));
+    check("…and the box says the order", /In this order: Water Strike → Fireball/.test(swappedBox), swappedBox);
+    await tap('#loadouts use[href$="#fireball"]');
+    advisedNow = await openPicker(abilityPicker);
+    check("picker after a tap on an amber slot: the ability for that slot glows", JSON.stringify(advisedNow) === '["water_strike"]', JSON.stringify(advisedNow));
+    await page.evaluate(() => document.getElementById("picker")?.remove());
+    await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows(character.characterLoadoutMap[7]));
+
     // 🌀 Labyrinth: the Pi's Labyrinth build instead of the plan, and the mark sent to the Pi.
     await page.$eval('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', (n) => n.click()); // the advisor's window may lie over it here
     await page.waitForFunction(() => /Labyrinth build/.test(document.querySelector(".mwia-loadout-box")?.innerText || ""), { timeout: 20000 });
@@ -285,7 +299,7 @@ try {
     check("🌀 Labyrinth shows the Pi's Labyrinth build, not the plan", /Labyrinth build/.test(lab) && !/Combat plan/.test(lab) && /Jungle Sprite/.test(lab), lab);
     check("…what to put in, the order and the triggers to set", /Put in: Fireball/.test(lab) && /Order from the left: Fireball → Water Strike/.test(lab) && /Set the triggers of: Water Strike/.test(lab), lab);
     check("…the book to buy in the cart button, and that it is the plan's loadout too", /What to buy/.test(lab) && /plan's loadout too/.test(lab) && /only uses its crates/.test(lab), lab);
-    check("…Water Strike, kept, glows green", labMarks.length === 1 && labMarks[0] === "right", JSON.stringify(labMarks));
+    check("…Water Strike, kept but for slot 2 (Fireball first), glows amber", labMarks.length === 1 && labMarks[0] === "moved", JSON.stringify(labMarks));
     check("the switch is kept in the browser", (await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-loadout-purpose") || "{}")["7"])) === "labyrinth");
     let labRequest = null;
     for (let k = 0; k < 40 && !labRequest?.buildFor?.length; k++) {

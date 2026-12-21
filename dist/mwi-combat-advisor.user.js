@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.165.1
+// @version      0.165.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5395,6 +5395,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-pf-table th, .mwia-pf-table td { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(127, 155, 255, 0.2); }
 .mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
+[data-mwia-slot="moved"] { outline: 3px solid #ffb84d !important; outline-offset: -3px; border-radius: 4px; }
 [data-mwia-slot="advised"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; animation: mwia-tea-right 1.2s ease-in-out infinite; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
@@ -7022,7 +7023,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.165.1" : "dev";
+  var VERSION = true ? "0.165.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -13832,7 +13833,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var CART_HOURS = [8, 24];
   var WAIT_MS = 3e3;
   var COMBAT_ACTIONS = "/actions/combat/";
-  var g3 = { deps: null, scanTimer: null, running: null, failed: /* @__PURE__ */ new Map(), status: "", retry: null, loading: null, laby: null, pick: null, panel: null, tapped: null };
+  var g3 = { deps: null, scanTimer: null, running: null, failed: /* @__PURE__ */ new Map(), status: "", retry: null, loading: null, laby: null, pick: null, slotWant: /* @__PURE__ */ new Map(), panel: null, tapped: null };
   var ours2 = (el) => el.closest('[class*="mwia"]');
   var ownText2 = (el) => [...el.childNodes].filter((n10) => n10.nodeType === 3).map((n10) => n10.textContent).join("").trim();
   var have4 = (hrid) => state.character ? heldStock(state.character, state.items, hrid).inventory : 0;
@@ -14048,6 +14049,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const switchable = found?.combat && shown2 && (!shown2.actionTypeHrid || shown2.actionTypeHrid === "/action_types/combat" || shown2.actionTypeHrid === LABYRINTH_TYPE) ? shown2 : null;
     if (found) g3.laby = null;
     g3.pick = null;
+    g3.slotWant = /* @__PURE__ */ new Map();
     g3.panel = found?.panel || null;
     if (switchable && loadoutPurpose(switchable) === "labyrinth") {
       at2 = found;
@@ -14077,6 +14079,27 @@ i.mwia-history-bid { background: #7ee2b0; }
       box.innerHTML = html;
     }
   }
+  function markAbilities(found, special, normal2, marked, label4, green = true) {
+    const data = getClientData();
+    const isSpecial = (hrid) => !!data?.abilityDetailMap?.[hrid]?.isSpecialAbility;
+    const want = normal2.filter(Boolean);
+    const advised = new Set([special, ...want].filter(Boolean));
+    const where2 = (hrid) => hrid === special ? "the special slot" : `slot ${want.indexOf(hrid) + 1}`;
+    let next = 0;
+    for (const slot of found.abilities.slots) {
+      if (!slot.hrid) continue;
+      const target = isSpecial(slot.hrid) ? special : want[next++] || null;
+      const value = slot.hrid === target ? "right" : advised.has(slot.hrid) ? "moved" : "wrong";
+      if (target && value !== "right") g3.slotWant.set(slot.el, target);
+      if (value === "right" && !green) continue;
+      const instead = target && value !== "right" ? `; ${abilityName(target)} goes here` : "";
+      const title = value === "right" ? `${abilityName(slot.hrid)}: as ${label4} says (MWI Advisor)` : value === "moved" ? `${abilityName(slot.hrid)} goes in ${where2(slot.hrid)} \u2013 ${label4}'s order: ${want.map(abilityName).join(" \u2192 ")}${instead} (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} \u2013 ${label4} doesn't use it${instead} (MWI Advisor)`;
+      if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
+      if (slot.el.title !== title) slot.el.title = title;
+      marked.add(slot.el);
+    }
+  }
+  var normalOf = (abilities) => (abilities || []).slice(1).map((a) => a?.hrid || null).filter(Boolean);
   var planLine = (html) => `<div class="mwia-guide-note mwia-guide-low">\u2717 ${html}</div>`;
   function planBoxHtml(found, planned, loadout, marked) {
     const want = planned.phase.loadout;
@@ -14094,7 +14117,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         marked.add(slot.el);
       }
     };
-    mark3(found.abilities.slots, wantAbilities, abilityName);
+    const wantOrder = normalOf(want.abilities);
+    markAbilities(found, want.abilities?.[0]?.hrid || null, wantOrder, marked, "the \u2694 plan");
     mark3(found.consumables.slots, wantItems, itemName);
     g3.pick = { want: /* @__PURE__ */ new Set([...wantAbilities, ...wantItems]), label: "the \u2694 plan" };
     const shownAbilities = new Set(found.abilities.slots.map((s4) => s4.hrid));
@@ -14102,6 +14126,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const lines = [];
     const putIn = [...[...wantAbilities].filter((h4) => !shownAbilities.has(h4)).map(abilityName), ...[...wantItems].filter((h4) => !shownItems.has(h4)).map(itemName)];
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.join(", "))}`));
+    if (found.abilities.slots.some((s4) => s4.el.dataset.mwiaSlot === "moved")) lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
     const profile = g3.deps.profileOf(loadout);
     if (profile && data) {
       const wear = [];
@@ -14119,7 +14144,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map((h4) => h4.startsWith("/abilities/") ? abilityName(h4) : itemName(h4)).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
     }
     const zone = planned.phase.zone;
-    const intro = `<div class="mwia-guide-note">The \u2694 plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; red: take it out.</div>`;
+    const intro = `<div class="mwia-guide-note">The \u2694 plan's loadout <b>${esc(loadout.name || "Loadout")}</b>, to fight in <b>${fightName(zone)}</b>. Green: as the plan says; amber: in another slot; red: take it out.</div>`;
     const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the plan says.</div>`;
     return `<div class="mwia-guide-head"><b>\u2694 Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
   }
@@ -14160,25 +14185,18 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.laby = { loadoutId: loadout.id, setup: want };
     const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
     g3.pick = { want: wantAbilities, label: "the Labyrinth build" };
-    for (const slot of found.abilities.slots) {
-      if (!slot.hrid) continue;
-      const right = wantAbilities.has(slot.hrid);
-      const value = right ? "right" : "wrong";
-      const title = right ? `${abilityName(slot.hrid)}: as the Labyrinth build says (MWI Advisor)` : `Take out ${abilityName(slot.hrid)} \u2013 the Labyrinth build doesn't use it (MWI Advisor)`;
-      if (slot.el.dataset.mwiaSlot !== value) slot.el.dataset.mwiaSlot = value;
-      if (slot.el.title !== title) slot.el.title = title;
-      marked.add(slot.el);
-    }
+    const wantOrder = normalOf(want.abilities);
+    markAbilities(found, want.abilities[0]?.hrid || null, wantOrder, marked, "the Labyrinth build");
     const lines = [];
     const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
     const putIn = [...wantAbilities].filter((h4) => !has.has(h4));
     const takeOut = [...has].filter((h4) => !wantAbilities.has(h4));
     if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
     if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    const order = battleAbilityOrder(profile, data).map((e2) => e2.hrid);
-    if (!putIn.length && !takeOut.length && want.order.length > 1 && want.order.join() !== order.join()) {
-      lines.push(planLine(`<b>In this order:</b> ${esc(want.order.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
-    } else if (putIn.length && want.order.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(want.order.map(abilityName).join(" \u2192 "))}</div>`);
+    const order = normalOf(profile.abilities);
+    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
+      lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" \u2192 "))}</div>`);
     const triggers = [...wantAbilities].filter((h4) => has.has(h4) && JSON.stringify(cleanTriggers(want.abilityTriggers[h4] || [])) !== JSON.stringify(abilityTriggers(profile, h4, data)));
     if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
     const wear = [];
@@ -14325,7 +14343,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         marked.add(slot.el);
       }
     };
-    check2(found.abilities.slots, abilities, abilityName);
+    markAbilities(found, final.special || null, final.abilities || [], marked, "the advice", false);
     check2(found.consumables.slots, consumables, itemName);
   }
   function findPicker2(found, doc = document) {
@@ -14368,10 +14386,19 @@ i.mwia-history-bid { background: #7ee2b0; }
   function markPicker(found, marked) {
     const pick3 = g3.pick;
     if (!pick3?.want) return;
-    const tapped = g3.tapped && Date.now() - g3.tapped.at < TAP_KEPT_MS ? g3.tapped.state : null;
+    const tap = g3.tapped && Date.now() - g3.tapped.at < TAP_KEPT_MS ? g3.tapped : null;
+    const tapped = tap?.state || null;
     if (tapped === "right") return;
     const picker = findPicker2(found);
     if (!picker) return;
+    const own = tap?.want && picker.options.find((o2) => o2.hrid === tap.want);
+    if (own) {
+      const title = `${abilityName(own.hrid)}: ${pick3.label} puts it in this slot (MWI Advisor)`;
+      if (own.el.dataset.mwiaSlot !== "advised") own.el.dataset.mwiaSlot = "advised";
+      if (own.el.title !== title) own.el.title = title;
+      marked.add(own.el);
+      return;
+    }
     const shown2 = new Set([...found.abilities.slots, ...found.consumables.slots].map((s4) => s4.hrid));
     const set = (el, title) => {
       if (el.dataset.mwiaSlot !== "advised") el.dataset.mwiaSlot = "advised";
@@ -14390,7 +14417,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   async function onClick9(event) {
     if (g3.panel?.contains(event.target) && !ours2(event.target)) {
       const slot = event.target.closest?.("[data-mwia-slot]");
-      g3.tapped = { at: Date.now(), state: slot && g3.panel.contains(slot) ? slot.dataset.mwiaSlot : "empty" };
+      const inPanel = slot && g3.panel.contains(slot);
+      g3.tapped = { at: Date.now(), state: inPanel ? slot.dataset.mwiaSlot : "empty", want: inPanel ? g3.slotWant.get(slot) || null : null };
     }
     const purpose = event.target.closest?.(".mwia-loadout-box [data-loadout-purpose]");
     if (purpose) {
@@ -25157,7 +25185,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.165.1" : "dev";
+  var VERSION4 = true ? "0.165.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

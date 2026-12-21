@@ -492,6 +492,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-pf-table th, .mwia-pf-table td { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(127, 155, 255, 0.2); }
 .mwia-cp-gain { display: inline-block; min-width: 3.2em; padding: 0 4px; margin-right: 2px; border-radius: 3px; background: rgba(127, 155, 255, 0.22); color: #c9d4ff; font-size: 0.85em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 [data-mwia-slot="right"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; }
+[data-mwia-slot="moved"] { outline: 3px solid #ffb84d !important; outline-offset: -3px; border-radius: 4px; }
 [data-mwia-slot="advised"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; animation: mwia-tea-right 1.2s ease-in-out infinite; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
