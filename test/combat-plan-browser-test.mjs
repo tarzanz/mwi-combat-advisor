@@ -290,6 +290,7 @@ try {
     check("picker after a tap on an amber slot: the ability for that slot glows", JSON.stringify(advisedNow) === '["water_strike"]', JSON.stringify(advisedNow));
     await page.evaluate(() => document.getElementById("picker")?.remove());
     await page.$eval("#loadouts", (el, html) => (el.innerHTML = html), panelRows(character.characterLoadoutMap[7]));
+    await page.waitForSelector('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', { timeout: 20000 });
 
     // 🌀 Labyrinth: the Pi's Labyrinth build instead of the plan, and the mark sent to the Pi.
     await page.$eval('.mwia-loadout-box [data-loadout-purpose="labyrinth"]', (n) => n.click()); // the advisor's window may lie over it here
