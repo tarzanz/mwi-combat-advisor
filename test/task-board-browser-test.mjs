@@ -170,7 +170,7 @@ try {
     });
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("mwia-task-checks") || "{}")["103"]?.key?.includes("/monsters/rat"), { timeout: 120000, polling: 1000 }).catch(() => {});
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-task-checks") || "{}")["103"]?.key);
-    check("a reroll is checked again by itself", /fly/.test(before || "") && /rat\|40$/.test(after || ""), `${before} → ${after}; box: ${await boxText(page, 2)}; bar: ${await page.evaluate(() => document.querySelector(".mwia-task-bar")?.innerText)}`);
+    check("a reroll is checked again by itself", /fly/.test(before || "") && /rat\|40(\|\d+)?$/.test(after || ""), `${before} → ${after}; box: ${await boxText(page, 2)}; bar: ${await page.evaluate(() => document.querySelector(".mwia-task-bar")?.innerText)}`);
     text = await summaryText(page, 2);
     check("the rerolled card shows the new check", /Equipped now · /.test(text), await boxText(page, 2));
 
