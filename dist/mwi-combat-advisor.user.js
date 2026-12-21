@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.166.0
+// @version      0.166.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7031,7 +7031,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.166.0" : "dev";
+  var VERSION = true ? "0.166.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -21526,7 +21526,36 @@ ${triggerWindowReport()}`, false);
     const d = unit2?.combatDetails;
     if (!d) return null;
     const nums = (o2) => Object.fromEntries(Object.entries(o2 || {}).filter(([, v]) => typeof v === "number" && v !== 0).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]));
-    return { name: unit2.name ?? null, isPlayer: !!unit2.isPlayer, hrid: unit2.hrid ?? null, details: nums(d), stats: nums(d.combatStats) };
+    const abilities = (unit2.combatAbilities || []).filter((a) => a?.abilityHrid).map((a) => `${a.abilityHrid.split("/").pop()}:${a.level ?? "?"}`);
+    return { name: unit2.name ?? null, isPlayer: !!unit2.isPlayer, hrid: unit2.hrid ?? null, details: nums(d), stats: nums(d.combatStats), ...abilities.length ? { abilities } : {} };
+  }
+  var newTally = () => ({ lost: 0, hitsTaken: 0, back: 0, ups: 0, dealt: 0, cast: {}, monsterCast: {}, enragedAt: null, stunned: 0, silenced: 0, blinded: 0 });
+  var FLAGS = { isStunned: "stunned", isSilenced: "silenced", isBlinded: "blinded" };
+  function tallyUnit(tally, who, was, u, seconds) {
+    if (!u) return;
+    if (Number.isFinite(u.cHP) && Number.isFinite(was.cHP)) {
+      const change = u.cHP - was.cHP;
+      if (who === "me" && change < 0) {
+        tally.lost -= change;
+        tally.hitsTaken++;
+      } else if (who === "me" && change > 0) {
+        tally.back += change;
+        tally.ups++;
+      } else if (who === "monster" && change < 0) tally.dealt -= change;
+    }
+    if (who === "me") {
+      for (const [flag, name] of Object.entries(FLAGS)) if (u[flag] && !was[flag]) tally[name]++;
+    }
+    if (who === "monster" && u.isEnraged && tally.enragedAt === null) tally.enragedAt = Math.round(seconds);
+    const ability = u.abilityHrid || "";
+    if (ability && ability !== was.ability) {
+      const casts = who === "me" ? tally.cast : tally.monsterCast;
+      const key3 = ability.split("/").pop();
+      casts[key3] = (casts[key3] || 0) + 1;
+    }
+    if (Number.isFinite(u.cHP)) was.cHP = u.cHP;
+    was.ability = ability;
+    for (const flag of Object.keys(FLAGS)) was[flag] = !!u[flag];
   }
 
   // src/labyrinth-live-ui.js
@@ -21619,7 +21648,7 @@ ${triggerWindowReport()}`, false);
       const meNow = unit2(players[me]);
       const monsters = (msg.monsters || []).map(unit2);
       const start2 = { hp: meNow.cHP ?? null, mHP: meNow.mHP ?? null, mp: meNow.cMP ?? null, mMP: meNow.mMP ?? null, monsterMHP: monsters[0]?.mHP ?? null, clock: Math.round(L3.offset) };
-      L3.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || serverNow(), meIndex: me, me: meNow, monsters, abilities, start: start2 };
+      L3.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || serverNow(), meIndex: me, me: meNow, monsters, abilities, start: start2, tally: newTally(), was: { me: { cHP: meNow.cHP }, monster: { cHP: monsters[0]?.cHP } } };
       L3.progress = null;
       L3.sim = null;
       L3.simFor = null;
@@ -21627,11 +21656,20 @@ ${triggerWindowReport()}`, false);
       const take = (unit2, u) => {
         for (const k of ["cHP", "mHP", "cMP", "mMP"]) if (Number.isFinite(u?.[k])) unit2[k] = u[k];
       };
-      for (const [i, u] of Object.entries(msg.pMap || {})) if (Number(i) === L3.battle.meIndex) take(L3.battle.me, u);
-      for (const [i, u] of Object.entries(msg.mMap || {})) if (L3.battle.monsters[i]) take(L3.battle.monsters[i], u);
+      const into = (serverNow() - L3.battle.startedAt) / 1e3;
+      for (const [i, u] of Object.entries(msg.pMap || {})) {
+        if (Number(i) !== L3.battle.meIndex) continue;
+        tallyUnit(L3.battle.tally, "me", L3.battle.was.me, u, into);
+        take(L3.battle.me, u);
+      }
+      for (const [i, u] of Object.entries(msg.mMap || {})) {
+        if (!L3.battle.monsters[i]) continue;
+        if (Number(i) === 0) tallyUnit(L3.battle.tally, "monster", L3.battle.was.monster, u, into);
+        take(L3.battle.monsters[i], u);
+      }
       const from = fightFrom(L3.battle, serverNow());
       if (from && L3.battle.roomKey) {
-        L3.tries.facts(L3.battle.roomKey, L3.battle.id, L3.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp), mp: r3(from.mp), start: L3.battle.start });
+        L3.tries.facts(L3.battle.roomKey, L3.battle.id, L3.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp), mp: r3(from.mp), start: L3.battle.start, fight: L3.battle.tally });
         saveTries();
       }
     } else if (type === "battle_consumable_ability_updated") {
@@ -25329,7 +25367,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.166.0" : "dev";
+  var VERSION4 = true ? "0.166.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

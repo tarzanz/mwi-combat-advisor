@@ -1,6 +1,6 @@
 // 🧭 The live chance in a Labyrinth room (labyrinth-live.js): a skilling room's worked out from
 // the state the game sends after every action, a fight's state read from its battle messages.
-import { ROOM_MS, abilitiesReadyIn, actionsLeft, clockOffset, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance, unitNumbers } from "../src/labyrinth-live.js";
+import { ROOM_MS, abilitiesReadyIn, actionsLeft, clockOffset, createTryLog, fightChance, fightFrom, fightMoved, newTally, reachFrom, skillingLiveChance, tallyUnit, unitNumbers } from "../src/labyrinth-live.js";
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -82,7 +82,21 @@ const ready = abilitiesReadyIn({ "/abilities/fireball": new Date(now + 4200).toI
 check("abilities: only those still cooling down, in seconds", JSON.stringify(ready) === JSON.stringify({ "/abilities/fireball": 4.2 }), JSON.stringify(ready));
 // A tapped unit: the game's numbers, zeros left out.
 const u = unitNumbers({ name: "Giant Mantis", isPlayer: false, combatDetails: { combatLevel: 92.5, maxHitpoints: 5000, currentHitpoints: 0, combatStats: { hpRegenPer10: 0.01, armor: 31.25, evasion: 0, damageTaken: 0 } } });
+check("a tapped unit's abilities and levels", JSON.stringify(unitNumbers({ combatDetails: {}, combatAbilities: [{ abilityHrid: "/abilities/maim", level: 48 }, null] }).abilities) === JSON.stringify(["maim:48"]));
 check("a tapped unit's numbers", u.name === "Giant Mantis" && !u.isPlayer && u.details.maxHitpoints === 5000 && u.details.currentHitpoints === undefined && u.stats.hpRegenPer10 === 0.01 && u.stats.evasion === undefined && unitNumbers({}) === null, JSON.stringify(u));
+
+// A fight told from the battle messages: HP lost and got back, casts, enrage, stuns.
+const t = newTally();
+const me = { cHP: 1000 };
+const mon = { cHP: 3600 };
+tallyUnit(t, "me", me, { cHP: 700, abilityHrid: "/abilities/insanity" }, 0.2);
+tallyUnit(t, "me", me, { cHP: 700, abilityHrid: "/abilities/insanity" }, 0.4);
+tallyUnit(t, "monster", mon, { cHP: 3400, abilityHrid: "/abilities/maim" }, 1);
+tallyUnit(t, "me", me, { cHP: 600, abilityHrid: "", isStunned: true }, 2);
+tallyUnit(t, "me", me, { cHP: 800, abilityHrid: "/abilities/heal", isStunned: true }, 3);
+tallyUnit(t, "monster", mon, { cHP: 3400, abilityHrid: "", isEnraged: true }, 61.4);
+tallyUnit(t, "monster", mon, { cHP: 3300, isEnraged: true }, 70);
+check("tally: HP lost and back, casts once each, enraged at, stuns", t.lost === 400 && t.hitsTaken === 2 && t.back === 200 && t.ups === 1 && t.dealt === 300 && JSON.stringify(t.cast) === JSON.stringify({ insanity: 1, heal: 1 }) && t.monsterCast.maim === 1 && t.enragedAt === 61 && t.stunned === 1, JSON.stringify(t));
 
 console.log(failed ? `${failed} check(s) failed` : "All checks passed");
 process.exit(failed ? 1 : 0);

@@ -866,7 +866,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     `{s, c, m, hp}`: the second, the chance, the monster's HP and yours – thinned to 60; `live.fresh`, `live.try`),
     to calibrate against, with how the fight began (`live.start`: your HP and MP, the monster's max HP, as the game
     sent them) and – when you tap yourself or the monster in the fight – the game's own combat numbers for it
-    (`live.unitMe`, `live.unitMonster`: level, max HP, every stat such as HP regen), to set against the simulator's.
+    (`live.unitMe`, `live.unitMonster`: level, max HP, every stat such as HP regen, the abilities' levels), to set
+    against the simulator's, and the fight told from the battle messages (`live.fight`: the HP you lost and got back,
+    the monster's HP you took, what you and the monster cast, when it became enraged, how often you were stunned,
+    silenced or blinded).
     A try is found by the room's fails before it, so a loss logged after the next try has begun keeps its own
     numbers; the tries are kept in sessionStorage too, so a tab the phone reloads keeps them.
   - **Marks on the Labyrinth map** – in a run, every room with a monster in sight gets a frame in the verdict's

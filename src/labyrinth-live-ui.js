@@ -13,7 +13,7 @@
 import { onRawMessage, state } from "./game-state.js";
 import { winAt } from "./labyrinth.js";
 import { lastLabyrinthCheck } from "./labyrinth-marks.js";
-import { ROOM_MS, abilitiesReadyIn, clockOffset, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance, unitNumbers } from "./labyrinth-live.js";
+import { ROOM_MS, abilitiesReadyIn, clockOffset, createTryLog, fightChance, fightFrom, fightMoved, newTally, reachFrom, skillingLiveChance, tallyUnit, unitNumbers } from "./labyrinth-live.js";
 
 const CURRENT = '[class*="Header_currentAction"]';
 const ROW = '[class*="Header_progressBarAndButton"]';
@@ -120,7 +120,7 @@ function onRaw(raw) {
         const monsters = (msg.monsters || []).map(unit);
         // How the fight began (for the log): your HP and MP, the monster's max HP – the game's numbers.
         const start = { hp: meNow.cHP ?? null, mHP: meNow.mHP ?? null, mp: meNow.cMP ?? null, mMP: meNow.mMP ?? null, monsterMHP: monsters[0]?.mHP ?? null, clock: Math.round(L.offset) };
-        L.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || serverNow(), meIndex: me, me: meNow, monsters, abilities, start };
+        L.battle = { id: msg.battleId, at: Date.now(), roomKey: room?.key ?? null, startFails: room?.failCount ?? 0, startedAt: Date.parse(msg.combatStartTime) || serverNow(), meIndex: me, me: meNow, monsters, abilities, start, tally: newTally(), was: { me: { cHP: meNow.cHP }, monster: { cHP: monsters[0]?.cHP } } };
         L.progress = null;
         L.sim = null;
         L.simFor = null;
@@ -128,11 +128,20 @@ function onRaw(raw) {
         const take = (unit, u) => {
             for (const k of ["cHP", "mHP", "cMP", "mMP"]) if (Number.isFinite(u?.[k])) unit[k] = u[k];
         };
-        for (const [i, u] of Object.entries(msg.pMap || {})) if (Number(i) === L.battle.meIndex) take(L.battle.me, u);
-        for (const [i, u] of Object.entries(msg.mMap || {})) if (L.battle.monsters[i]) take(L.battle.monsters[i], u);
+        const into = (serverNow() - L.battle.startedAt) / 1000;
+        for (const [i, u] of Object.entries(msg.pMap || {})) {
+            if (Number(i) !== L.battle.meIndex) continue;
+            tallyUnit(L.battle.tally, "me", L.battle.was.me, u, into);
+            take(L.battle.me, u);
+        }
+        for (const [i, u] of Object.entries(msg.mMap || {})) {
+            if (!L.battle.monsters[i]) continue;
+            if (Number(i) === 0) tallyUnit(L.battle.tally, "monster", L.battle.was.monster, u, into);
+            take(L.battle.monsters[i], u);
+        }
         const from = fightFrom(L.battle, serverNow());
         if (from && L.battle.roomKey) {
-            L.tries.facts(L.battle.roomKey, L.battle.id, L.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp), mp: r3(from.mp), start: L.battle.start });
+            L.tries.facts(L.battle.roomKey, L.battle.id, L.battle.startFails, { seconds: Math.round(from.elapsed), progress: r3(from.progress), hp: r3(from.hp), mp: r3(from.mp), start: L.battle.start, fight: L.battle.tally });
             saveTries();
         }
     } else if (type === "battle_consumable_ability_updated") {

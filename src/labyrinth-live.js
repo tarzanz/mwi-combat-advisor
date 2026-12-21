@@ -183,5 +183,40 @@ export function unitNumbers(unit) {
     const d = unit?.combatDetails;
     if (!d) return null;
     const nums = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => typeof v === "number" && v !== 0).map(([k, v]) => [k, Math.round(v * 10000) / 10000]));
-    return { name: unit.name ?? null, isPlayer: !!unit.isPlayer, hrid: unit.hrid ?? null, details: nums(d), stats: nums(d.combatStats) };
+    // Its abilities and their levels (a Labyrinth monster's scale with the room's level).
+    const abilities = (unit.combatAbilities || []).filter((a) => a?.abilityHrid).map((a) => `${a.abilityHrid.split("/").pop()}:${a.level ?? "?"}`);
+    return { name: unit.name ?? null, isPlayer: !!unit.isPlayer, hrid: unit.hrid ?? null, details: nums(d), stats: nums(d.combatStats), ...(abilities.length ? { abilities } : {}) };
+}
+
+// A fight told from the game's battle messages, for the log (to set against the simulator's): the HP
+// you lost and got back (each message's change – Insanity's cost counts as lost, regen as back), the
+// monster's HP you took, what you and the monster began to cast (an ability being prepared: one cast),
+// when the monster became enraged, and how often you were stunned, silenced or blinded.
+export const newTally = () => ({ lost: 0, hitsTaken: 0, back: 0, ups: 0, dealt: 0, cast: {}, monsterCast: {}, enragedAt: null, stunned: 0, silenced: 0, blinded: 0 });
+const FLAGS = { isStunned: "stunned", isSilenced: "silenced", isBlinded: "blinded" };
+// tally: newTally(); who: "me" | "monster"; was: what this unit's last message said (kept here, starts {});
+// u: the unit's part of battle_updated (cHP, abilityHrid, isEnraged, isStunned, …); seconds: into the fight.
+export function tallyUnit(tally, who, was, u, seconds) {
+    if (!u) return;
+    if (Number.isFinite(u.cHP) && Number.isFinite(was.cHP)) {
+        const change = u.cHP - was.cHP;
+        if (who === "me" && change < 0) {
+            tally.lost -= change;
+            tally.hitsTaken++;
+        } else if (who === "me" && change > 0) {
+            tally.back += change;
+            tally.ups++;
+        } else if (who === "monster" && change < 0) tally.dealt -= change;
+    }
+    if (who === "me") for (const [flag, name] of Object.entries(FLAGS)) if (u[flag] && !was[flag]) tally[name]++;
+    if (who === "monster" && u.isEnraged && tally.enragedAt === null) tally.enragedAt = Math.round(seconds);
+    const ability = u.abilityHrid || "";
+    if (ability && ability !== was.ability) {
+        const casts = who === "me" ? tally.cast : tally.monsterCast;
+        const key = ability.split("/").pop();
+        casts[key] = (casts[key] || 0) + 1;
+    }
+    if (Number.isFinite(u.cHP)) was.cHP = u.cHP;
+    was.ability = ability;
+    for (const flag of Object.keys(FLAGS)) was[flag] = !!u[flag];
 }
