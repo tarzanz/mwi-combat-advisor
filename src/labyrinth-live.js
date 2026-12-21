@@ -109,7 +109,7 @@ export function fightChance(result) {
 // told apart by an id (the battle's, or the skilling try's timeout) and numbered by the fails
 // before them, so an attempt finds its own try even when the next one has begun: a loss with
 // `fails` after it is try fails - 1, a win try fails.
-export function createTryLog({ rooms: keptRooms = 30, tries: keptTries = 8, points = 60, maxAgeMs = 10 * 60 * 1000 } = {}) {
+export function createTryLog({ rooms: keptRooms = 12, tries: keptTries = 8, points = 60, maxAgeMs = 10 * 60 * 1000 } = {}) {
     const rooms = new Map();
     function tryFor(key, id, startFails, now) {
         if (!key || id === undefined || id === null) return null;
@@ -128,6 +128,13 @@ export function createTryLog({ rooms: keptRooms = 30, tries: keptTries = 8, poin
         return t;
     }
     return {
+        // What is kept, to be put back after the page is loaded again (iPhone Safari reloads a tab it put away).
+        snapshot: () => [...rooms.entries()],
+        restore(saved) {
+            if (!Array.isArray(saved)) return;
+            for (const [key, list] of saved) if (typeof key === "string" && Array.isArray(list)) rooms.set(key, list.filter((t) => t && Number.isFinite(t.n) && Array.isArray(t.trace) && t.facts));
+            while (rooms.size > keptRooms) rooms.delete(rooms.keys().next().value);
+        },
         facts(key, id, startFails, facts, now = Date.now()) {
             const t = tryFor(key, id, startFails, now);
             if (t) Object.assign(t.facts, facts);
@@ -149,4 +156,32 @@ export function createTryLog({ rooms: keptRooms = 30, tries: keptTries = 8, poin
             return { ...t.facts, try: t.n, ...(t.trace.length ? { trace: t.trace.slice() } : {}) };
         },
     };
+}
+
+// The game's clock: the server's time less this device's, from the game's pong (as the game's own
+// updateTimeOffset). Room and fight times are the server's; a phone's clock may be seconds off.
+export function clockOffset(serverTimestamp, receivedAt) {
+    const t = timeOf(serverTimestamp);
+    return t && Number.isFinite(receivedAt) ? t - receivedAt : 0;
+}
+
+// The seconds until each of your abilities is ready again: the game sends when each is available
+// (availableTime, server time) in the fight's first message and after every use.
+// abilities: { hrid: availableTime } -> { hrid: seconds } (those still cooling down only)
+export function abilitiesReadyIn(abilities, serverNow) {
+    const out = {};
+    for (const [hrid, at] of Object.entries(abilities || {})) {
+        const t = timeOf(at);
+        if (t && t > serverNow) out[hrid] = Math.round((t - serverNow) / 100) / 10;
+    }
+    return out;
+}
+
+// A unit as the game shows it when you tap it in a fight (battle_unit_fetched): its level, its
+// numbers and its combat stats (those not 0), to set against the simulator's own.
+export function unitNumbers(unit) {
+    const d = unit?.combatDetails;
+    if (!d) return null;
+    const nums = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => typeof v === "number" && v !== 0).map(([k, v]) => [k, Math.round(v * 10000) / 10000]));
+    return { name: unit.name ?? null, isPlayer: !!unit.isPlayer, hrid: unit.hrid ?? null, details: nums(d), stats: nums(d.combatStats) };
 }

@@ -1,6 +1,6 @@
 // 🧭 The live chance in a Labyrinth room (labyrinth-live.js): a skilling room's worked out from
 // the state the game sends after every action, a fight's state read from its battle messages.
-import { ROOM_MS, actionsLeft, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance } from "../src/labyrinth-live.js";
+import { ROOM_MS, abilitiesReadyIn, actionsLeft, clockOffset, createTryLog, fightChance, fightFrom, fightMoved, reachFrom, skillingLiveChance, unitNumbers } from "../src/labyrinth-live.js";
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -69,6 +69,20 @@ check("tries: the next try is numbered after it", next?.try === 1 && next.second
 check("tries: none rather than another try's", log.forAttempt("r", "loss", 3, now) === null && log.forAttempt("other", "win", 0, now) === null);
 check("tries: the first try seen numbered by the room's fails", (() => { const l = createTryLog(); l.facts("q", "t", 2, { a: 1 }, now); return l.forAttempt("q", "win", 2, now)?.try === 2; })());
 check("tries: old ones forgotten", log.forAttempt("r", "win", 1, now + 11 * 60 * 1000) === null);
+
+// Kept across a reload: what a tab saved is put back, and a loss still finds its own try.
+const again = createTryLog();
+again.restore(JSON.parse(JSON.stringify(log.snapshot())));
+check("tries: put back after a reload", again.forAttempt("r", "loss", 1, now)?.seconds === 83 && again.forAttempt("r", "win", 1, now)?.try === 1);
+check("tries: nothing odd put back", (() => { const l = createTryLog(); l.restore("x"); l.restore([[1, []], ["k", [{ n: "a" }]]]); return l.snapshot().length <= 1 && l.forAttempt("k", "win", 0, now) === null; })());
+
+// The server's clock (the game's pong) and your abilities' cooldowns on it.
+check("clock: the server 2.5 s ahead", clockOffset(new Date(now + 2500).toISOString(), now) === 2500 && clockOffset(null, now) === 0);
+const ready = abilitiesReadyIn({ "/abilities/fireball": new Date(now + 4200).toISOString(), "/abilities/heal": new Date(now - 1000).toISOString(), "/abilities/ice_spear": null }, now);
+check("abilities: only those still cooling down, in seconds", JSON.stringify(ready) === JSON.stringify({ "/abilities/fireball": 4.2 }), JSON.stringify(ready));
+// A tapped unit: the game's numbers, zeros left out.
+const u = unitNumbers({ name: "Giant Mantis", isPlayer: false, combatDetails: { combatLevel: 92.5, maxHitpoints: 5000, currentHitpoints: 0, combatStats: { hpRegenPer10: 0.01, armor: 31.25, evasion: 0, damageTaken: 0 } } });
+check("a tapped unit's numbers", u.name === "Giant Mantis" && !u.isPlayer && u.details.maxHitpoints === 5000 && u.details.currentHitpoints === undefined && u.stats.hpRegenPer10 === 0.01 && u.stats.evasion === undefined && unitNumbers({}) === null, JSON.stringify(u));
 
 console.log(failed ? `${failed} check(s) failed` : "All checks passed");
 process.exit(failed ? 1 : 0);

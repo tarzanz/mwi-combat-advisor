@@ -197,8 +197,8 @@ export async function runLabyrinthSim(job) {
 // The rest of a Labyrinth combat room from where it stands: the monster with the share of its
 // HP it has left, you with yours (HP and MP), and the seconds left of the room's 2 minutes.
 // Simulated job.attempts times (a fresh fight each, the same start); counts how they end.
-// Your abilities start off cooldown (what you used already isn't known) – a little hopeful.
-// job.from: { monsterHp, hp, mp } (shares 0–1), seconds (left)
+// Your abilities are as the game has them (abilityReadyIn: the seconds until each is ready again;
+// one not named is ready). job.from: { monsterHp, hp, mp } (shares 0–1), seconds (left), abilityReadyIn?
 class RoomFrom {
     constructor(hrid, level, from, budgetNs) {
         this.hrid = hrid;
@@ -230,6 +230,18 @@ class RoomFrom {
     }
     updateEnconterStartTime(t) {
         this.start = t;
+        // The fight as it stands: your abilities still cooling down (each used so it is ready then).
+        const readyIn = this.from.abilityReadyIn;
+        if (this.attemptCount !== 1 || !readyIn) return;
+        for (const p of this.players) {
+            const haste = p.combatDetails.combatStats.abilityHaste || 0;
+            for (const ability of p.abilities || []) {
+                const seconds = ability ? Number(readyIn[ability.hrid]) : 0;
+                if (!(seconds > 0)) continue;
+                const cooldown = haste > 0 ? (ability.cooldownDuration * 100) / (100 + haste) : ability.cooldownDuration;
+                ability.lastUsed = t + seconds * 1e9 - cooldown;
+            }
+        }
     }
     checkTimeout(t) {
         return t - this.start > this.budgetNs;

@@ -856,14 +856,19 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     simulated from the battle messages – the monster's HP left, your HP and MP, the seconds left – with the loadout the
     automation puts on for the monster, the run's crates and the shop's upgrades, 48 fights in a worker of its own
     each time the fight has moved on (3% of the monster's HP, 8% of yours or 6 s): *🧭 48% to win · you die in 30%*
-    (your abilities are taken as ready, a little hopeful); until the first simulation it shows the last check's
+    – with your abilities' cooldowns as the game sends them (`availableTime`; taking them all as ready made a fight's
+    last seconds far too hopeful) and the time left on the game's server clock (its pong), not the phone's; until the
+    first simulation it shows the last check's
     chance for the room. When starting over clears the room sooner on average than carrying on (the chance a second
     left against a fresh try's chance a room; a fight's by a clear margin), it adds *↻ a fresh try N%*. Each logged
     attempt also keeps the game's own numbers for it (`live`: a skilling room's success rate, work, actions; how far a
     fight got) and the 🧭 chance as that try went (`live.trace`: a point each action – `{a, c}` – or simulation –
     `{s, c, m, hp}`: the second, the chance, the monster's HP and yours – thinned to 60; `live.fresh`, `live.try`),
-    to calibrate against. A try is found by the room's fails before it, so a loss logged after the next try has begun
-    keeps its own numbers.
+    to calibrate against, with how the fight began (`live.start`: your HP and MP, the monster's max HP, as the game
+    sent them) and – when you tap yourself or the monster in the fight – the game's own combat numbers for it
+    (`live.unitMe`, `live.unitMonster`: level, max HP, every stat such as HP regen), to set against the simulator's.
+    A try is found by the room's fails before it, so a loss logged after the next try has begun keeps its own
+    numbers; the tries are kept in sessionStorage too, so a tab the phone reloads keeps them.
   - **Marks on the Labyrinth map** – in a run, every room with a monster in sight gets a frame in the verdict's
     colour (green: you win at least 90% of such rooms, yellow: at least half, red: less), at that room's own level as
     the game sends it, and the share won in tiny type at its right, halfway down (the rest of the cell is the game's).
@@ -1340,6 +1345,7 @@ node test/labyrinth-run-test.mjs                           # whole Labyrinth run
 node test/labyrinth-log-test.mjs                           # Labyrinth attempt log: won, lost, shrouded, the loadout chosen, the XP, the summary
 node test/labyrinth-skip-test.mjs                          # skip levels for the Labyrinth automation: the rule, the value, per room type
 node test/labyrinth-live-test.mjs                          # 🧭 live chance in a Labyrinth room: skilling from the game's progress, a fight's state
+node test/labyrinth-from-test.mjs                          # 🧭 a fight from where it stands: abilities still cooling down aren't cast
 node test/labyrinth-live-browser-test.mjs /tmp            # 🧭 the line under the progress bar: skilling rooms, a fight simulated as it stands
 node test/labyrinth-shop-browser-test.mjs /tmp            # 🛒 the shop one level up each by tokens a run, the skip rules – with a Pi simulating the runs
 node test/labyrinth-skill-loadouts-test.mjs                # Labyrinth: skilling rooms with the automation's / best loadout, the shop's combat upgrades
