@@ -1,1 +1,2 @@
 engine from shykai/MWICombatSimulatorTest@3d030d7 (dev branch)
+Local change: CombatUtilities.taskDamage – a unit's taskTarget adds task damage against one monster only (the Task Board's check).

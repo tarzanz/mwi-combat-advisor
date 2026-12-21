@@ -753,7 +753,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.165.0" : "dev";
+    VERSION = true ? "0.165.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -932,7 +932,7 @@ var init_sim_cache = __esm({
     memory = null;
     memoryMax = MAX_ENTRIES;
     opening = null;
-    SIM_CODE = true ? "c2b6a823836bf134" : null;
+    SIM_CODE = true ? "bdc4a1327789abdb" : null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -1026,7 +1026,7 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
   for (const item of items) {
     const player = toDTO(item.profile, data);
     for (const seed of item.seeds) {
-      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {}, ...zone.trial ? { trial: zone.trial } : {} };
+      const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...zone.mates?.length ? { mates: zone.mates } : {}, ...zone.trial ? { trial: zone.trial } : {}, ...zone.task ? { task: zone.task } : {} };
       jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
     }
   }
@@ -2474,6 +2474,13 @@ var CombatUtilities = class _CombatUtilities {
     let target = enemies.find((enemy) => enemy.combatDetails.currentHitpoints > 0);
     return target ?? null;
   }
+  // MWI Advisor: a task badge's damage counts against the task's monster only (unit.taskTarget:
+  // { monsterHrid, damage }, set by the advisor for a Task Board check).
+  static taskDamage(unit, other) {
+    const own = unit.combatDetails.combatStats.taskDamage || 0;
+    const task = unit.taskTarget;
+    return own + (task && other && other.hrid === task.monsterHrid ? task.damage || 0 : 0);
+  }
   static randomInt(min, max) {
     if (max < min) {
       let temp = min;
@@ -2614,7 +2621,7 @@ var CombatUtilities = class _CombatUtilities {
       isCrit = true;
     }
     let damageRoll = _CombatUtilities.randomInt(sourceMinDamage, sourceMaxDamage);
-    damageRoll *= 1 + source.combatDetails.combatStats.taskDamage;
+    damageRoll *= 1 + _CombatUtilities.taskDamage(source, target);
     damageRoll *= 1 + target.combatDetails.combatStats.damageTaken;
     if (!abilityEffect) {
       damageRoll += damageRoll * source.combatDetails.combatStats.autoAttackDamage;
@@ -2647,7 +2654,7 @@ var CombatUtilities = class _CombatUtilities {
       if (penetratedSourceResistance < 0) {
         sourceDamageTakenRatio = (100 - penetratedSourceResistance) / 100;
       }
-      let targetTaskDamageMultiplier = 1 + target.combatDetails.combatStats.taskDamage;
+      let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
       let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
       let targetDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
       let thornsDamageRoll = _CombatUtilities.randomInt(
@@ -2670,7 +2677,7 @@ var CombatUtilities = class _CombatUtilities {
         if (sourceEffectiveArmor < 0) {
           sourceDamageTakenRatio = (100 - sourceEffectiveArmor) / 100;
         }
-        let targetTaskDamageMultiplier = 1 + target.combatDetails.combatStats.taskDamage;
+        let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
         let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
         let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
         let premitigatedDamage = damageRoll;
@@ -7965,6 +7972,7 @@ async function runSim(job) {
     const player = player_default.createFromDTO(structuredClone(job.player));
     player.zoneBuffs = zone.buffs || [];
     player.extraBuffs = job.extraBuffs || [];
+    if (job.task) player.taskTarget = job.task;
     const size = Math.max(1, Math.floor(job.partySize || 1));
     const players = [player];
     for (let i = 2; i <= size; i++) {

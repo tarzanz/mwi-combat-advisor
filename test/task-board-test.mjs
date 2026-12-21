@@ -2,7 +2,9 @@
 // the tasks; a task token's worth; the zones a monster lives in; and a combat task judged.
 
 import { readFileSync } from "node:fs";
-import { actionTaskEstimate, fightOption, judgeMonsterTask, matchCards, monsterZones, randomTasks, taskRewards, taskShopping, taskTokenValue } from "../src/task-board.js";
+import { evaluateAction } from "../src/skilling.js";
+import CombatUtilities from "../engine/combatUtilities.js";
+import { actionTaskEstimate, fightOption, taskBadge, judgeMonsterTask, matchCards, monsterZones, randomTasks, taskRewards, taskShopping, taskTokenValue } from "../src/task-board.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -15,6 +17,7 @@ const data = {
     actionDetailMap: load("actionDetailMap"),
     itemDetailMap: load("itemDetailMap"),
     combatMonsterDetailMap: load("combatMonsterDetailMap"),
+    enhancementLevelTotalBonusMultiplierTable: load("enhancementLevelTotalBonusMultiplierTable"),
     openableLootDropMap: {},
     taskShopItemDetailMap: {
         "/task_shop_items/a": { hrid: "/task_shop_items/a", itemHrid: "/items/large_meteorite_cache", cost: { itemHrid: "/items/task_token", count: 30 } },
@@ -69,6 +72,25 @@ check("materials at the ask", near(e.materialCost, 181 * 2 * 100), String(e.mate
 check("sales after the tax", near(e.sales, 181 * 300 * 0.96), String(e.sales));
 check("net: sales + reward coins − cost", near(e.net, 181 * 300 * 0.96 + 17454 - 181 * 200), String(e.net));
 check("with the tokens", near(e.netWithTokens, e.net + 6 * token.value));
+// ----- the task badge -----
+const expert = taskBadge([{ itemHrid: "/items/expert_task_badge", enhancementLevel: 0 }, { itemHrid: "/items/necklace_of_speed", enhancementLevel: 0 }], data);
+check("the task badge: its speed and damage, nothing from the rest", near(expert.speed, 0.15) && near(expert.damage, 0.15), JSON.stringify(expert));
+const plus5 = taskBadge([{ itemHrid: "/items/basic_task_badge", enhancementLevel: 5 }], data);
+check("an enhanced badge: base + bonus × the +level's multiplier", near(plus5.speed, 0.05 + 0.005 * data.enhancementLevelTotalBonusMultiplierTable[5]), JSON.stringify(plus5));
+check("no badge, nothing", taskBadge([], data).speed === 0 && taskBadge(undefined, data).damage === 0);
+const badged = actionTaskEstimate(leather, { ...who, equipped: [{ itemHrid: "/items/expert_task_badge", enhancementLevel: 0 }] }, data, market, { token });
+check("a task with the badge: the cycle 1.15× shorter (the game multiplies it in)", near(badged.hours, e.hours / 1.15) && near(badged.taskSpeed, 0.15), `${badged.hours} ${e.hours}`);
+// The game's own: Crimson Cheese (17 s) at +64.5% speed and an Expert badge shows 8.99 s.
+const cheesemaker = { levels: { "/skills/cheesesmithing": 70 }, buffs: { "/action_types/cheesesmithing": [{ typeHrid: "/buff_types/action_speed", flatBoost: 0.645 }] }, drinks: { "/action_types/cheesesmithing": [] }, concentration: 1, taskSpeed: expert.speed };
+const crimson = evaluateAction(data.actionDetailMap["/actions/cheesesmithing/crimson_cheese"], cheesemaker, data, market);
+check("the badge multiplies the other speed (the game's 8.99 s)", near(crimson.cycleSeconds, 8.986, 1e-3), String(crimson.cycleSeconds));
+
+// In a fight: the badge's damage against the task's monster only (a Task Board check sets taskTarget).
+const unit = (hrid, over = {}) => ({ hrid, combatDetails: { combatStats: { taskDamage: 0 } }, ...over });
+const you = unit("player1", { taskTarget: { monsterHrid: "/monsters/gummy_bear", damage: 0.15 } });
+check("task damage: against the task's monster", near(CombatUtilities.taskDamage(you, unit("/monsters/gummy_bear")), 0.15));
+check("task damage: not against the others in its zone", CombatUtilities.taskDamage(you, unit("/monsters/slimy")) === 0);
+check("task damage: none outside a task check", CombatUtilities.taskDamage(unit("player1"), unit("/monsters/gummy_bear")) === 0);
 const tea = actionTaskEstimate(leather, who, data, market, { token, teas: ["/items/tailoring_tea"] });
 check("teas: bought for the hours the task takes", tea.teaCost > 0 && near(tea.teaCost, 500 * 12 * tea.hours), `${tea.teaCost} ${tea.hours}`);
 check("a finished task has nothing left", actionTaskEstimate({ ...leather, currentCount: 566 }, who, data, market).actions === 0);

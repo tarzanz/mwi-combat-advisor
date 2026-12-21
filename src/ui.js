@@ -59,7 +59,7 @@ import { onHistoryChange } from "./price-history-ui.js";
 import { rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
 import { startToolNotice } from "./tool-notice.js";
 import { startTaskBoard } from "./task-board-ui.js";
-import { fightOption, judgeMonsterTask, monsterZones, taskRewards } from "./task-board.js";
+import { fightOption, judgeMonsterTask, monsterZones, taskBadge, taskRewards } from "./task-board.js";
 import { startTeaSlots } from "./tea-slots.js";
 import { labyrinthLoadoutIds, labyrinthTriggerAdvice, refreshLoadoutBox, startLoadoutAdvice } from "./loadout-advice.js";
 import { allOpen, setAllOpen } from "./laby-sections.js";
@@ -440,11 +440,14 @@ async function checkMonsterTask(quest, onProgress) {
         const accuracy = ACCURACY.fast;
         const total = fights.length * setups.length * accuracy.seeds;
         const rewardCoins = taskRewards(quest).coins;
+        // The task badge you wear: more damage to the task's monster (not to the others in its zone).
+        const badge = taskBadge(skillingCharacter(state.character, state.items, data).equipped, data);
+        const task = badge.damage > 0 ? { task: { monsterHrid: quest.monsterHrid, damage: badge.damage } } : {};
         const name = data.combatMonsterDetailMap?.[quest.monsterHrid]?.name || "the monster";
         const options = [];
         let done = 0;
         for (const { zone, tier } of fights) {
-            const results = await simulateVariants(ui.pool, setups.map((setup) => ({ setup, profile: setup.profile })), { zoneHrid: zone.zoneHrid, tier }, accuracy, (d) => {
+            const results = await simulateVariants(ui.pool, setups.map((setup) => ({ setup, profile: setup.profile })), { zoneHrid: zone.zoneHrid, tier, ...task }, accuracy, (d) => {
                 progress(`Task: your loadouts against ${name}`)(done + d, total);
                 onProgress(done + d, total);
             });

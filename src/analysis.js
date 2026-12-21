@@ -185,7 +185,7 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
         const player = toDTO(item.profile, data);
         for (const seed of item.seeds) {
             // zone.mates: a healer's party (the rest of it, as DTOs) – it fights along in every run.
-            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...(zone.mates?.length ? { mates: zone.mates } : {}), ...(zone.trial ? { trial: zone.trial } : {}) };
+            const job = { player, zoneHrid: zone.zoneHrid, tier: zone.tier, hours, seed: seedFor(seed), extraBuffs: item.profile.extraBuffs, ...(zone.mates?.length ? { mates: zone.mates } : {}), ...(zone.trial ? { trial: zone.trial } : {}), ...(zone.task ? { task: zone.task } : {}) };
             jobs.push(item.telemetry ? { ...job, telemetry: true } : job);
         }
     }

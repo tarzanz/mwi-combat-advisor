@@ -40,6 +40,8 @@ export async function runSim(job) {
         const player = Player.createFromDTO(structuredClone(job.player));
         player.zoneBuffs = zone.buffs || [];
         player.extraBuffs = job.extraBuffs || [];
+        // job.task: { monsterHrid, damage } – a Task Board check with the task badge: more damage to that monster only.
+        if (job.task) player.taskTarget = job.task;
 
         // job.partySize > 1: a party of that many copies of you (same gear, abilities, triggers).
         // The game gives each monster's XP and drops to the party in equal shares, so the XP is

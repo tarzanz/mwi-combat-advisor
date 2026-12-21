@@ -8,6 +8,14 @@ class CombatUtilities {
         return target ?? null;
     }
 
+    // MWI Advisor: a task badge's damage counts against the task's monster only (unit.taskTarget:
+    // { monsterHrid, damage }, set by the advisor for a Task Board check).
+    static taskDamage(unit, other) {
+        const own = unit.combatDetails.combatStats.taskDamage || 0;
+        const task = unit.taskTarget;
+        return own + (task && other && other.hrid === task.monsterHrid ? task.damage || 0 : 0);
+    }
+
     static randomInt(min, max) {
         if (max < min) {
             let temp = min;
@@ -174,7 +182,7 @@ class CombatUtilities {
         }
 
         let damageRoll = CombatUtilities.randomInt(sourceMinDamage, sourceMaxDamage);
-        damageRoll *= (1 + source.combatDetails.combatStats.taskDamage);
+        damageRoll *= (1 + CombatUtilities.taskDamage(source, target));
         damageRoll *= (1 + target.combatDetails.combatStats.damageTaken);
         if (!abilityEffect) {
             damageRoll += damageRoll * source.combatDetails.combatStats.autoAttackDamage;
@@ -216,7 +224,7 @@ class CombatUtilities {
                 sourceDamageTakenRatio = (100 - penetratedSourceResistance) / 100;
             }
 
-            let targetTaskDamageMultiplier = 1.0 + target.combatDetails.combatStats.taskDamage;
+            let targetTaskDamageMultiplier = 1.0 + CombatUtilities.taskDamage(target, source);
             let sourceDamageTakenMultiplier = 1.0 + source.combatDetails.combatStats.damageTaken;
             let targetDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
 
@@ -249,7 +257,7 @@ class CombatUtilities {
                     sourceDamageTakenRatio = (100.0 - sourceEffectiveArmor) / 100.0;
                 }
 
-                let targetTaskDamageMultiplier = 1.0 + target.combatDetails.combatStats.taskDamage;
+                let targetTaskDamageMultiplier = 1.0 + CombatUtilities.taskDamage(target, source);
                 let sourceDamageTakenMultiplier = 1.0 + source.combatDetails.combatStats.damageTaken;
                 let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
 

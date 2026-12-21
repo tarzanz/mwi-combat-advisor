@@ -10,7 +10,7 @@ import { visible } from "./game-nav.js";
 import { skillingCharacter } from "./skilling.js";
 import { skillingMarket } from "./skilling-ui.js";
 import { inventoryCounts } from "./plan-train.js";
-import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones, randomTasks, remainingOf, taskRewards, taskShopping, taskTokenValue } from "./task-board.js";
+import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones, randomTasks, remainingOf, taskBadge, taskRewards, taskShopping, taskTokenValue } from "./task-board.js";
 
 const SCAN_MS = 400;
 const CARD = '[class*="RandomTask_randomTask__"]';
@@ -49,8 +49,14 @@ export function hoursText(hours) {
     return `${(hours / 24).toFixed(1)} days`;
 }
 
-// A reroll keeps the task's id and changes the monster (and the count): a check is for one of them only.
-const taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}`;
+// A reroll keeps the task's id and changes the monster (and the count): a check is for one of them only –
+// and for the task badge worn then (another badge, or none, checks again).
+const badgeDamage = () => {
+    const data = getClientData();
+    const worn = [...(state.items?.values?.() || [])].filter((i) => i.itemHrid && i.itemLocationHrid !== "/item_locations/inventory");
+    return data ? Math.round(taskBadge(worn, data).damage * 1000) : 0;
+};
+const taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}|${badgeDamage()}`;
 const checkOf = (q) => {
     const c = t.checks.get(String(q.id));
     return c && c.key === taskKey(q) ? c : null;
@@ -265,7 +271,7 @@ function actionHtml(quest, e, token, have, settings, who, data) {
     const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perHour}</div>
         ${rows.length ? `<div class="mwia-dim">Buy (ask) · the 🛒 adds a margin for Artisan's luck and holds back what the queue needs</div><ul class="mwia-task-list">${rows.join("")}</ul>${endless}` : ""}
         <div class="mwia-dim">Sell (${settings.skillingSellAt === "bid" ? "bid" : "ask"} −4%)</div><ul class="mwia-task-list">${made}</ul>
-        <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h. ${tokenNote(token)}</div>`;
+        <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h${e.taskSpeed > 0 ? ` with the task badge's +${pct(e.taskSpeed)} speed` : ""}. ${tokenNote(token)}</div>`;
     const missingCost = toBuy.reduce((sum, b) => sum + b.quantity * (priceOf.get(b.hrid) || 0), 0);
     const title = toBuy.map((b) => `${n(b.quantity)} ${itemName(b.hrid)}`).join(", ");
     const cart = toBuy.length ? `<button class="mwia-guide-cart mwia-task-cart" data-task-cart="${esc(JSON.stringify(toBuy))}" title="Adds to the 🛒 cart: ${esc(title)}">🛒 ${coins(missingCost)}</button>` : "";

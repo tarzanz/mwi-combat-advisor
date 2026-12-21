@@ -253,7 +253,9 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     const efficiency = buff(BUFF.efficiency).flat + levelEfficiency;
     const speed = fraction(BUFF.speed);
     const baseSeconds = action.baseTimeCost / 1e9;
-    const cycleSeconds = Math.max(MIN_CYCLE_SECONDS, baseSeconds / (1 + speed));
+    // who.taskSpeed: the task badge's speed, for an action of a task on the board (task-board.js) –
+    // the game multiplies it in (Crimson Cheese, 17 s at +64.5% speed and an Expert badge: 8.99 s).
+    const cycleSeconds = Math.max(MIN_CYCLE_SECONDS, baseSeconds / (1 + speed) / (1 + Math.max(0, Number(who.taskSpeed) || 0)));
     const actionsPerHour = (3600 / cycleSeconds) * (1 + efficiency);
 
     const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));

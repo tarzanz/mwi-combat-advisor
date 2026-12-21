@@ -98,6 +98,24 @@ export function rewardValue(rewards, market, token) {
     return { coins: rewards.coins, items, tokens: rewards.tokens * (token?.value || 0) };
 }
 
+// The task badge in the trinket slot: its task speed (actions of a task on the board are that
+// much faster – the game multiplies it with the other speed) and task damage (more damage to
+// a task's monster only). equipped: [{ itemHrid, enhancementLevel }] (skillingCharacter's).
+const TRINKET = "/equipment_types/trinket";
+export function taskBadge(equipped, data) {
+    const multipliers = data.enhancementLevelTotalBonusMultiplierTable || [];
+    const out = { itemHrid: null, speed: 0, damage: 0 };
+    for (const item of equipped || []) {
+        const detail = data.itemDetailMap?.[item?.itemHrid]?.equipmentDetail;
+        if (detail?.type !== TRINKET) continue;
+        const m = multipliers[item.enhancementLevel || 0] || 0;
+        out.itemHrid = item.itemHrid;
+        out.speed += (detail.noncombatStats?.taskSpeed || 0) + (detail.noncombatEnhancementBonuses?.taskSpeed || 0) * m;
+        out.damage += (detail.combatStats?.taskDamage || 0) + (detail.combatEnhancementBonuses?.taskDamage || 0) * m;
+    }
+    return out;
+}
+
 // A gathering or production task: the time left, the materials and teas bought, what is
 // made and sold, the reward, and the balance. Each finished action counts once for the
 // task (also an efficiency repeat), so the actions left are the task's count left.
@@ -108,7 +126,8 @@ export function actionTaskEstimate(quest, who, data, market, { teas = null, toke
     const skill = action.levelRequirement?.skillHrid;
     const level = who.levels?.[skill] ?? 1;
     const used = teas || who.drinks?.[action.type] || [];
-    const r = evaluateAction(action, who, data, market, used, level);
+    const badge = taskBadge(who.equipped, data);
+    const r = evaluateAction(action, badge.speed > 0 ? { ...who, taskSpeed: badge.speed } : who, data, market, used, level);
     const actions = remainingOf(quest);
     const hours = r.actionsPerHour > 0 ? actions / r.actionsPerHour : Infinity;
     const materials = r.inputs.map((i) => ({ itemHrid: i.itemHrid, count: i.count * actions, price: i.price, value: i.value * actions }));
@@ -132,6 +151,7 @@ export function actionTaskEstimate(quest, who, data, market, { teas = null, toke
         drinksPerHour: r.drinksPerHour,
         actions,
         actionsPerHour: r.actionsPerHour,
+        taskSpeed: badge.speed,
         hours,
         xp: r.xpPerAction * actions,
         materials,
