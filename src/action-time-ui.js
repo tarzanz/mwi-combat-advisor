@@ -3,7 +3,8 @@
 // time and the clock it is done by, plus the whole queue (action-time.js).
 // The running job's cycle is the game's own (its progress bar); the others are
 // worked out like the Skilling tab's (levels, house, tools, the teas in your
-// slots). A job without a count runs until stopped, so the clocks after it are
+// slots). An alchemy or production job without a count runs until its item or
+// materials are used up; any other runs until stopped, so the clocks after it are
 // unknown; a fight's length isn't known either.
 
 import { getClientData } from "./game-data.js";
@@ -11,7 +12,8 @@ import { state } from "./game-state.js";
 import { evaluateAction, skillingCharacter } from "./skilling.js";
 import { enhanceRates } from "./enhancing.js";
 import { evaluateAlchemy, ALCHEMY_KINDS, ALCHEMY_FUNCTION, bulkOf } from "./alchemy.js";
-import { clockText, durationText, queueTimes, remainingCount } from "./action-time.js";
+import { clockText, durationText, materialCount, queueTimes, remainingCount } from "./action-time.js";
+import { inputUse } from "./job-materials.js";
 
 const HOST = '[class*="Header_actionName"]';
 const CURRENT = '[class*="Header_currentAction"]';
@@ -63,7 +65,7 @@ function computed(job) {
                 timing = { cycleSeconds: enhanceRates(who, data, teas, data.itemDetailMap[item].itemLevel || 1).cycleSeconds, efficiency: 0 };
             } else if (/\/(gathering|production)$/.test(detail.function || "")) {
                 const r = evaluateAction(detail, who, data, NO_MARKET, teas);
-                if (r) timing = { cycleSeconds: r.cycleSeconds, efficiency: r.efficiency };
+                if (r) timing = { cycleSeconds: r.cycleSeconds, efficiency: r.efficiency, artisan: r.artisan };
             }
         }
     } catch (error) {
@@ -80,17 +82,36 @@ function timingOf(job, index) {
     return live ? { ...own, cycleSeconds: live.cycleSeconds, cycleLeft: live.cycleLeft } : own;
 }
 
-// An alchemy job without a count runs until its item is used up: what you have, a bulk an action.
-function countOf(job) {
-    const left = remainingCount(job);
-    if (Number.isFinite(left) || !String(job.actionHrid).startsWith("/actions/alchemy/")) return left;
-    const item = itemOf(job.primaryItemHash);
-    const detail = item && getClientData()?.itemDetailMap?.[item];
-    if (!detail) return left;
-    const level = levelOf(job.primaryItemHash);
+const isAlchemy = (job) => String(job.actionHrid).startsWith("/actions/alchemy/");
+
+function heldOf(itemHrid, level = 0) {
     let held = 0;
-    for (const i of state.items.values()) if (i.itemHrid === item && i.itemLocationHrid === "/item_locations/inventory" && (i.enhancementLevel || 0) === level) held += i.count || 0;
-    return Math.floor(held / bulkOf(detail));
+    for (const i of state.items.values()) if (i.itemHrid === itemHrid && i.itemLocationHrid === "/item_locations/inventory" && (i.enhancementLevel || 0) === level) held += i.count || 0;
+    return held;
+}
+
+// A job without a count runs until what it uses is gone: alchemy its item (a bulk an
+// action), production its materials (with your Artisan) – unless a job before it in the
+// queue makes one of them, as how many there will be then isn't known.
+function countOf(job, index) {
+    const left = remainingCount(job);
+    if (Number.isFinite(left)) return left;
+    const data = getClientData();
+    if (isAlchemy(job)) {
+        const item = itemOf(job.primaryItemHash);
+        const detail = item && data?.itemDetailMap?.[item];
+        return detail ? Math.floor(heldOf(item, levelOf(job.primaryItemHash)) / bulkOf(detail)) : left;
+    }
+    const action = data?.actionDetailMap?.[job.actionHrid];
+    if (!/\/production$/.test(action?.function || "")) return left;
+    const timing = computed(job);
+    if (!timing) return left;
+    const uses = inputUse(action, timing.artisan);
+    const made = new Set(jobs().slice(0, index).flatMap((j) => (data.actionDetailMap[j.actionHrid]?.outputItems || []).map((o) => o.itemHrid)));
+    if (uses.some((u) => made.has(u.hrid))) return left;
+    // The item it upgrades is the one picked, at its own +level.
+    const picked = itemOf(job.primaryItemHash);
+    return materialCount(uses, (hrid) => heldOf(hrid, hrid === picked ? levelOf(job.primaryItemHash) : 0));
 }
 
 const jobs = () => (state.character?.characterActions || []).filter((a) => !a.isDone);
@@ -153,7 +174,7 @@ function tick() {
         rows.forEach((row, i) => {
             const t = times[i + 1];
             // An endless job says "∞ times" itself; after one only the job's own length is known.
-            const text = t.seconds === Infinity || t.seconds === null ? "" : `⏱ ${t.doneAt ? finishText(t, now) : durationText(t.seconds)}${t.held ? ` · ${t.count.toLocaleString("en-US")} held` : ""}`;
+            const text = t.seconds === Infinity || t.seconds === null ? "" : `⏱ ${t.doneAt ? finishText(t, now) : durationText(t.seconds)}${t.held ? ` · ${t.count.toLocaleString("en-US")} ${isAlchemy(queue[i + 1]) ? "held" : "times"}` : ""}`;
             put(textColumn(row), "mwia-eta-row", text, "div");
         });
         const known = times.filter((t) => Number.isFinite(t.seconds));

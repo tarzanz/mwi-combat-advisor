@@ -1,7 +1,7 @@
 // ⏱ Job times: by the running job's name (its cycle from the game's progress
 // bar) how long it has left and when it is done, and in the queue's list each
 // job's time and clock – an alchemy job without a count by the items you have,
-// a job without a count as ∞, the clocks after it unknown – and the whole queue.
+// a production job by its materials, any other as ∞, the clocks after it unknown – and the whole queue.
 // Usage: node test/action-time-browser-test.mjs <screenshot-dir>
 import { readFileSync, readdirSync } from "node:fs";
 import http from "node:http";
@@ -101,6 +101,17 @@ try {
     await page.waitForFunction(() => /all \d\d:\d\d$/.test(document.querySelector(".mwia-eta")?.textContent || "") && /^⏱ All done/.test(document.querySelector(".mwia-eta-total")?.textContent || ""), { timeout: 8000 }).catch(() => null);
     const after = await page.evaluate(() => ({ head: document.querySelector(".mwia-eta")?.textContent || "", rows: [...document.querySelectorAll(".mwia-eta-row")].map((r) => r.textContent), total: document.querySelector(".mwia-eta-total")?.textContent || "" }));
     check("without it: when all is done, by the running job and under the list", /· all (tomorrow )?\d\d:\d\d$/.test(after.head) && /^⏱ All done (tomorrow )?\d\d:\d\d \(\d+(m|h \d\dm)\)$/.test(after.total) && /^⏱ \d+(m|h \d\dm) · (tomorrow )?\d\d:\d\d$/.test(after.rows[1] || ""), JSON.stringify(after));
+    // The cooking job without a count: by its materials.
+    const cook = clientData.actionDetailMap[COOK];
+    const stock = [...cook.inputItems.map((i) => ({ itemHrid: i.itemHrid, count: i.count * 40 })), ...(cook.upgradeItemHrid ? [{ itemHrid: cook.upgradeItemHrid, count: 40 }] : [])];
+    sockets.forEach((so) => {
+        so.send(JSON.stringify({ type: "items_updated", endCharacterItems: stock.map((i, n) => ({ id: 90000 + n, hash: `cook${n}`, itemLocationHrid: "/item_locations/inventory", enhancementLevel: 0, ...i })) }));
+        so.send(JSON.stringify({ type: "actions_updated", endCharacterActions: [{ ...character.characterActions[3], hasMaxCount: false, maxCount: 0 }] }));
+    });
+    await page.waitForFunction(() => / times$/.test([...document.querySelectorAll(".mwia-eta-row")][1]?.textContent || ""), { timeout: 8000 }).catch(() => null);
+    const made = await page.evaluate(() => ({ row: [...document.querySelectorAll(".mwia-eta-row")][1]?.textContent || "", total: document.querySelector(".mwia-eta-total")?.textContent || "" }));
+    const times = Number(/ · (\d+) times$/.exec(made.row)?.[1]);
+    check("a production job without a count: by the materials you have (for 40, more with Artisan), the queue's clock known", /^⏱ ~\d+(s|m|h \d\dm) · /.test(made.row) && times >= 40 && times < 60 && /^⏱ All done/.test(made.total), JSON.stringify(made));
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
     await browser.close();

@@ -1135,7 +1135,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   list of queued jobs, each job's time and when it is done in a small line under the job's text (the list keeps the
   game's own width), and under it the whole queue. A job's time is worked out
   like the Skilling tab's (levels, house, tools, the teas in your slots; efficiency repeats a cycle's count). An
-  alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m · 20 held*; any other job
+  alchemy job without a count (⛓ Run chain's) runs until its item is used up: *~5m · 20 held*; a production job
+  without a count until its materials are, your Artisan counted (*~2h 10m · 14:32 · 1,240 times*) – unless an earlier
+  job in the queue makes one of them; any other job
   without a count is ∞ (no line: the game says so), and the clocks after it are unknown (their own time still shows). A fight's length isn't
   known.
 - **The level an item needs** on its icon everywhere (inventory, market, equipment, loot …), bottom left (past the

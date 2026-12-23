@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.168.0
+// @version      0.169.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7060,7 +7060,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.168.0" : "dev";
+  var VERSION = true ? "0.169.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10660,6 +10660,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!job?.hasMaxCount) return Infinity;
     return Math.max(0, (Number(job.maxCount) || 0) - (Number(job.currentCount) || 0));
   }
+  function materialCount(uses, held2) {
+    return (uses || []).reduce((least, use) => use.mean > 0 ? Math.min(least, Math.floor((held2(use.hrid) || 0) / use.mean + 1e-9)) : least, Infinity);
+  }
   function jobSeconds(count4, timing, cycleLeft = null) {
     if (!Number.isFinite(count4)) return Infinity;
     if (!(timing?.cycleSeconds > 0)) return null;
@@ -10673,7 +10676,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let known = true;
     return (jobs2 || []).map((job, index) => {
       const timing = timingOf2(job, index);
-      const count4 = countOf2(job);
+      const count4 = countOf2(job, index);
       const seconds = jobSeconds(count4, timing, timing?.cycleLeft ?? null);
       const out = { id: job.id, count: count4, held: !job.hasMaxCount && Number.isFinite(count4), seconds, doneAt: null, after: known ? null : "earlier" };
       if (known && Number.isFinite(seconds)) {
@@ -25460,7 +25463,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.168.0" : "dev";
+  var VERSION4 = true ? "0.169.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -26251,7 +26254,7 @@ ${triggerWindowReport()}`, false);
           timing = { cycleSeconds: enhanceRates(who, data, teas, data.itemDetailMap[item].itemLevel || 1).cycleSeconds, efficiency: 0 };
         } else if (/\/(gathering|production)$/.test(detail.function || "")) {
           const r2 = evaluateAction(detail, who, data, NO_MARKET, teas);
-          if (r2) timing = { cycleSeconds: r2.cycleSeconds, efficiency: r2.efficiency };
+          if (r2) timing = { cycleSeconds: r2.cycleSeconds, efficiency: r2.efficiency, artisan: r2.artisan };
         }
       }
     } catch (error) {
@@ -26266,16 +26269,30 @@ ${triggerWindowReport()}`, false);
     const live2 = index === 0 ? liveCycle() : null;
     return live2 ? { ...own, cycleSeconds: live2.cycleSeconds, cycleLeft: live2.cycleLeft } : own;
   }
-  function countOf(job) {
-    const left = remainingCount(job);
-    if (Number.isFinite(left) || !String(job.actionHrid).startsWith("/actions/alchemy/")) return left;
-    const item = itemOf(job.primaryItemHash);
-    const detail = item && getClientData()?.itemDetailMap?.[item];
-    if (!detail) return left;
-    const level = levelOf(job.primaryItemHash);
+  var isAlchemy2 = (job) => String(job.actionHrid).startsWith("/actions/alchemy/");
+  function heldOf2(itemHrid, level = 0) {
     let held2 = 0;
-    for (const i of state.items.values()) if (i.itemHrid === item && i.itemLocationHrid === "/item_locations/inventory" && (i.enhancementLevel || 0) === level) held2 += i.count || 0;
-    return Math.floor(held2 / bulkOf(detail));
+    for (const i of state.items.values()) if (i.itemHrid === itemHrid && i.itemLocationHrid === "/item_locations/inventory" && (i.enhancementLevel || 0) === level) held2 += i.count || 0;
+    return held2;
+  }
+  function countOf(job, index) {
+    const left = remainingCount(job);
+    if (Number.isFinite(left)) return left;
+    const data = getClientData();
+    if (isAlchemy2(job)) {
+      const item = itemOf(job.primaryItemHash);
+      const detail = item && data?.itemDetailMap?.[item];
+      return detail ? Math.floor(heldOf2(item, levelOf(job.primaryItemHash)) / bulkOf(detail)) : left;
+    }
+    const action = data?.actionDetailMap?.[job.actionHrid];
+    if (!/\/production$/.test(action?.function || "")) return left;
+    const timing = computed(job);
+    if (!timing) return left;
+    const uses = inputUse(action, timing.artisan);
+    const made = new Set(jobs().slice(0, index).flatMap((j2) => (data.actionDetailMap[j2.actionHrid]?.outputItems || []).map((o2) => o2.itemHrid)));
+    if (uses.some((u) => made.has(u.hrid))) return left;
+    const picked = itemOf(job.primaryItemHash);
+    return materialCount(uses, (hrid) => heldOf2(hrid, hrid === picked ? levelOf(job.primaryItemHash) : 0));
   }
   var jobs = () => (state.character?.characterActions || []).filter((a) => !a.isDone);
   function put2(parent, cls, text, tag = "span", where2 = "append") {
@@ -26328,7 +26345,7 @@ ${triggerWindowReport()}`, false);
       if (rows.length !== queue.length - 1) return;
       rows.forEach((row2, i) => {
         const t6 = times[i + 1];
-        const text = t6.seconds === Infinity || t6.seconds === null ? "" : `\u23F1 ${t6.doneAt ? finishText(t6, now2) : durationText(t6.seconds)}${t6.held ? ` \xB7 ${t6.count.toLocaleString("en-US")} held` : ""}`;
+        const text = t6.seconds === Infinity || t6.seconds === null ? "" : `\u23F1 ${t6.doneAt ? finishText(t6, now2) : durationText(t6.seconds)}${t6.held ? ` \xB7 ${t6.count.toLocaleString("en-US")} ${isAlchemy2(queue[i + 1]) ? "held" : "times"}` : ""}`;
         put2(textColumn(row2), "mwia-eta-row", text, "div");
       });
       const known = times.filter((t6) => Number.isFinite(t6.seconds));

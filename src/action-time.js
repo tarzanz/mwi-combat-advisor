@@ -9,6 +9,12 @@ export function remainingCount(job) {
     return Math.max(0, (Number(job.maxCount) || 0) - (Number(job.currentCount) || 0));
 }
 
+// How many actions the materials last: the scarcest decides. uses: [{ hrid, mean }] an
+// action (job-materials.js inputUse); held(hrid): what you have. Infinity without materials.
+export function materialCount(uses, held) {
+    return (uses || []).reduce((least, use) => (use.mean > 0 ? Math.min(least, Math.floor((held(use.hrid) || 0) / use.mean + 1e-9)) : least), Infinity);
+}
+
 // Seconds a job takes: null when its timing isn't known, Infinity without a count.
 // timing: { cycleSeconds, efficiency }; cycleLeft: what is left of the running cycle.
 export function jobSeconds(count, timing, cycleLeft = null) {
@@ -23,14 +29,14 @@ export function jobSeconds(count, timing, cycleLeft = null) {
 // The queue, the running job first: each job's seconds, and when it is done
 // (null after a job without a count or one whose timing isn't known).
 // timingOf(job, index) -> { cycleSeconds, efficiency, cycleLeft } or null.
-// countOf(job): what a job without a count can still do (an alchemy job runs out of
-// its item), else Infinity.
+// countOf(job, index): what a job without a count can still do (an alchemy job runs out
+// of its item, a production job of its materials), else Infinity.
 export function queueTimes(jobs, timingOf, now = Date.now(), countOf = remainingCount) {
     let at = now;
     let known = true;
     return (jobs || []).map((job, index) => {
         const timing = timingOf(job, index);
-        const count = countOf(job);
+        const count = countOf(job, index);
         const seconds = jobSeconds(count, timing, timing?.cycleLeft ?? null);
         const out = { id: job.id, count, held: !job.hasMaxCount && Number.isFinite(count), seconds, doneAt: null, after: known ? null : "earlier" };
         if (known && Number.isFinite(seconds)) {
