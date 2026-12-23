@@ -340,17 +340,22 @@ export const CSS = `
 .mwia-history-head span, .mwia-history-note, .mwia-history-scale { color: #8189b0; font-size: 11px; }
 .mwia-history-high { color: #ff9b7b; }
 .mwia-history-low { color: #7ee2b0; }
+/* Unfolded, the box takes the room the game gives its order book (which shrinks to nothing); kept at its full
+   height, the game's own tab scrolls past the box instead. */
+.mwia-history-open ~ [class*="MarketplacePanel_orderBook__"], .mwia-history-open ~ [class*="MarketplacePanel_itemSummary__"] { flex-shrink: 0; }
 .mwia-history-chart { display: block; width: 100%; height: 64px; }
 .mwia-history-volume { display: block; width: 100%; height: 18px; margin-top: 2px; }
 .mwia-history-volume rect { fill: #6c78c9; opacity: 0.7; }
 .mwia-history-vol-scale { justify-content: flex-start; }
 i.mwia-history-vol { background: #6c78c9; height: 6px !important; }
-.mwia-history-medians { margin: 2px 0 4px; font-variant-numeric: tabular-nums; color: #b7bee3; font-size: 11px; }
+.mwia-history-medians { margin: 2px 0 4px; min-height: 2.8em; font-variant-numeric: tabular-nums; color: #b7bee3; font-size: 11px; }
 .mwia-history-chart polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 polyline.mwia-history-ask { stroke: #f2a65b; }
 polyline.mwia-history-bid { stroke: #7ee2b0; }
 .mwia-history-scale { display: flex; justify-content: space-between; }
-.mwia-history-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; }
+.mwia-history-cross { position: absolute; top: 0; width: 1px; background: #dde2ff; opacity: 0.7; pointer-events: none; }
+.mwia-history-cross[hidden] { display: none; }
+.mwia-history-plot { position: relative; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; }
 .mwia-history-y { flex-direction: column; text-align: right; }
 .mwia-history-ranges { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .mwia-history-ranges button { background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; padding: 2px 8px; font: 11px sans-serif; cursor: pointer; }

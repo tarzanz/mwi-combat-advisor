@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.166.1
+// @version      0.167.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3260,6 +3260,30 @@
     }
     return sum.map((s4, k) => hours3[k] ? s4 / hours3[k] * 24 : null);
   }
+  var ODD_FACTOR = 3;
+  var ODD_WINDOW = 84;
+  var ODD_TRADES = 12;
+  function withoutOdd(points) {
+    const near = (k, key3, hours3) => {
+      const out = [];
+      for (let j2 = k; j2 >= 0 && points[k].t - points[j2].t <= hours3; j2--) out.push([points[j2][key3], points[j2].w || 1]);
+      for (let j2 = k + 1; j2 < points.length && points[j2].t - points[k].t <= hours3; j2++) out.push([points[j2][key3], points[j2].w || 1]);
+      return median(out);
+    };
+    const far = (v, usual) => v > usual * ODD_FACTOR || v < usual / ODD_FACTOR;
+    return points.map((point, k) => {
+      const traded = near(k, "p", ODD_TRADES);
+      const isOdd = (key3) => {
+        if (!Number.isFinite(point[key3])) return false;
+        const usual = traded ?? near(k, key3, ODD_WINDOW);
+        return usual > 0 && far(point[key3], usual);
+      };
+      const out = { ...point };
+      if (isOdd("a")) Object.assign(out, { a: NaN, oddA: point.a });
+      if (isOdd("b")) Object.assign(out, { b: NaN, oddB: point.b });
+      return out;
+    });
+  }
   function recentHours(itemHrid, level = 0, days2 = 7) {
     const i = store2.index.get(historyKey(itemHrid, level));
     if (i === void 0 || !store2.hours.length) return [];
@@ -3283,12 +3307,12 @@
     const points = [];
     for (const d of days2) {
       const t6 = d.day * 24 + 12;
-      if (newest - t6 <= range * 24) points.push({ t: t6, a: at(d.a, i), b: at(d.b, i), v: d.vn && at(d.vn, i) ? at(d.v, i) : NaN, w: 24 });
+      if (newest - t6 <= range * 24) points.push({ t: t6, a: at(d.a, i), b: at(d.b, i), p: at(d.p, i), v: d.vn && at(d.vn, i) ? at(d.v, i) : NaN, w: 24 });
     }
     for (const r2 of store2.hours) {
       if (newest - r2.hour > range * 24) continue;
       const v = at(r2.v, i);
-      points.push({ t: r2.hour, a: at(r2.a, i), b: at(r2.b, i), v: r2.sold ? Number.isFinite(v) ? v : 0 : NaN, w: 1 });
+      points.push({ t: r2.hour, a: at(r2.a, i), b: at(r2.b, i), p: at(r2.p, i), v: r2.sold ? Number.isFinite(v) ? v : 0 : NaN, w: 1 });
     }
     return points.filter((p2) => Number.isFinite(p2.a) || Number.isFinite(p2.b)).sort((x, y) => x.t - y.t);
   }
@@ -5243,17 +5267,22 @@
 .mwia-history-head span, .mwia-history-note, .mwia-history-scale { color: #8189b0; font-size: 11px; }
 .mwia-history-high { color: #ff9b7b; }
 .mwia-history-low { color: #7ee2b0; }
+/* Unfolded, the box takes the room the game gives its order book (which shrinks to nothing); kept at its full
+   height, the game's own tab scrolls past the box instead. */
+.mwia-history-open ~ [class*="MarketplacePanel_orderBook__"], .mwia-history-open ~ [class*="MarketplacePanel_itemSummary__"] { flex-shrink: 0; }
 .mwia-history-chart { display: block; width: 100%; height: 64px; }
 .mwia-history-volume { display: block; width: 100%; height: 18px; margin-top: 2px; }
 .mwia-history-volume rect { fill: #6c78c9; opacity: 0.7; }
 .mwia-history-vol-scale { justify-content: flex-start; }
 i.mwia-history-vol { background: #6c78c9; height: 6px !important; }
-.mwia-history-medians { margin: 2px 0 4px; font-variant-numeric: tabular-nums; color: #b7bee3; font-size: 11px; }
+.mwia-history-medians { margin: 2px 0 4px; min-height: 2.8em; font-variant-numeric: tabular-nums; color: #b7bee3; font-size: 11px; }
 .mwia-history-chart polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 polyline.mwia-history-ask { stroke: #f2a65b; }
 polyline.mwia-history-bid { stroke: #7ee2b0; }
 .mwia-history-scale { display: flex; justify-content: space-between; }
-.mwia-history-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; }
+.mwia-history-cross { position: absolute; top: 0; width: 1px; background: #dde2ff; opacity: 0.7; pointer-events: none; }
+.mwia-history-cross[hidden] { display: none; }
+.mwia-history-plot { position: relative; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; }
 .mwia-history-y { flex-direction: column; text-align: right; }
 .mwia-history-ranges { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .mwia-history-ranges button { background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; padding: 2px 8px; font: 11px sans-serif; cursor: pointer; }
@@ -7031,7 +7060,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.166.1" : "dev";
+  var VERSION = true ? "0.167.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10299,7 +10328,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/synced-prefs.js
   var SHADOW_KEY = "mwia-prefs-synced";
   var LOCAL_SETTINGS = /* @__PURE__ */ new Set(["skillingSkill", "accuracy", "labyFloor"]);
-  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log", targetLevels: "mwia-target-levels", progressView: "mwia-progress-view", tiersView: "mwia-tiers" };
+  var STORED = { keep: "mwia-keep", loadoutPurpose: "mwia-loadout-purpose", invSort: "mwia-inv-sort", shrinePlan: "mwia-shrine-plan", trialCalibration: "mwia-trial-calibration", marketFilter: "mwia-market-filter", oneOffLog: "mwia-oneoff-log", targetLevels: "mwia-target-levels", progressView: "mwia-progress-view", tiersView: "mwia-tiers", chartRange: "mwia-chart-range" };
   var s3 = { settings: null, listeners: /* @__PURE__ */ new Set(), applied: /* @__PURE__ */ new Set(), status: { linked: false, at: null, error: "" } };
   var readJson3 = (key3) => {
     try {
@@ -10358,6 +10387,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     out.progressView = progressView && typeof progressView === "object" && !Array.isArray(progressView) ? progressView : {};
     const tiersView = readJson3(STORED.tiersView);
     out.tiersView = tiersView && typeof tiersView === "object" && !Array.isArray(tiersView) ? tiersView : {};
+    out.chartRange = Number(readJson3(STORED.chartRange)) || 30;
     for (const [id, plan2] of makePlans()) out[`makePlan.${id}`] = plan2;
     return out;
   }
@@ -11808,9 +11838,19 @@ i.mwia-history-bid { background: #7ee2b0; }
   var CURRENT_ITEM2 = '[class*="MarketplacePanel_currentItem"]';
   var FIRST_COLLECT_MS = 15 * 1e3;
   var SCAN_MS6 = 400;
-  var RANGES2 = [30, 365];
+  var RANGES2 = [7, 30, 365];
+  var RANGE_KEY2 = "mwia-chart-range";
+  var FAR = 10;
   var PRELIMINARY_HOURS = 2;
-  var h2 = { win: null, scanTimer: null, scanning: false, range: 30, open: false, listeners: /* @__PURE__ */ new Set(), exported: null, status: "" };
+  var h2 = { win: null, scanTimer: null, scanning: false, open: null, data: false, chart: null, listeners: /* @__PURE__ */ new Set(), exported: null, status: "" };
+  function chartRange() {
+    try {
+      const range = Number(localStorage.getItem(RANGE_KEY2));
+      return RANGES2.includes(range) ? range : 30;
+    } catch {
+      return 30;
+    }
+  }
   var pct3 = (fraction) => `${fraction >= 0 ? "+" : "\u2212"}${Math.abs(fraction * 100).toFixed(0)}%`;
   function onHistoryChange(listener) {
     h2.listeners.add(listener);
@@ -11837,10 +11877,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     new MutationObserver(() => scheduleScan6()).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick5, true);
     document.addEventListener("toggle", (event) => {
-      if (!event.target.matches?.(".mwia-history-more") || event.target.open === h2.open) return;
-      h2.open = event.target.open;
+      const details2 = event.target;
+      if (details2.matches?.(".mwia-history-data")) h2.data = details2.open;
+      const item = details2.matches?.(".mwia-history-more") && details2.closest(".mwia-history")?.dataset.item;
+      if (!item || details2.open === (h2.open === item)) return;
+      h2.open = details2.open ? item : null;
       scheduleScan6(true);
     }, true);
+    document.addEventListener("pointermove", onPointer2, { passive: true });
+    document.addEventListener("pointerdown", onPointer2, { passive: true });
+    onPrefsApplied((what) => what.has("chartRange") && scheduleScan6(true));
   }
   function scheduleScan6(force = false) {
     if (force) document.querySelectorAll(".mwia-history").forEach((box) => box.dataset.version = "");
@@ -11876,18 +11922,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     document.querySelectorAll(".mwia-history").forEach((box2) => {
       if (!current || box2.dataset.item !== `${current.itemHrid}+${current.level}` || !document.contains(box2)) box2.remove();
     });
+    const item = current && `${current.itemHrid}+${current.level}`;
+    if (h2.open !== item) h2.open = null;
     if (!current) return;
     let box = document.querySelector(".mwia-history");
-    const key3 = `${current.itemHrid}+${current.level}|${h2.range}|${h2.open}|${h2.exported ? "ready" : ""}|${h2.status}|${JSON.stringify(piConfig() && piStatus())}`;
+    const key3 = `${item}|${chartRange()}|${h2.open}|${h2.exported ? "ready" : ""}|${h2.status}|${JSON.stringify(piConfig() && piStatus())}`;
     if (box && box.dataset.version === key3) return;
     if (!box) {
       box = document.createElement("div");
       box.className = "mwia-history";
       fullWidthRow(current.node).insertAdjacentElement("beforebegin", box);
     }
-    box.dataset.item = `${current.itemHrid}+${current.level}`;
+    box.dataset.item = item;
     box.dataset.version = key3;
-    box.innerHTML = await historyHtml(current.itemHrid, current.level);
+    const html = await historyHtml(current.itemHrid, current.level, h2.open === item);
+    box.classList.toggle("mwia-history-open", h2.open === item);
+    box.innerHTML = html;
   }
   function exportHtml(piButtons = "") {
     const e2 = h2.exported;
@@ -11978,21 +12028,29 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!button3) return;
     event.preventDefault();
     event.stopPropagation();
-    h2.range = Number(button3.dataset.range);
+    try {
+      localStorage.setItem(RANGE_KEY2, button3.dataset.range);
+    } catch {
+    }
+    prefsChanged();
     scheduleScan6(true);
   }
-  async function historyHtml(itemHrid, level = 0) {
+  async function historyHtml(itemHrid, level = 0, open3 = false) {
+    const range = chartRange();
     await loadHistory();
     const summary2 = priceSummary(itemHrid, level);
     const entry = marketEntry(itemHrid, level);
     const head3 = (text) => `<div class="mwia-history-head"><b>\u{1F4C8} Usual price${level ? ` <span class="mwia-enh">+${level}</span>` : ""}</b> <span>${text}</span></div>`;
     const source = sourceParts();
-    const more = (title, body) => `<details class="mwia-history-more"${h2.open ? " open" : ""}><summary>${title}</summary>${body}${source.note}${exportHtml(source.buttons)}</details>`;
+    const data = `${source.note}${exportHtml(source.buttons)}`;
+    const more = (title, body) => `<details class="mwia-history-more"${open3 ? " open" : ""}><summary>${title}</summary>${body}</details>`;
+    const dataFold = `<details class="mwia-history-data"${h2.data ? " open" : ""}><summary>Data and export</summary>${data}</details>`;
     if (!summary2 || summary2.hours7 < PRELIMINARY_HOURS) {
-      return head3(`collecting: ${summary2 ? progressText(summary2) : "nothing yet"}`) + more("Export", "");
+      return head3(`collecting: ${summary2 ? progressText(summary2) : "nothing yet"}`) + more("Export", data);
     }
     const versusText = (now2, side) => {
       const versus = versusUsual(now2, side.med7);
+      if (versus && (versus.diff >= FAR - 1 || versus.diff <= 1 / FAR - 1)) return `<span class="mwia-history-${versus.diff > 0 ? "high" : "low"}">far ${versus.label} usual ${shortCoins(side.med7)}</span>`;
       const cls = !versus ? "" : versus.label === "above" ? "mwia-history-high" : versus.label === "below" ? "mwia-history-low" : "";
       return versus ? `<span class="${cls}">${pct3(versus.diff)} ${versus.label === "near" ? "usual" : versus.label}</span>` : "";
     };
@@ -12006,14 +12064,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     const brief = (label4, now2, side) => `${label4} <b>${now2 > 0 ? shortCoins(now2) : "\u2013"}</b> ${versusText(now2, side)}${trendArrow(side.trend) ? " " + trendArrow(side.trend) : ""}`;
     const swing = summary2.a.swing ?? summary2.b.swing;
     const line = `<div class="mwia-history-sum">${brief("Ask", askNow, summary2.a)} \xB7 ${brief("Bid", bidNow, summary2.b)}${swing !== null ? ` \xB7 <span title="Half of the week's prices lie within this share of the 7-day median">swings \xB1${Math.round(swing * 100)}%</span>` : ""}</div>`;
-    const points = h2.open ? await priceSeries(itemHrid, h2.range, level) : [];
-    const long = h2.open && h2.range > 31 ? await longMedians(itemHrid, level) : null;
+    const points = open3 ? withoutOdd(await priceSeries(itemHrid, range, level)) : [];
+    const long = open3 && range > 31 ? await longMedians(itemHrid, level) : null;
     const longLine = long?.days ? `<div class="mwia-history-note">90 days: ask ${long.a90 ? shortCoins(long.a90) : "\u2013"}, bid ${long.b90 ? shortCoins(long.b90) : "\u2013"} \xB7 1 year: ask ${long.a365 ? shortCoins(long.a365) : "\u2013"}, bid ${long.b365 ? shortCoins(long.b365) : "\u2013"} (${long.days} days of data)</div>` : "";
     const preliminary = !summary2.enough;
     return (preliminary ? head3(`<b class="mwia-history-prelim">preliminary</b> \xB7 ${readyText(summary2)}`) : head3(`7-day median (${summary2.hours7} h) \xB7 ${summary2.spanDays.toFixed(0)} days of data`)) + line + more(
       "Chart and details",
-      medians + chartSvg(points) + `<div class="mwia-history-ranges">${RANGES2.map((r2) => `<button data-range="${r2}" class="${r2 === h2.range ? "mwia-active" : ""}">${r2 === 365 ? "1 y" : `${r2} d`}</button>`).join("")}
-          <span><i class="mwia-history-ask"></i>ask <i class="mwia-history-bid"></i>bid <i class="mwia-history-vol"></i>sold a day</span></div>` + longLine + (preliminary ? `<div class="mwia-history-note">Preliminary: ${progressText(summary2)}. Only ${summary2.hours7} h over ${summary2.spanDays.toFixed(1)} days, so one odd day can still move it. The Skilling tab warns only once it is ready.</div>` : "")
+      medians + chartSvg(points) + `<div class="mwia-history-ranges">${RANGES2.map((r2) => `<button data-range="${r2}" class="${r2 === range ? "mwia-active" : ""}">${r2 === 365 ? "1 y" : `${r2} d`}</button>`).join("")}
+          <span><i class="mwia-history-ask"></i>ask <i class="mwia-history-bid"></i>bid <i class="mwia-history-vol"></i>sold a day</span></div>` + oddNote(points) + longLine + (preliminary ? `<div class="mwia-history-note">Preliminary: ${progressText(summary2)}. Only ${summary2.hours7} h over ${summary2.spanDays.toFixed(1)} days, so one odd day can still move it. The Skilling tab warns only once it is ready.</div>` : "") + dataFold
     );
   }
   function readyText(summary2) {
@@ -12038,15 +12096,54 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var VOLUME_BARS = 90;
   var dateText = (t6) => new Date(t6 * 3600 * 1e3).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  function oddNote(points) {
+    const odd = points.flatMap((p2) => [p2.oddA, p2.oddB]).filter(Number.isFinite);
+    if (!odd.length) return "";
+    return `<div class="mwia-history-note">${odd.length} odd price${odd.length > 1 ? "s" : ""} left out (${odd.length > 1 ? `${shortCoins(Math.min(...odd))} \u2013 ${shortCoins(Math.max(...odd))}` : shortCoins(odd[0])}).</div>`;
+  }
+  function onPointer2(event) {
+    const plot = event.target.closest?.(".mwia-history-plot");
+    const box = document.querySelector(".mwia-history");
+    const line = box?.querySelector(".mwia-history-medians");
+    const cross = box?.querySelector(".mwia-history-cross");
+    if (!line || !cross || !h2.chart) return;
+    if (!plot) {
+      if (cross.hidden || event.pointerType === "touch" && event.type !== "pointerdown") return;
+      cross.hidden = true;
+      line.innerHTML = line.dataset.medians;
+      return;
+    }
+    const { points, t0, span } = h2.chart;
+    const area = plot.querySelector(".mwia-history-chart").getBoundingClientRect();
+    const bottom = (plot.querySelector(".mwia-history-volume") || plot.querySelector(".mwia-history-chart")).getBoundingClientRect().bottom;
+    const outer = plot.getBoundingClientRect();
+    const share2 = (event.clientX - area.left) / area.width * CHART_W;
+    const t6 = t0 + (share2 - 2) / (CHART_W - 4) * span;
+    const point = points.reduce((best, p2) => Math.abs(p2.t - t6) < Math.abs(best.t - t6) ? p2 : best);
+    const x = (2 + (point.t - t0) / span * (CHART_W - 4)) / CHART_W;
+    if (cross.hidden) line.dataset.medians = line.innerHTML;
+    cross.hidden = false;
+    cross.style.left = `${area.left - outer.left + x * area.width}px`;
+    cross.style.height = `${bottom - outer.top}px`;
+    const price = (v, odd) => Number.isFinite(v) ? `<b>${shortCoins(v)}</b>` : Number.isFinite(odd) ? `${shortCoins(odd)} (odd)` : "\u2013";
+    const hourly = point.w === 1;
+    const when3 = new Date(point.t * 3600 * 1e3).toLocaleString("en-US", { month: "short", day: "numeric", ...hourly ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {} });
+    const sold = Number.isFinite(point.v) ? ` \xB7 sold ${shortCoins(Math.round(hourly ? point.v : point.v * 24))}${hourly ? " that hour" : " that day"}` : "";
+    line.innerHTML = `<b>${when3}</b> \xB7 ask ${price(point.a, point.oddA)} \xB7 bid ${price(point.b, point.oddB)}${sold}`;
+  }
+  var CHART_W = 300;
   function chartSvg(points) {
+    h2.chart = null;
     if (points.length < 2) return "";
-    const W = 300;
+    const W = CHART_W;
     const H = 64;
     const values = points.flatMap((p2) => [p2.a, p2.b]).filter(Number.isFinite);
+    if (!values.length) return "";
     const low = Math.min(...values);
     const high = Math.max(...values);
     const t0 = points[0].t;
     const span = Math.max(1, points[points.length - 1].t - t0);
+    h2.chart = { points, t0, span };
     const x = (t6) => (t6 - t0) / span * (W - 4) + 2;
     const y = (v) => high === low ? H / 2 : H - 4 - (v - low) / (high - low) * (H - 8);
     const line = (key3, cls) => {
@@ -12063,7 +12160,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         <svg class="mwia-history-volume" viewBox="0 0 ${W} ${VH}" preserveAspectRatio="none">${bars}</svg>` : "";
     return `<div class="mwia-history-plot"><div class="mwia-history-scale mwia-history-y"><span>${esc(shortCoins(high))}</span><span>${esc(shortCoins(low))}</span></div>
         <svg class="mwia-history-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${line("b", "mwia-history-bid")}${line("a", "mwia-history-ask")}</svg>
-        ${volume}<span></span><div class="mwia-history-scale mwia-history-x"><span>${dateText(t0)}</span><span>${dateText((t0 + t1) / 2)}</span><span>${dateText(t1)}</span></div></div>`;
+        ${volume}<span></span><div class="mwia-history-scale mwia-history-x"><span>${dateText(t0)}</span><span>${dateText((t0 + t1) / 2)}</span><span>${dateText(t1)}</span></div><i class="mwia-history-cross" hidden></i></div>`;
   }
 
   // src/tool-notice.js
@@ -25367,7 +25464,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.166.1" : "dev";
+  var VERSION4 = true ? "0.167.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

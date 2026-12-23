@@ -100,11 +100,11 @@ try {
         const tx = db.transaction(["hourly", "meta"], "readwrite");
         const nowHour = Math.floor(Date.now() / 3600000) - 1;
         let n = 0;
-        // Linen Gloves: only the last 18 hours, every hour – enough hours, too few days.
+        // Linen Boots: one odd ask of 1B. Linen Gloves: only the last 18 hours, every hour – enough hours, too few days.
         for (let age = 10 * 24; age >= 0; age -= age < 18 ? 1 : 2) {
             const hour = nowHour - age;
             const fabric = hour % 8 < 2 ? 1040 : 1000;
-            tx.objectStore("hourly").put({ hour, a: new Float32Array([usualAsk, age < 18 ? 500 : NaN, 9000, fabric]), b: new Float32Array([usualBid, age < 18 ? 400 : NaN, 8000, 960]),
+            tx.objectStore("hourly").put({ hour, a: new Float32Array([age === 100 ? 1e9 : usualAsk, age < 18 ? 500 : NaN, 9000, fabric]), b: new Float32Array([usualBid, age < 18 ? 400 : NaN, 8000, 960]),
                 p: new Float32Array([usualAsk, NaN, NaN, 990]), v: new Float32Array([age % 24 < 12 ? 6 : 2, NaN, NaN, 100]), sold: true });
             n++;
         }
@@ -157,11 +157,12 @@ try {
     // The marketplace: the open item's usual price, trend and chart.
     await page.click(".mwia-header [data-action=close]");
     await page.evaluate(() => {
-        // Like the game: the item icon sits between the sell and buy buttons in one row.
-        document.getElementById("market").innerHTML = '<div class="MarketplacePanel_marketplacePanel__x" style="width:360px;height:700px;display:flex;flex-direction:column">' +
-            '<div class="MarketplacePanel_orderBooksContainer__x"><div>Tradable range: 1200 – 1470</div><div class="row" style="display:flex;justify-content:space-between;align-items:center;width:60%;margin:auto"><button>+ New Sell Listing</button>' +
-            '<div class="MarketplacePanel_currentItem__x" style="width:60px"><svg width="40" height="40"><use href="/sprites/items.svg#linen_boots"></use></svg>2084</div><button>+ New Buy Listing</button></div>' +
-            '<div class="MarketplacePanel_orderBook__x">order book</div></div></div>';
+        // Like the game: a tab that scrolls, in it a column as high as the tab whose order book takes what is left
+        // (and scrolls itself, so it can shrink to nothing); the item icon sits between the sell and buy buttons in one row.
+        document.getElementById("market").innerHTML = '<div class="MarketplacePanel_marketplacePanel__x" style="width:360px;height:420px"><div class="TabPanel_tabPanel__x" style="height:100%;overflow:auto"><div class="MarketplacePanel_marketListings__x" style="height:100%;display:flex;flex-direction:column">' +
+            '<div class="MarketplacePanel_infoContainer__x"><div>Tradable range: 1200 – 1470</div><div class="row" style="display:flex;justify-content:space-between;align-items:center;width:60%;margin:auto"><button>+ New Sell Listing</button>' +
+            '<div class="MarketplacePanel_currentItem__x" style="width:60px"><svg width="40" height="40"><use href="/sprites/items.svg#linen_boots"></use></svg>2084</div><button>+ New Buy Listing</button></div></div>' +
+            '<div class="MarketplacePanel_orderBook__x" style="flex-grow:1;overflow:auto"><div style="height:600px">order book</div></div></div></div></div>';
     });
     await page.waitForSelector(".mwia-history", { timeout: 4000 }).catch(() => null);
     await page.waitForFunction(() => /Ask/.test(document.querySelector(".mwia-history")?.textContent || ""), { timeout: 4000 }).catch(() => null);
@@ -179,6 +180,25 @@ try {
     await page.click(".mwia-history-more summary");
     await page.waitForFunction(() => document.querySelectorAll(".mwia-history polyline").length === 2, { timeout: 4000 }).catch(() => null);
     check("marketplace chart drawn when unfolded", await page.$$eval(".mwia-history polyline", (lines) => lines.length === 2) && await page.$eval(".mwia-history details", (d) => d.open));
+    // The order book keeps its room under the unfolded box: the tab scrolls down to it.
+    const layout = await page.evaluate(() => {
+        const tab = document.querySelector(".TabPanel_tabPanel__x");
+        const book = document.querySelector(".MarketplacePanel_orderBook__x");
+        tab.scrollTop = 9999;
+        const out = { scrolled: tab.scrollTop, book: book.getBoundingClientRect().height, seen: tab.getBoundingClientRect().bottom - book.getBoundingClientRect().top };
+        tab.scrollTop = 0;
+        return out;
+    });
+    check("unfolded: the tab scrolls past the box to the orders", layout.scrolled > 0 && layout.book >= 260 && layout.seen >= 250, JSON.stringify(layout));
+    check("an odd ask is left out and told", /1 odd price left out \(1\.00B\)/.test(await page.$eval(".mwia-history", (n) => n.textContent)));
+    // The crosshair: the moment under the pointer, and the medians again when it leaves.
+    const chart = await page.$eval(".mwia-history-chart", (n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; });
+    await page.mouse.move(chart.x + chart.w * 0.3, chart.y);
+    const pointed = await page.$eval(".mwia-history", (n) => ({ text: n.querySelector(".mwia-history-medians").textContent, cross: n.querySelector(".mwia-history-cross").getBoundingClientRect().left, height: n.querySelector(".mwia-history-cross").getBoundingClientRect().height }));
+    check("pointing at the chart tells that moment", new RegExp(`^[A-Z][a-z]{2} \\d{1,2}, \\d\\d:\\d\\d · ask ${shortCoins(usualAsk)} · bid ${shortCoins(usualBid)} · sold \\d+ that hour$`).test(pointed.text) && Math.abs(pointed.cross - (chart.x + chart.w * 0.3)) < 4 && pointed.height > 70, JSON.stringify(pointed));
+    await page.screenshot({ path: path.join(shotDir, "history-1-crosshair.png") });
+    await page.mouse.move(chart.x + 5, 5);
+    check("leaving the chart brings the medians back", await page.$eval(".mwia-history", (n) => /^Median 7 d/.test(n.querySelector(".mwia-history-medians").textContent) && n.querySelector(".mwia-history-cross").hidden));
     // What sold a day, as bars under the prices on the same dates, the most at the side.
     const volume = await page.$eval(".mwia-history", (n) => ({ bars: n.querySelectorAll(".mwia-history-volume rect").length, most: n.querySelector(".mwia-history-vol-scale span")?.textContent, heights: [...n.querySelectorAll(".mwia-history-volume rect")].map((r) => Number(r.getAttribute("height"))) }));
     check("volume bars under the chart", volume.bars > 20 && /^\d+\/d$/.test(volume.most || "") && Math.max(...volume.heights) > 17 && Math.min(...volume.heights) < 10, JSON.stringify({ ...volume, heights: volume.heights.slice(0, 6) }));
@@ -188,6 +208,7 @@ try {
     await page.screenshot({ path: path.join(shotDir, "history-1-market.png") });
     // Export: prepare, then copy the CSV.
     await browser.defaultBrowserContext().overridePermissions(url, ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]).catch(() => null);
+    await page.click(".mwia-history-data summary");
     await page.click('.mwia-history [data-history-export="prepare"]');
     await page.waitForSelector('.mwia-history [data-history-export="copy"]', { timeout: 4000 }).catch(() => null);
     const ready = await page.$eval(".mwia-history-export", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
@@ -200,12 +221,15 @@ try {
     await new Promise((r) => setTimeout(r, 600));
     check("1-year view", await page.$eval('.mwia-history [data-range="365"]', (b) => b.classList.contains("mwia-active")));
 
+    check("the range is kept, to sync", (await page.evaluate(() => localStorage.getItem("mwia-chart-range"))) === "365");
+
     // A +level: its own prices and history, from the "+3" on the icon.
     await page.evaluate(() => {
         document.querySelector('[class*="MarketplacePanel_currentItem"]').innerHTML = '<svg><use href="/sprites/items.svg#linen_boots"></use></svg><div><span>+3</span></div><span>2084</span>';
     });
     await page.waitForFunction(() => /\+3/.test(document.querySelector(".mwia-history-head")?.textContent || ""), { timeout: 4000 }).catch(() => null);
     const plus = await page.$eval(".mwia-history", (n) => ({ head: n.querySelector(".mwia-history-head")?.textContent.replace(/\s+/g, " "), sum: n.querySelector(".mwia-history-sum")?.textContent.replace(/\s+/g, " ").trim() })).catch(() => ({}));
+    check("the next item starts folded", await page.$eval(".mwia-history", (n) => !n.querySelector("details").open && !n.classList.contains("mwia-history-open")));
     check("a +level shows its own prices", /Usual price \+3/.test(plus.head || "") && plus.sum?.startsWith(`Ask ${shortCoins(9500)} +6% usual`) && plus.sum.includes(`Bid ${shortCoins(8000)} +0% usual`), JSON.stringify(plus));
 
     // An item with enough hours but not two days shows preliminary numbers.

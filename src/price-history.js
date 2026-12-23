@@ -626,6 +626,36 @@ export function volumeBins(points, bins, t0, t1) {
     return sum.map((s, k) => (hours[k] ? (s / hours[k]) * 24 : null));
 }
 
+// Odd listings: with every normal offer sold, the lowest ask is whatever somebody left at 5M or 1B, and one
+// such hour would flatten the whole chart. An ask or bid is odd when it is more than ODD_FACTOR times (or under
+// that share of) what the item traded at within half a day; where nothing traded, compared with its own side's
+// median within ODD_WINDOW hours. A price that stays at a new level is not odd: things trade there.
+// Points { t, a, b, p, w } (see priceSeries) -> the same ones with an odd a or b as NaN and kept in oddA/oddB.
+export const ODD_FACTOR = 3;
+const ODD_WINDOW = 84;
+const ODD_TRADES = 12;
+export function withoutOdd(points) {
+    const near = (k, key, hours) => {
+        const out = [];
+        for (let j = k; j >= 0 && points[k].t - points[j].t <= hours; j--) out.push([points[j][key], points[j].w || 1]);
+        for (let j = k + 1; j < points.length && points[j].t - points[k].t <= hours; j++) out.push([points[j][key], points[j].w || 1]);
+        return median(out);
+    };
+    const far = (v, usual) => v > usual * ODD_FACTOR || v < usual / ODD_FACTOR;
+    return points.map((point, k) => {
+        const traded = near(k, "p", ODD_TRADES);
+        const isOdd = (key) => {
+            if (!Number.isFinite(point[key])) return false;
+            const usual = traded ?? near(k, key, ODD_WINDOW);
+            return usual > 0 && far(point[key], usual);
+        };
+        const out = { ...point };
+        if (isOdd("a")) Object.assign(out, { a: NaN, oddA: point.a });
+        if (isOdd("b")) Object.assign(out, { b: NaN, oddB: point.b });
+        return out;
+    });
+}
+
 // One item's hours of the last few days, oldest first: { hour, a, b, p, v, sold }
 // (NaN where the file had none); hours missing are hours with no data at all.
 export function recentHours(itemHrid, level = 0, days = 7) {
@@ -648,7 +678,7 @@ export async function loadAllDays() {
 }
 
 // Points of one item for a chart: hourly where kept, daily before that.
-// range: days back. Each point { t: hour, a, b }.
+// range: days back. Each point { t: hour, a, b, p, v, w }.
 export async function priceSeries(itemHrid, range, level = 0) {
     await loadHistory();
     const i = store.index.get(historyKey(itemHrid, level));
@@ -660,12 +690,12 @@ export async function priceSeries(itemHrid, range, level = 0) {
     // sales but leaves the item out sold none), w: the hours the point stands for.
     for (const d of days) {
         const t = d.day * 24 + 12;
-        if (newest - t <= range * 24) points.push({ t, a: at(d.a, i), b: at(d.b, i), v: d.vn && at(d.vn, i) ? at(d.v, i) : NaN, w: 24 });
+        if (newest - t <= range * 24) points.push({ t, a: at(d.a, i), b: at(d.b, i), p: at(d.p, i), v: d.vn && at(d.vn, i) ? at(d.v, i) : NaN, w: 24 });
     }
     for (const r of store.hours) {
         if (newest - r.hour > range * 24) continue;
         const v = at(r.v, i);
-        points.push({ t: r.hour, a: at(r.a, i), b: at(r.b, i), v: r.sold ? (Number.isFinite(v) ? v : 0) : NaN, w: 1 });
+        points.push({ t: r.hour, a: at(r.a, i), b: at(r.b, i), p: at(r.p, i), v: r.sold ? (Number.isFinite(v) ? v : 0) : NaN, w: 1 });
     }
     return points.filter((p) => Number.isFinite(p.a) || Number.isFinite(p.b)).sort((x, y) => x.t - y.t);
 }

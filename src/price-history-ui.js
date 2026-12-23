@@ -2,21 +2,35 @@
 // an item's usual price, trend and a small chart in the game's marketplace.
 
 import { loadPrices, marketEntry, onPricesLoaded } from "./game-data.js";
-import { COLLECT_EVERY_MS, MIN_DAYS, MIN_HOURS, exportHistory, longMedians, loadHistory, priceSeries, priceSummary, recordSnapshot, trendArrow, versusUsual, volumeBins } from "./price-history.js";
+import { COLLECT_EVERY_MS, MIN_DAYS, MIN_HOURS, exportHistory, longMedians, loadHistory, priceSeries, priceSummary, recordSnapshot, trendArrow, versusUsual, volumeBins, withoutOdd } from "./price-history.js";
 import { esc, shortCoins } from "./format.js";
 import { onPiSync, piConfig, piStatus, startPiSync, syncNow, unlinkPi } from "./pi-sync.js";
 import { visible } from "./game-nav.js";
+import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 
 const CURRENT_ITEM = '[class*="MarketplacePanel_currentItem"]';
 const FIRST_COLLECT_MS = 15 * 1000;
 const SCAN_MS = 400;
-const RANGES = [30, 365];
+const RANGES = [7, 30, 365];
+const RANGE_KEY = "mwia-chart-range"; // synced as "chartRange"
+// From this many times the usual price (or under that share of it) a percentage says nothing: "far above".
+const FAR = 10;
 // From this many hours of prices the box shows its numbers, marked preliminary until there is enough.
 const PRELIMINARY_HOURS = 2;
 
 // exported: the prepared CSV export ({ csv, items, hours, days }), status: what the last export button did.
-// open: the details under the summary line are unfolded (kept between items).
-const h = { win: null, scanTimer: null, scanning: false, range: 30, open: false, listeners: new Set(), exported: null, status: "" };
+// open: the item whose details under the summary line are unfolded (the next item starts folded, so its orders
+// show), data: so is the part on where the prices come from. chart: what is drawn, for the crosshair.
+const h = { win: null, scanTimer: null, scanning: false, open: null, data: false, chart: null, listeners: new Set(), exported: null, status: "" };
+
+function chartRange() {
+    try {
+        const range = Number(localStorage.getItem(RANGE_KEY));
+        return RANGES.includes(range) ? range : 30;
+    } catch {
+        return 30;
+    }
+}
 
 const pct = (fraction) => `${fraction >= 0 ? "+" : "−"}${Math.abs(fraction * 100).toFixed(0)}%`;
 
@@ -50,10 +64,17 @@ export function startPriceHistory(win) {
     document.addEventListener("click", onClick, true);
     // toggle doesn't bubble: listen in the capture phase. The chart is drawn when unfolded.
     document.addEventListener("toggle", (event) => {
-        if (!event.target.matches?.(".mwia-history-more") || event.target.open === h.open) return;
-        h.open = event.target.open;
+        const details = event.target;
+        if (details.matches?.(".mwia-history-data")) h.data = details.open;
+        const item = details.matches?.(".mwia-history-more") && details.closest(".mwia-history")?.dataset.item;
+        if (!item || details.open === (h.open === item)) return;
+        h.open = details.open ? item : null;
         scheduleScan(true);
     }, true);
+    // The chart's crosshair: point, or drag along it on a phone (up and down still scrolls).
+    document.addEventListener("pointermove", onPointer, { passive: true });
+    document.addEventListener("pointerdown", onPointer, { passive: true });
+    onPrefsApplied((what) => what.has("chartRange") && scheduleScan(true));
 }
 
 function scheduleScan(force = false) {
@@ -97,18 +118,22 @@ async function scan() {
     document.querySelectorAll(".mwia-history").forEach((box) => {
         if (!current || box.dataset.item !== `${current.itemHrid}+${current.level}` || !document.contains(box)) box.remove();
     });
+    const item = current && `${current.itemHrid}+${current.level}`;
+    if (h.open !== item) h.open = null;
     if (!current) return;
     let box = document.querySelector(".mwia-history");
-    const key = `${current.itemHrid}+${current.level}|${h.range}|${h.open}|${h.exported ? "ready" : ""}|${h.status}|${JSON.stringify(piConfig() && piStatus())}`;
+    const key = `${item}|${chartRange()}|${h.open}|${h.exported ? "ready" : ""}|${h.status}|${JSON.stringify(piConfig() && piStatus())}`;
     if (box && box.dataset.version === key) return;
     if (!box) {
         box = document.createElement("div");
         box.className = "mwia-history";
         fullWidthRow(current.node).insertAdjacentElement("beforebegin", box);
     }
-    box.dataset.item = `${current.itemHrid}+${current.level}`;
+    box.dataset.item = item;
     box.dataset.version = key;
-    box.innerHTML = await historyHtml(current.itemHrid, current.level);
+    const html = await historyHtml(current.itemHrid, current.level, h.open === item);
+    box.classList.toggle("mwia-history-open", h.open === item);
+    box.innerHTML = html;
 }
 
 // Export: one tap prepares the CSV, then Download and Copy act on it at once
@@ -215,24 +240,34 @@ function onClick(event) {
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    h.range = Number(button.dataset.range);
+    try {
+        localStorage.setItem(RANGE_KEY, button.dataset.range);
+    } catch {
+        // not remembered
+    }
+    prefsChanged();
     scheduleScan(true);
 }
 
 // The box: a one-line summary, with the table, chart and export folded under it.
 // Each +level has its own prices, saved since +levels were added to the history.
-async function historyHtml(itemHrid, level = 0) {
+async function historyHtml(itemHrid, level = 0, open = false) {
+    const range = chartRange();
     await loadHistory();
     const summary = priceSummary(itemHrid, level);
     const entry = marketEntry(itemHrid, level);
     const head = (text) => `<div class="mwia-history-head"><b>📈 Usual price${level ? ` <span class="mwia-enh">+${level}</span>` : ""}</b> <span>${text}</span></div>`;
     const source = sourceParts();
-    const more = (title, body) => `<details class="mwia-history-more"${h.open ? " open" : ""}><summary>${title}</summary>${body}${source.note}${exportHtml(source.buttons)}</details>`;
+    const data = `${source.note}${exportHtml(source.buttons)}`;
+    const more = (title, body) => `<details class="mwia-history-more"${open ? " open" : ""}><summary>${title}</summary>${body}</details>`;
+    const dataFold = `<details class="mwia-history-data"${h.data ? " open" : ""}><summary>Data and export</summary>${data}</details>`;
     if (!summary || summary.hours7 < PRELIMINARY_HOURS) {
-        return head(`collecting: ${summary ? progressText(summary) : "nothing yet"}`) + more("Export", "");
+        return head(`collecting: ${summary ? progressText(summary) : "nothing yet"}`) + more("Export", data);
     }
     const versusText = (now, side) => {
         const versus = versusUsual(now, side.med7);
+        // Every normal offer sold: what is left says nothing about the price.
+        if (versus && (versus.diff >= FAR - 1 || versus.diff <= 1 / FAR - 1)) return `<span class="mwia-history-${versus.diff > 0 ? "high" : "low"}">far ${versus.label} usual ${shortCoins(side.med7)}</span>`;
         const cls = !versus ? "" : versus.label === "above" ? "mwia-history-high" : versus.label === "below" ? "mwia-history-low" : "";
         return versus ? `<span class="${cls}">${pct(versus.diff)} ${versus.label === "near" ? "usual" : versus.label}</span>` : "";
     };
@@ -249,8 +284,8 @@ async function historyHtml(itemHrid, level = 0) {
     const brief = (label, now, side) => `${label} <b>${now > 0 ? shortCoins(now) : "–"}</b> ${versusText(now, side)}${trendArrow(side.trend) ? " " + trendArrow(side.trend) : ""}`;
     const swing = summary.a.swing ?? summary.b.swing;
     const line = `<div class="mwia-history-sum">${brief("Ask", askNow, summary.a)} · ${brief("Bid", bidNow, summary.b)}${swing !== null ? ` · <span title="Half of the week's prices lie within this share of the 7-day median">swings ±${Math.round(swing * 100)}%</span>` : ""}</div>`;
-    const points = h.open ? await priceSeries(itemHrid, h.range, level) : [];
-    const long = h.open && h.range > 31 ? await longMedians(itemHrid, level) : null;
+    const points = open ? withoutOdd(await priceSeries(itemHrid, range, level)) : [];
+    const long = open && range > 31 ? await longMedians(itemHrid, level) : null;
     const longLine = long?.days ? `<div class="mwia-history-note">90 days: ask ${long.a90 ? shortCoins(long.a90) : "–"}, bid ${long.b90 ? shortCoins(long.b90) : "–"} · 1 year: ask ${long.a365 ? shortCoins(long.a365) : "–"}, bid ${long.b365 ? shortCoins(long.b365) : "–"} (${long.days} days of data)</div>` : "";
     const preliminary = !summary.enough;
     return (
@@ -260,12 +295,14 @@ async function historyHtml(itemHrid, level = 0) {
             "Chart and details",
             medians +
                 chartSvg(points) +
-                `<div class="mwia-history-ranges">${RANGES.map((r) => `<button data-range="${r}" class="${r === h.range ? "mwia-active" : ""}">${r === 365 ? "1 y" : `${r} d`}</button>`).join("")}
+                `<div class="mwia-history-ranges">${RANGES.map((r) => `<button data-range="${r}" class="${r === range ? "mwia-active" : ""}">${r === 365 ? "1 y" : `${r} d`}</button>`).join("")}
           <span><i class="mwia-history-ask"></i>ask <i class="mwia-history-bid"></i>bid <i class="mwia-history-vol"></i>sold a day</span></div>` +
+                oddNote(points) +
                 longLine +
                 (preliminary
                     ? `<div class="mwia-history-note">Preliminary: ${progressText(summary)}. Only ${summary.hours7} h over ${summary.spanDays.toFixed(1)} days, so one odd day can still move it. The Skilling tab warns only once it is ready.</div>`
-                    : "")
+                    : "") +
+                dataFold
         )
     );
 }
@@ -301,15 +338,60 @@ function progressText(summary) {
 // dates, bars of what sold a day (VOLUME_BARS of them; the most at the side).
 const VOLUME_BARS = 90;
 const dateText = (t) => new Date(t * 3600 * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+// The odd listings left out of the chart (withoutOdd), or "".
+function oddNote(points) {
+    const odd = points.flatMap((p) => [p.oddA, p.oddB]).filter(Number.isFinite);
+    if (!odd.length) return "";
+    return `<div class="mwia-history-note">${odd.length} odd price${odd.length > 1 ? "s" : ""} left out (${odd.length > 1 ? `${shortCoins(Math.min(...odd))} – ${shortCoins(Math.max(...odd))}` : shortCoins(odd[0])}).</div>`;
+}
+
+// The crosshair: the point nearest the finger, told in place of the medians' line (which comes back
+// when the mouse leaves the chart, or on a tap elsewhere).
+function onPointer(event) {
+    const plot = event.target.closest?.(".mwia-history-plot");
+    const box = document.querySelector(".mwia-history");
+    const line = box?.querySelector(".mwia-history-medians");
+    const cross = box?.querySelector(".mwia-history-cross");
+    if (!line || !cross || !h.chart) return;
+    if (!plot) {
+        if (cross.hidden || (event.pointerType === "touch" && event.type !== "pointerdown")) return;
+        cross.hidden = true;
+        line.innerHTML = line.dataset.medians;
+        return;
+    }
+    const { points, t0, span } = h.chart;
+    const area = plot.querySelector(".mwia-history-chart").getBoundingClientRect();
+    const bottom = (plot.querySelector(".mwia-history-volume") || plot.querySelector(".mwia-history-chart")).getBoundingClientRect().bottom;
+    const outer = plot.getBoundingClientRect();
+    // The same 2 of 300 units' margin as the lines have.
+    const share = ((event.clientX - area.left) / area.width) * CHART_W;
+    const t = t0 + ((share - 2) / (CHART_W - 4)) * span;
+    const point = points.reduce((best, p) => (Math.abs(p.t - t) < Math.abs(best.t - t) ? p : best));
+    const x = (2 + ((point.t - t0) / span) * (CHART_W - 4)) / CHART_W;
+    if (cross.hidden) line.dataset.medians = line.innerHTML;
+    cross.hidden = false;
+    cross.style.left = `${area.left - outer.left + x * area.width}px`;
+    cross.style.height = `${bottom - outer.top}px`;
+    const price = (v, odd) => (Number.isFinite(v) ? `<b>${shortCoins(v)}</b>` : Number.isFinite(odd) ? `${shortCoins(odd)} (odd)` : "–");
+    const hourly = point.w === 1;
+    const when = new Date(point.t * 3600 * 1000).toLocaleString("en-US", { month: "short", day: "numeric", ...(hourly ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}) });
+    const sold = Number.isFinite(point.v) ? ` · sold ${shortCoins(Math.round(hourly ? point.v : point.v * 24))}${hourly ? " that hour" : " that day"}` : "";
+    line.innerHTML = `<b>${when}</b> · ask ${price(point.a, point.oddA)} · bid ${price(point.b, point.oddB)}${sold}`;
+}
+
+const CHART_W = 300;
 function chartSvg(points) {
+    h.chart = null;
     if (points.length < 2) return "";
-    const W = 300;
+    const W = CHART_W;
     const H = 64;
     const values = points.flatMap((p) => [p.a, p.b]).filter(Number.isFinite);
+    if (!values.length) return "";
     const low = Math.min(...values);
     const high = Math.max(...values);
     const t0 = points[0].t;
     const span = Math.max(1, points[points.length - 1].t - t0);
+    h.chart = { points, t0, span };
     const x = (t) => ((t - t0) / span) * (W - 4) + 2;
     const y = (v) => (high === low ? H / 2 : H - 4 - ((v - low) / (high - low)) * (H - 8));
     const line = (key, cls) => {
@@ -328,5 +410,5 @@ function chartSvg(points) {
         : "";
     return `<div class="mwia-history-plot"><div class="mwia-history-scale mwia-history-y"><span>${esc(shortCoins(high))}</span><span>${esc(shortCoins(low))}</span></div>
         <svg class="mwia-history-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${line("b", "mwia-history-bid")}${line("a", "mwia-history-ask")}</svg>
-        ${volume}<span></span><div class="mwia-history-scale mwia-history-x"><span>${dateText(t0)}</span><span>${dateText((t0 + t1) / 2)}</span><span>${dateText(t1)}</span></div></div>`;
+        ${volume}<span></span><div class="mwia-history-scale mwia-history-x"><span>${dateText(t0)}</span><span>${dateText((t0 + t1) / 2)}</span><span>${dateText(t1)}</span></div><i class="mwia-history-cross" hidden></i></div>`;
 }

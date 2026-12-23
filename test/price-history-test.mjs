@@ -1,7 +1,7 @@
 // Checks the price-history maths without a browser: medians, daily roll-up,
 // the usual price and trend of an item, and how a price compares with it.
 // Usage: node test/price-history-test.mjs
-import { DAILY_FIELDS, HOURLY_FIELDS, dayOf, decodeRecords, encodeChanged, encodeRecord, historyCsv, itemMap, remapRecord, snapshotRecord, historyKey, median, rollUpDays, soldPerDay, summarize, versusUsual, trendArrow, volumeBins, MIN_HOURS } from "../src/price-history.js";
+import { DAILY_FIELDS, HOURLY_FIELDS, dayOf, decodeRecords, encodeChanged, encodeRecord, historyCsv, itemMap, remapRecord, snapshotRecord, historyKey, median, rollUpDays, soldPerDay, summarize, versusUsual, trendArrow, volumeBins, withoutOdd, MIN_HOURS } from "../src/price-history.js";
 import { swingShare } from "../src/skilling.js";
 import { packRecord, unpackRecord } from "../src/history-wire.js";
 
@@ -50,6 +50,14 @@ check("a side without prices stays empty", Number.isNaN(days[0].b[0]));
 const monthHours = [{ hour: now, a: new Float32Array([2000]), b: new Float32Array([NaN]) }];
 const monthDays = [{ day: Math.floor(now / 24) - 20, a: new Float32Array([1000]), b: new Float32Array([NaN]), n: new Uint8Array([24]) }];
 check("30-day median weighs a daily point by its hours", summarize(0, monthHours, monthDays, now).a.med30 === 1000);
+
+// Odd listings: left out of the chart; a price that things trade at is kept, however far it moved.
+const spiky = Array.from({ length: 100 }, (_, k) => ({ t: now + k, a: k === 40 ? 1e9 : k > 95 ? 5e6 : 400, b: k === 10 ? 1 : 350, p: 380, w: 1 }));
+const calm = withoutOdd(spiky);
+check("odd listings are left out and kept apart", Number.isNaN(calm[40].a) && calm[40].oddA === 1e9 && calm[40].b === 350 && calm[99].oddA === 5e6 && Number.isNaN(calm[10].b) && calm[10].oddB === 1 && calm.filter((p) => "oddA" in p || "oddB" in p).length === 6);
+const jump = withoutOdd(spiky.map((p, k) => ({ ...p, a: k < 90 ? 400 : 2000, b: k < 90 ? 350 : 1900, p: k < 90 ? 380 : 1950 })));
+check("a new price level that trades is kept", !("oddA" in jump[99]) && jump[99].a === 2000);
+check("without trades: compared with its own side", withoutOdd(spiky.map((p) => ({ ...p, p: NaN })))[40].oddA === 1e9);
 
 const above = versusUsual(1300, 1000);
 check("above / below / near the usual price", above.label === "above" && Math.abs(above.diff - 0.3) < 1e-9 && versusUsual(850, 1000).label === "below" && versusUsual(1050, 1000).label === "near" && versusUsual(0, 1000) === null);

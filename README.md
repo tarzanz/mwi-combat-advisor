@@ -1054,9 +1054,14 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   marketplace a box under the open item (at the +level on its icon) shows one summary line – ask and bid now against their usual price, trend and
   typical swing (the usual price is the median of the last 7 days, so one odd listing hardly moves it; the trend arrow
   is this week's median against last week's) – and folds open (*Chart and details*) to one line of the 7- and 30-day
-  medians of ask and bid and about how many sell a day, and a chart of ask and bid for 30 days or a year (prices up
+  medians of ask and bid and about how many sell a day, and a chart of ask and bid for 7 days, 30 days or a year (prices up
   the side, dates along the bottom) with **bars of what sold a day** under it on the same dates (90 bars, the most at
-  the side; plus 90-day and 1-year medians). Where the prices come from, and the Pi's and export buttons, take a line each. The Skilling tab warns when a product
+  the side; plus 90-day and 1-year medians). Point at the chart, or drag along it on a phone, to read any moment. **Odd
+  listings** – the 5M or 1B ask left when every normal offer is sold: over 3× (or under a third of) what the item
+  traded at within half a day, or its own median where nothing traded – are left out of the chart and told under it;
+  the summary line then says *far above usual* instead of a percentage. Unfolded, the game's tab scrolls past the box
+  to the orders, and the next item starts folded. Where the prices come from, and the Pi's and export buttons, are
+  under *Data and export*. The Skilling tab warns when a product
   sells more than 10% above or below its usual price, or a material costs more than 10% above it. Until an item has
   12 hours over 2 days of data the box says how far it has come and roughly when it is ready; from 2 hours on it
   already shows its numbers, marked *preliminary* (the Skilling tab warns only once both are reached). Prices that
