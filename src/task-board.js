@@ -218,9 +218,6 @@ export function monsterZones(data, monsterHrid) {
     return zones.sort((a, b) => a.sortIndex - b.sortIndex);
 }
 
-export const SAFE_DEATHS = 0; // deaths an hour: none is safe
-export const RISKY_DEATHS = 0.5; // up to this many an hour is "risky"; more is too hard
-
 // One loadout in one zone and tier, for a task: result is a simulation summary (analysis.js:
 // kills an hour by monster, deaths an hour, loot and cost an hour, xp).
 export function fightOption(quest, setup, zone, tier, result, { rewardCoins = 0 } = {}) {
@@ -228,7 +225,6 @@ export function fightOption(quest, setup, zone, tier, result, { rewardCoins = 0 
     const left = remainingOf(quest);
     const hours = killsPerHour > 0 ? left / killsPerHour : Infinity;
     const deaths = result?.deaths || 0;
-    const rating = killsPerHour <= 0 ? "hard" : deaths <= SAFE_DEATHS ? "safe" : deaths <= RISKY_DEATHS ? "risky" : "hard";
     const loot = Number.isFinite(hours) ? (result.loot || 0) * hours : 0;
     const cost = Number.isFinite(hours) ? (result.cost || 0) * hours : 0;
     const xpTotal = Number.isFinite(hours) ? (result.xpTotal || 0) * hours : 0;
@@ -241,8 +237,7 @@ export function fightOption(quest, setup, zone, tier, result, { rewardCoins = 0 
         hours,
         deaths,
         deathsTotal: Number.isFinite(hours) ? deaths * hours : Infinity,
-        rating,
-        // Success rate: the share of encounters (waves) you come out of alive (a death costs 150 s).
+        // Shown only: the share of encounters (waves) you come out of alive (a death costs 150 s, in the hours already).
         winRate: result?.encounters > 0 ? Math.max(0, 1 - deaths / result.encounters) : killsPerHour > 0 ? 1 : 0,
         loot,
         cost,
@@ -253,19 +248,25 @@ export function fightOption(quest, setup, zone, tier, result, { rewardCoins = 0 
     };
 }
 
-const RATING_ORDER = { safe: 0, risky: 1, hard: 2 };
+// Coins an hour the options are compared at: your time's worth (timeValue: your best skilling's
+// gold an hour), or what the best-paying fight earns when that is more – else a slow way through
+// a paying fight would beat a quick one just by lasting longer. 0: your time's worth isn't known.
+function hourWorth(options, timeValue) {
+    if (!(timeValue > 0)) return 0;
+    return Math.max(timeValue, ...options.filter((o) => Number.isFinite(o.hours)).map((o) => o.lootPerHour - o.costPerHour));
+}
 
-// The best way through a task for each loadout (safest first, then fastest), the loadouts
-// in that order, and a verdict for the task: fight it with …, or reroll.
-export function judgeMonsterTask(options) {
+// The best way through a task for each loadout, best first, on time and coins alone: the coins it
+// leaves less its hours at what your time is worth. Deaths don't count by themselves – the 150 s
+// each costs is in the hours already. Without a worth for your time: the fastest. A loadout that
+// never kills the monster comes last, and with only such ones the verdict is to reroll.
+export function judgeMonsterTask(options, { timeValue = 0 } = {}) {
+    const worth = hourWorth(options, timeValue);
+    const score = (o) => (!Number.isFinite(o.hours) ? -Infinity : worth > 0 ? o.net - o.hours * worth : -o.hours);
+    const byScore = (a, b) => (score(a) === score(b) ? 0 : score(b) - score(a));
     const bySetup = new Map();
-    for (const o of options) {
-        const best = bySetup.get(o.setupId);
-        const better = !best || RATING_ORDER[o.rating] < RATING_ORDER[best.rating] || (RATING_ORDER[o.rating] === RATING_ORDER[best.rating] && o.hours < best.hours);
-        if (better) bySetup.set(o.setupId, o);
-    }
-    const setups = [...bySetup.values()].sort((a, b) => RATING_ORDER[a.rating] - RATING_ORDER[b.rating] || a.hours - b.hours);
+    for (const o of [...options].sort(byScore)) if (!bySetup.has(o.setupId)) bySetup.set(o.setupId, o);
+    const setups = [...bySetup.values()];
     const best = setups[0] || null;
-    const verdict = !best ? "none" : best.rating === "safe" ? "fight" : best.rating === "risky" ? "risky" : "reroll";
-    return { setups, best, verdict };
+    return { setups, best, verdict: !best ? "none" : Number.isFinite(best.hours) ? "fight" : "reroll" };
 }

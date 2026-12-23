@@ -134,12 +134,18 @@ const options = [
 ];
 check("time from the kills of the task's monster", near(options[0].hours, 3) && near(options[1].hours, 0.6));
 check("net: loot less food and drinks over the time, plus the reward", near(options[1].net, 40000 * 0.6 + 9000), String(options[1].net));
-check("ratings: no deaths safe, a few risky, no kills hard", options[1].rating === "safe" && options[2].rating === "risky" && options[3].rating === "hard");
 check("fights won: encounters lived through", near(options[2].winRate, 1 - 0.3 / 150) && options[3].winRate === 0, `${options[2].winRate} ${options[3].winRate}`);
 const judged = judgeMonsterTask(options);
-check("each loadout's best way: safest, then fastest", judged.setups.length === 3 && judged.setups[0].setupId === "a" && judged.setups[0].zone.zoneHrid === alone.zoneHrid && judged.setups[1].setupId === "b");
+check("each loadout's best way: the fastest without a worth for your time", judged.setups.length === 3 && judged.setups[0].setupId === "a" && judged.setups[0].zone.zoneHrid === alone.zoneHrid && judged.setups[1].setupId === "b");
 check("verdict: fight", judged.verdict === "fight" && judged.best.setupName === "Magic");
-check("verdict: risky", judgeMonsterTask(options.slice(2)).verdict === "risky");
+check("verdict: a death now and then is no reason to reroll", judgeMonsterTask(options.slice(2)).verdict === "fight");
+// The loadouts of a real check (Stalactite Golem): [hours, net, deaths an hour].
+const golem = [["Healer", 3.67, -703e3, 0], ["Magi", 1.4, -248e3, 5], ["Melee", 1.87, -295e3, 9], ["Smash", 1.9, -108e3, 8], ["All Skills", 132, 449e3, 20]].map(([name, hours, net, deaths]) => ({ setupId: name, setupName: name, hours, net, deaths, lootPerHour: Math.max(0, net / hours), costPerHour: Math.max(0, -net / hours) }));
+const order = (timeValue) => judgeMonsterTask(golem, { timeValue }).setups.map((o) => o.setupName).join(", ");
+check("deaths don't count: time and coins do", order(200e3) === "Smash, Magi, Melee, Healer, All Skills", order(200e3));
+check("dearer time: the faster one", order(400e3) === "Magi, Smash, Melee, Healer, All Skills", order(400e3));
+const paying = [1, 5].map((hours) => ({ setupId: String(hours), hours, net: 500e3 * hours - (hours > 1 ? 1e5 : 0), lootPerHour: 500e3 - (hours > 1 ? 2e4 : 0), costPerHour: 0 }));
+check("a fight that pays more than your time: lasting longer is no gain", judgeMonsterTask(paying, { timeValue: 100e3 }).best.hours === 1);
 check("verdict: reroll", judgeMonsterTask(options.slice(3)).verdict === "reroll");
 check("verdict: none without loadouts", judgeMonsterTask([]).verdict === "none");
 

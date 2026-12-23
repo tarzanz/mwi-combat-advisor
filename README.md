@@ -387,8 +387,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   what other jobs in the queue still need held back from the inventory (the task's own job is the task).
   A *Defeat …* task is checked by itself (one at a time, when the advisor runs nothing else; the switch *⚔ Check
   fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
-  up to *Max tier* the monster lives in (fast accuracy; the task badge you wear adds its task damage against that monster, not the others in the zone) and sums it up in one line – ✅ the loadout, the time and the
-  coins with the loot; ⚠️ the same with the share of fights won; ❌ *Reroll* – with every loadout a tap away. The
+  up to *Max tier* the monster lives in (fast accuracy; the task badge you wear adds its task damage against that monster, not the others in the zone) and sums it up in one line – ⚔ the best loadout, the time, the
+  share of fights won when under 100% and the coins with the loot. Best is on time and coins alone: the coins it leaves less its hours at your best
+  skilling's gold an hour (as in 🔨 Make); deaths count only through the time they cost. ❌ *Reroll* only when no loadout kills it – with every loadout a tap away. The
   check is kept in the browser while the task lasts; a reroll (the game keeps the task, with a new monster) or another badge is checked anew.
 - **Tea slots on a skill page** – the first job in your queue for that skill decides which teas are right (the same
   ones the action window suggests: the Skilling tab's best setup with your focus, or the teas you have when nothing

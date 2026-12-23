@@ -74,7 +74,7 @@ import { findActionPanel, inventoryItemHash, navDiagnostics, openAction, openAlc
 import { enableTapTips, isTouch, labelTableCells, makeDraggable } from "./touch.js";
 import { setTrainTeas, startTrain } from "./train-ui.js";
 import { setTargetTeas } from "./target-level-ui.js";
-import { makeAct, makeOpened, planMake, renderMake, startMake } from "./make-ui.js";
+import { makeAct, makeOpened, planMake, renderMake, startMake, timeValue } from "./make-ui.js";
 import { renderTiers, startTiers, tiersAct, tiersStatus } from "./tiers-ui.js";
 import { startSpellTips } from "./spell-tip.js";
 import { followAct, followStatus, followSuggestion, followTag, followTarget, listFollowed, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
@@ -454,7 +454,7 @@ async function checkMonsterTask(quest, onProgress) {
             done += setups.length * accuracy.seeds;
             for (const r of results) options.push(fightOption(quest, r.setup, zone, tier, r.result, { rewardCoins }));
         }
-        out = { judged: judgeMonsterTask(options), seeds: accuracy.seeds };
+        out = { judged: judgeMonsterTask(options, { timeValue: timeValue().perHour }), seeds: accuracy.seeds };
     });
     if (!out) throw new Error(ui.error || "Cancelled");
     return out;

@@ -3,7 +3,7 @@
 // left, what to buy, what it sells for, the reward and the balance; 🛒 puts the missing
 // materials in the 🛒 cart straight from the card's line; a quests_updated
 // moves the progress. The combat card checks the loadouts against the Fly by itself, says
-// whether to fight or reroll and keeps the check across a reload; with the switch above the
+// which is best and keeps the check across a reload; with the switch above the
 // list off, a new fight waits for a tap.
 // Usage: BROWSER_PATH=<chromium> node test/task-board-browser-test.mjs [screenshot-dir]
 import { readFileSync, readdirSync } from "node:fs";
@@ -146,7 +146,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".mwia-task-box")[2]?.querySelector("summary"), { timeout: 600000, polling: 1000 });
     console.log(`the combat check took ${((Date.now() - t0) / 1000).toFixed(1)} s (after the cart and progress steps)`);
     text = await summaryText(page, 2);
-    check("fly: the verdict on one line", /^(✅|⚠️) Equipped now · \d+ min · [+−]/.test(text.trim()) && text.trim().split("\n").length === 1, text);
+    check("fly: the verdict on one line", /^⚔ Equipped now · \d+ min · [+−]/.test(text.trim()) && text.trim().split("\n").length === 1, text);
     await page.evaluate(() => document.querySelectorAll(".mwia-task-box")[2].querySelector("summary").click());
     text = await boxText(page, 2);
     check("fly: tapped, the loadouts with their zone and Check again", /Equipped now · .*(Fly|Smelly Planet)/.test(text) && /Check again/.test(text), text);

@@ -1,7 +1,7 @@
 // A box under every task on the game's Task Board: for gathering and production, the time
 // left, what the materials and teas cost, what you make sells for, the reward and whether
-// it all pays back; for "Defeat …", a check of your loadouts against the monster (how often
-// you come out of a fight alive, the time to finish, the loot) and whether to reroll.
+// it all pays back; for "Defeat …", a check of your loadouts against the monster (the time
+// to finish and the coins it leaves), the best first.
 
 import { getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
@@ -10,7 +10,8 @@ import { visible } from "./game-nav.js";
 import { skillingCharacter } from "./skilling.js";
 import { skillingMarket } from "./skilling-ui.js";
 import { inventoryCounts } from "./plan-train.js";
-import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, matchCards, monsterZones, randomTasks, remainingOf, taskBadge, taskRewards, taskShopping, taskTokenValue } from "./task-board.js";
+import { timeValue } from "./make-ui.js";
+import { ACTION_TASK, MONSTER_TASK, actionTaskEstimate, judgeMonsterTask, matchCards, monsterZones, randomTasks, remainingOf, taskBadge, taskRewards, taskShopping, taskTokenValue } from "./task-board.js";
 
 const SCAN_MS = 400;
 const CARD = '[class*="RandomTask_randomTask__"]';
@@ -56,7 +57,8 @@ const badgeDamage = () => {
     const worn = [...(state.items?.values?.() || [])].filter((i) => i.itemHrid && i.itemLocationHrid !== "/item_locations/inventory");
     return data ? Math.round(taskBadge(worn, data).damage * 1000) : 0;
 };
-const taskKey = (q) => `${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}|${badgeDamage()}`;
+// v2: ranked on time and coins (before v0.168.0 on deaths first).
+const taskKey = (q) => `v2|${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}|${badgeDamage()}`;
 const checkOf = (q) => {
     const c = t.checks.get(String(q.id));
     return c && c.key === taskKey(q) ? c : null;
@@ -278,11 +280,10 @@ function actionHtml(quest, e, token, have, settings, who, data) {
     return `<div class="mwia-task-row">${details(id, summary, body)}${cart}</div>` + warnings.map((w) => `<div class="mwia-guide-low">${esc(w)}</div>`).join("") + statusHtml(id);
 }
 
-const RATING = { safe: "✅", risky: "⚠️", hard: "❌" };
 const where = (o) => `${esc(o.zone.name)}${o.tier ? ` T${o.tier}` : ""}`;
 const wonText = (o) => (o.winRate < 1 ? ` · ${pct(o.winRate)} won` : "");
 const optionText = (o) =>
-    `${RATING[o.rating]} <b>${esc(o.setupName)}</b> · ${Number.isFinite(o.hours) ? `${hoursText(o.hours)}${wonText(o)} · <span class="${tone(o.net)}">${signed(o.net)}</span>` : "no kills"} <span class="mwia-dim">${where(o)}</span>`;
+    `<b>${esc(o.setupName)}</b> · ${Number.isFinite(o.hours) ? `${hoursText(o.hours)}${wonText(o)} · <span class="${tone(o.net)}">${signed(o.net)}</span>` : "❌ no kills"} <span class="mwia-dim">${where(o)}</span>`;
 
 // Before a check: a button. After: the verdict on one line, the loadouts a tap away.
 function monsterHtml(quest, data) {
@@ -306,15 +307,15 @@ function monsterHtml(quest, data) {
         const hours = o.hours * scale;
         return { ...o, hours, net: (o.lootPerHour - o.costPerHour) * hours + rewards.coins };
     };
-    const setups = check.judged.setups.map(now);
-    const best = now(check.judged.best);
+    const time = timeValue().perHour;
+    const { setups, best, verdict } = judgeMonsterTask(check.judged.setups.map(now), { timeValue: time });
     let summary;
     if (!best) summary = "No loadout to check";
-    else if (check.judged.verdict === "reroll") summary = `❌ <b>Reroll</b>${Number.isFinite(best.hours) ? ` · best ${esc(best.setupName)} ${pct(best.winRate)} won` : ""}`;
-    else summary = `${RATING[best.rating]} <b>${esc(best.setupName)}</b> · ${hoursText(best.hours)}${wonText(best)} · <b class="${tone(best.net)}">${signed(best.net)}</b>`;
+    else if (verdict === "reroll") summary = "❌ <b>Reroll</b> · no loadout kills it";
+    else summary = `⚔ <b>${esc(best.setupName)}</b> · ${hoursText(best.hours)}${wonText(best)} · <b class="${tone(best.net)}">${signed(best.net)}</b>`;
     const checked = new Date(check.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const body = `<ul class="mwia-task-list">${setups.map((o) => `<li>${optionText(o)}</li>`).join("")}</ul>
-        <div class="mwia-guide-status">Best zone and tier (≤ Max tier) per loadout, 3 × 1 h simulated. Coins: loot − food and drinks + the reward's coins. ${checked}</div>${button}`;
+        <div class="mwia-guide-status">Best zone and tier (≤ Max tier) per loadout, 3 × 1 h simulated. Coins: loot − food and drinks + the reward's coins. Best first by ${time > 0 ? `coins and time, an hour worth ${coins(time)} (your skilling)` : "time"}. ${checked}</div>${button}`;
     return details(id, summary, body) + statusHtml(id);
 }
 
