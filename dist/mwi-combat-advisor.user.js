@@ -29,6 +29,7 @@
       "items_updated",
       "action_completed",
       "abilities_updated",
+      "talismans_updated",
       "skills_updated",
       "character_stats_updated",
       "action_type_consumable_slots_updated",
