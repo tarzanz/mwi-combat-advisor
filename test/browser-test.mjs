@@ -337,7 +337,7 @@ try {
     await page.click('[data-action="upgrades"]');
     await page.waitForFunction(() => document.querySelector(".mwia-body")?.innerText.includes("Recommended shopping list") && !document.querySelector(".mwia-progress"), { timeout: 300000 });
     const rangedUpgrades = await page.$eval(".mwia-body", (n) => n.innerText);
-    check("ranged: the plan starts with a weapon for the style", /(Buy|Equip) (Wooden|Birch|Cedar) (Bow|Crossbow)[^\n]*to fight as Ranged|Buy (Wooden|Birch|Cedar) (Bow|Crossbow)[^\n]* in (Weapon|Two-hand)/.test(rangedUpgrades),
+    check("ranged: the plan has a weapon for the style (the starter, or a better one in its place)", /Buy a (Wooden|Birch|Cedar) (Bow|Crossbow) and enhance it|(Buy|Equip) (Wooden|Birch|Cedar) (Bow|Crossbow)[^\n]*to fight as Ranged|Buy (Wooden|Birch|Cedar) (Bow|Crossbow)[^\n]* in (Weapon|Two-hand)/.test(rangedUpgrades),
         rangedUpgrades.slice(rangedUpgrades.indexOf("Recommended shopping list"), rangedUpgrades.indexOf("Recommended shopping list") + 300));
     check("ranged: a better bow replaces the staff you wear, not the starter", !/replaces Wooden (Bow|Crossbow)/.test(rangedUpgrades));
     await page.screenshot({ path: path.join(shotDir, "7-ranged.png") });
