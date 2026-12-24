@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.171.0
+// @version      0.172.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1485,9 +1485,9 @@
     "houseActionTypeBuffsMap",
     "guildActionTypeBuffsMap",
     "achievementActionTypeBuffsMap",
-    "equipmentActionTypeBuffsMap",
-    "personalActionTypeBuffsMap"
+    "equipmentActionTypeBuffsMap"
   ];
+  var SCROLLS = "personalActionTypeBuffsMap";
   var MARKET_TAX = 0.04;
   var COWBELL_BAG_TAX = 0.18;
   var RISKY_MARGIN = 0.05;
@@ -1527,7 +1527,7 @@
   var gathers = (action) => /\/gathering$/.test(action.function || "");
   var PROSPERS = /\/(cheesesmithing|crafting|tailoring)$/;
   var skillType = (skill) => "/action_types/" + skill;
-  function skillingCharacter(character, items, data) {
+  function skillingCharacter(character, items, data, { scrolls = false } = {}) {
     const levels3 = {};
     const experience = {};
     for (const skill of character.characterSkills || []) {
@@ -1535,7 +1535,7 @@
       experience[skill.skillHrid] = skill.experience ?? null;
     }
     levels3[TOTAL_LEVEL] ?? (levels3[TOTAL_LEVEL] = Object.values(levels3).reduce((sum, level) => sum + (Number(level) || 0), 0));
-    const known = BUFF_SOURCES.filter((key3) => character[key3]);
+    const known = (scrolls ? [...BUFF_SOURCES, SCROLLS] : BUFF_SOURCES).filter((key3) => character[key3]);
     let buffs = null;
     if (known.length) {
       buffs = {};
@@ -1698,16 +1698,19 @@
       outputs.push({ itemHrid, count: count4, kind, price, sell, value: count4 * price, salesCap });
     };
     const base = action.outputItems?.length ? action.outputItems.map((o2) => ({ itemHrid: o2.itemHrid, count: o2.count })) : (action.dropTable || []).map((d) => ({ itemHrid: d.itemHrid, count: meanCount2(d) }));
+    const rareOf = (drop) => meanCount2(drop) * (1 + fraction(BUFF.rare));
+    const mainItems = new Set(base.map((o2) => o2.itemHrid));
     for (const output of base) {
       const count4 = output.count * (1 + quantity);
       const processed = products?.get(output.itemHrid);
-      addOutput(output.itemHrid, processed ? count4 * (1 - processing) : count4, "product");
+      const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === output.itemHrid).reduce((sum, d) => sum + rareOf(d), 0);
+      addOutput(output.itemHrid, (processed ? count4 * (1 - processing) : count4) + rare, "product");
       if (processed) addOutput(processed.itemHrid, count4 * processing / processed.inputCount, "processed");
     }
     const prosperity = PROSPERS.test(action.type) ? fraction(BUFF.prosperity) : 0;
     if (prosperity > 0) addOutput(COIN3, prosperity * base.reduce((sum, o2) => sum + o2.count * (1 + quantity) * (data.itemDetailMap[o2.itemHrid]?.sellPrice || 0), 0), "prosperity");
     for (const drop of action.essenceDropTable || []) addOutput(drop.itemHrid, meanCount2(drop) * (1 + fraction(BUFF.essence)), "essence");
-    for (const drop of action.rareDropTable || []) addOutput(drop.itemHrid, meanCount2(drop) * (1 + fraction(BUFF.rare)), "rare");
+    for (const drop of action.rareDropTable || []) if (!mainItems.has(drop.itemHrid)) addOutput(drop.itemHrid, rareOf(drop), "rare");
     const inputs = (action.inputItems || []).map((input) => ({ itemHrid: input.itemHrid, count: input.count * (1 - artisan) }));
     if (action.upgradeItemHrid) inputs.push({ itemHrid: action.upgradeItemHrid, count: 1, upgrade: true });
     const missing = [];
@@ -1774,7 +1777,8 @@
     const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
     const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
     const keep4 = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
-    return { quantity, keep: keep4 };
+    const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === itemHrid).reduce((sum, d) => sum + meanCount2(d) * (1 + fraction(BUFF.rare)), 0);
+    return { quantity, keep: keep4, rare };
   }
   function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
     const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
@@ -7159,7 +7163,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.171.0" : "dev";
+  var VERSION = true ? "0.172.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12640,8 +12644,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       const { action, mean: base, variance: baseVariance } = sources.get(shortage.itemHrid);
       const y = yields?.(action, shortage.itemHrid);
       const scale = y ? (1 + y.quantity) * y.keep : 1;
-      const mean = base * scale;
-      const variance = baseVariance * scale * scale;
+      const rare = y?.rare || 0;
+      const mean = base * scale + rare;
+      const variance = baseVariance * scale * scale + rare;
       const required = action.levelRequirement;
       const level = skills[required?.skillHrid] ?? null;
       const count4 = gatherCount(shortage.need, { mean, variance });
@@ -25682,7 +25687,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.171.0" : "dev";
+  var VERSION4 = true ? "0.172.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -26464,7 +26469,7 @@ ${triggerWindowReport()}`, false);
       const data = getClientData();
       const detail = data?.actionDetailMap?.[job.actionHrid];
       if (detail && state.character) {
-        const who = skillingCharacter(state.character, state.items, data);
+        const who = skillingCharacter(state.character, state.items, data, { scrolls: true });
         const teas = who.drinks[detail.type] || [];
         const kind = job.actionHrid.split("/").pop();
         const item = itemOf(job.primaryItemHash);

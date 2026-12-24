@@ -635,6 +635,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     than a day of sales, or some are already listed. Gear one of your loadouts wears (the inventory's 🟢 dot), teas, food and drinks in any slot, materials for your queued
     actions (and the item being enhanced and its materials) or a running train, coins, untradable items and what
     you pin with 📌 are never offered; amounts under 10k wait behind *Show all*.
+- **The Labyrinth's scrolls** (since v0.172.0) – they last half an hour each, so Skilling, 💎 One-offs, 🔨 Make, 📈 and the
+  teas advised are worked out without them; only ⏱ the time of the jobs running and queued counts them.
 - **🔮 Talismans and belts** (since v0.171.0) – the talismans in your belt's slots count everywhere: fights, the
   Labyrinth, guild trials, a loadout's own talismans, other players' from the 📚 library. The belt sets the slots and
   raises every modifier (more with its +level); the unique ones (✦ Smite, Overkill, Echo, Shatter, Fortify,

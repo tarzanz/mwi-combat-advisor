@@ -1363,7 +1363,7 @@ __export(skilling_exports, {
   usedUp: () => usedUp,
   xpBonus: () => xpBonus
 });
-function skillingCharacter(character, items, data) {
+function skillingCharacter(character, items, data, { scrolls = false } = {}) {
   const levels = {};
   const experience = {};
   for (const skill of character.characterSkills || []) {
@@ -1371,7 +1371,7 @@ function skillingCharacter(character, items, data) {
     experience[skill.skillHrid] = skill.experience ?? null;
   }
   levels[TOTAL_LEVEL] ??= Object.values(levels).reduce((sum, level) => sum + (Number(level) || 0), 0);
-  const known = BUFF_SOURCES.filter((key) => character[key]);
+  const known = (scrolls ? [...BUFF_SOURCES, SCROLLS] : BUFF_SOURCES).filter((key) => character[key]);
   let buffs = null;
   if (known.length) {
     buffs = {};
@@ -1530,16 +1530,19 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
     outputs.push({ itemHrid, count, kind, price, sell, value: count * price, salesCap });
   };
   const base = action.outputItems?.length ? action.outputItems.map((o) => ({ itemHrid: o.itemHrid, count: o.count })) : (action.dropTable || []).map((d) => ({ itemHrid: d.itemHrid, count: meanCount2(d) }));
+  const rareOf = (drop) => meanCount2(drop) * (1 + fraction(BUFF.rare));
+  const mainItems = new Set(base.map((o) => o.itemHrid));
   for (const output of base) {
     const count = output.count * (1 + quantity);
     const processed = products?.get(output.itemHrid);
-    addOutput(output.itemHrid, processed ? count * (1 - processing) : count, "product");
+    const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === output.itemHrid).reduce((sum, d) => sum + rareOf(d), 0);
+    addOutput(output.itemHrid, (processed ? count * (1 - processing) : count) + rare, "product");
     if (processed) addOutput(processed.itemHrid, count * processing / processed.inputCount, "processed");
   }
   const prosperity = PROSPERS.test(action.type) ? fraction(BUFF.prosperity) : 0;
   if (prosperity > 0) addOutput(COIN3, prosperity * base.reduce((sum, o) => sum + o.count * (1 + quantity) * (data.itemDetailMap[o.itemHrid]?.sellPrice || 0), 0), "prosperity");
   for (const drop of action.essenceDropTable || []) addOutput(drop.itemHrid, meanCount2(drop) * (1 + fraction(BUFF.essence)), "essence");
-  for (const drop of action.rareDropTable || []) addOutput(drop.itemHrid, meanCount2(drop) * (1 + fraction(BUFF.rare)), "rare");
+  for (const drop of action.rareDropTable || []) if (!mainItems.has(drop.itemHrid)) addOutput(drop.itemHrid, rareOf(drop), "rare");
   const inputs = (action.inputItems || []).map((input) => ({ itemHrid: input.itemHrid, count: input.count * (1 - artisan) }));
   if (action.upgradeItemHrid) inputs.push({ itemHrid: action.upgradeItemHrid, count: 1, upgrade: true });
   const missing = [];
@@ -1606,7 +1609,8 @@ function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.typ
   const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
   const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
   const keep = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
-  return { quantity, keep };
+  const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === itemHrid).reduce((sum, d) => sum + meanCount2(d) * (1 + fraction(BUFF.rare)), 0);
+  return { quantity, keep, rare };
 }
 function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
   const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
@@ -2323,7 +2327,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2338,9 +2342,9 @@ var init_skilling = __esm({
       "houseActionTypeBuffsMap",
       "guildActionTypeBuffsMap",
       "achievementActionTypeBuffsMap",
-      "equipmentActionTypeBuffsMap",
-      "personalActionTypeBuffsMap"
+      "equipmentActionTypeBuffsMap"
     ];
+    SCROLLS = "personalActionTypeBuffsMap";
     MARKET_TAX = 0.04;
     COWBELL_BAG_TAX = 0.18;
     RISKY_MARGIN = 0.05;
@@ -2689,7 +2693,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.171.0" : "dev";
+    VERSION = true ? "0.172.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

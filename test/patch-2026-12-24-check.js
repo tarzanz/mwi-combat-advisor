@@ -20,7 +20,9 @@ import Zone from "../engine/zone";
 import { beltGives, fillSlots, loadoutTalismans, talismanStats, wornTalismans } from "../src/talismans.js";
 import { analyzeTalismans, gearCandidates, rateTalismans } from "../src/analysis.js";
 import { applyLoadout } from "../src/profile.js";
-import { evaluateAction } from "../src/skilling.js";
+import { actionYield, evaluateAction, skillingCharacter } from "../src/skilling.js";
+import { makeCosts } from "../src/make-cost.js";
+import { buildTrain } from "../src/plan-train.js";
 import { loadoutSkillBuffs } from "../src/labyrinth-skill-loadouts.js";
 import { trialGear } from "../src/guild-trials.js";
 import { fixtureCharacter } from "./fixture-character.js";
@@ -306,6 +308,24 @@ check("a fight with Echo every cast: more XP", echoing.xpTotal > silent.xpTotal 
     const c1 = evaluateAction(craft, who(craft.type, [{ typeHrid: "/buff_types/prosperity", flatBoost: 0.1 }]), data, market, []);
     const coins = c1.outputs.find((o) => o.itemHrid === "/items/coin");
     check("Prosperity: the products' vendor value now and then", near(coins?.count, 0.1 * craft.outputItems[0].count * data.itemDetailMap[craft.outputItems[0].itemHrid].sellPrice), JSON.stringify(coins));
+}
+
+// ---------- a rare drop of the product itself, and the Labyrinth's scrolls ----------
+{
+    const FIBER = "/items/ethereal_fiber";
+    const TYPE = "/action_types/foraging";
+    const forage = data.actionDetailMap["/actions/foraging/ethereal_radiant_fiber"];
+    const who = { levels: { "/skills/foraging": 106 }, buffs: { [TYPE]: [{ typeHrid: "/buff_types/gathering", flatBoost: 0.5 }, { typeHrid: "/buff_types/rare_find", flatBoost: 0.2 }] }, drinks: {}, slots: {}, concentration: 1 };
+    const market = { buy: () => 100, sell: () => ({ price: 90, sold: undefined }) };
+    const fibers = evaluateAction(forage, who, data, market, []).outputs.filter((o) => o.itemHrid === FIBER);
+    check("Ethereal Fiber: 10% × 1.5 as a drop and 5% × 1.2 as a rare one, together as the product", fibers.length === 1 && fibers[0].kind === "product" && near(fibers[0].count, 0.15 + 0.06), JSON.stringify(fibers));
+    check("Make counts both", near(makeCosts(who, data, market, { policy: () => "make" })(FIBER).make.perAction, 0.21));
+    const y = actionYield(forage, FIBER, who, data, []);
+    const train = (rare) => buildTrain({ goals: [{ kind: "item", hrid: FIBER, target: 1000 }], policies: new Map() }, data, { owned: new Map(), skills: { "/skills/foraging": 106 }, yields: () => ({ ...y, rare }) }).gather.find((g) => g.itemHrid === FIBER);
+    check("the train gathers fewer times for it", near(y.rare, 0.06) && train(y.rare).count < train(0).count * 0.8 && train(y.rare).count >= 1000 / 0.21, `${train(y.rare).count} vs ${train(0).count}`);
+    const scrolled = { ...character, equipmentActionTypeBuffsMap: { [TYPE]: [{ typeHrid: "/buff_types/efficiency", flatBoost: 0.1 }] }, personalActionTypeBuffsMap: { [TYPE]: [{ typeHrid: "/buff_types/efficiency", flatBoost: 0.14 }] } };
+    const efficiency = (options) => skillingCharacter(scrolled, items, data, options).buffs[TYPE].reduce((sum, b) => sum + b.flatBoost, 0);
+    check("scrolls: left out of plans, counted for a running job's time", near(efficiency(), 0.1) && near(efficiency({ scrolls: true }), 0.24));
 }
 
 if (failures) {

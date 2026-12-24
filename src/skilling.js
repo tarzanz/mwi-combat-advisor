@@ -23,8 +23,10 @@ const BUFF_SOURCES = [
     "guildActionTypeBuffsMap",
     "achievementActionTypeBuffsMap",
     "equipmentActionTypeBuffsMap",
-    "personalActionTypeBuffsMap",
 ];
+// The Labyrinth's scrolls: half an hour each, so no part of a plan or a ranking – only of how long a job
+// running now takes (skillingCharacter's scrolls: true).
+const SCROLLS = "personalActionTypeBuffsMap";
 
 export const MARKET_TAX = 0.04;
 const COWBELL_BAG_TAX = 0.18;
@@ -75,7 +77,7 @@ const PROSPERS = /\/(cheesesmithing|crafting|tailoring)$/;
 export const skillType = (skill) => "/action_types/" + skill;
 
 // What the calculation needs from init_character_data and the items.
-export function skillingCharacter(character, items, data) {
+export function skillingCharacter(character, items, data, { scrolls = false } = {}) {
     const levels = {};
     const experience = {};
     for (const skill of character.characterSkills || []) {
@@ -84,7 +86,7 @@ export function skillingCharacter(character, items, data) {
     }
     // Pouches ask for a total level; worked out when the game doesn't send it.
     levels[TOTAL_LEVEL] ??= Object.values(levels).reduce((sum, level) => sum + (Number(level) || 0), 0);
-    const known = BUFF_SOURCES.filter((key) => character[key]);
+    const known = (scrolls ? [...BUFF_SOURCES, SCROLLS] : BUFF_SOURCES).filter((key) => character[key]);
     let buffs = null;
     if (known.length) {
         buffs = {};
@@ -292,16 +294,20 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
         outputs.push({ itemHrid, count, kind, price, sell, value: count * price, salesCap });
     };
     const base = action.outputItems?.length ? action.outputItems.map((o) => ({ itemHrid: o.itemHrid, count: o.count })) : (action.dropTable || []).map((d) => ({ itemHrid: d.itemHrid, count: meanCount(d) }));
+    // The level 100 gathering gives its new resource as a rare drop too: one more way to the same product.
+    const rareOf = (drop) => meanCount(drop) * (1 + fraction(BUFF.rare));
+    const mainItems = new Set(base.map((o) => o.itemHrid));
     for (const output of base) {
         const count = output.count * (1 + quantity);
         const processed = products?.get(output.itemHrid);
-        addOutput(output.itemHrid, processed ? count * (1 - processing) : count, "product");
+        const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === output.itemHrid).reduce((sum, d) => sum + rareOf(d), 0);
+        addOutput(output.itemHrid, (processed ? count * (1 - processing) : count) + rare, "product");
         if (processed) addOutput(processed.itemHrid, (count * processing) / processed.inputCount, "processed");
     }
     const prosperity = PROSPERS.test(action.type) ? fraction(BUFF.prosperity) : 0;
     if (prosperity > 0) addOutput(COIN, prosperity * base.reduce((sum, o) => sum + o.count * (1 + quantity) * (data.itemDetailMap[o.itemHrid]?.sellPrice || 0), 0), "prosperity");
     for (const drop of action.essenceDropTable || []) addOutput(drop.itemHrid, meanCount(drop) * (1 + fraction(BUFF.essence)), "essence");
-    for (const drop of action.rareDropTable || []) addOutput(drop.itemHrid, meanCount(drop) * (1 + fraction(BUFF.rare)), "rare");
+    for (const drop of action.rareDropTable || []) if (!mainItems.has(drop.itemHrid)) addOutput(drop.itemHrid, rareOf(drop), "rare");
 
     const inputs = (action.inputItems || []).map((input) => ({ itemHrid: input.itemHrid, count: input.count * (1 - artisan) }));
     if (action.upgradeItemHrid) inputs.push({ itemHrid: action.upgradeItemHrid, count: 1, upgrade: true });
@@ -370,14 +376,16 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
 
 // What an action yields beyond its base drops for you, with these teas: quantity
 // – the extra share (Gathering Tea, Gourmet, community and house buffs), keep –
-// the share of a raw item left after Processing turns some into its product.
+// the share of a raw item left after Processing turns some into its product,
+// rare – how many more an action gives as a rare drop.
 export function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
     const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, (who.concentration ?? 1) * invigorated(action.type, who), data)]);
     const fraction = (type) => buff(type).flat + buff(type).ratio;
     const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
     const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
     const keep = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
-    return { quantity, keep };
+    const rare = (action.rareDropTable || []).filter((d) => d.itemHrid === itemHrid).reduce((sum, d) => sum + meanCount(d) * (1 + fraction(BUFF.rare)), 0);
+    return { quantity, keep, rare };
 }
 
 // Every tea setup that fits the slots (teas sharing a buff don't stack: Foraging and Super Foraging Tea).

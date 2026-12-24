@@ -53,7 +53,7 @@ function computed(job) {
         const data = getClientData();
         const detail = data?.actionDetailMap?.[job.actionHrid];
         if (detail && state.character) {
-            const who = skillingCharacter(state.character, state.items, data);
+            const who = skillingCharacter(state.character, state.items, data, { scrolls: true });
             const teas = who.drinks[detail.type] || [];
             const kind = job.actionHrid.split("/").pop();
             const item = itemOf(job.primaryItemHash);
