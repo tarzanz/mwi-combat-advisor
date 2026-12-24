@@ -15,6 +15,7 @@ import SilenceExpirationEvent from "./events/silenceExpirationEvent";
 import CurseExpirationEvent from "./events/curseExpirationEvent";
 import WeakenExpirationEvent from "./events/weakenExpirationEvent";
 import FuryExpirationEvent from "./events/furyExpirationEvent";
+import FortifyExpirationEvent from "./events/fortifyExpirationEvent";
 import ExposeExpirationEvent from "./events/exposeExpirationEvent";
 import EnrageTickEvent from "./events/enrageTickEvent";
 import SimResult from "./simResult";
@@ -311,6 +312,7 @@ class CombatSimulator extends EventTarget {
             case WeakenExpirationEvent.type:
                 this.processWeakenExpirationEvent(event);
                 break;
+            case FortifyExpirationEvent.type:
             case ExposeExpirationEvent.type:
                 event.source.removeExpiredBuffs(this.simulationTime);
                 break;
@@ -596,7 +598,10 @@ class CombatSimulator extends EventTarget {
                 this.eventQueue.addEvent(weakenExpirationEvent);
             }
 
-            if (!parryTarget) this.processExpose(source, target);
+            if (!parryTarget) {
+                this.processFortify(target);
+                this.processExpose(source, target);
+            }
 
             if (!mayhem || (mayhem && attackResult.didHit) || (mayhem && i == (aliveTargets.length - 1))) {
                 let attackType = "autoAttack";
@@ -1265,6 +1270,14 @@ class CombatSimulator extends EventTarget {
             }
         }
 
+        // Echo: the ability's damage or healing once more at half strength, with a hit and crit roll of its own.
+        if (source.combatDetails.combatStats.echo > 0 && Math.random() < source.combatDetails.combatStats.echo) {
+            for (const abilityEffect of ability.abilityEffects) {
+                if (abilityEffect.effectType == "/ability_effect_types/damage") this.processAbilityDamageEffect(source, ability, this.echoOf(abilityEffect));
+                else if (abilityEffect.effectType == "/ability_effect_types/heal") this.processAbilityHealEffect(source, ability, this.echoOf(abilityEffect));
+            }
+        }
+
         if (source.combatDetails.combatStats.ripple > 0 && Math.random() < source.combatDetails.combatStats.ripple) {
             let manapointsAdded = source.addManapoints(10);
             this.simResult.addManapointsGained(source, "ripple", manapointsAdded);
@@ -1349,7 +1362,9 @@ class CombatSimulator extends EventTarget {
 
         let avoidTarget = [];
 
-        let isSkipParry = false;
+        const isEcho = !!abilityEffect.isEcho; // no parry, no stacks of curse, fury, weaken and the like
+        let isSkipParry = isEcho;
+        let isFirstTarget = true;
 
         for (let target of targets.filter((unit) => unit && unit.combatDetails.currentHitpoints > 0)) {
             let parryTarget = undefined;
@@ -1428,7 +1443,8 @@ class CombatSimulator extends EventTarget {
                     break;
                 }
 
-                let attackResult = CombatUtilities.processAttack(source, target, abilityEffect);
+                let attackResult = CombatUtilities.processAttack(source, target, abilityEffect, false, isFirstTarget && !isEcho);
+                isFirstTarget = false;
                 source.lastDamageDone += attackResult.damageDone;
 
                 if (this.zone?.isDungeon && target.isPlayer && attackResult.didHit && attackResult.damageDone > 0) {
@@ -1497,7 +1513,7 @@ class CombatSimulator extends EventTarget {
                     this.eventQueue.addEvent(silenceExpirationEvent);
                 }
 
-                if (attackResult.didHit && source.combatDetails.combatStats.curse > 0) {
+                if (!isEcho && attackResult.didHit && source.combatDetails.combatStats.curse > 0) {
                     const curseExpireTime = 15000000000;
                     let currentCurseEvent = this.eventQueue.getMatching((event) => event.type == CurseExpirationEvent.type && event.source == target);
                     let currentCurseAmount = 0;
@@ -1519,7 +1535,7 @@ class CombatSimulator extends EventTarget {
                     this.eventQueue.addEvent(curseExpirationEvent);
                 }
 
-                if (source.combatDetails.combatStats.fury > 0) {
+                if (!isEcho && source.combatDetails.combatStats.fury > 0) {
                     let currentFuryEvent = this.eventQueue.getMatching((event) => event.type == FuryExpirationEvent.type && event.source == source);
                     this.eventQueue.clearMatching((event) => event.type == FuryExpirationEvent.type && event.source == source);
 
@@ -1571,7 +1587,7 @@ class CombatSimulator extends EventTarget {
                     }
                 }
 
-                if (target.combatDetails.combatStats.weaken > 0) {
+                if (!isEcho && target.combatDetails.combatStats.weaken > 0) {
                     const weakenExpireTime = 15000000000;
                     source.weakenExpireTime = this.simulationTime + weakenExpireTime;
                     let currentWeakenEvent = this.eventQueue.getMatching((event) => event.type == WeakenExpirationEvent.type && event.source == source);
@@ -1594,7 +1610,10 @@ class CombatSimulator extends EventTarget {
                     this.eventQueue.addEvent(weakenExpirationEvent);
                 }
 
-                this.processExpose(source, target);
+                if (!isEcho) {
+                    this.processFortify(target);
+                    this.processExpose(source, target);
+                }
 
                 this.simResult.addAttack(
                     source,
@@ -1645,6 +1664,49 @@ class CombatSimulator extends EventTarget {
         }
     }
 
+    echoOf(effect) {
+        return {
+            ...effect,
+            damageFlat: (effect.damageFlat || 0) * 0.5,
+            damageRatio: (effect.damageRatio || 0) * 0.5,
+            armorDamageRatio: (effect.armorDamageRatio || 0) * 0.5,
+            overallResistanceDamageRatio: (effect.overallResistanceDamageRatio || 0) * 0.5,
+            damageOverTimeRatio: 0,
+            pierceChance: 0,
+            blindChance: 0,
+            silenceChance: 0,
+            stunChance: 0,
+            buffs: null,
+            isEcho: true
+        };
+    }
+
+    // Fortify: armor and resistances for 5 s when attacked, up to 3 stacks.
+    processFortify(unit) {
+        const share = unit.combatDetails.combatStats.fortify;
+        if (!(share > 0)) return;
+        const duration = 5 * ONE_SECOND;
+        const running = this.eventQueue.getMatching((event) => event.type == FortifyExpirationEvent.type && event.source == unit);
+        const stacks = Math.min(3, (running ? running.stacks : 0) + 1);
+        this.eventQueue.clearMatching((event) => event.type == FortifyExpirationEvent.type && event.source == unit);
+        unit.addBuffs(this.resistanceBuffs("fortify", share * stacks, duration), this.simulationTime);
+        this.eventQueue.addEvent(new FortifyExpirationEvent(this.simulationTime + duration, stacks, unit));
+    }
+
+    // Armor and the three resistances changed by a share, as buffs.
+    resistanceBuffs(name, ratio, duration) {
+        return ["armor", "water_resistance", "nature_resistance", "fire_resistance"].map((stat) => ({
+            "uniqueHrid": "/buff_uniques/" + name + "_" + stat,
+            "typeHrid": "/buff_types/" + stat,
+            "ratioBoost": ratio,
+            "ratioBoostLevelBonus": 0,
+            "flatBoost": 0,
+            "flatBoostLevelBonus": 0,
+            "startTime": "0001-01-01T00:00:00Z",
+            "duration": duration
+        }));
+    }
+
     // Provoke: whoever attacks the caster loses armor and resistances for 6 s, by the caster's
     // Overall Resistance (4 % and up per 100 of it, 50 % at most).
     processExpose(source, target) {
@@ -1654,19 +1716,7 @@ class CombatSimulator extends EventTarget {
         if (!(ratio > 0)) return;
         const duration = 6 * ONE_SECOND;
         this.eventQueue.clearMatching((event) => event.type == ExposeExpirationEvent.type && event.source == source);
-        source.addBuffs(
-            ["armor", "water_resistance", "nature_resistance", "fire_resistance"].map((stat) => ({
-                "uniqueHrid": "/buff_uniques/provoke_expose_" + stat,
-                "typeHrid": "/buff_types/" + stat,
-                "ratioBoost": -ratio,
-                "ratioBoostLevelBonus": 0,
-                "flatBoost": 0,
-                "flatBoostLevelBonus": 0,
-                "startTime": "0001-01-01T00:00:00Z",
-                "duration": duration
-            })),
-            this.simulationTime
-        );
+        source.addBuffs(this.resistanceBuffs("provoke_expose", -ratio, duration), this.simulationTime);
         this.eventQueue.addEvent(new ExposeExpirationEvent(this.simulationTime + duration, source));
     }
 

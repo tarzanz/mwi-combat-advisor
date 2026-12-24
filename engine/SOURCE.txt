@@ -2,4 +2,5 @@ engine from shykai/MWICombatSimulatorTest@3d030d7 (dev branch)
 Local change: CombatUtilities.taskDamage – a unit's taskTarget adds task damage against one monster only (the Task Board's check).
 Local change: the game's 2026-12-24 patch (tier HP and XP, first cooldowns, Dragonbreath and charging, Overall Resistance, Shield Bash,
 Provoke, thorns, Parry/Mayhem/Pierce, Finisher), by the patch notes and the game guide; partly after the simulator's fix-belt branch
-(@00be8b7). Talismans are not simulated.
+(@00be8b7). Talismans: the DTO's talismanStats (src/talismans.js) and the
+unique modifiers (Smite, Overkill, Echo, Shatter, Fortify, Consistency).

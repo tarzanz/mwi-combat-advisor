@@ -260,6 +260,13 @@ function handle(data) {
                 mergeAbilities(data.endCharacterAbilities);
                 mergeQuests(data.endCharacterQuests);
                 break;
+            case "talismans_updated": {
+                const kept = new Map((state.character.characterTalismans || []).map((t) => [t.id, t]));
+                for (const id of data.deletedTalismanIds || []) kept.delete(id);
+                for (const t of data.endCharacterTalismans || []) kept.set(t.id, t);
+                state.character.characterTalismans = [...kept.values()];
+                break;
+            }
             case "abilities_updated":
                 mergeAbilities(data.endCharacterAbilities);
                 break;

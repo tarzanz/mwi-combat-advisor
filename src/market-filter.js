@@ -31,6 +31,7 @@ export function itemRoles(detail) {
     const roles = new Set();
     const type = String(e?.type || "").split("/").pop();
     const threat = (e?.combatStats?.threat || 0) > 0;
+    if (type === "belt") return new Set([...COMBAT, "skilling"]); // what it gives is up to the talismans
     if (needs.length) {
         for (const s of needs) if (STYLE_OF_SKILL[s]) roles.add(STYLE_OF_SKILL[s]);
         if (!roles.size) {

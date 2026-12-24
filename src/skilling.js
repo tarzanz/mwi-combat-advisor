@@ -51,6 +51,13 @@ const BUFF = {
     processing: "/buff_types/processing",
     wisdom: "/buff_types/wisdom",
     actionXp: "/buff_types/action_experience",
+    // Unique talisman modifiers: triple gathering, the products' vendor price in coins, stronger drinks,
+    // catalysts and protections kept, double XP.
+    abundance: "/buff_types/abundance",
+    prosperity: "/buff_types/prosperity",
+    invigoration: "/buff_types/invigoration",
+    conservation: "/buff_types/conservation",
+    epiphany: "/buff_types/epiphany",
     essence: "/buff_types/essence_find",
     rare: "/buff_types/rare_find",
 };
@@ -58,7 +65,13 @@ const BUFF = {
 const skillName = (skillHrid) => skillHrid.split("/").pop();
 // The XP bonus of some buffs, as a share: Wisdom times Action Experience (the charms', capes' and
 // clothes' XP for one skill – apart from Wisdom since the patch of 2026-12-24).
-export const xpBonus = (fraction) => (1 + fraction(BUFF.wisdom)) * (1 + fraction(BUFF.actionXp)) - 1;
+export const xpBonus = (fraction) => (1 + fraction(BUFF.wisdom)) * (1 + fraction(BUFF.actionXp)) * (1 + fraction(BUFF.epiphany)) - 1;
+// The share of the catalysts and protections used up that has to be paid for.
+export const usedUp = (fraction) => 1 - Math.min(1, Math.max(0, fraction(BUFF.conservation)));
+// How much more the teas give on average: Invigoration, cooking and brewing only.
+const invigorated = (type, who) => (/\/(cooking|brewing)$/.test(type) ? (who.buffs?.[type] || []).filter((b) => b.typeHrid === BUFF.invigoration).reduce((sum, b) => sum + (Number(b.flatBoost) || 0) + (Number(b.ratioBoost) || 0), 1) : 1);
+const gathers = (action) => /\/gathering$/.test(action.function || "");
+const PROSPERS = /\/(cheesesmithing|crafting|tailoring)$/;
 export const skillType = (skill) => "/action_types/" + skill;
 
 // What the calculation needs from init_character_data and the items.
@@ -240,12 +253,16 @@ export function salesLimited(sell, made) {
     return { price: share * sell.price + (1 - share) * sell.floor, salesCap: { perDay: sell.sold, made, floor: sell.floor } };
 }
 
+// Abundance triples what a gathering action gives now and then: the extra share with it.
+const withAbundance = (quantity, action, fraction) => (gathers(action) ? (1 + quantity) * (1 + 2 * Math.max(0, fraction(BUFF.abundance))) - 1 : quantity);
+
 const meanCount = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
 
 // One action with one tea setup. Everything is per hour; the UI multiplies by 24.
 export function evaluateAction(action, who, data, market, teas = who.drinks[action.type] || [], level = who.levels[action.levelRequirement.skillHrid] ?? 1) {
     const skill = action.levelRequirement.skillHrid;
-    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration, data)]);
+    const invigoration = invigorated(action.type, who);
+    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration * invigoration, data)]);
     const fraction = (type) => buff(type).flat + buff(type).ratio;
 
     const levelBuff = buff(`/buff_types/${skillName(skill)}_level`);
@@ -253,7 +270,7 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     const requiredLevel = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
     const levelEfficiency = Math.max(0, effectiveLevel - requiredLevel) / 100;
     // The game's own check: with these teas (a level tea lifts the level, Artisan the requirement) the action can't be started.
-    const locked = Math.floor(effectiveLevel + 1e-9) < requiredLevel;
+    const locked = invigoration > 1 ? unlockLevel(action, who, data, teas) > level : Math.floor(effectiveLevel + 1e-9) < requiredLevel;
     const efficiency = buff(BUFF.efficiency).flat + levelEfficiency;
     const speed = fraction(BUFF.speed);
     const baseSeconds = action.baseTimeCost / 1e9;
@@ -262,7 +279,7 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     const cycleSeconds = Math.max(MIN_CYCLE_SECONDS, baseSeconds / (1 + speed) / (1 + Math.max(0, Number(who.taskSpeed) || 0)));
     const actionsPerHour = (3600 / cycleSeconds) * (1 + efficiency);
 
-    const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));
+    const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
     const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
     const artisan = Math.min(1, Math.max(0, fraction(BUFF.artisan)));
     const products = processing > 0 ? processedProducts(data) : null;
@@ -281,6 +298,8 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
         addOutput(output.itemHrid, processed ? count * (1 - processing) : count, "product");
         if (processed) addOutput(processed.itemHrid, (count * processing) / processed.inputCount, "processed");
     }
+    const prosperity = PROSPERS.test(action.type) ? fraction(BUFF.prosperity) : 0;
+    if (prosperity > 0) addOutput(COIN, prosperity * base.reduce((sum, o) => sum + o.count * (1 + quantity) * (data.itemDetailMap[o.itemHrid]?.sellPrice || 0), 0), "prosperity");
     for (const drop of action.essenceDropTable || []) addOutput(drop.itemHrid, meanCount(drop) * (1 + fraction(BUFF.essence)), "essence");
     for (const drop of action.rareDropTable || []) addOutput(drop.itemHrid, meanCount(drop) * (1 + fraction(BUFF.rare)), "rare");
 
@@ -353,9 +372,9 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
 // – the extra share (Gathering Tea, Gourmet, community and house buffs), keep –
 // the share of a raw item left after Processing turns some into its product.
 export function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
-    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration ?? 1, data)]);
+    const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, (who.concentration ?? 1) * invigorated(action.type, who), data)]);
     const fraction = (type) => buff(type).flat + buff(type).ratio;
-    const quantity = Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet));
+    const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
     const processing = Math.min(1, Math.max(0, fraction(BUFF.processing)));
     const keep = processing > 0 && processedProducts(data).has(itemHrid) ? 1 - processing : 1;
     return { quantity, keep };

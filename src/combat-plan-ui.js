@@ -15,7 +15,7 @@ export { CONSUMABLE_HOURS_MAX };
 import { combatPlanOptions, combatPlanState } from "./combat-plan-sync.js";
 
 export const RESERVE_CHOICES = [0, 5e6, 20e6, 50e6, 100e6, 250e6];
-const SLOTS = ["main_hand", "two_hand", "off_hand", "head", "body", "legs", "feet", "hands", "neck", "earrings", "ring", "back", "charm", "pouch"];
+const SLOTS = ["main_hand", "two_hand", "off_hand", "head", "body", "legs", "feet", "hands", "neck", "earrings", "ring", "back", "charm", "belt", "pouch"];
 
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

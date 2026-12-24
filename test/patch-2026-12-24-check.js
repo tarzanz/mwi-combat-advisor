@@ -17,13 +17,19 @@ import CombatUtilities from "../engine/combatUtilities";
 import Monster from "../engine/monster";
 import Trigger from "../engine/trigger";
 import Zone from "../engine/zone";
+import { beltGives, fillSlots, loadoutTalismans, talismanStats, wornTalismans } from "../src/talismans.js";
+import { analyzeTalismans, gearCandidates, rateTalismans } from "../src/analysis.js";
+import { applyLoadout } from "../src/profile.js";
+import { evaluateAction } from "../src/skilling.js";
+import { loadoutSkillBuffs } from "../src/labyrinth-skill-loadouts.js";
+import { trialGear } from "../src/guild-trials.js";
 import { fixtureCharacter } from "./fixture-character.js";
 
 const [, , dataDir, patchFile] = process.argv;
 const clientData = {};
 for (const file of readdirSync(dataDir)) clientData[file.replace(".json", "")] = JSON.parse(readFileSync(dataDir + "/" + file, "utf8"));
 clientData.levelExperienceTable = Array.from({ length: 201 }, (_, level) => Math.round(30 * level ** 2.2));
-for (const [table, rows] of Object.entries(JSON.parse(readFileSync(patchFile, "utf8")))) Object.assign(clientData[table], rows);
+for (const [table, rows] of Object.entries(JSON.parse(readFileSync(patchFile, "utf8")))) Object.assign((clientData[table] ||= {}), rows);
 const data = await loadClientData({ localStorageUtil: { getInitClientData: () => clientData } });
 fill(engineTables());
 
@@ -183,6 +189,124 @@ check("what you wear: the game's sum of your stats, the skill's own and all skil
 check("another skill's tool gives nothing", itemChallengeBuffs("/items/holy_shears", 0, "milking", data).length === 0);
 check("floor tokens: 25 on 5, 125 on 10, 350 on 15", [5, 10, 15].map(tokensForFloor).join() === "25,125,350");
 check("guild trial: Challenge Success adds to the chance", near(successChance(105, 100, 0.1) - successChance(105, 100), 0.08));
+
+// ---------- talismans and belts ----------
+const M = "/talisman_modifiers/";
+const belt = { hrid: "/items/talisman_belt", enhancementLevel: 0 };
+const talisman = (id, slotIndex, type, ...mods) => ({ id, slotIndex, talismanTypeHrid: "/talisman_types/" + type, modifiers: mods.map(([hrid, grade]) => ({ hrid: M + hrid, grade })) });
+const owned = [talisman(1, 1, "combat", ["magic_damage", 3], ["smite", 2]), talisman(2, 0, "combat", ["magic_damage", 1], ["smite", 6]), talisman(3, 0, "skilling", ["foraging_efficiency", 2], ["skilling_challenge_success", 1])];
+check("a belt: slots and power, more with its +level", beltGives(belt, data).slots === 1 && near(beltGives(belt, data).power, 0.1) && beltGives({ ...belt, enhancementLevel: 10 }, data).power > 0.12 && beltGives(null, data).slots === 0);
+const one = talismanStats(wornTalismans(owned), belt, data);
+check("one talisman: G3 magic damage 6% and G2 Smite 3%, +10% by the belt", near(one.magicDamage, 0.06 * 1.1) && near(one.smite, 0.03 * 1.1), JSON.stringify(one));
+check("no belt, no bonus; slot 2 needs a belt with two", !Object.keys(talismanStats(wornTalismans(owned), null, data)).length && !Object.keys(talismanStats([{ ...wornTalismans(owned)[0], slotIndex: 2 }], belt, data)).length);
+const dragonBelt = { hrid: "/items/dragon_belt", enhancementLevel: 0 };
+const two = talismanStats(fillSlots(wornTalismans(owned), wornTalismans([{ ...owned[1], slotIndex: 2 }]), 2), dragonBelt, data);
+check("two talismans: the same modifier adds up, of a unique one only the best counts", near(two.magicDamage, (0.06 + 0.03) * 1.15), JSON.stringify(two));
+check("… Smite G6 alone", near(two.smite, 0.08 * 1.15), JSON.stringify(two));
+
+const withTalismans = { ...character, characterTalismans: owned, characterItems: [...character.characterItems, { hash: "belt", itemHrid: "/items/talisman_belt", itemLocationHrid: "/item_locations/belt", enhancementLevel: 0, count: 1 }] };
+const talItems = new Map(withTalismans.characterItems.map((i) => ["h:" + i.hash, i]));
+const talProfile = buildProfile(withTalismans, talItems, data);
+const talDto = toDTO(talProfile, data);
+check("the profile wears the belt and its talisman; the simulation gets the sum", talProfile.equipment.belt?.hrid === "/items/talisman_belt" && near(talDto.talismanStats.magicDamage, 0.066) && dto.talismanStats === undefined);
+const talPlayer = fighter(talDto);
+check("in the engine: the stats added to the gear's", near(talPlayer.combatDetails.combatStats.magicDamage, fighter(dto).combatDetails.combatStats.magicDamage + 0.066) && near(talPlayer.combatDetails.combatStats.smite, 0.033));
+const loadout = { name: "L", actionTypeHrid: "/action_types/combat", wearableMap: { "/item_locations/belt": "1::/item_locations/belt::/items/talisman_belt::0" }, talismanIdMap: { 1: 2 } };
+check("a loadout's own talisman", near(toDTO(applyLoadout(talProfile, loadout, talItems, data), data).talismanStats.smite, 0.088) && loadoutTalismans({ talismanIdMap: { 1: 99 } }, owned).length === 0);
+talProfile.totalLevel = 1300;
+const oldAsk = clientData.itemDetailMap["/items/dragon_belt"];
+talProfile.inventory.push({ hrid: "/items/dragon_belt", enhancementLevel: 0, count: 1 });
+const beltTry = gearCandidates(talProfile, { budget: 0 }).find((c) => c.hrid === "/items/dragon_belt");
+check("a better belt is tried with your other talisman in its new slot", !!oldAsk && beltTry?.profile.talismans.length === 2, JSON.stringify(beltTry?.profile.talismans));
+profile.inventory.push({ hrid: "/items/dragon_belt", enhancementLevel: 0, count: 1 });
+check("no belt tried without talismans", !gearCandidates({ ...profile, totalLevel: 1300 }, { budget: 0 }).some((c) => c.slot === "belt"));
+
+// Unique modifiers in the engine.
+{
+    const me = strong();
+    const enemy = monsterAt("/monsters/sky_dragon");
+    const stats = me.combatDetails.combatStats;
+    const auto = () => {
+        let sum = 0;
+        for (let i = 0; i < 60000; i++) {
+            enemy.combatDetails.maxHitpoints = 1e9;
+            enemy.combatDetails.currentHitpoints = 1e9;
+            sum += CombatUtilities.processAttack(me, enemy).damageDone;
+        }
+        return sum / 60000;
+    };
+    const plain = auto();
+    stats.smite = 0.5;
+    check("Smite: all of it on a monster past 10,000 HP", near(auto() / plain, 1.5, 0.03));
+    stats.smite = 0;
+    stats.consistency = 0.5;
+    const steady = auto();
+    check("Consistency: autos roll from half their maximum", steady > plain * 1.2 && steady < plain * 1.6, `${steady / plain}`);
+    stats.consistency = 0;
+    stats.criticalRate = 1;
+    const crits = auto();
+    stats.shatter = 1;
+    check("Shatter: crits pierce armor", auto() > crits * 1.1);
+    stats.criticalRate = stats.shatter = 0;
+    stats.overkill = 0.5;
+    me.overkillPool = 0;
+    let stored = 0;
+    for (let i = 0; i < 200 && !stored; i++) {
+        enemy.combatDetails.currentHitpoints = 1;
+        CombatUtilities.processAttack(me, enemy);
+        stored = me.overkillPool;
+    }
+    enemy.combatDetails.currentHitpoints = 1e9;
+    let next = 0;
+    while (!next) next = CombatUtilities.processAttack(me, enemy).damageDone;
+    check("Overkill: stored on a kill, spent on the next hit", stored > 0 && next > stored && me.overkillPool === 0, `${stored}, ${next}`);
+    stats.overkill = 0;
+
+    const sim = new CombatSimulator([me], new Zone("/actions/combat/dragon_planet", 0), null, {});
+    sim.enemies = [enemy];
+    sim.simulationTime = 0;
+    const armor = me.combatDetails.totalArmor;
+    stats.fortify = 0.04;
+    for (let i = 0; i < 5; i++) {
+        sim.processFortify(me);
+        me.combatDetails.combatStats.fortify = 0.04; // the stats are worked out anew with each buff
+    }
+    check("Fortify: three stacks at most", near(me.combatDetails.totalArmor, armor * 1.12, 1e-6), `${me.combatDetails.totalArmor / armor}`);
+    const fire = new Ability("/abilities/fireball", 1);
+    const echo = sim.echoOf(fire.abilityEffects[0]);
+    check("Echo: half the damage, nothing on top", near(echo.damageRatio, fire.abilityEffects[0].damageRatio / 2) && echo.damageOverTimeRatio === 0 && echo.isEcho);
+}
+const echoing = await runSim({ player: { ...dto, talismanStats: { echo: 1, overkill: 0.4, fortify: 0.04 } }, zoneHrid: "/actions/combat/swamp_planet", tier: 0, hours: 2, seed: 5, extraBuffs: [] });
+const silent = await runSim({ player: dto, zoneHrid: "/actions/combat/swamp_planet", tier: 0, hours: 2, seed: 5, extraBuffs: [] });
+check("a fight with Echo every cast: more XP", echoing.xpTotal > silent.xpTotal * 1.1, `${echoing.xpTotal} vs ${silent.xpTotal}`);
+
+// The 🔮 table.
+{
+    const pool = { runAll: async (jobs) => { const out = []; for (const j of jobs) out.push(await runSim(j)); return out; } };
+    const raw = await analyzeTalismans(pool, profile, { zoneHrid: "/actions/combat/swamp_planet", tier: 0 }, { seeds: 1, hours: 1 });
+    const rated = rateTalismans(raw, { goldWeight: 0 });
+    const names = rated.rows.map((m) => m.name);
+    check("🔮 a mage's modifiers: magic ones in, melee and ranged damage out, best first", names.includes("Magic Damage") && !names.includes("Melee Damage") && !names.includes("Ranged Damage") && rated.rows.every((m, i) => i === 0 || m.delta <= rated.rows[i - 1].delta) && near(raw.power, 0.1), names.join());
+    check("🔮 the chances of all combat modifiers sum to at most one", rated.rows.reduce((s, m) => s + m.chance, 0) < 1 && Number.isFinite(rated.mean));
+}
+
+// Skilling talismans.
+{
+    const skilling = { name: "S", wearableMap: { "/item_locations/belt": "1::/item_locations/belt::/items/talisman_belt::0" }, talismanIdMap: { 1: 3 } };
+    const sums = share(loadoutSkillBuffs(skilling, "foraging", data, owned));
+    check("a skilling loadout's talisman: efficiency and Challenge Success", near(sums("/buff_types/efficiency"), 0.033) && near(sums("/buff_types/challenge_success"), 0.011));
+    check("a guild trial's gear counts it too", near(trialGear({ belt }, {}, "foraging", data, [{ ...wornTalismans([{ ...owned[2], slotIndex: 1 }])[0] }]).efficiency, 0.033));
+    const market = { buy: () => 1, sell: (hrid) => ({ price: hrid === "/items/coin" ? 1 : 10, sold: undefined }) };
+    const gather = Object.values(data.actionDetailMap).find((a) => a.hrid === "/actions/foraging/cotton") || Object.values(data.actionDetailMap).find((a) => a.type === "/action_types/foraging" && a.dropTable);
+    const craft = Object.values(data.actionDetailMap).find((a) => a.type === "/action_types/cheesesmithing" && a.outputItems?.length && a.levelRequirement.level === 1);
+    const who = (type, buffs) => ({ levels: { "/skills/foraging": 100, "/skills/cheesesmithing": 100 }, buffs: { [type]: buffs }, drinks: {}, concentration: 1 });
+    const f0 = evaluateAction(gather, who(gather.type, []), data, market, []);
+    const f1 = evaluateAction(gather, who(gather.type, [{ typeHrid: "/buff_types/abundance", flatBoost: 0.04 }, { typeHrid: "/buff_types/epiphany", flatBoost: 0.04 }]), data, market, []);
+    check("Abundance 4%: 8% more gathered; Epiphany 4%: 4% more XP", near(f1.outputs[0].count / f0.outputs[0].count, 1.08) && near(f1.xpPerAction / f0.xpPerAction, 1.04));
+    const c1 = evaluateAction(craft, who(craft.type, [{ typeHrid: "/buff_types/prosperity", flatBoost: 0.1 }]), data, market, []);
+    const coins = c1.outputs.find((o) => o.itemHrid === "/items/coin");
+    check("Prosperity: the products' vendor value now and then", near(coins?.count, 0.1 * craft.outputItems[0].count * data.itemDetailMap[craft.outputItems[0].itemHrid].sellPrice), JSON.stringify(coins));
+}
 
 if (failures) {
     globalThis.__log(`${failures} check(s) failed`);

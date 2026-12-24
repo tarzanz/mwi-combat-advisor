@@ -17,7 +17,7 @@
 //   Artisan's Crate ((100 + item level) / 120000 for a small one) – checked
 //   against the game's Enhancing window (Cheese Helmet: 10.1% and ~0.087%).
 
-import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas, xpBonus } from "./skilling.js";
+import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas, usedUp, xpBonus } from "./skilling.js";
 
 export const ENHANCING = "enhancing";
 const TYPE = "/action_types/enhancing";
@@ -302,7 +302,8 @@ export function evaluateEnhance(action, who, data, market, teas, { resale, owned
         const share = fin ? attempts / actionsPerHour / (attempts / actionsPerHour + fin.hours) : 1;
         const madePerDay = (actionsPerHour / attempts) * 24 * share;
         const { price, salesCap } = fin ? { price: fin.value, salesCap: null } : salesLimited({ ...sold, floor: sold.floor === undefined ? undefined : Math.min(sold.floor, sold.price) }, madePerDay);
-        const guardValue = protect ? (cycle.protections / attempts) * protect.price : 0;
+        const guards = protect ? (cycle.protections / attempts) * usedUp(fraction) : 0; // per attempt
+        const guardValue = protect ? guards * protect.price : 0;
         const attemptCost = costPerAttempt + guardValue;
         const revenuePerAction = perCycle * price + dropsPerAttempt;
         // Decomposing: the item counts at least at what decomposing it as it is (+0)
@@ -315,7 +316,7 @@ export function evaluateEnhance(action, who, data, market, teas, { resale, owned
         const numbers = { skill: SKILL, target, valid, goldPerDay: profitPerHour * 24, xpPerDay: xpPerHour * 24, coinsPerXp: xpPerHour > 0 ? -profitPerHour / xpPerHour : null, attempts, protect, cycle, fin };
         if (!full) return numbers;
         const itemIn = base ? { itemHrid: action.itemHrid, count: perCycle, price: itemCost, value: perCycle * itemCost, upgrade: true, owned: base.owned } : null;
-        const guardIn = protect ? { itemHrid: protect.itemHrid, count: cycle.protections / attempts, price: protect.price, value: guardValue, protection: true } : null;
+        const guardIn = protect ? { itemHrid: protect.itemHrid, count: guards, price: protect.price, value: guardValue, protection: true } : null;
         const perAttempt = guardIn ? [...inputs, guardIn] : inputs;
         const sell = fin ? { price: fin.value, source: "decompose", history: true, level: target } : sold;
         const outputs = [{ itemHrid: action.itemHrid, enhancementLevel: target, count: perCycle, kind: "product", price, sell, value: perCycle * price }, ...drops];
@@ -397,7 +398,7 @@ export function selfEnhanceCosts(itemHrid, who, data, market, starts) {
     const firsts = [...new Set(starts)].filter((s) => s >= 0 && s < MAX_TARGET);
     const best = new Map();
     for (const teas of costTeaSetups(who, data, market)) {
-        const { rates, blessed, cycleSeconds } = enhanceRates(who, data, teas, detail.itemLevel || 1);
+        const { rates, blessed, cycleSeconds, fraction } = enhanceRates(who, data, teas, detail.itemLevel || 1);
         const teaPerHour = teas.reduce((sum, hrid) => sum + (market.buy(hrid) ?? 0), 0) * 12 * (who.concentration || 1);
         const perAttempt = costPerAttempt + (teaPerHour * cycleSeconds) / 3600;
         for (let target = 1; target <= MAX_TARGET; target++) {
@@ -412,7 +413,7 @@ export function selfEnhanceCosts(itemHrid, who, data, market, starts) {
                     const attempts = cycles.attempts[start];
                     if (!Number.isFinite(attempts)) continue;
                     const protections = guarded ? cycles.protections[start] : 0;
-                    const cost = attempts * perAttempt + (guarded ? protections * guard.price : 0);
+                    const cost = attempts * perAttempt + (guarded ? protections * usedUp(fraction) * guard.price : 0);
                     const key = start * 100 + target;
                     const known = best.get(key);
                     if (known && known.cost <= cost) continue;

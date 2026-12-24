@@ -193,6 +193,7 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 function slim(profile) {
     return {
         equipment: profile.equipment,
+        ...(profile.talismans?.length ? { talismans: profile.talismans } : {}),
         abilities: profile.abilities,
         food: profile.food,
         drinks: profile.drinks,

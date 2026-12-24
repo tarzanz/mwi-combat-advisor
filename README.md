@@ -635,6 +635,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     than a day of sales, or some are already listed. Gear one of your loadouts wears (the inventory's 🟢 dot), teas, food and drinks in any slot, materials for your queued
     actions (and the item being enhanced and its materials) or a running train, coins, untradable items and what
     you pin with 📌 are never offered; amounts under 10k wait behind *Show all*.
+- **🔮 Talismans and belts** (since v0.171.0) – the talismans in your belt's slots count everywhere: fights, the
+  Labyrinth, guild trials, a loadout's own talismans, other players' from the 📚 library. The belt sets the slots and
+  raises every modifier (more with its +level); the unique ones (✦ Smite, Overkill, Echo, Shatter, Fortify,
+  Consistency; Abundance, Prosperity, Invigoration, Conservation, Epiphany) follow the game guide, and only the
+  highest grade of each counts. A better belt is tried among the upgrades once you have a combat talisman, with your
+  others in its new slots. *Which modifiers help you?* (Upgrades) simulates each combat modifier on your setup: the
+  gain at G1 and G6, and what a new talisman's random modifier gives on average.
 - **🏰 Guild trials** – boxes in the game's Guild panel, from the game's own messages:
   - *Trials tab – Where to sign up*: for each skilling trial this week, the guild's points with the sign-ups as they
     are and with you in it (out of the one you are in), the best one marked. The model was fitted on the first trial
@@ -1313,7 +1320,8 @@ node test/market-test.mjs                                 # Market tab rules in 
 node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree, +N routes
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/spell-numbers-test.mjs                          # 🧭 a spell's expected heal and damage against the engine's own rolls
-node test/patch-2026-12-24-test.mjs                      # the 2026-12-24 patch: tiers, first cooldowns, Dragonbreath, Shield Bash, Provoke, weapons, Action Experience, Challenge Success
+node test/patch-2026-12-24-test.mjs                      # the 2026-12-24 patch: tiers, first cooldowns, Dragonbreath, Shield Bash, Provoke, weapons, Action Experience, Challenge Success, talismans
+node test/talismans-browser-test.mjs /tmp                 # 🔮 talismans on a phone: the belt's slots, a change from the game, the table of modifiers
 node test/spell-tip-browser-test.mjs /tmp                 # 🧭 the line in the ability tooltip: the fight, the open loadout, its drinks
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi

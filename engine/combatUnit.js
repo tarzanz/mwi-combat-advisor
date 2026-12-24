@@ -8,6 +8,8 @@ class CombatUnit {
     silenceExpireTime = null;
     isBoss = false;
     isCharging = false; // casting a charged ability (Dragonbreath): a stun or silence interrupts it
+    baseDamageTaken = 0; // a talisman's (negative: less)
+    overkillPool = 0; // Overkill's stored damage, for the next hit
     lastDamageDone = 0; // by the ability being cast (Shield Bash's buff grows with it)
 
     isOutOfMana = false;
@@ -133,6 +135,12 @@ class CombatUnit {
             bloom: 0,
             blaze: 0,
             finisher: 0,
+            smite: 0,
+            shatter: 0,
+            overkill: 0,
+            echo: 0,
+            fortify: 0,
+            consistency: 0,
             weaken: 0,
             fury: 0,
             foodHaste: 0,
@@ -253,7 +261,7 @@ class CombatUnit {
             this.combatDetails.rangedEvasionRating += baseRangedEvasion * boost.ratioBoost;
         }
 
-        this.combatDetails.combatStats.damageTaken = this.getBuffBoost("/buff_types/damage_taken").flatBoost;
+        this.combatDetails.combatStats.damageTaken = this.baseDamageTaken + this.getBuffBoost("/buff_types/damage_taken").flatBoost;
         // if (this.combatDetails.combatStats.damageTaken > 0) {
         //     console.log("Damage taken: " + this.combatDetails.combatStats.damageTaken);
         // }
@@ -502,7 +510,7 @@ class CombatUnit {
         this.isBlinded = false;
         this.blindExpireTime = null;
         this.isCharging = false;
-        this.combatDetails.combatStats.damageTaken = 0;
+        this.combatDetails.combatStats.damageTaken = this.baseDamageTaken;
     }
 
     getBuffBoosts(type) {

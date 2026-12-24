@@ -6,6 +6,7 @@ import HouseRoom from "./houseRoom";
 import Achievement from "./achievement";
 
 class Player extends CombatUnit {
+    talismanStats = {};
     equipment = {
         "/equipment_types/head": null,
         "/equipment_types/body": null,
@@ -53,6 +54,10 @@ class Player extends CombatUnit {
         });
 
         player.achievements = new Achievement(dto.achievements);
+
+        // What the talismans in the belt give, worked out by the advisor (src/talismans.js).
+        player.talismanStats = dto.talismanStats || {};
+        player.baseDamageTaken = player.talismanStats.damageTaken || 0;
 
         player.debuffOnLevelGap = dto.debuffOnLevelGap;
 
@@ -148,6 +153,12 @@ class Player extends CombatUnit {
             "bloom",
             "blaze",
             "finisher",
+            "smite",
+            "shatter",
+            "overkill",
+            "echo",
+            "fortify",
+            "consistency",
             "attackSpeed",
             "foodHaste",
             "drinkConcentration",
@@ -165,7 +176,7 @@ class Player extends CombatUnit {
             this.combatDetails.combatStats[stat] = Object.values(this.equipment)
                 .filter((equipment) => equipment != null)
                 .map((equipment) => equipment.getCombatStat(stat))
-                .reduce((prev, cur) => prev + cur, 0);
+                .reduce((prev, cur) => prev + cur, this.talismanStats[stat] || 0);
         });
 
         if (this.equipment["/equipment_types/pouch"]) {

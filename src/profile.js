@@ -1,6 +1,8 @@
 // Turns the captured character into a "profile" (what the player has now) and
 // a profile into the DTO format the simulator engine expects.
 
+import { combatTalismans, loadoutTalismans, talismanStats, wornTalismans } from "./talismans.js";
+
 export const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
 
 export const GEAR_TYPES = [
@@ -18,6 +20,7 @@ export const GEAR_TYPES = [
     "back",
     "pouch",
     "charm",
+    "belt",
 ];
 
 const INVENTORY = "/item_locations/inventory";
@@ -153,6 +156,8 @@ export function buildProfile(character, items, data) {
 
     return {
         name: character.character?.name || "",
+        talismans: wornTalismans(character.characterTalismans), // in the belt's slots
+        talismanBag: combatTalismans(character.characterTalismans), // every combat one you have
         levels,
         allLevels,
         allExperience,
@@ -287,6 +292,7 @@ export function applyLoadout(profile, loadout, items, data) {
     return {
         ...profile,
         equipment,
+        talismans: loadoutTalismans(loadout, profile.talismanBag),
         inventory: [...inventory.values()],
         food: consumables(loadout.foodItemHrids) ?? profile.food,
         drinks: consumables(loadout.drinkItemHrids) ?? profile.drinks,
@@ -362,6 +368,9 @@ export function battleAbilityOrder(profile, data) {
 
 export function toDTO(profile, data) {
     const slots = slotCounts(profile, data);
+    // The talismans in the belt, and stats tried on top (profile.extraStats: the 🔮 table).
+    const talisman = talismanStats(profile.talismans, profile.equipment.belt, data);
+    for (const [stat, value] of Object.entries(profile.extraStats || {})) talisman[stat] = (talisman[stat] || 0) + value;
     const equipment = {};
     for (const [type, gear] of Object.entries(profile.equipment)) {
         if (gear) equipment["/equipment_types/" + type] = { hrid: gear.hrid, enhancementLevel: gear.enhancementLevel };
@@ -397,6 +406,7 @@ export function toDTO(profile, data) {
         abilities: [ability(profile.abilities[0], 0), ...battleAbilityOrder(profile, data).map((e, i) => ability(e, i + 1))],
         houseRooms: profile.houseRooms,
         achievements: profile.achievements,
+        ...(Object.keys(talisman).length ? { talismanStats: talisman } : {}),
         debuffOnLevelGap: 0,
     };
 }

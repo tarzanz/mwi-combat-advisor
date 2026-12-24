@@ -8,6 +8,7 @@ import { experienceOf, levelsPerHour } from "./levels.js";
 import { resaleValue } from "./skilling-upgrades.js";
 import { MAX_TARGET } from "./enhancing.js";
 import { runCached } from "./sim-cache.js";
+import { FIRST_BELT, NEW_ROLL_OF_G6, beltGives, combatModifiers, fillSlots } from "./talismans.js";
 import { mergeTelemetry, triggerChanges } from "./triggers.js";
 
 // Many short runs (each with its own random seed) rather than a few long ones: the
@@ -202,6 +203,49 @@ async function simulateRuns(pool, items, zone, hours, onProgress) {
 
 const summarize = (runs, tier, profile) => enrich(average(runs), tier, profile);
 
+// What each combat modifier of a talisman would give you in a zone: its G6 stats (the grades below are
+// parts of it: G1 a quarter) on top of what you have, with your belt's power or a plain Talisman
+// Belt's. Returns { base, zone, power, rows: [{ hrid, name, unique, chance, result, runs }] }.
+export async function analyzeTalismans(pool, profile, zone, settings, onProgress) {
+    const data = getClientData();
+    const belt = profile.equipment.belt || { hrid: FIRST_BELT, enhancementLevel: 0 };
+    const { power } = beltGives(belt, data);
+    const offStyle = offStyleStats(weaponStyle(profile, data));
+    const all = combatModifiers(data, 6, power);
+    const rows = all.filter((m) => Object.keys(m.stats).some((stat) => !offStyle.has(stat)));
+    const variants = rows.map((m) => ({ ...m, profile: { ...profile, extraStats: m.stats } }));
+    const seeds = (n) => Array.from({ length: n }, (_, i) => i);
+    const items = [{ profile, seeds: seeds(settings.seeds * BASE_SEED_FACTOR) }, ...variants.map((v) => ({ profile: v.profile, seeds: seeds(settings.seeds) }))];
+    const runs = await simulateRuns(pool, items, zone, settings.hours, onProgress);
+    return {
+        zone,
+        belt,
+        power,
+        countLevels: !!settings.countLevels,
+        base: summarize(runs[0], zone.tier, profile),
+        baseRuns: runs[0],
+        // The other styles' modifiers can be rolled too and give nothing.
+        rows: variants.map(({ profile: p, ...m }, i) => ({ ...m, result: summarize(runs[i + 1], zone.tier, p), runs: runs[i + 1] })),
+    };
+}
+
+// The table for the focus chosen: gain (a share, as an upgrade's) at G6, its confidence; mean: what a
+// new talisman's one random modifier (G1–G3) gives on average.
+export function rateTalismans(raw, settings) {
+    const goal = makeGoal(settings, { xp: xpValue(raw.base, settings), gold: raw.base.loot });
+    const base = score(raw.base, goal);
+    const baseScores = raw.baseRuns.map((r) => score(r, goal));
+    const rows = raw.rows
+        .map((m) => ({
+            ...m,
+            delta: score(m.result, goal) - base,
+            profitDelta: m.result.profit - raw.base.profit,
+            confidence: (m.runs.length < 2 ? confidenceOneRun(score(m.runs[0], goal), baseScores) : confidenceGreater(m.runs.map((r) => score(r, goal)), baseScores)) ?? 0.5,
+        }))
+        .sort((a, b) => b.delta - a.delta);
+    return { ...raw, goal, rows, mean: rows.reduce((sum, m) => sum + m.chance * m.delta, 0) * NEW_ROLL_OF_G6 };
+}
+
 export async function simulateVariants(pool, variants, zone, settings, onProgress) {
     const seeds = Array.from({ length: settings.seeds }, (_, i) => i);
     const runs = await simulateRuns(pool, variants.map((v) => ({ profile: v.profile, seeds })), zone, settings.hours, onProgress);
@@ -355,6 +399,8 @@ export function gearCandidates(profile, settings) {
         // and tomes of a mage healer, not plate or ranged leather (the roles of the market's filter).
         if (supportOnly && !itemRoles(item)?.has(style)) continue;
         const stats = detail.combatStats || {};
+        // A belt alone gives nothing: tried only with talismans to wear on it.
+        if (type === "belt" && !profile.talismanBag?.length) continue;
         const weapon = type === "main_hand" || type === "two_hand";
         if (weapon) {
             if (styleOfItem(item) !== style) continue;
@@ -377,6 +423,7 @@ export function gearCandidates(profile, settings) {
             const gear = { hrid: item.hrid, enhancementLevel: option.enhancementLevel };
             const variant = cloneProfile(profile);
             equip(variant, type, gear);
+            if (type === "belt") variant.talismans = fillSlots(profile.talismans, profile.talismanBag, beltGives(gear, data).slots);
             // A pouch with fewer slots would only "help" by dropping a consumable you use;
             // that is offered honestly as "stop using X" instead.
             if (type === "pouch") {

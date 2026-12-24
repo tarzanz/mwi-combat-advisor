@@ -54,7 +54,7 @@ export function skillingBuffs(skill, buffs) {
 }
 
 // Challenge Success and Challenge Double Progress out of a sum of skilling stats, as buffs: value(stat) -> number.
-function challengeBuffs(skill, value) {
+export function challengeBuffs(skill, value) {
     return [
         { typeHrid: CHALLENGE, flatBoost: value(skill + "ChallengeSuccess") + value("skillingChallengeSuccess") },
         { typeHrid: "/buff_types/labyrinth_double_progress", flatBoost: value("skillingChallengeDoubleProgress") },

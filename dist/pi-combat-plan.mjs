@@ -404,6 +404,7 @@ function itemRoles(detail) {
   const roles = /* @__PURE__ */ new Set();
   const type = String(e?.type || "").split("/").pop();
   const threat = (e?.combatStats?.threat || 0) > 0;
+  if (type === "belt") return /* @__PURE__ */ new Set([...COMBAT, "skilling"]);
   if (needs.length) {
     for (const s of needs) if (STYLE_OF_SKILL[s]) roles.add(STYLE_OF_SKILL[s]);
     if (!roles.size) {
@@ -517,6 +518,54 @@ var init_stats = __esm({
   }
 });
 
+// src/talismans.js
+function beltGives(belt, data) {
+  const detail = belt?.hrid && data?.itemDetailMap?.[belt.hrid]?.equipmentDetail;
+  if (!detail) return { slots: 0, power: 0 };
+  const multiplier = data.enhancementLevelTotalBonusMultiplierTable?.[belt.enhancementLevel || 0] || 0;
+  return { slots: detail.combatStats?.talismanSlots || 0, power: (detail.combatStats?.talismanPower || 0) + multiplier * (detail.combatEnhancementBonuses?.talismanPower || 0) };
+}
+function modifierStats(hrid, grade, power, data, target) {
+  const detail = data?.talismanModifierDetailMap?.[hrid];
+  if (!detail || detail.targetHrid !== TARGET2 + target) return {};
+  const value = (detail.gradeValues?.[grade - 1] || 0) * (1 + power);
+  return Object.fromEntries((detail.keys || []).map((key) => [statName(key), value]));
+}
+function talismanStats(talismans, belt, data, target = "combat_stat") {
+  const { slots, power } = beltGives(belt, data);
+  const counted = [];
+  const uniques = /* @__PURE__ */ new Map();
+  for (const t of talismans || []) {
+    if (!(t.slotIndex >= 1 && t.slotIndex <= slots)) continue;
+    for (const m of t.modifiers) {
+      if (isUnique(data?.talismanModifierDetailMap?.[m.hrid])) uniques.set(m.hrid, Math.max(m.grade, uniques.get(m.hrid) || 0));
+      else counted.push(m);
+    }
+  }
+  for (const [hrid, grade] of uniques) counted.push({ hrid, grade });
+  const out = {};
+  for (const m of counted) for (const [stat, value] of Object.entries(modifierStats(m.hrid, m.grade, power, data, target))) out[stat] = (out[stat] || 0) + value;
+  return out;
+}
+function fillSlots(talismans, bag, slots) {
+  const out = (talismans || []).filter((t) => t.slotIndex <= slots);
+  const used = new Set(out.map((t) => String(t.id)));
+  const grades = (t) => t.modifiers.reduce((sum2, m) => sum2 + m.grade, 0);
+  const free = (bag || []).filter((t) => !used.has(String(t.id))).sort((a, b) => grades(b) - grades(a));
+  for (let slot2 = 1; slot2 <= slots && free.length; slot2++) if (!out.some((t) => t.slotIndex === slot2)) out.push({ ...free.shift(), slotIndex: slot2 });
+  return out;
+}
+var TARGET2, SPECIAL, isUnique, statName, NEW_ROLL_OF_G6;
+var init_talismans = __esm({
+  "src/talismans.js"() {
+    TARGET2 = "/talisman_modifier_targets/";
+    SPECIAL = "/talisman_modifier_groups/special";
+    isUnique = (detail) => detail?.groupHrid === SPECIAL;
+    statName = (key) => key.charAt(0).toLowerCase() + key.slice(1);
+    NEW_ROLL_OF_G6 = (4 * 1 + 2 * 1.5 + 1 * 2) / 7 / 4;
+  }
+});
+
 // src/profile.js
 function emptyTriggers(list) {
   return (list || []).map((t) => ({
@@ -592,6 +641,8 @@ function battleAbilityOrder(profile, data) {
 }
 function toDTO(profile, data) {
   const slots = slotCounts(profile, data);
+  const talisman = talismanStats(profile.talismans, profile.equipment.belt, data);
+  for (const [stat, value] of Object.entries(profile.extraStats || {})) talisman[stat] = (talisman[stat] || 0) + value;
   const equipment = {};
   for (const [type, gear] of Object.entries(profile.equipment)) {
     if (gear) equipment["/equipment_types/" + type] = { hrid: gear.hrid, enhancementLevel: gear.enhancementLevel };
@@ -624,6 +675,7 @@ function toDTO(profile, data) {
     abilities: [ability(profile.abilities[0], 0), ...battleAbilityOrder(profile, data).map((e, i) => ability(e, i + 1))],
     houseRooms: profile.houseRooms,
     achievements: profile.achievements,
+    ...Object.keys(talisman).length ? { talismanStats: talisman } : {},
     debuffOnLevelGap: 0
   };
 }
@@ -640,6 +692,7 @@ function equip(profile, type, gear) {
 var COMBAT_SKILLS, GEAR_TYPES, STYLES;
 var init_profile = __esm({
   "src/profile.js"() {
+    init_talismans();
     COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
     GEAR_TYPES = [
       "main_hand",
@@ -655,7 +708,8 @@ var init_profile = __esm({
       "ring",
       "back",
       "pouch",
-      "charm"
+      "charm",
+      "belt"
     ];
     STYLES = {
       magic: ["/combat_styles/magic"],
@@ -741,11 +795,13 @@ function resaleValue(itemHrid, level, ownBid, data, bids = null) {
   if (lower) return { value: lower.bid * (1 - MARKET_TAX), bidLevel: lower.enhancementLevel };
   return { value: data.itemDetailMap[itemHrid]?.sellPrice || 0, bidLevel: null };
 }
+var UNIQUE_STATS;
 var init_skilling_upgrades = __esm({
   "src/skilling-upgrades.js"() {
     init_skilling();
     init_enhancing();
     init_alchemy();
+    UNIQUE_STATS = ["abundance", "prosperity", "invigoration", "conservation", "epiphany"].map((stat) => [stat, "/buff_types/" + stat]);
   }
 });
 
@@ -753,7 +809,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.170.0" : "dev";
+    VERSION = true ? "0.171.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -932,7 +988,7 @@ var init_sim_cache = __esm({
     memory = null;
     memoryMax = MAX_ENTRIES;
     opening = null;
-    SIM_CODE = true ? "55d39fcf0015701f" : null;
+    SIM_CODE = true ? "3d29dae422bb0b7d" : null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -1110,6 +1166,7 @@ function gearCandidates(profile, settings) {
     if (!meetsRequirements(profile, detail.levelRequirements)) continue;
     if (supportOnly && !itemRoles(item)?.has(style)) continue;
     const stats = detail.combatStats || {};
+    if (type === "belt" && !profile.talismanBag?.length) continue;
     const weapon = type === "main_hand" || type === "two_hand";
     if (weapon) {
       if (styleOfItem(item) !== style) continue;
@@ -1128,6 +1185,7 @@ function gearCandidates(profile, settings) {
       const gear = { hrid: item.hrid, enhancementLevel: option.enhancementLevel };
       const variant = cloneProfile(profile);
       equip(variant, type, gear);
+      if (type === "belt") variant.talismans = fillSlots(profile.talismans, profile.talismanBag, beltGives(gear, data).slots);
       if (type === "pouch") {
         const before = slotCounts(profile, data);
         const after = slotCounts(variant, data);
@@ -1859,6 +1917,7 @@ var init_analysis = __esm({
     init_skilling_upgrades();
     init_enhancing();
     init_sim_cache();
+    init_talismans();
     init_triggers();
     ACCURACY = {
       fast: { label: "Fast", hours: 1, seeds: 3 },
@@ -2019,6 +2078,7 @@ function levelsOf(profile, skills, table) {
 function slim(profile) {
   return {
     equipment: profile.equipment,
+    ...profile.talismans?.length ? { talismans: profile.talismans } : {},
     abilities: profile.abilities,
     food: profile.food,
     drinks: profile.drinks,
@@ -2481,6 +2541,10 @@ var CombatUtilities = class _CombatUtilities {
     const task = unit.taskTarget;
     return own + (task && other && other.hrid === task.monsterHrid ? task.damage || 0 : 0);
   }
+  // Smite: more damage the more HP the target has at most, all of it from 10 000 on.
+  static smite(source, target) {
+    return 1 + source.combatDetails.combatStats.smite * Math.min(1, target.combatDetails.maxHitpoints / 1e4);
+  }
   static randomInt(min, max) {
     if (max < min) {
       let temp = min;
@@ -2514,7 +2578,8 @@ var CombatUtilities = class _CombatUtilities {
   }
   // lastTarget: an auto-attack against the last enemy, where Mayhem (5 % more damage) and Pierce
   // (10 % armor penetration) weapons have a bonus, even when it is the only one.
-  static processAttack(source, target, abilityEffect = null, lastTarget = false) {
+  // spendOverkill: the hit may take Overkill's stored damage (only the first target of an attack).
+  static processAttack(source, target, abilityEffect = null, lastTarget = false, spendOverkill = true) {
     let combatStyle = abilityEffect ? abilityEffect.combatStyleHrid : source.combatDetails.combatStats.combatStyleHrid;
     let damageType = abilityEffect ? abilityEffect.damageType : source.combatDetails.combatStats.damageType;
     let sourceAccuracyRating = 1;
@@ -2635,10 +2700,14 @@ var CombatUtilities = class _CombatUtilities {
     if (combatStyle == "/combat_styles/dragonbreath") {
       sourceMinDamage = sourceMaxDamage * 0.5;
     }
+    if (!abilityEffect && source.combatDetails.combatStats.consistency > 0) {
+      sourceMinDamage = Math.max(sourceMinDamage, sourceMaxDamage * source.combatDetails.combatStats.consistency);
+    }
     if (Math.random() < critChance) {
       sourceMaxDamage = sourceMaxDamage * (1 + bonusCritDamage);
       sourceMinDamage = sourceMaxDamage;
       isCrit = true;
+      sourcePenetration += source.combatDetails.combatStats.shatter;
     }
     let damageRoll = _CombatUtilities.randomInt(sourceMinDamage, sourceMaxDamage);
     damageRoll *= 1 + _CombatUtilities.taskDamage(source, target);
@@ -2652,11 +2721,17 @@ var CombatUtilities = class _CombatUtilities {
     if (source.combatDetails.combatStats.finisher > 0 && target.combatDetails.currentHitpoints < target.combatDetails.maxHitpoints * 0.5) {
       damageRoll *= 1 + source.combatDetails.combatStats.finisher;
     }
+    damageRoll *= _CombatUtilities.smite(source, target);
     let damageDone = 0;
     let thornDamageDone = 0;
     let didHit = false;
     if (Math.random() < hitChance) {
       didHit = true;
+      if (spendOverkill && source.overkillPool > 0) {
+        damageDone = Math.min(Math.ceil(source.overkillPool), target.combatDetails.currentHitpoints);
+        target.combatDetails.currentHitpoints -= damageDone;
+        source.overkillPool = 0;
+      }
       let penetratedTargetResistance = targetResistance;
       if (sourcePenetration > 0 && targetResistance > 0) {
         penetratedTargetResistance = targetResistance / (1 + sourcePenetration);
@@ -2666,13 +2741,18 @@ var CombatUtilities = class _CombatUtilities {
         targetDamageTakenRatio = (100 - penetratedTargetResistance) / 100;
       }
       let mitigatedDamage = Math.ceil(targetDamageTakenRatio * damageRoll);
-      damageDone = Math.min(mitigatedDamage, target.combatDetails.currentHitpoints);
-      target.combatDetails.currentHitpoints -= damageDone;
+      let dealt = Math.min(mitigatedDamage, target.combatDetails.currentHitpoints);
+      target.combatDetails.currentHitpoints -= dealt;
+      damageDone += dealt;
+      if (source.combatDetails.combatStats.overkill > 0 && mitigatedDamage > dealt) {
+        source.overkillPool += (mitigatedDamage - dealt) * source.combatDetails.combatStats.overkill;
+      }
     }
     if (targetThornPower > 0 && targetResistance > -99) {
+      let thornsCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
       let penetratedSourceResistance = sourceResistance;
       if (sourceResistance > 0) {
-        penetratedSourceResistance = sourceResistance / (1 + targetPenetration);
+        penetratedSourceResistance = sourceResistance / (1 + targetPenetration + (thornsCrit ? target.combatDetails.combatStats.shatter : 0));
       }
       let sourceDamageTakenRatio = 100 / (100 + penetratedSourceResistance);
       if (penetratedSourceResistance < 0) {
@@ -2681,8 +2761,7 @@ var CombatUtilities = class _CombatUtilities {
       let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
       let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
       let targetDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
-      let thornsMaxDamage = targetDamageMultiplier * (1 + targetAmplify) * target.combatDetails.defensiveMaxDamage * (1 + targetResistance / 100) * targetThornPower;
-      let thornsCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
+      let thornsMaxDamage = targetDamageMultiplier * (1 + targetAmplify) * _CombatUtilities.smite(target, source) * target.combatDetails.defensiveMaxDamage * (1 + targetResistance / 100) * targetThornPower;
       if (thornsCrit) thornsMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
       let thornsDamageRoll = _CombatUtilities.randomInt(thornsCrit ? thornsMaxDamage : 1, thornsMaxDamage);
       let mitigatedThornsDamage = Math.ceil(sourceDamageTakenRatio * thornsDamageRoll);
@@ -2693,9 +2772,10 @@ var CombatUtilities = class _CombatUtilities {
     if (target.combatDetails.combatStats.retaliation > 0) {
       let retaliationHitChance = Math.pow(target.combatDetails.smashAccuracyRating, 1.4) / (Math.pow(target.combatDetails.smashAccuracyRating, 1.4) + Math.pow(source.combatDetails.smashEvasionRating, 1.4));
       if (retaliationHitChance > Math.random()) {
+        let retaliationCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
         let sourceEffectiveArmor = source.combatDetails.totalArmor;
         if (sourceEffectiveArmor > 0) {
-          sourceEffectiveArmor = sourceEffectiveArmor / (1 + target.combatDetails.combatStats.armorPenetration);
+          sourceEffectiveArmor = sourceEffectiveArmor / (1 + target.combatDetails.combatStats.armorPenetration + (retaliationCrit ? target.combatDetails.combatStats.shatter : 0));
         }
         let sourceDamageTakenRatio = 100 / (100 + sourceEffectiveArmor);
         if (sourceEffectiveArmor < 0) {
@@ -2703,12 +2783,12 @@ var CombatUtilities = class _CombatUtilities {
         }
         let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
         let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
-        let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier * (1 + target.combatDetails.combatStats.physicalAmplify);
+        let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier * (1 + target.combatDetails.combatStats.physicalAmplify) * _CombatUtilities.smite(target, source);
         let premitigatedDamage = damageRoll;
         premitigatedDamage = Math.min(premitigatedDamage, target.combatDetails.defensiveMaxDamage * 5);
         let retaliationMinDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * premitigatedDamage;
         let retaliationMaxDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * (target.combatDetails.defensiveMaxDamage + premitigatedDamage);
-        if (Math.random() < target.combatDetails.combatStats.criticalRate) {
+        if (retaliationCrit) {
           retaliationMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
           retaliationMinDamage = retaliationMaxDamage;
         }
@@ -4765,6 +4845,17 @@ var FuryExpirationEvent = class _FuryExpirationEvent extends combatEvent_default
 };
 var furyExpirationEvent_default = FuryExpirationEvent;
 
+// engine/events/fortifyExpirationEvent.js
+var FortifyExpirationEvent = class _FortifyExpirationEvent extends combatEvent_default {
+  static type = "fortifyExpiration";
+  constructor(time, stacks, source) {
+    super(_FortifyExpirationEvent.type, time);
+    this.stacks = stacks;
+    this.source = source;
+  }
+};
+var fortifyExpirationEvent_default = FortifyExpirationEvent;
+
 // engine/events/exposeExpirationEvent.js
 var ExposeExpirationEvent = class _ExposeExpirationEvent extends combatEvent_default {
   static type = "exposeExpiration";
@@ -5462,6 +5553,10 @@ var CombatUnit = class {
   isBoss = false;
   isCharging = false;
   // casting a charged ability (Dragonbreath): a stun or silence interrupts it
+  baseDamageTaken = 0;
+  // a talisman's (negative: less)
+  overkillPool = 0;
+  // Overkill's stored damage, for the next hit
   lastDamageDone = 0;
   // by the ability being cast (Shield Bash's buff grows with it)
   isOutOfMana = false;
@@ -5583,6 +5678,12 @@ var CombatUnit = class {
       bloom: 0,
       blaze: 0,
       finisher: 0,
+      smite: 0,
+      shatter: 0,
+      overkill: 0,
+      echo: 0,
+      fortify: 0,
+      consistency: 0,
       weaken: 0,
       fury: 0,
       foodHaste: 0,
@@ -5666,7 +5767,7 @@ var CombatUnit = class {
       this.combatDetails.rangedEvasionRating += boost.flatBoost;
       this.combatDetails.rangedEvasionRating += baseRangedEvasion * boost.ratioBoost;
     }
-    this.combatDetails.combatStats.damageTaken = this.getBuffBoost("/buff_types/damage_taken").flatBoost;
+    this.combatDetails.combatStats.damageTaken = this.baseDamageTaken + this.getBuffBoost("/buff_types/damage_taken").flatBoost;
     this.combatDetails.magicAccuracyRating = (10 + this.combatDetails.attackLevel) * (1 + this.combatDetails.combatStats.magicAccuracy) * (1 + accuracyRatioBoost) * (1 + accuracyRatioBoostFromFury);
     this.combatDetails.magicMaxDamage = (10 + this.combatDetails.magicLevel) * (1 + this.combatDetails.combatStats.magicDamage) * (1 + damageRatioBoost) * (1 + damageRatioBoostFromFury);
     let baseMagicEvasion = (10 + this.combatDetails.defenseLevel) * (1 + this.combatDetails.combatStats.magicEvasion);
@@ -5856,7 +5957,7 @@ var CombatUnit = class {
     this.isBlinded = false;
     this.blindExpireTime = null;
     this.isCharging = false;
-    this.combatDetails.combatStats.damageTaken = 0;
+    this.combatDetails.combatStats.damageTaken = this.baseDamageTaken;
   }
   getBuffBoosts(type) {
     let boosts = [];
@@ -6069,6 +6170,12 @@ var Monster = class extends combatUnit_default {
       "bloom",
       "blaze",
       "finisher",
+      "smite",
+      "shatter",
+      "overkill",
+      "echo",
+      "fortify",
+      "consistency",
       "attackSpeed",
       "foodHaste",
       "drinkConcentration",
@@ -6324,6 +6431,7 @@ var CombatSimulator = class extends EventTarget {
       case weakenExpirationEvent_default.type:
         this.processWeakenExpirationEvent(event);
         break;
+      case fortifyExpirationEvent_default.type:
       case exposeExpirationEvent_default.type:
         event.source.removeExpiredBuffs(this.simulationTime);
         break;
@@ -6554,7 +6662,10 @@ var CombatSimulator = class extends EventTarget {
         source.addBuff(weakenBuff, this.simulationTime);
         this.eventQueue.addEvent(weakenExpirationEvent);
       }
-      if (!parryTarget) this.processExpose(source, target);
+      if (!parryTarget) {
+        this.processFortify(target);
+        this.processExpose(source, target);
+      }
       if (!mayhem || mayhem && attackResult.didHit || mayhem && i == aliveTargets.length - 1) {
         let attackType = "autoAttack";
         if (parryTarget) attackType = "parry";
@@ -7061,6 +7172,12 @@ var CombatSimulator = class extends EventTarget {
         }
       }
     }
+    if (source.combatDetails.combatStats.echo > 0 && Math.random() < source.combatDetails.combatStats.echo) {
+      for (const abilityEffect of ability.abilityEffects) {
+        if (abilityEffect.effectType == "/ability_effect_types/damage") this.processAbilityDamageEffect(source, ability, this.echoOf(abilityEffect));
+        else if (abilityEffect.effectType == "/ability_effect_types/heal") this.processAbilityHealEffect(source, ability, this.echoOf(abilityEffect));
+      }
+    }
     if (source.combatDetails.combatStats.ripple > 0 && Math.random() < source.combatDetails.combatStats.ripple) {
       let manapointsAdded = source.addManapoints(10);
       this.simResult.addManapointsGained(source, "ripple", manapointsAdded);
@@ -7132,7 +7249,9 @@ var CombatSimulator = class extends EventTarget {
       return;
     }
     let avoidTarget = [];
-    let isSkipParry = false;
+    const isEcho = !!abilityEffect.isEcho;
+    let isSkipParry = isEcho;
+    let isFirstTarget = true;
     for (let target of targets.filter((unit) => unit && unit.combatDetails.currentHitpoints > 0)) {
       let parryTarget = void 0;
       if (!isSkipParry) {
@@ -7197,7 +7316,8 @@ var CombatSimulator = class extends EventTarget {
         if (targets.length <= 0) {
           break;
         }
-        let attackResult = combatUtilities_default.processAttack(source, target, abilityEffect);
+        let attackResult = combatUtilities_default.processAttack(source, target, abilityEffect, false, isFirstTarget && !isEcho);
+        isFirstTarget = false;
         source.lastDamageDone += attackResult.damageDone;
         if (this.zone?.isDungeon && target.isPlayer && attackResult.didHit && attackResult.damageDone > 0) {
           const log = this.generateCombatLog(source, ability.hrid, target, attackResult);
@@ -7257,7 +7377,7 @@ var CombatSimulator = class extends EventTarget {
           let silenceExpirationEvent = new silenceExpirationEvent_default(target.silenceExpireTime, target);
           this.eventQueue.addEvent(silenceExpirationEvent);
         }
-        if (attackResult.didHit && source.combatDetails.combatStats.curse > 0) {
+        if (!isEcho && attackResult.didHit && source.combatDetails.combatStats.curse > 0) {
           const curseExpireTime = 15e9;
           let currentCurseEvent = this.eventQueue.getMatching((event) => event.type == curseExpirationEvent_default.type && event.source == target);
           let currentCurseAmount = 0;
@@ -7277,7 +7397,7 @@ var CombatSimulator = class extends EventTarget {
           target.addBuff(curseBuff, this.simulationTime);
           this.eventQueue.addEvent(curseExpirationEvent);
         }
-        if (source.combatDetails.combatStats.fury > 0) {
+        if (!isEcho && source.combatDetails.combatStats.fury > 0) {
           let currentFuryEvent = this.eventQueue.getMatching((event) => event.type == furyExpirationEvent_default.type && event.source == source);
           this.eventQueue.clearMatching((event) => event.type == furyExpirationEvent_default.type && event.source == source);
           const furyExpireTime = 15e9;
@@ -7317,7 +7437,7 @@ var CombatSimulator = class extends EventTarget {
             source.removeBuffs([furyAccuracyBuf, furyDamageBuf]);
           }
         }
-        if (target.combatDetails.combatStats.weaken > 0) {
+        if (!isEcho && target.combatDetails.combatStats.weaken > 0) {
           const weakenExpireTime = 15e9;
           source.weakenExpireTime = this.simulationTime + weakenExpireTime;
           let currentWeakenEvent = this.eventQueue.getMatching((event) => event.type == weakenExpirationEvent_default.type && event.source == source);
@@ -7339,7 +7459,10 @@ var CombatSimulator = class extends EventTarget {
           source.addBuff(weakenBuff, this.simulationTime);
           this.eventQueue.addEvent(weakenExpirationEvent);
         }
-        this.processExpose(source, target);
+        if (!isEcho) {
+          this.processFortify(target);
+          this.processExpose(source, target);
+        }
         this.simResult.addAttack(
           source,
           target,
@@ -7379,6 +7502,46 @@ var CombatSimulator = class extends EventTarget {
       }
     }
   }
+  echoOf(effect) {
+    return {
+      ...effect,
+      damageFlat: (effect.damageFlat || 0) * 0.5,
+      damageRatio: (effect.damageRatio || 0) * 0.5,
+      armorDamageRatio: (effect.armorDamageRatio || 0) * 0.5,
+      overallResistanceDamageRatio: (effect.overallResistanceDamageRatio || 0) * 0.5,
+      damageOverTimeRatio: 0,
+      pierceChance: 0,
+      blindChance: 0,
+      silenceChance: 0,
+      stunChance: 0,
+      buffs: null,
+      isEcho: true
+    };
+  }
+  // Fortify: armor and resistances for 5 s when attacked, up to 3 stacks.
+  processFortify(unit) {
+    const share = unit.combatDetails.combatStats.fortify;
+    if (!(share > 0)) return;
+    const duration = 5 * ONE_SECOND;
+    const running = this.eventQueue.getMatching((event) => event.type == fortifyExpirationEvent_default.type && event.source == unit);
+    const stacks = Math.min(3, (running ? running.stacks : 0) + 1);
+    this.eventQueue.clearMatching((event) => event.type == fortifyExpirationEvent_default.type && event.source == unit);
+    unit.addBuffs(this.resistanceBuffs("fortify", share * stacks, duration), this.simulationTime);
+    this.eventQueue.addEvent(new fortifyExpirationEvent_default(this.simulationTime + duration, stacks, unit));
+  }
+  // Armor and the three resistances changed by a share, as buffs.
+  resistanceBuffs(name, ratio, duration) {
+    return ["armor", "water_resistance", "nature_resistance", "fire_resistance"].map((stat) => ({
+      "uniqueHrid": "/buff_uniques/" + name + "_" + stat,
+      "typeHrid": "/buff_types/" + stat,
+      "ratioBoost": ratio,
+      "ratioBoostLevelBonus": 0,
+      "flatBoost": 0,
+      "flatBoostLevelBonus": 0,
+      "startTime": "0001-01-01T00:00:00Z",
+      "duration": duration
+    }));
+  }
   // Provoke: whoever attacks the caster loses armor and resistances for 6 s, by the caster's
   // Overall Resistance (4 % and up per 100 of it, 50 % at most).
   processExpose(source, target) {
@@ -7388,19 +7551,7 @@ var CombatSimulator = class extends EventTarget {
     if (!(ratio > 0)) return;
     const duration = 6 * ONE_SECOND;
     this.eventQueue.clearMatching((event) => event.type == exposeExpirationEvent_default.type && event.source == source);
-    source.addBuffs(
-      ["armor", "water_resistance", "nature_resistance", "fire_resistance"].map((stat) => ({
-        "uniqueHrid": "/buff_uniques/provoke_expose_" + stat,
-        "typeHrid": "/buff_types/" + stat,
-        "ratioBoost": -ratio,
-        "ratioBoostLevelBonus": 0,
-        "flatBoost": 0,
-        "flatBoostLevelBonus": 0,
-        "startTime": "0001-01-01T00:00:00Z",
-        "duration": duration
-      })),
-      this.simulationTime
-    );
+    source.addBuffs(this.resistanceBuffs("provoke_expose", -ratio, duration), this.simulationTime);
     this.eventQueue.addEvent(new exposeExpirationEvent_default(this.simulationTime + duration, source));
   }
   // Parry heals the lowest HP% ally (the one who parried among them) for 100 HP.
@@ -7662,6 +7813,7 @@ var achievement_default = Achievement;
 
 // engine/player.js
 var Player = class _Player extends combatUnit_default {
+  talismanStats = {};
   equipment = {
     "/equipment_types/head": null,
     "/equipment_types/body": null,
@@ -7701,6 +7853,8 @@ var Player = class _Player extends combatUnit_default {
       }
     });
     player.achievements = new achievement_default(dto.achievements);
+    player.talismanStats = dto.talismanStats || {};
+    player.baseDamageTaken = player.talismanStats.damageTaken || 0;
     player.debuffOnLevelGap = dto.debuffOnLevelGap;
     return player;
   }
@@ -7785,6 +7939,12 @@ var Player = class _Player extends combatUnit_default {
       "bloom",
       "blaze",
       "finisher",
+      "smite",
+      "shatter",
+      "overkill",
+      "echo",
+      "fortify",
+      "consistency",
       "attackSpeed",
       "foodHaste",
       "drinkConcentration",
@@ -7799,7 +7959,7 @@ var Player = class _Player extends combatUnit_default {
       "magicExperience",
       "retaliation"
     ].forEach((stat) => {
-      this.combatDetails.combatStats[stat] = Object.values(this.equipment).filter((equipment) => equipment != null).map((equipment) => equipment.getCombatStat(stat)).reduce((prev, cur) => prev + cur, 0);
+      this.combatDetails.combatStats[stat] = Object.values(this.equipment).filter((equipment) => equipment != null).map((equipment) => equipment.getCombatStat(stat)).reduce((prev, cur) => prev + cur, this.talismanStats[stat] || 0);
     });
     if (this.equipment["/equipment_types/pouch"]) {
       this.combatDetails.combatStats.foodSlots = 1 + this.equipment["/equipment_types/pouch"].getCombatStat("foodSlots");

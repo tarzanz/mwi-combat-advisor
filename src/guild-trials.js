@@ -24,6 +24,8 @@
 //   in the Labyrinth's rooms: 0.8 × (1 − 1 % a level above + it). The base is taken as it was – the
 //   patch notes lower the Labyrinth's only; the first trial after the patch (2026-12-27) will tell.
 
+import { talismanStats } from "./talismans.js";
+
 export const TRIAL_SECONDS = 3600;
 export const BASE_WORK = 40000;
 export const MAX_TIER = 21; // Lv.300
@@ -53,7 +55,8 @@ export const gearRate = (level, gear, scale = DEFAULT_SCALE) => scale * gearUnit
 // The efficiency and speed equipment ({ slot: { hrid, enhancementLevel } }) and house rooms
 // ({ roomHrid: level }) give in a skill – no teas, a trial takes none. data: the game's
 // itemDetailMap, enhancementLevelTotalBonusMultiplierTable and houseRoomDetailMap.
-export function trialGear(equipment, houseRooms, skill, data) {
+// talismans: the ones in the belt's slots.
+export function trialGear(equipment, houseRooms, skill, data, talismans = []) {
     const items = data?.itemDetailMap || {};
     const mult = data?.enhancementLevelTotalBonusMultiplierTable || [];
     let efficiency = 0;
@@ -67,6 +70,11 @@ export function trialGear(equipment, houseRooms, skill, data) {
         speed += stat(skill + "Speed") + stat("skillingSpeed");
         success += stat(skill + "ChallengeSuccess") + stat("skillingChallengeSuccess");
     }
+    const talisman = talismanStats(talismans, equipment?.belt, data, "noncombat_stat");
+    const more = (key) => talisman[key] || 0;
+    efficiency += more(skill + "Efficiency") + more("skillingEfficiency");
+    speed += more(skill + "Speed") + more("skillingSpeed");
+    success += more("skillingChallengeSuccess");
     for (const [hrid, level] of Object.entries(houseRooms || {})) {
         const room = data?.houseRoomDetailMap?.[hrid];
         if (!(level > 0) || !room?.usableInActionTypeMap?.["/action_types/" + skill]) continue;

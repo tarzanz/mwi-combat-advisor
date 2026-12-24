@@ -16,6 +16,7 @@ import { allyByName, allyIndexByName, ensureAllies } from "./allies-ui.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
+import { loadoutTalismans, wornTalismans } from "./talismans.js";
 import { PATCH_AT } from "./labyrinth-skilling.js";
 import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, nextBuffCosts, scaleOf, signupAdvice, tierWork, trialGear } from "./guild-trials.js";
 
@@ -109,7 +110,7 @@ function gearOf(id, skill) {
     if (!data) return null;
     if (String(id) === String(myId())) return myGear(skill, data);
     const ally = allyByName(G.names[id]);
-    return ally?.worn?.equipment ? trialGear(ally.worn.equipment, ally.house, skill, data) : null;
+    return ally?.worn?.equipment ? trialGear(ally.worn.equipment, ally.house, skill, data, ally.worn.talismans) : null;
 }
 
 function myGear(skill, data) {
@@ -131,9 +132,10 @@ function myGear(skill, data) {
     };
     const loadouts = state.character?.characterLoadoutMap || {};
     const signed = loadouts[G.characters[myId()]?.signedUpSkillingLoadoutID];
-    if (signed) return trialGear(fromLoadout(signed), house, skill, data);
-    const sets = [worn, ...Object.values(loadouts).map(fromLoadout)];
-    return sets.map((eq) => trialGear(eq, house, skill, data)).sort((a, b) => gearUnits(100, b) - gearUnits(100, a))[0];
+    const mine = state.character?.characterTalismans;
+    const gearOfLoadout = (l) => trialGear(fromLoadout(l), house, skill, data, loadoutTalismans(l, mine));
+    if (signed) return gearOfLoadout(signed);
+    return [trialGear(worn, house, skill, data, wornTalismans(mine)), ...Object.values(loadouts).map(gearOfLoadout)].sort((a, b) => gearUnits(100, b) - gearUnits(100, a))[0];
 }
 
 // Each member's factor and each skill's scale from the weeks kept (the newest week a member did a

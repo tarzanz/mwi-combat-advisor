@@ -15,6 +15,9 @@ const MAX_HOUSE_LEVEL = 8;
 export const UPGRADES_SHOWN = 10;
 const GATHERING_SKILLS = new Set(["milking", "foraging", "woodcutting"]);
 
+// The unique skilling modifiers of talismans.
+const UNIQUE_STATS = ["abundance", "prosperity", "invigoration", "conservation", "epiphany"].map((stat) => [stat, "/buff_types/" + stat]);
+
 // What an item's skilling stats do for one skill, as buffs, plus drink concentration.
 export function itemSkillBuffs(itemHrid, enhancementLevel, skill, data) {
     const detail = data.itemDetailMap[itemHrid]?.equipmentDetail;
@@ -22,6 +25,11 @@ export function itemSkillBuffs(itemHrid, enhancementLevel, skill, data) {
     const bonuses = detail?.noncombatEnhancementBonuses || {};
     const multiplier = data.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
     const value = (stat) => (stats[stat] || 0) + (bonuses[stat] || 0) * multiplier;
+    return { buffs: statBuffs(value, skill), concentration: value("drinkConcentration") };
+}
+
+// Skilling stats (value(stat) -> number: an item's, or a set of talismans') as buffs for one skill.
+export function statBuffs(value, skill) {
     const buffs = [];
     const add = (typeHrid, amount) => amount && buffs.push({ typeHrid, flatBoost: amount, ratioBoost: 0 });
     add("/buff_types/action_speed", value(skill + "Speed") + value("skillingSpeed"));
@@ -32,7 +40,8 @@ export function itemSkillBuffs(itemHrid, enhancementLevel, skill, data) {
     add("/buff_types/essence_find", value(skill + "EssenceFind") + value("skillingEssenceFind"));
     add(`/buff_types/${skill}_success`, value(skill + "Success"));
     if (GATHERING_SKILLS.has(skill)) add("/buff_types/gathering", value("gatheringQuantity"));
-    return { buffs, concentration: value("drinkConcentration") };
+    for (const [stat, amount] of UNIQUE_STATS) add(amount, value(stat));
+    return buffs;
 }
 
 const negate = (buffs) => buffs.map((b) => ({ ...b, flatBoost: -b.flatBoost }));

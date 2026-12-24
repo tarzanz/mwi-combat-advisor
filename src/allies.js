@@ -5,6 +5,7 @@
 // (a shield, threat abilities) – or as skilling (no combat weapon on). Used as real teammates in the
 // 🩹 Trial healer instead of copies of you.
 
+import { wornTalismans } from "./talismans.js";
 import { cloneProfile, combatLevel, styleOfItem } from "./profile.js";
 
 const COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
@@ -66,7 +67,7 @@ export function allyFromProfile(profile, data, at = Date.now()) {
             at,
             levels: Object.keys(levels).length ? levels : null,
             skills: Object.keys(skills).length ? skills : null,
-            worn: profile.wearableItemMap ? { equipment: equipmentOf(profile.wearableItemMap), abilities: abilitiesOf(profile.equippedAbilities, data) } : null,
+            worn: profile.wearableItemMap ? { equipment: equipmentOf(profile.wearableItemMap), abilities: abilitiesOf(profile.equippedAbilities, data), talismans: wornTalismans(profile.slottedTalismans) } : null,
             house,
             achievements,
             guildBuffs: profile.guildBuffLevelMap || {},
@@ -87,6 +88,7 @@ export function allyFromLoadout(loadout, data, at = Date.now()) {
                 at,
                 equipment: equipmentOf(loadout.wearableItemMap),
                 abilities: abilitiesOf(loadout.equippedAbilities, data),
+                talismans: wornTalismans(loadout.slottedTalismans),
                 abilityTriggers: loadout.abilityCombatTriggersMap || {},
                 consumableTriggers: loadout.consumableCombatTriggersMap || {},
             },
@@ -160,6 +162,8 @@ export function allyProfile(ally, base) {
     const p = cloneProfile(base);
     p.levels = { ...p.levels, ...(ally.levels || {}) };
     p.equipment = { ...set.equipment };
+    p.talismans = set.talismans || [];
+    p.talismanBag = [];
     p.abilities = set.abilities.map((a) => (a ? { ...a } : null));
     p.abilityTriggers = { ...(set.abilityTriggers || {}) };
     p.consumableTriggers = { ...(set.consumableTriggers || {}) };

@@ -16,6 +16,11 @@ class CombatUtilities {
         return own + (task && other && other.hrid === task.monsterHrid ? task.damage || 0 : 0);
     }
 
+    // Smite: more damage the more HP the target has at most, all of it from 10 000 on.
+    static smite(source, target) {
+        return 1 + source.combatDetails.combatStats.smite * Math.min(1, target.combatDetails.maxHitpoints / 10000);
+    }
+
     static randomInt(min, max) {
         if (max < min) {
             let temp = min;
@@ -56,7 +61,8 @@ class CombatUtilities {
 
     // lastTarget: an auto-attack against the last enemy, where Mayhem (5 % more damage) and Pierce
     // (10 % armor penetration) weapons have a bonus, even when it is the only one.
-    static processAttack(source, target, abilityEffect = null, lastTarget = false) {
+    // spendOverkill: the hit may take Overkill's stored damage (only the first target of an attack).
+    static processAttack(source, target, abilityEffect = null, lastTarget = false, spendOverkill = true) {
         let combatStyle = abilityEffect
             ? abilityEffect.combatStyleHrid
             : source.combatDetails.combatStats.combatStyleHrid;
@@ -199,10 +205,15 @@ class CombatUtilities {
             sourceMinDamage = sourceMaxDamage * 0.5;
         }
 
+        if (!abilityEffect && source.combatDetails.combatStats.consistency > 0) {
+            sourceMinDamage = Math.max(sourceMinDamage, sourceMaxDamage * source.combatDetails.combatStats.consistency);
+        }
+
         if (Math.random() < critChance) {
             sourceMaxDamage = sourceMaxDamage * (1 + bonusCritDamage);
             sourceMinDamage = sourceMaxDamage;
             isCrit = true;
+            sourcePenetration += source.combatDetails.combatStats.shatter;
         }
 
         let damageRoll = CombatUtilities.randomInt(sourceMinDamage, sourceMaxDamage);
@@ -218,12 +229,22 @@ class CombatUtilities {
             damageRoll *= (1 + source.combatDetails.combatStats.finisher);
         }
 
+        damageRoll *= CombatUtilities.smite(source, target);
+
         let damageDone = 0;
         let thornDamageDone = 0;
 
         let didHit = false;
         if (Math.random() < hitChance) {
             didHit = true;
+
+            // Overkill: what an earlier killing blow stored, as true damage.
+            if (spendOverkill && source.overkillPool > 0) {
+                damageDone = Math.min(Math.ceil(source.overkillPool), target.combatDetails.currentHitpoints);
+                target.combatDetails.currentHitpoints -= damageDone;
+                source.overkillPool = 0;
+            }
+
             let penetratedTargetResistance = targetResistance;
 
             if (sourcePenetration > 0 && targetResistance > 0) {
@@ -236,15 +257,21 @@ class CombatUtilities {
             }
 
             let mitigatedDamage = Math.ceil(targetDamageTakenRatio * damageRoll);
-            damageDone = Math.min(mitigatedDamage, target.combatDetails.currentHitpoints);
-            target.combatDetails.currentHitpoints -= damageDone;
+            let dealt = Math.min(mitigatedDamage, target.combatDetails.currentHitpoints);
+            target.combatDetails.currentHitpoints -= dealt;
+            damageDone += dealt;
+            if (source.combatDetails.combatStats.overkill > 0 && mitigatedDamage > dealt) {
+                source.overkillPool += (mitigatedDamage - dealt) * source.combatDetails.combatStats.overkill;
+            }
         }
 
         if (targetThornPower > 0.0 && targetResistance > -99.0) {
+            // Thorns and retaliation can be critical hits, as any attack of their owner's.
+            let thornsCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
             let penetratedSourceResistance = sourceResistance
 
             if (sourceResistance > 0) {
-                penetratedSourceResistance = sourceResistance / (1 + targetPenetration);
+                penetratedSourceResistance = sourceResistance / (1 + targetPenetration + (thornsCrit ? target.combatDetails.combatStats.shatter : 0));
             }
 
             let sourceDamageTakenRatio = 100.0 / (100 + penetratedSourceResistance);
@@ -259,11 +286,10 @@ class CombatUtilities {
             let thornsMaxDamage =
                 targetDamageMultiplier
                 * (1 + targetAmplify)
+                * CombatUtilities.smite(target, source)
                 * target.combatDetails.defensiveMaxDamage
                 * (1.0 + targetResistance / 100.0)
                 * targetThornPower;
-            // Thorns and retaliation can be critical hits, as any attack of their owner's.
-            let thornsCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
             if (thornsCrit) thornsMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
             let thornsDamageRoll = CombatUtilities.randomInt(thornsCrit ? thornsMaxDamage : 1, thornsMaxDamage);
 
@@ -280,9 +306,10 @@ class CombatUtilities {
                 (Math.pow(target.combatDetails.smashAccuracyRating, 1.4) + Math.pow(source.combatDetails.smashEvasionRating, 1.4));
 
             if (retaliationHitChance > Math.random()) {
+                let retaliationCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
                 let sourceEffectiveArmor = source.combatDetails.totalArmor;
                 if (sourceEffectiveArmor > 0) {
-                    sourceEffectiveArmor = sourceEffectiveArmor / (1.0 + target.combatDetails.combatStats.armorPenetration);
+                    sourceEffectiveArmor = sourceEffectiveArmor / (1.0 + target.combatDetails.combatStats.armorPenetration + (retaliationCrit ? target.combatDetails.combatStats.shatter : 0));
                 }
 
                 let sourceDamageTakenRatio = 100.0 / (100.0 + sourceEffectiveArmor);
@@ -292,7 +319,7 @@ class CombatUtilities {
 
                 let targetTaskDamageMultiplier = 1.0 + CombatUtilities.taskDamage(target, source);
                 let sourceDamageTakenMultiplier = 1.0 + source.combatDetails.combatStats.damageTaken;
-                let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier * (1 + target.combatDetails.combatStats.physicalAmplify);
+                let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier * (1 + target.combatDetails.combatStats.physicalAmplify) * CombatUtilities.smite(target, source);
 
                 let premitigatedDamage = damageRoll;
                 premitigatedDamage = Math.min(premitigatedDamage, target.combatDetails.defensiveMaxDamage * 5);
@@ -300,7 +327,7 @@ class CombatUtilities {
                 let retaliationMinDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * premitigatedDamage;
                 let retaliationMaxDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * (target.combatDetails.defensiveMaxDamage + premitigatedDamage);
 
-                if (Math.random() < target.combatDetails.combatStats.criticalRate) {
+                if (retaliationCrit) {
                     retaliationMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
                     retaliationMinDamage = retaliationMaxDamage;
                 }

@@ -11,7 +11,7 @@
 //   Enhancing Essence (the game client's getAlchemyDecomposeEnhancingEssenceOutput).
 // On a failure the item and the coins are lost; a catalyst is used up only on a success.
 
-import { teaBuffs, totals, xpBonus } from "./skilling.js";
+import { teaBuffs, totals, usedUp, xpBonus } from "./skilling.js";
 
 export const ALCHEMY = "alchemy";
 const TYPE = "/action_types/alchemy";
@@ -273,7 +273,7 @@ export function evaluateAlchemy(action, who, data, market, teas, { score = (r) =
         const pool = action.pool ? { pool: action.pool, poolAsks: action.pool.map((h) => ({ itemHrid: h, ask: market.buy(h) })).filter((x) => x.ask !== null) } : {};
         const inputs = [{ itemHrid: action.itemHrid, enhancementLevel: plus, count: bulk - selfBack, price, value: (bulk - selfBack) * (price || 0), ...(forSale ? {} : { forSale: false }), ...pool }];
         if (coins) inputs.push({ itemHrid: COIN, count: coins, price: 1, value: coins });
-        if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate, price: catalyst.price, value: successRate * catalyst.price, catalyst: true });
+        if (catalyst.itemHrid) inputs.push({ itemHrid: catalyst.itemHrid, count: successRate * usedUp(fraction), price: catalyst.price, value: successRate * usedUp(fraction) * catalyst.price, catalyst: true });
 
         const revenuePerAction = outputs.reduce((sum, o) => sum + o.value, 0);
         const costPerAction = inputs.reduce((sum, i) => sum + i.value, 0);

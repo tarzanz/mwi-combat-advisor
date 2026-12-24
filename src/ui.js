@@ -25,7 +25,10 @@ import {
     switchStyle,
     verifyPlan,
     simulateVariants,
+    analyzeTalismans,
+    rateTalismans,
 } from "./analysis.js";
+import { FIRST_BELT, beltGives } from "./talismans.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { skillingCharacter } from "./skilling.js";
 import { PANELS, homeHtml, isNew, markSeen, panelOf, tabsHtml } from "./home-ui.js";
@@ -125,6 +128,7 @@ const SLOT_NAMES = {
     back: "Back",
     pouch: "Pouch",
     charm: "Charm",
+    belt: "Belt",
 };
 
 const ui = {
@@ -134,6 +138,7 @@ const ui = {
     pool: null,
     busy: false,
     zoneResults: null,
+    talismanRaw: null, // the 🔮 table's runs (analyzeTalismans)
     zoneStarter: null, // the weapon zones were simulated with when fighting as another style
     upgradeRaw: null, // simulated upgrades, independent of the XP/gold goal
     upgradeResult: null, // upgradeRaw rated for the current goal
@@ -189,7 +194,7 @@ function takeSharedSettings(changes) {
     if (any(["combatStyle", "combatGear"])) {
         ui.zoneResults = null;
         if (keys.includes("combatGear")) ui.labBuild = null;
-        ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+        ui.upgradeRaw = ui.talismanRaw = ui.upgradeResult = ui.plan = ui.verified = null;
     } else if (any(["goldWeight", "countLevels"])) rerateUpgrades();
     else if (any(["budget", "spending"]) && ui.upgradeResult) {
         ui.plan = buildPlan(ui.upgradeResult, Number(ui.settings.budget) || 0, ui.settings.spending);
@@ -360,7 +365,7 @@ function labyrinthSetups() {
     const setups = [];
     const seen = new Set();
     const add = (id, name, profile) => {
-        const key = JSON.stringify([profile.equipment, profile.abilities, profile.abilityTriggers]);
+        const key = JSON.stringify([profile.equipment, profile.talismans, profile.abilities, profile.abilityTriggers]);
         if (seen.has(key)) return;
         seen.add(key);
         setups.push({ id, name, profile });
@@ -414,7 +419,7 @@ function taskSetups() {
     const setups = [];
     const seen = new Set();
     const add = (id, name, profile) => {
-        const key = JSON.stringify([profile.equipment, profile.abilities, profile.food, profile.drinks]);
+        const key = JSON.stringify([profile.equipment, profile.talismans, profile.abilities, profile.food, profile.drinks]);
         if (seen.has(key)) return;
         seen.add(key);
         setups.push({ id, name, profile });
@@ -664,6 +669,15 @@ async function doUpgrades(scope = "all") {
         ui.verified = await verifyPlan(ui.pool, profile, ui.plan, zone, settings, progress("Checking the shopping list"));
         saveCombatSetup();
     }
+}
+
+// What each talisman modifier would give you in the zone.
+async function doTalismans() {
+    const { profile } = fightingProfile();
+    if (ui.settings.zone === "auto" && !ui.zoneResults) await doZones();
+    const zone = chosenZone(profile);
+    if (!zone) throw new Error("Pick a zone first.");
+    ui.talismanRaw = await analyzeTalismans(ui.pool, profile, zone, { ...runSettings(), countLevels: ui.settings.countLevels }, progress("Trying talisman modifiers"));
 }
 
 // ---------- rendering ----------
@@ -946,7 +960,7 @@ function renderOverview() {
         .filter((t) => t !== "two_hand" || profile.equipment.two_hand)
         .filter((t) => t !== "main_hand" || !profile.equipment.two_hand)
         .map((t) => `<tr><td>${SLOT_NAMES[t]}</td><td>${gearLabel(profile.equipment[t])}</td></tr>`)
-        .join("");
+        .join("") + talismanRows(profile, data);
     const abilityRows = [];
     for (let i = 1; i <= Math.max(slots.abilities, 1); i++) {
         const a = profile.abilities[i];
@@ -972,6 +986,16 @@ function renderOverview() {
     <h3>Tips for your character</h3>
     <ul class="mwia-tips">${tips.map((t) => `<li class="mwia-tip-${t.level}">${t.html}</li>`).join("")}</ul>
     <p class="mwia-dim">Next step: the <b>Where to fight</b> tab, then <b>Upgrades</b>.</p>`;
+}
+
+// The belt's slots and what is in them.
+function talismanRows(profile, data) {
+    const { slots } = beltGives(profile.equipment.belt, data);
+    return Array.from({ length: slots }, (_, i) => {
+        const t = (profile.talismans || []).find((x) => x.slotIndex === i + 1);
+        const text = t ? t.modifiers.map((m) => `${esc(data.talismanModifierDetailMap?.[m.hrid]?.name || m.hrid.split("/").pop())} <span class="mwia-dim">G${m.grade}</span>`).join(", ") : '<span class="mwia-warn">empty slot</span>';
+        return `<tr><td>🔮 ${i + 1}</td><td>${text}</td></tr>`;
+    }).join("");
 }
 
 // Which gear the combat tabs work from, and what a loadout names that you no longer have.
@@ -1257,7 +1281,31 @@ function renderUpgrades() {
       <button class="mwia-link" data-action="trigger-window" title="Open a loadout's ⚙ under an ability in the game first. Reads how the game's Combat Triggers window is built – changes nothing – for filling it in later.">📋 Read the game's trigger window</button>`;
     // The last analysis was the 🩹 Trial healer tab's: shown there.
     if (ui.upgradeResult?.role === "trial") return html + `<p class="mwia-dim">The last analysis was for a guild trial – see the 🩹 Trial healer tab.</p>`;
-    return html + upgradeResultsHtml();
+    return html + upgradeResultsHtml() + (ui.settings.role === "healer" ? "" : talismansHtml());
+}
+
+// 🔮 The modifiers ranked by what they give you, on a tap; what a first talisman costs and gives.
+const TALISMANS_SHOWN = 12;
+function talismansHtml() {
+    const data = getClientData();
+    if (!Object.keys(data?.talismanModifierDetailMap || {}).length) return "";
+    const button = `<button class="mwia-btn" data-action="talismans" ${ui.busy ? "disabled" : ""}>${ui.talismanRaw ? "Try again" : "Which modifiers help you?"}</button>`;
+    let html = `<h3>🔮 Talismans</h3>`;
+    if (!ui.talismanRaw) return html + `<p>${button} <span class="mwia-dim">Each combat modifier simulated on your setup.</span></p>`;
+    const r = rateTalismans(ui.talismanRaw, ui.settings);
+    const gain = (x) => (r.goal.gold === 1 ? `${signed(coins, perDay(x.profitDelta))}/d` : pct(x.delta));
+    const part = (m, share) => ({ delta: m.delta * share, profitDelta: m.profitDelta * share });
+    const row = (m) => `<tr class="mwia-talisman ${m.confidence >= CONFIDENCE_LEVEL ? "" : "mwia-faded"}"><td>${m.unique ? "✦ " : ""}${esc(m.name)}</td><td class="mwia-num">${gain(part(m, 0.25))}</td><td class="mwia-num"><b>${gain(m)}</b></td></tr>`;
+    const table = (rows) => `<table class="mwia-table"><thead><tr><th>Modifier</th><th class="mwia-num">G1</th><th class="mwia-num">G6</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
+    const helps = r.rows.filter((m) => m.delta > 0);
+    const price = (hrid) => (askPrice(hrid) ? coins(askPrice(hrid)) : "not for sale");
+    const mine = beltGives(currentProfile()?.equipment.belt, data);
+    const core = data.talismanInfo?.createInputItemHrid || "/items/basic_talisman_core";
+    html += `<p>${zoneLabel(r.zone)}: a new talisman (one random modifier, G1–G3) gives <b>${r.mean >= 0 ? "+" : ""}${dec(100 * r.mean, 2)}%</b> on average.
+      ${mine.slots ? "" : `First one: ${esc(itemName(FIRST_BELT))} ${price(FIRST_BELT)} + `}${mine.slots ? "A" : "a"} ${esc(itemName(core))}: ${price(core)}.</p>`;
+    html += table(helps.slice(0, TALISMANS_SHOWN));
+    if (helps.length > TALISMANS_SHOWN) html += `<details><summary>${helps.length - TALISMANS_SHOWN} more</summary>${table(helps.slice(TALISMANS_SHOWN))}</details>`;
+    return html + `<p title="Simulated at G6 with ${mine.slots ? "your belt's" : "a Talisman Belt's"} power (+${dec(100 * r.power, 1)}%); G1 is a quarter of it. ✦ unique: much rarer. The average counts the modifiers of other styles too (they give nothing).">${button} <span class="mwia-dim">Faded: may be luck.</span></p>`;
 }
 
 // ---------- 🩹 Trial healer ----------
@@ -2115,6 +2163,9 @@ function act(target) {
         case "upgrades":
             runTask(() => doUpgrades("all"));
             break;
+        case "talismans":
+            runTask(doTalismans);
+            break;
         case "laby-check":
             runTask(doLabyrinth);
             break;
@@ -2343,7 +2394,7 @@ function onChange(event) {
     if (key === "combatStyle" || key === "combatGear" || key === "role" || key === "healerMates" || key === "healerMatesGear") {
         ui.zoneResults = null;
         if (key === "combatGear") ui.labBuild = null;
-        ui.upgradeRaw = ui.upgradeResult = ui.plan = ui.verified = null;
+        ui.upgradeRaw = ui.talismanRaw = ui.upgradeResult = ui.plan = ui.verified = null;
         render();
         return;
     }

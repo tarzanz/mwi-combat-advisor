@@ -6,8 +6,9 @@
 // nor did it count against a loadout chosen in the automation that wasn't the best.
 // Pure apart from the game's data and the character passed in.
 
-import { itemSkillBuffs } from "./skilling-upgrades.js";
-import { itemChallengeBuffs, skillingRoomChance, skillingWho } from "./labyrinth-skilling.js";
+import { itemSkillBuffs, statBuffs } from "./skilling-upgrades.js";
+import { loadoutTalismans, talismanStats } from "./talismans.js";
+import { challengeBuffs, itemChallengeBuffs, skillingRoomChance, skillingWho } from "./labyrinth-skilling.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -26,13 +27,22 @@ function hashItem(hash) {
     return { hrid, level: /^\d+$/.test(last) ? Number(last) : 0 };
 }
 
+const beltOf = (loadout) => {
+    const item = hashItem(loadout?.wearableMap?.["/item_locations/belt"]);
+    return item ? { hrid: item.hrid, enhancementLevel: item.level } : null;
+};
+
 // What a loadout's gear does for a skill, as one buff list (the game's equipment buffs, worked out from the items).
-export function loadoutSkillBuffs(loadout, skill, data) {
+// talismans: the game's list of yours (the loadout names them by id).
+export function loadoutSkillBuffs(loadout, skill, data, talismans = []) {
     const buffs = [];
     for (const hash of Object.values(loadout?.wearableMap || {})) {
         const item = hashItem(hash);
         if (item && data.itemDetailMap[item.hrid]) buffs.push(...itemSkillBuffs(item.hrid, item.level, skill, data).buffs, ...itemChallengeBuffs(item.hrid, item.level, skill, data));
     }
+    const stats = talismanStats(loadoutTalismans(loadout, talismans), beltOf(loadout), data, "noncombat_stat");
+    const value = (stat) => stats[stat] || 0;
+    if (Object.keys(stats).length) buffs.push(...statBuffs(value, skill), ...challengeBuffs(skill, value));
     return buffs;
 }
 
@@ -42,7 +52,7 @@ export function skillingWhoWith(character, data, skill, teaCrateHrid, loadoutId)
     const loadout = loadoutId ? character?.characterLoadoutMap?.[loadoutId] : null;
     if (!loadout) return who;
     // who.buffs[0] is the equipment's (BUFF_MAPS' first): the loadout's stands in for it.
-    return { ...who, buffs: [loadoutSkillBuffs(loadout, skill, data), ...who.buffs.slice(1)] };
+    return { ...who, buffs: [loadoutSkillBuffs(loadout, skill, data, character?.characterTalismans), ...who.buffs.slice(1)] };
 }
 
 // How far a skill gets with these buffs: the sum of the chances over the room levels – the

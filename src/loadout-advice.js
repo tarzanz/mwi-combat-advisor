@@ -206,6 +206,7 @@ export function shownLoadout(found, character, prefer = null) {
 export function setupSig(profile, fight, settings) {
     return JSON.stringify([
         Object.entries(profile.equipment || {}).sort().map(([slot, e]) => `${slot}:${e.hrid}+${e.enhancementLevel || 0}`),
+        ...(profile.talismans?.length ? [profile.talismans] : []),
         (profile.abilities || []).map((a) => a?.hrid || null),
         (profile.drinks || []).filter(Boolean).sort(),
         (profile.food || []).filter(Boolean).sort(),
