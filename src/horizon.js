@@ -107,7 +107,7 @@ const CHEAP_TOOL = 0.05;
 // Clothes, jewellery, charms and capes are worn per skill (a loadout each); the
 // pouch (it sets the drink slots) and task badges stay as they are.
 const FIXED_GEAR = new Set(["/equipment_types/pouch", "/equipment_types/trinket"]);
-const WISDOM = "/buff_types/wisdom";
+const XP_BUFFS = ["/buff_types/wisdom", "/buff_types/action_experience"];
 // House rooms: the highest level, and how many days of the market's sales of a material an upgrade may buy.
 const MAX_HOUSE_LEVEL = 8;
 const HOUSE_BUY_DAYS = 7;
@@ -212,7 +212,7 @@ function context(snapshot, data, prices, options) {
         for (const item of Object.values(data.itemDetailMap)) {
             const type = gearType(item.hrid);
             if (!type || item.isTradable === false) continue;
-            if (itemSkillBuffs(item.hrid, 0, skillNameOf(skill), data).buffs.some((b) => b.typeHrid !== WISDOM)) shop[skill].push({ itemHrid: item.hrid, type });
+            if (itemSkillBuffs(item.hrid, 0, skillNameOf(skill), data).buffs.some((b) => !XP_BUFFS.includes(b.typeHrid))) shop[skill].push({ itemHrid: item.hrid, type });
         }
     }
     const markets = planMarkets(prices, data);

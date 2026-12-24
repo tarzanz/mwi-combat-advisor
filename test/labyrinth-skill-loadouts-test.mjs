@@ -36,7 +36,7 @@ check("a loadout's gear does nothing for another skill", loadoutSkillBuffs(chara
 
 const worn = skillingWhoWith(character, data, "tailoring", null, null);
 const withHoly = skillingWhoWith(character, data, "tailoring", null, "2");
-check("no loadout: what you wear (the game's equipment buffs)", worn.buffs[0] === character.equipmentActionTypeBuffsMap["/action_types/tailoring"]);
+check("no loadout: what you wear (the game's equipment buffs)", JSON.stringify(worn.buffs[0]) === JSON.stringify(character.equipmentActionTypeBuffsMap["/action_types/tailoring"]));
 check("with a loadout: its gear in place of what you wear, the rest kept", withHoly.buffs[0] === withHoly.buffs[0] && withHoly.buffs[0].length === holy.length && withHoly.buffs.length === worn.buffs.length && withHoly.shop.speed === 1);
 
 const roomAt = (who, level) => skillingRoomChance({ skill: "tailoring", level }, who).chance;

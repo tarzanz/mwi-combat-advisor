@@ -639,7 +639,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - *Trials tab – Where to sign up*: for each skilling trial this week, the guild's points with the sign-ups as they
     are and with you in it (out of the one you are in), the best one marked. The model was fitted on the first trial
     seen (2026-12-13): a tier needs 40 000 × (1 + 10 % a tier) × (1 + 1 % a participant) work (exact for all four
-    trials); a member's chance an action counts falls 0.8 points a level the tier is above them. Their work a second
+    trials); a member's chance an action counts falls 0.8 points a level the tier is above them, and their Challenge Success adds to it (0.8 × it). Their work a second
     at full success is level × (1 + efficiency) × (1 + speed) × the skill's scale (found 2026-12-20: an action's work
     is level × (1 + efficiency) and its time the skill's base over (1 + speed)) – efficiency from the gear and the
     house room (1.5 % a level), speed from the tool and gear, no teas; from the 📚 library for the others (their
@@ -878,7 +878,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     the game sends it, and the share won in tiny type at its right, halfway down (the rest of the cell is the game's).
     Skilling rooms get their chance to be cleared the same way, worked out exactly (no simulation) with the rules of
     the community's Labyrinth Clear Rate Calculator: 2 minutes of 10 s actions (Enhancing 8 s) sped up by action
-    speed; each try succeeds at 80% × (1 + 0.5% a level above the room, −1% a level below, + success bonuses) and adds
+    speed; each try succeeds at 70% × (1 + 0.5% a level above the room, −1% a level below, + success bonuses – the shop's and the
+    Challenge Success of tools and skilling clothes –, at least 5%) and adds
     your effective level × (1 + efficiency) progress (twice with double progress: crate, shop, Gathering for
     milking/foraging/woodcutting, Gourmet for cooking/brewing) towards room level × 10; Enhancing goes +1 a success
     and −1 a failure up to +5. Your level and buffs come from your equipment, house, community buffs, achievements,
@@ -1312,6 +1313,7 @@ node test/market-test.mjs                                 # Market tab rules in 
 node test/make-cost-test.mjs                              # 🔨 make or buy: time counted, how far down the chain, your choices, locked recipes, the plan's tree, +N routes
 node test/make-browser-test.mjs /tmp                      # 🔨 the tooltip line, the item menu's button, the Make tab (time, choices, +N routes, 🛒, search, 🚂)
 node test/spell-numbers-test.mjs                          # 🧭 a spell's expected heal and damage against the engine's own rolls
+node test/patch-2026-12-24-test.mjs                      # the 2026-12-24 patch: tiers, first cooldowns, Dragonbreath, Shield Bash, Provoke, weapons, Action Experience, Challenge Success
 node test/spell-tip-browser-test.mjs /tmp                 # 🧭 the line in the ability tooltip: the fight, the open loadout, its drinks
 node test/cart-test.mjs                                   # the 🛒 cart: topping up, order, what buy orders fill, two devices merged, the Pi's store
 node test/cart-browser-test.mjs /tmp                      # the 🛒 cart end to end: button, list, marketplace bar, buy window (and a Buy Listing's price), fills, moving on, shared through a real Pi
@@ -1367,4 +1369,5 @@ BROWSER_PATH=/path/to/chromium node test/skilling-browser-test.mjs /tmp  # any b
 Installed scripts update from `dist/` on `main`, so a release is: bump `version` in `package.json`, `npm run build`,
 commit and push.
 
-To update the engine, copy `src/combatsimulator` from the simulator's `dev` branch over `engine/`.
+To update the engine, compare `src/combatsimulator` in the simulator's repository with `engine/` and take over what the
+game changed: `engine/` has changes of its own (`engine/SOURCE.txt`), and the simulator's branches come and go.

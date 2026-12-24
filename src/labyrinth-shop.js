@@ -61,6 +61,6 @@ export function shopSteps(levels) {
 }
 
 // The rewards a run brings, as the recorded runs show them: the way down from floor f gives
-// 5 × f tokens, a treasure room on floor f gives f (and now and then a Purdora's box, not counted).
-export const tokensForFloor = (floor) => 5 * floor;
-export const tokensForTreasure = (floor) => floor;
+// 5 × f tokens (from floor 6 on 5 × (f − 5)(f − 4) / 2 more: 125 on floor 10), a treasure room on floor f gives f, at most 10 (and now and then a Purdora's box, not counted).
+export const tokensForFloor = (floor) => 5 * floor + (floor > 5 ? (5 * (floor - 5) * (floor - 4)) / 2 : 0);
+export const tokensForTreasure = (floor) => Math.min(10, floor);

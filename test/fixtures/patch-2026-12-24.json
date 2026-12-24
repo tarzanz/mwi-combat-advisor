@@ -1,0 +1,1540 @@
+{
+ "abilityDetailMap": {
+  "/abilities/dragonbreath": {
+   "hrid": "/abilities/dragonbreath",
+   "name": "Dragonbreath",
+   "description": "Charges up, then breathes on the targeted enemy. Hit chance and damage use the caster's Attack level against the target's Defense level, and damage is reduced by the target's Overall Resistance. Stunning or silencing the caster interrupts the charge.",
+   "isSpecialAbility": false,
+   "isCharged": true,
+   "manaCost": 100,
+   "cooldownDuration": 20000000000,
+   "castDuration": 5000000000,
+   "abilityEffects": [
+    {
+     "targetType": "enemy",
+     "effectType": "/ability_effect_types/damage",
+     "combatStyleHrid": "/combat_styles/dragonbreath",
+     "damageType": "/damage_types/dragonbreath",
+     "baseDamageFlat": 0,
+     "baseDamageFlatLevelBonus": 0,
+     "baseDamageRatio": 4,
+     "baseDamageRatioLevelBonus": 0.04,
+     "bonusAccuracyRatio": 0,
+     "bonusAccuracyRatioLevelBonus": 0,
+     "damageOverTimeRatio": 0,
+     "damageOverTimeDuration": 0,
+     "armorDamageRatio": 0,
+     "armorDamageRatioLevelBonus": 0,
+     "overallResistanceDamageRatio": 0,
+     "overallResistanceDamageRatioLevelBonus": 0,
+     "hpDrainRatio": 0,
+     "pierceChance": 0,
+     "blindChance": 0,
+     "blindDuration": 0,
+     "silenceChance": 0,
+     "silenceDuration": 0,
+     "stunChance": 0,
+     "stunDuration": 0,
+     "spendHpRatio": 0,
+     "buffs": null
+    }
+   ],
+   "defaultCombatTriggers": [
+    {
+     "dependencyHrid": "/combat_trigger_dependencies/targeted_enemy",
+     "conditionHrid": "/combat_trigger_conditions/current_hp",
+     "comparatorHrid": "/combat_trigger_comparators/greater_than_equal",
+     "value": 1
+    }
+   ],
+   "sortIndex": 58
+  },
+  "/abilities/shield_bash": {
+   "hrid": "/abilities/shield_bash",
+   "name": "Shield Bash",
+   "description": "Bashes the targeted enemy with a shield, dealing extra damage based on attacker's Overall Resistance. Temporarily increases attacker's armor and resistances based on damage dealt",
+   "isSpecialAbility": false,
+   "isCharged": false,
+   "manaCost": 35,
+   "cooldownDuration": 12000000000,
+   "castDuration": 300000000,
+   "abilityEffects": [
+    {
+     "targetType": "enemy",
+     "effectType": "/ability_effect_types/damage",
+     "combatStyleHrid": "/combat_styles/smash",
+     "damageType": "/damage_types/physical",
+     "baseDamageFlat": 10,
+     "baseDamageFlatLevelBonus": 0.1,
+     "baseDamageRatio": 0.3,
+     "baseDamageRatioLevelBonus": 0.003,
+     "bonusAccuracyRatio": 0,
+     "bonusAccuracyRatioLevelBonus": 0,
+     "damageOverTimeRatio": 0,
+     "damageOverTimeDuration": 0,
+     "armorDamageRatio": 0,
+     "armorDamageRatioLevelBonus": 0,
+     "overallResistanceDamageRatio": 1,
+     "overallResistanceDamageRatioLevelBonus": 0.01,
+     "hpDrainRatio": 0,
+     "pierceChance": 0,
+     "blindChance": 0,
+     "blindDuration": 0,
+     "silenceChance": 0,
+     "silenceDuration": 0,
+     "stunChance": 0,
+     "stunDuration": 0,
+     "spendHpRatio": 0,
+     "buffs": null
+    },
+    {
+     "targetType": "self",
+     "effectType": "/ability_effect_types/buff",
+     "combatStyleHrid": "",
+     "damageType": "",
+     "baseDamageFlat": 0,
+     "baseDamageFlatLevelBonus": 0,
+     "baseDamageRatio": 0,
+     "baseDamageRatioLevelBonus": 0,
+     "bonusAccuracyRatio": 0,
+     "bonusAccuracyRatioLevelBonus": 0,
+     "damageOverTimeRatio": 0,
+     "damageOverTimeDuration": 0,
+     "armorDamageRatio": 0,
+     "armorDamageRatioLevelBonus": 0,
+     "overallResistanceDamageRatio": 0,
+     "overallResistanceDamageRatioLevelBonus": 0,
+     "hpDrainRatio": 0,
+     "pierceChance": 0,
+     "blindChance": 0,
+     "blindDuration": 0,
+     "silenceChance": 0,
+     "silenceDuration": 0,
+     "stunChance": 0,
+     "stunDuration": 0,
+     "spendHpRatio": 0,
+     "buffs": [
+      {
+       "uniqueHrid": "/buff_uniques/shield_bash_armor",
+       "typeHrid": "/buff_types/armor",
+       "ratioBoost": 0,
+       "ratioBoostLevelBonus": 0,
+       "flatBoost": 0.2,
+       "flatBoostLevelBonus": 0,
+       "isPerDamageDealt": true,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 10000000000
+      },
+      {
+       "uniqueHrid": "/buff_uniques/shield_bash_water_resistance",
+       "typeHrid": "/buff_types/water_resistance",
+       "ratioBoost": 0,
+       "ratioBoostLevelBonus": 0,
+       "flatBoost": 0.2,
+       "flatBoostLevelBonus": 0,
+       "isPerDamageDealt": true,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 10000000000
+      },
+      {
+       "uniqueHrid": "/buff_uniques/shield_bash_nature_resistance",
+       "typeHrid": "/buff_types/nature_resistance",
+       "ratioBoost": 0,
+       "ratioBoostLevelBonus": 0,
+       "flatBoost": 0.2,
+       "flatBoostLevelBonus": 0,
+       "isPerDamageDealt": true,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 10000000000
+      },
+      {
+       "uniqueHrid": "/buff_uniques/shield_bash_fire_resistance",
+       "typeHrid": "/buff_types/fire_resistance",
+       "ratioBoost": 0,
+       "ratioBoostLevelBonus": 0,
+       "flatBoost": 0.2,
+       "flatBoostLevelBonus": 0,
+       "isPerDamageDealt": true,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 10000000000
+      }
+     ]
+    }
+   ],
+   "defaultCombatTriggers": [
+    {
+     "dependencyHrid": "/combat_trigger_dependencies/targeted_enemy",
+     "conditionHrid": "/combat_trigger_conditions/current_hp",
+     "comparatorHrid": "/combat_trigger_comparators/greater_than_equal",
+     "value": 1
+    }
+   ],
+   "sortIndex": 13
+  },
+  "/abilities/provoke": {
+   "hrid": "/abilities/provoke",
+   "name": "Provoke",
+   "description": "Tremendously increases threat rating. Enemies that attack the caster temporarily lose armor and resistances based on the caster's Overall Resistance",
+   "isSpecialAbility": false,
+   "isCharged": false,
+   "manaCost": 150,
+   "cooldownDuration": 60000000000,
+   "castDuration": 200000000,
+   "abilityEffects": [
+    {
+     "targetType": "self",
+     "effectType": "/ability_effect_types/buff",
+     "combatStyleHrid": "",
+     "damageType": "",
+     "baseDamageFlat": 0,
+     "baseDamageFlatLevelBonus": 0,
+     "baseDamageRatio": 0,
+     "baseDamageRatioLevelBonus": 0,
+     "bonusAccuracyRatio": 0,
+     "bonusAccuracyRatioLevelBonus": 0,
+     "damageOverTimeRatio": 0,
+     "damageOverTimeDuration": 0,
+     "armorDamageRatio": 0,
+     "armorDamageRatioLevelBonus": 0,
+     "overallResistanceDamageRatio": 0,
+     "overallResistanceDamageRatioLevelBonus": 0,
+     "hpDrainRatio": 0,
+     "pierceChance": 0,
+     "blindChance": 0,
+     "blindDuration": 0,
+     "silenceChance": 0,
+     "silenceDuration": 0,
+     "stunChance": 0,
+     "stunDuration": 0,
+     "spendHpRatio": 0,
+     "buffs": [
+      {
+       "uniqueHrid": "/buff_uniques/provoke",
+       "typeHrid": "/buff_types/threat",
+       "ratioBoost": 5,
+       "ratioBoostLevelBonus": 0.05,
+       "flatBoost": 0,
+       "flatBoostLevelBonus": 0,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 65000000000
+      },
+      {
+       "uniqueHrid": "/buff_uniques/provoke_expose",
+       "typeHrid": "/buff_types/expose",
+       "ratioBoost": 0.04,
+       "ratioBoostLevelBonus": 0.0004,
+       "flatBoost": 0,
+       "flatBoostLevelBonus": 0,
+       "ratioBoostCap": 0.5,
+       "startTime": "0001-01-01T00:00:00Z",
+       "duration": 65000000000
+      }
+     ]
+    }
+   ],
+   "defaultCombatTriggers": [],
+   "sortIndex": 39
+  },
+  "/abilities/meteor_shower": {
+   "hrid": "/abilities/meteor_shower",
+   "name": "Meteor Shower",
+   "description": "Charges up, then rains meteors on all enemies. Stunning or silencing the caster interrupts the charge.",
+   "isSpecialAbility": false,
+   "isCharged": true,
+   "manaCost": 100,
+   "cooldownDuration": 30000000000,
+   "castDuration": 5000000000,
+   "abilityEffects": [
+    {
+     "targetType": "allEnemies",
+     "effectType": "/ability_effect_types/damage",
+     "combatStyleHrid": "/combat_styles/ranged",
+     "damageType": "/damage_types/physical",
+     "baseDamageFlat": 0,
+     "baseDamageFlatLevelBonus": 0,
+     "baseDamageRatio": 2,
+     "baseDamageRatioLevelBonus": 0.02,
+     "bonusAccuracyRatio": 0,
+     "bonusAccuracyRatioLevelBonus": 0,
+     "damageOverTimeRatio": 0,
+     "damageOverTimeDuration": 0,
+     "armorDamageRatio": 0,
+     "armorDamageRatioLevelBonus": 0,
+     "overallResistanceDamageRatio": 0,
+     "overallResistanceDamageRatioLevelBonus": 0,
+     "hpDrainRatio": 0,
+     "pierceChance": 0,
+     "blindChance": 0,
+     "blindDuration": 0,
+     "silenceChance": 0,
+     "silenceDuration": 0,
+     "stunChance": 0,
+     "stunDuration": 0,
+     "spendHpRatio": 0,
+     "buffs": null
+    }
+   ],
+   "defaultCombatTriggers": [
+    {
+     "dependencyHrid": "/combat_trigger_dependencies/all_enemies",
+     "conditionHrid": "/combat_trigger_conditions/number_of_active_units",
+     "comparatorHrid": "/combat_trigger_comparators/greater_than_equal",
+     "value": 1
+    },
+    {
+     "dependencyHrid": "/combat_trigger_dependencies/all_enemies",
+     "conditionHrid": "/combat_trigger_conditions/current_hp",
+     "comparatorHrid": "/combat_trigger_comparators/greater_than_equal",
+     "value": 1
+    }
+   ],
+   "sortIndex": 59
+  }
+ },
+ "combatMonsterDetailMap": {
+  "/monsters/sky_dragon": {
+   "hrid": "/monsters/sky_dragon",
+   "name": "Sky Dragon",
+   "isBoss": false,
+   "isLabyrinthMonster": false,
+   "isGuildMonster": false,
+   "enrageTime": 180000000000,
+   "experience": 3150,
+   "combatDetails": {
+    "currentHitpoints": 24000,
+    "maxHitpoints": 24000,
+    "currentManapoints": 24000,
+    "maxManapoints": 24000,
+    "attackInterval": 2643171806,
+    "totalCastSpeed": 0.135,
+    "stabAccuracyRating": 280,
+    "slashAccuracyRating": 280,
+    "smashAccuracyRating": 280,
+    "rangedAccuracyRating": 280,
+    "magicAccuracyRating": 280,
+    "defensiveMaxDamage": 240,
+    "stabMaxDamage": 290,
+    "slashMaxDamage": 290,
+    "smashMaxDamage": 290,
+    "rangedMaxDamage": 290,
+    "magicMaxDamage": 10,
+    "stabEvasionRating": 240,
+    "slashEvasionRating": 240,
+    "smashEvasionRating": 240,
+    "rangedEvasionRating": 240,
+    "magicEvasionRating": 288,
+    "totalArmor": 86,
+    "totalWaterResistance": 96,
+    "totalNatureResistance": 96,
+    "totalFireResistance": 96,
+    "totalThreat": 100,
+    "combatLevel": 296,
+    "staminaLevel": 390,
+    "intelligenceLevel": 390,
+    "attackLevel": 270,
+    "meleeLevel": 280,
+    "defenseLevel": 230,
+    "rangedLevel": 280,
+    "magicLevel": 0,
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/stab"
+     ],
+     "damageType": "/damage_types/physical",
+     "attackInterval": 3000000000,
+     "maxHitpointsRatio": 5,
+     "maxManapointsRatio": 5,
+     "magicEvasion": 0.2,
+     "armor": 40,
+     "waterResistance": 50,
+     "natureResistance": 50,
+     "fireResistance": 50
+    }
+   },
+   "abilities": [
+    {
+     "abilityHrid": "/abilities/critical_aura",
+     "level": 1,
+     "minDifficultyTier": 2
+    },
+    {
+     "abilityHrid": "/abilities/dragonbreath",
+     "level": 1,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/precision",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/puncture",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/penetrating_shot",
+     "level": 20,
+     "minDifficultyTier": 0
+    }
+   ],
+   "dropTable": [
+    {
+     "itemHrid": "/items/coin",
+     "dropRate": 0.8,
+     "minCount": 6250,
+     "maxCount": 31250
+    },
+    {
+     "itemHrid": "/items/dragon_hide",
+     "dropRate": 1,
+     "minCount": 1,
+     "maxCount": 1
+    },
+    {
+     "itemHrid": "/items/dragon_scale",
+     "dropRate": 0.12,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ],
+   "rareDropTable": [
+    {
+     "itemHrid": "/items/large_treasure_chest",
+     "dropRate": 0.02316277777777778,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ]
+  },
+  "/monsters/evergreen_dragon": {
+   "hrid": "/monsters/evergreen_dragon",
+   "name": "Evergreen Dragon",
+   "isBoss": false,
+   "isLabyrinthMonster": false,
+   "isGuildMonster": false,
+   "enrageTime": 180000000000,
+   "experience": 2800,
+   "combatDetails": {
+    "currentHitpoints": 21000,
+    "maxHitpoints": 21000,
+    "currentManapoints": 21000,
+    "maxManapoints": 21000,
+    "attackInterval": 3083700440,
+    "totalCastSpeed": 0.135,
+    "stabAccuracyRating": 280,
+    "slashAccuracyRating": 280,
+    "smashAccuracyRating": 280,
+    "rangedAccuracyRating": 280,
+    "magicAccuracyRating": 280,
+    "defensiveMaxDamage": 250,
+    "stabMaxDamage": 260,
+    "slashMaxDamage": 260,
+    "smashMaxDamage": 260,
+    "rangedMaxDamage": 10,
+    "magicMaxDamage": 240,
+    "stabEvasionRating": 250,
+    "slashEvasionRating": 250,
+    "smashEvasionRating": 250,
+    "rangedEvasionRating": 300,
+    "magicEvasionRating": 250,
+    "totalArmor": 128,
+    "totalWaterResistance": 78,
+    "totalNatureResistance": 98,
+    "totalFireResistance": 48,
+    "totalThreat": 100,
+    "combatLevel": 279,
+    "staminaLevel": 340,
+    "intelligenceLevel": 340,
+    "attackLevel": 270,
+    "meleeLevel": 250,
+    "defenseLevel": 240,
+    "rangedLevel": 0,
+    "magicLevel": 230,
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/smash"
+     ],
+     "damageType": "/damage_types/physical",
+     "attackInterval": 3500000000,
+     "natureAmplify": 0.2,
+     "maxHitpointsRatio": 5,
+     "maxManapointsRatio": 5,
+     "rangedEvasion": 0.2,
+     "armor": 80,
+     "waterResistance": 30,
+     "natureResistance": 50
+    }
+   },
+   "abilities": [
+    {
+     "abilityHrid": "/abilities/guardian_aura",
+     "level": 1,
+     "minDifficultyTier": 2
+    },
+    {
+     "abilityHrid": "/abilities/dragonbreath",
+     "level": 1,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/spike_shell",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/toxic_pollen",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/fracturing_impact",
+     "level": 20,
+     "minDifficultyTier": 0
+    }
+   ],
+   "dropTable": [
+    {
+     "itemHrid": "/items/coin",
+     "dropRate": 0.8,
+     "minCount": 5625,
+     "maxCount": 28125
+    },
+    {
+     "itemHrid": "/items/dragon_hide",
+     "dropRate": 1,
+     "minCount": 1,
+     "maxCount": 1
+    },
+    {
+     "itemHrid": "/items/dragon_scale",
+     "dropRate": 0.12,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ],
+   "rareDropTable": [
+    {
+     "itemHrid": "/items/large_treasure_chest",
+     "dropRate": 0.019283055555555557,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ]
+  },
+  "/monsters/frostfire_dragon": {
+   "hrid": "/monsters/frostfire_dragon",
+   "name": "Frostfire Dragon",
+   "isBoss": false,
+   "isLabyrinthMonster": false,
+   "isGuildMonster": false,
+   "enrageTime": 180000000000,
+   "experience": 2500,
+   "combatDetails": {
+    "currentHitpoints": 20100,
+    "maxHitpoints": 20100,
+    "currentManapoints": 20100,
+    "maxManapoints": 20100,
+    "attackInterval": 2643171806,
+    "totalCastSpeed": 0.135,
+    "stabAccuracyRating": 280,
+    "slashAccuracyRating": 280,
+    "smashAccuracyRating": 280,
+    "rangedAccuracyRating": 280,
+    "magicAccuracyRating": 280,
+    "defensiveMaxDamage": 210,
+    "stabMaxDamage": 10,
+    "slashMaxDamage": 10,
+    "smashMaxDamage": 10,
+    "rangedMaxDamage": 10,
+    "magicMaxDamage": 250,
+    "stabEvasionRating": 273,
+    "slashEvasionRating": 273,
+    "smashEvasionRating": 273,
+    "rangedEvasionRating": 210,
+    "magicEvasionRating": 210,
+    "totalArmor": 90,
+    "totalWaterResistance": 100,
+    "totalNatureResistance": 80,
+    "totalFireResistance": 100,
+    "totalThreat": 100,
+    "combatLevel": 271,
+    "staminaLevel": 325,
+    "intelligenceLevel": 325,
+    "attackLevel": 270,
+    "meleeLevel": 0,
+    "defenseLevel": 200,
+    "rangedLevel": 0,
+    "magicLevel": 240,
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/magic"
+     ],
+     "damageType": "/damage_types/water",
+     "attackInterval": 3000000000,
+     "autoAttackDamage": -0.5,
+     "maxHitpointsRatio": 5,
+     "maxManapointsRatio": 5,
+     "stabEvasion": 0.3,
+     "slashEvasion": 0.3,
+     "smashEvasion": 0.3,
+     "armor": 50,
+     "waterResistance": 60,
+     "natureResistance": 40,
+     "fireResistance": 60
+    }
+   },
+   "abilities": [
+    {
+     "abilityHrid": "/abilities/mystic_aura",
+     "level": 1,
+     "minDifficultyTier": 2
+    },
+    {
+     "abilityHrid": "/abilities/dragonbreath",
+     "level": 1,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/ice_spear",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/frost_surge",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/smoke_burst",
+     "level": 20,
+     "minDifficultyTier": 0
+    }
+   ],
+   "dropTable": [
+    {
+     "itemHrid": "/items/coin",
+     "dropRate": 0.8,
+     "minCount": 5000,
+     "maxCount": 25000
+    },
+    {
+     "itemHrid": "/items/dragon_hide",
+     "dropRate": 1,
+     "minCount": 1,
+     "maxCount": 1
+    },
+    {
+     "itemHrid": "/items/dragon_scale",
+     "dropRate": 0.12,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ],
+   "rareDropTable": [
+    {
+     "itemHrid": "/items/large_treasure_chest",
+     "dropRate": 0.018011666666666665,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ]
+  },
+  "/monsters/elder_dragon": {
+   "hrid": "/monsters/elder_dragon",
+   "name": "Elder Dragon",
+   "isBoss": true,
+   "isLabyrinthMonster": false,
+   "isGuildMonster": false,
+   "enrageTime": 600000000000,
+   "experience": 20000,
+   "combatDetails": {
+    "currentHitpoints": 90000,
+    "maxHitpoints": 90000,
+    "currentManapoints": 90000,
+    "maxManapoints": 90000,
+    "attackInterval": 2711864406,
+    "totalCastSpeed": 0.18,
+    "stabAccuracyRating": 370,
+    "slashAccuracyRating": 370,
+    "smashAccuracyRating": 370,
+    "rangedAccuracyRating": 370,
+    "magicAccuracyRating": 370,
+    "defensiveMaxDamage": 270,
+    "stabMaxDamage": 390,
+    "slashMaxDamage": 390,
+    "smashMaxDamage": 390,
+    "rangedMaxDamage": 370,
+    "magicMaxDamage": 370,
+    "stabEvasionRating": 324,
+    "slashEvasionRating": 324,
+    "smashEvasionRating": 324,
+    "rangedEvasionRating": 324,
+    "magicEvasionRating": 324,
+    "totalArmor": 112,
+    "totalWaterResistance": 112,
+    "totalNatureResistance": 112,
+    "totalFireResistance": 112,
+    "totalThreat": 100,
+    "combatLevel": 488,
+    "staminaLevel": 990,
+    "intelligenceLevel": 990,
+    "attackLevel": 360,
+    "meleeLevel": 380,
+    "defenseLevel": 260,
+    "rangedLevel": 360,
+    "magicLevel": 360,
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/slash"
+     ],
+     "damageType": "/damage_types/physical",
+     "attackInterval": 3200000000,
+     "maxHitpointsRatio": 8,
+     "maxManapointsRatio": 8,
+     "stabEvasion": 0.2,
+     "slashEvasion": 0.2,
+     "smashEvasion": 0.2,
+     "rangedEvasion": 0.2,
+     "magicEvasion": 0.2,
+     "armor": 60,
+     "waterResistance": 60,
+     "natureResistance": 60,
+     "fireResistance": 60,
+     "tenacity": 30
+    }
+   },
+   "abilities": [
+    {
+     "abilityHrid": "/abilities/fierce_aura",
+     "level": 1,
+     "minDifficultyTier": 2
+    },
+    {
+     "abilityHrid": "/abilities/dragonbreath",
+     "level": 20,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/berserk",
+     "level": 40,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/maim",
+     "level": 40,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/steady_shot",
+     "level": 40,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/firestorm",
+     "level": 40,
+     "minDifficultyTier": 0
+    }
+   ],
+   "dropTable": [
+    {
+     "itemHrid": "/items/coin",
+     "dropRate": 0.8,
+     "minCount": 35000,
+     "maxCount": 175000
+    },
+    {
+     "itemHrid": "/items/dragon_hide",
+     "dropRate": 1,
+     "minCount": 3,
+     "maxCount": 5
+    },
+    {
+     "itemHrid": "/items/dragon_scale",
+     "dropRate": 1,
+     "minCount": 2,
+     "maxCount": 3
+    }
+   ],
+   "rareDropTable": [
+    {
+     "itemHrid": "/items/large_treasure_chest",
+     "dropRate": 0.13464944444444443,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ]
+  },
+  "/monsters/orion": {
+   "hrid": "/monsters/orion",
+   "name": "Orion",
+   "isBoss": true,
+   "isLabyrinthMonster": false,
+   "isGuildMonster": false,
+   "enrageTime": 600000000000,
+   "experience": 36000,
+   "combatDetails": {
+    "currentHitpoints": 290000,
+    "maxHitpoints": 290000,
+    "currentManapoints": 290000,
+    "maxManapoints": 290000,
+    "attackInterval": 2621722846,
+    "totalCastSpeed": 0.335,
+    "stabAccuracyRating": 680,
+    "slashAccuracyRating": 680,
+    "smashAccuracyRating": 680,
+    "rangedAccuracyRating": 680,
+    "magicAccuracyRating": 680,
+    "defensiveMaxDamage": 435,
+    "stabMaxDamage": 745,
+    "slashMaxDamage": 745,
+    "smashMaxDamage": 745,
+    "rangedMaxDamage": 800,
+    "magicMaxDamage": 10,
+    "stabEvasionRating": 435,
+    "slashEvasionRating": 435,
+    "smashEvasionRating": 435,
+    "rangedEvasionRating": 435,
+    "magicEvasionRating": 435,
+    "totalArmor": 145,
+    "totalWaterResistance": 165,
+    "totalNatureResistance": 165,
+    "totalFireResistance": 165,
+    "totalThreat": 100,
+    "combatLevel": 6381.5,
+    "staminaLevel": 28990,
+    "intelligenceLevel": 28990,
+    "attackLevel": 670,
+    "meleeLevel": 735,
+    "defenseLevel": 425,
+    "rangedLevel": 790,
+    "magicLevel": 0,
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/ranged"
+     ],
+     "damageType": "/damage_types/physical",
+     "attackInterval": 3500000000,
+     "armor": 60,
+     "waterResistance": 80,
+     "natureResistance": 80,
+     "fireResistance": 80,
+     "tenacity": 100
+    }
+   },
+   "abilities": [
+    {
+     "abilityHrid": "/abilities/critical_aura",
+     "level": 10,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/meteor_shower",
+     "level": 1,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/frenzy",
+     "level": 50,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/penetrating_shot",
+     "level": 50,
+     "minDifficultyTier": 0
+    },
+    {
+     "abilityHrid": "/abilities/stunning_blow",
+     "level": 50,
+     "minDifficultyTier": 0
+    }
+   ],
+   "dropTable": [],
+   "rareDropTable": [
+    {
+     "itemHrid": "/items/large_treasure_chest",
+     "dropRate": 5.182717083333333,
+     "minCount": 1,
+     "maxCount": 1
+    }
+   ]
+  }
+ },
+ "actionDetailMap": {
+  "/actions/combat/dragon_planet": {
+   "hrid": "/actions/combat/dragon_planet",
+   "function": "/action_functions/combat",
+   "type": "/action_types/combat",
+   "category": "/action_categories/combat/dragon_planet",
+   "name": "Dragon Planet",
+   "maxDifficulty": 5,
+   "levelRequirement": {
+    "skillHrid": "",
+    "level": 0
+   },
+   "baseTimeCost": 15000000000,
+   "experienceGain": {
+    "skillHrid": "",
+    "value": 0
+   },
+   "dropTable": null,
+   "essenceDropTable": null,
+   "rareDropTable": null,
+   "upgradeItemHrid": "",
+   "retainAllEnhancement": false,
+   "inputItems": null,
+   "outputItems": null,
+   "combatZoneInfo": {
+    "isDungeon": false,
+    "fightInfo": {
+     "randomSpawnInfo": {
+      "maxSpawnCount": 3,
+      "maxTotalStrength": 250,
+      "spawns": [
+       {
+        "combatMonsterHrid": "/monsters/frostfire_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 70
+       },
+       {
+        "combatMonsterHrid": "/monsters/evergreen_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 80
+       },
+       {
+        "combatMonsterHrid": "/monsters/sky_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 100
+       }
+      ]
+     },
+     "bossSpawns": [
+      {
+       "combatMonsterHrid": "/monsters/elder_dragon",
+       "difficultyTier": 0,
+       "rate": 0,
+       "strength": 0
+      }
+     ],
+     "battlesPerBoss": 10
+    },
+    "dungeonInfo": {
+     "keyItemHrid": "",
+     "rewardDropTable": null,
+     "maxWaves": 0,
+     "randomSpawnInfoMap": null,
+     "fixedSpawnsMap": null
+    }
+   },
+   "maxPartySize": 3,
+   "buffs": null,
+   "sortIndex": 59
+  },
+  "/actions/combat/evergreen_dragon": {
+   "hrid": "/actions/combat/evergreen_dragon",
+   "function": "/action_functions/combat",
+   "type": "/action_types/combat",
+   "category": "/action_categories/combat/dragon_planet",
+   "name": "Evergreen Dragon",
+   "maxDifficulty": 5,
+   "levelRequirement": {
+    "skillHrid": "",
+    "level": 0
+   },
+   "baseTimeCost": 15000000000,
+   "experienceGain": {
+    "skillHrid": "",
+    "value": 0
+   },
+   "dropTable": null,
+   "essenceDropTable": null,
+   "rareDropTable": null,
+   "upgradeItemHrid": "",
+   "retainAllEnhancement": false,
+   "inputItems": null,
+   "outputItems": null,
+   "combatZoneInfo": {
+    "isDungeon": false,
+    "fightInfo": {
+     "randomSpawnInfo": {
+      "maxSpawnCount": 1,
+      "maxTotalStrength": 1,
+      "spawns": [
+       {
+        "combatMonsterHrid": "/monsters/evergreen_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 1
+       }
+      ]
+     },
+     "bossSpawns": null,
+     "battlesPerBoss": 0
+    },
+    "dungeonInfo": {
+     "keyItemHrid": "",
+     "rewardDropTable": null,
+     "maxWaves": 0,
+     "randomSpawnInfoMap": null,
+     "fixedSpawnsMap": null
+    }
+   },
+   "maxPartySize": 1,
+   "buffs": null,
+   "sortIndex": 57
+  },
+  "/actions/combat/frostfire_dragon": {
+   "hrid": "/actions/combat/frostfire_dragon",
+   "function": "/action_functions/combat",
+   "type": "/action_types/combat",
+   "category": "/action_categories/combat/dragon_planet",
+   "name": "Frostfire Dragon",
+   "maxDifficulty": 5,
+   "levelRequirement": {
+    "skillHrid": "",
+    "level": 0
+   },
+   "baseTimeCost": 15000000000,
+   "experienceGain": {
+    "skillHrid": "",
+    "value": 0
+   },
+   "dropTable": null,
+   "essenceDropTable": null,
+   "rareDropTable": null,
+   "upgradeItemHrid": "",
+   "retainAllEnhancement": false,
+   "inputItems": null,
+   "outputItems": null,
+   "combatZoneInfo": {
+    "isDungeon": false,
+    "fightInfo": {
+     "randomSpawnInfo": {
+      "maxSpawnCount": 1,
+      "maxTotalStrength": 1,
+      "spawns": [
+       {
+        "combatMonsterHrid": "/monsters/frostfire_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 1
+       }
+      ]
+     },
+     "bossSpawns": null,
+     "battlesPerBoss": 0
+    },
+    "dungeonInfo": {
+     "keyItemHrid": "",
+     "rewardDropTable": null,
+     "maxWaves": 0,
+     "randomSpawnInfoMap": null,
+     "fixedSpawnsMap": null
+    }
+   },
+   "maxPartySize": 1,
+   "buffs": null,
+   "sortIndex": 56
+  },
+  "/actions/combat/sky_dragon": {
+   "hrid": "/actions/combat/sky_dragon",
+   "function": "/action_functions/combat",
+   "type": "/action_types/combat",
+   "category": "/action_categories/combat/dragon_planet",
+   "name": "Sky Dragon",
+   "maxDifficulty": 5,
+   "levelRequirement": {
+    "skillHrid": "",
+    "level": 0
+   },
+   "baseTimeCost": 15000000000,
+   "experienceGain": {
+    "skillHrid": "",
+    "value": 0
+   },
+   "dropTable": null,
+   "essenceDropTable": null,
+   "rareDropTable": null,
+   "upgradeItemHrid": "",
+   "retainAllEnhancement": false,
+   "inputItems": null,
+   "outputItems": null,
+   "combatZoneInfo": {
+    "isDungeon": false,
+    "fightInfo": {
+     "randomSpawnInfo": {
+      "maxSpawnCount": 1,
+      "maxTotalStrength": 1,
+      "spawns": [
+       {
+        "combatMonsterHrid": "/monsters/sky_dragon",
+        "difficultyTier": 0,
+        "rate": 1,
+        "strength": 1
+       }
+      ]
+     },
+     "bossSpawns": null,
+     "battlesPerBoss": 0
+    },
+    "dungeonInfo": {
+     "keyItemHrid": "",
+     "rewardDropTable": null,
+     "maxWaves": 0,
+     "randomSpawnInfoMap": null,
+     "fixedSpawnsMap": null
+    }
+   },
+   "maxPartySize": 1,
+   "buffs": null,
+   "sortIndex": 58
+  }
+ },
+ "itemDetailMap": {
+  "/items/dragon_scale_coffee": {
+   "hrid": "/items/dragon_scale_coffee",
+   "name": "Dragon Scale Coffee",
+   "description": "",
+   "categoryHrid": "/item_categories/drink",
+   "sellPrice": 200,
+   "isTradable": true,
+   "itemLevel": 100,
+   "alchemyDetail": {
+    "bulkMultiplier": 1,
+    "isCoinifiable": true,
+    "decomposeItems": [
+     {
+      "itemHrid": "/items/brewing_essence",
+      "count": 30
+     }
+    ],
+    "transmuteSuccessRate": 0.5,
+    "transmuteDropTable": [
+     {
+      "itemHrid": "/items/dragon_scale_coffee",
+      "dropRate": 0.7498,
+      "minCount": 1,
+      "maxCount": 1
+     },
+     {
+      "itemHrid": "/items/critical_coffee",
+      "dropRate": 0.25,
+      "minCount": 1,
+      "maxCount": 1
+     },
+     {
+      "itemHrid": "/items/guzzling_energy",
+      "dropRate": 0.0002,
+      "minCount": 1,
+      "maxCount": 1
+     }
+    ]
+   },
+   "consumableDetail": {
+    "cooldownDuration": 300000000000,
+    "usableInActionTypeMap": {
+     "/action_types/combat": true
+    },
+    "hitpointRestore": 0,
+    "manapointRestore": 0,
+    "recoveryDuration": 0,
+    "buffs": [
+     {
+      "uniqueHrid": "/buff_uniques/dragon_scale_coffee",
+      "typeHrid": "/buff_types/dragonbreath_resistance",
+      "ratioBoost": 0,
+      "ratioBoostLevelBonus": 0,
+      "flatBoost": 400,
+      "flatBoostLevelBonus": 0,
+      "startTime": "0001-01-01T00:00:00Z",
+      "duration": 300000000000
+     }
+    ],
+    "defaultCombatTriggers": [
+     {
+      "dependencyHrid": "/combat_trigger_dependencies/self",
+      "conditionHrid": "/combat_trigger_conditions/dragon_scale_coffee",
+      "comparatorHrid": "/combat_trigger_comparators/is_inactive",
+      "value": 0
+     }
+    ]
+   },
+   "guildCreditConversions": [
+    {
+     "creditItemHrid": "/items/white_guild_credit",
+     "itemCount": 1,
+     "creditCount": 10
+    }
+   ],
+   "sortIndex": 167
+  },
+  "/items/taurus_slasher": {
+   "hrid": "/items/taurus_slasher",
+   "name": "Taurus Slasher",
+   "description": "",
+   "categoryHrid": "/item_categories/equipment",
+   "sellPrice": 5000000,
+   "isTradable": true,
+   "itemLevel": 95,
+   "enhancementCosts": [
+    {
+     "itemHrid": "/items/constellation_essence",
+     "count": 24
+    },
+    {
+     "itemHrid": "/items/holy_cheese",
+     "count": 12
+    },
+    {
+     "itemHrid": "/items/crushed_garnet",
+     "count": 1
+    },
+    {
+     "itemHrid": "/items/coin",
+     "count": 4815
+    }
+   ],
+   "protectionItemHrids": [
+    "/items/taurus_horn"
+   ],
+   "alchemyDetail": {
+    "bulkMultiplier": 1,
+    "isCoinifiable": true,
+    "decomposeItems": [
+     {
+      "itemHrid": "/items/taurus_horn",
+      "count": 20
+     },
+     {
+      "itemHrid": "/items/holy_sword",
+      "count": 80
+     },
+     {
+      "itemHrid": "/items/garnet",
+      "count": 100
+     },
+     {
+      "itemHrid": "/items/werewolf_slasher",
+      "count": 1
+     }
+    ],
+    "transmuteSuccessRate": 0.5,
+    "transmuteDropTable": [
+     {
+      "itemHrid": "/items/taurus_slasher",
+      "dropRate": 0.72,
+      "minCount": 1,
+      "maxCount": 1
+     },
+     {
+      "itemHrid": "/items/philosophers_stone",
+      "dropRate": 0.28,
+      "minCount": 1,
+      "maxCount": 1
+     }
+    ]
+   },
+   "equipmentDetail": {
+    "type": "/equipment_types/two_hand",
+    "levelRequirements": [
+     {
+      "skillHrid": "/skills/melee",
+      "level": 95
+     }
+    ],
+    "combatStats": {
+     "combatStyleHrids": [
+      "/combat_styles/slash"
+     ],
+     "damageType": "/damage_types/physical",
+     "attackInterval": 2800000000,
+     "slashAccuracy": 1.7,
+     "slashDamage": 2,
+     "primaryTraining": "/skills/melee",
+     "finisher": 0.3
+    },
+    "noncombatStats": {},
+    "combatEnhancementBonuses": {
+     "slashAccuracy": 0.034,
+     "slashDamage": 0.04
+    },
+    "noncombatEnhancementBonuses": {}
+   },
+   "guildCreditConversions": [
+    {
+     "creditItemHrid": "/items/red_guild_credit",
+     "itemCount": 1,
+     "creditCount": 15000
+    },
+    {
+     "creditItemHrid": "/items/gold_guild_credit",
+     "itemCount": 1,
+     "creditCount": 300
+    }
+   ],
+   "sortIndex": 231
+  },
+  "/items/holy_shears": {
+   "hrid": "/items/holy_shears",
+   "name": "Holy Shears",
+   "description": "",
+   "categoryHrid": "/item_categories/equipment",
+   "sellPrice": 61600,
+   "isTradable": true,
+   "itemLevel": 80,
+   "enhancementCosts": [
+    {
+     "itemHrid": "/items/holy_cheese",
+     "count": 6
+    },
+    {
+     "itemHrid": "/items/arcane_log",
+     "count": 4
+    },
+    {
+     "itemHrid": "/items/coin",
+     "count": 1345
+    }
+   ],
+   "alchemyDetail": {
+    "bulkMultiplier": 1,
+    "isCoinifiable": true,
+    "decomposeItems": [
+     {
+      "itemHrid": "/items/holy_cheese",
+      "count": 108
+     },
+     {
+      "itemHrid": "/items/arcane_log",
+      "count": 72
+     },
+     {
+      "itemHrid": "/items/rainbow_shears",
+      "count": 1
+     }
+    ],
+    "transmuteSuccessRate": 0.5,
+    "transmuteDropTable": [
+     {
+      "itemHrid": "/items/holy_shears",
+      "dropRate": 0.979,
+      "minCount": 1,
+      "maxCount": 1
+     },
+     {
+      "itemHrid": "/items/butter_of_proficiency",
+      "dropRate": 0.021,
+      "minCount": 1,
+      "maxCount": 1
+     }
+    ]
+   },
+   "equipmentDetail": {
+    "type": "/equipment_types/foraging_tool",
+    "levelRequirements": [
+     {
+      "skillHrid": "/skills/foraging",
+      "level": 80
+     }
+    ],
+    "combatStats": {},
+    "noncombatStats": {
+     "foragingSpeed": 0.9,
+     "foragingChallengeSuccess": 0.12
+    },
+    "combatEnhancementBonuses": {},
+    "noncombatEnhancementBonuses": {
+     "foragingSpeed": 0.018000000000000002,
+     "foragingChallengeSuccess": 0.0024
+    }
+   },
+   "guildCreditConversions": [
+    {
+     "creditItemHrid": "/items/purple_guild_credit",
+     "itemCount": 1,
+     "creditCount": 80
+    }
+   ],
+   "sortIndex": 709
+  },
+  "/items/foragers_bottoms": {
+   "hrid": "/items/foragers_bottoms",
+   "name": "Forager's Bottoms",
+   "description": "",
+   "categoryHrid": "/item_categories/equipment",
+   "sellPrice": 3500000,
+   "isTradable": true,
+   "itemLevel": 90,
+   "enhancementCosts": [
+    {
+     "itemHrid": "/items/foraging_essence",
+     "count": 30
+    },
+    {
+     "itemHrid": "/items/umbral_leather",
+     "count": 2
+    },
+    {
+     "itemHrid": "/items/radiant_fabric",
+     "count": 2
+    },
+    {
+     "itemHrid": "/items/coin",
+     "count": 3115
+    }
+   ],
+   "protectionItemHrids": [
+    "/items/thread_of_expertise",
+    "/items/branch_of_insight"
+   ],
+   "alchemyDetail": {
+    "bulkMultiplier": 1,
+    "isCoinifiable": true,
+    "decomposeItems": [
+     {
+      "itemHrid": "/items/thread_of_expertise",
+      "count": 8
+     },
+     {
+      "itemHrid": "/items/branch_of_insight",
+      "count": 6
+     },
+     {
+      "itemHrid": "/items/foraging_essence",
+      "count": 140000
+     },
+     {
+      "itemHrid": "/items/umbral_leather",
+      "count": 200
+     },
+     {
+      "itemHrid": "/items/radiant_fabric",
+      "count": 200
+     }
+    ],
+    "transmuteSuccessRate": 0.5,
+    "transmuteDropTable": [
+     {
+      "itemHrid": "/items/foragers_bottoms",
+      "dropRate": 0.92,
+      "minCount": 1,
+      "maxCount": 1
+     },
+     {
+      "itemHrid": "/items/philosophers_stone",
+      "dropRate": 0.08,
+      "minCount": 1,
+      "maxCount": 1
+     }
+    ]
+   },
+   "equipmentDetail": {
+    "type": "/equipment_types/legs",
+    "levelRequirements": [
+     {
+      "skillHrid": "/skills/foraging",
+      "level": 90
+     }
+    ],
+    "combatStats": {},
+    "noncombatStats": {
+     "foragingEfficiency": 0.1,
+     "foragingExperience": 0.04,
+     "foragingChallengeSuccess": 0.05
+    },
+    "combatEnhancementBonuses": {},
+    "noncombatEnhancementBonuses": {
+     "foragingEfficiency": 0.002,
+     "foragingExperience": 0.0008,
+     "foragingChallengeSuccess": 0.001
+    }
+   },
+   "guildCreditConversions": [
+    {
+     "creditItemHrid": "/items/purple_guild_credit",
+     "itemCount": 1,
+     "creditCount": 10000
+    },
+    {
+     "creditItemHrid": "/items/gold_guild_credit",
+     "itemCount": 1,
+     "creditCount": 200
+    }
+   ],
+   "sortIndex": 446
+  },
+  "/items/crimson_alembic": {
+   "hrid": "/items/crimson_alembic",
+   "name": "Crimson Alembic",
+   "description": "",
+   "categoryHrid": "/item_categories/equipment",
+   "sellPrice": 10752,
+   "isTradable": true,
+   "itemLevel": 50,
+   "enhancementCosts": [
+    {
+     "itemHrid": "/items/crimson_cheese",
+     "count": 6
+    },
+    {
+     "itemHrid": "/items/coin",
+     "count": 186
+    }
+   ],
+   "alchemyDetail": {
+    "bulkMultiplier": 1,
+    "isCoinifiable": true,
+    "decomposeItems": [
+     {
+      "itemHrid": "/items/crimson_cheese",
+      "count": 63
+     },
+     {
+      "itemHrid": "/items/burble_alembic",
+      "count": 1
+     }
+    ],
+    "transmuteSuccessRate": 0,
+    "transmuteDropTable": null
+   },
+   "equipmentDetail": {
+    "type": "/equipment_types/alchemy_tool",
+    "levelRequirements": [
+     {
+      "skillHrid": "/skills/alchemy",
+      "level": 50
+     }
+    ],
+    "combatStats": {},
+    "noncombatStats": {
+     "alchemySpeed": 0.6,
+     "alchemyChallengeSuccess": 0.08
+    },
+    "combatEnhancementBonuses": {},
+    "noncombatEnhancementBonuses": {
+     "alchemySpeed": 0.012,
+     "alchemyChallengeSuccess": 0.0016
+    }
+   },
+   "guildCreditConversions": [
+    {
+     "creditItemHrid": "/items/purple_guild_credit",
+     "itemCount": 1,
+     "creditCount": 20
+    }
+   ],
+   "sortIndex": 763
+  }
+ },
+ "combatStyleDetailMap": {
+  "/combat_styles/dragonbreath": {
+   "hrid": "/combat_styles/dragonbreath",
+   "name": "Dragonbreath",
+   "skillExpMap": null,
+   "sortIndex": 7
+  }
+ }
+}

@@ -113,7 +113,7 @@ const gearData = {
 };
 const g = trialGear({ foraging_tool: { hrid: "/items/shears", enhancementLevel: 6 }, body: { hrid: "/items/top", enhancementLevel: 8 }, neck: { hrid: "/items/neck" }, main_hand: { hrid: "/items/sword" } }, { "/house_rooms/garden": 4, "/house_rooms/forge": 3 }, "foraging", gearData);
 check("trial gear: tool speed + enhancement, clothes' efficiency, the house room's 1.5 % a level, nothing from combat gear", near(g.speed, 0.6 + 0.068 * 7.5 + 0.04, 1e-9) && near(g.efficiency, 0.1 + 0.007 * 10.8 + 0.06, 1e-9), JSON.stringify(g));
-check("trial gear: another skill gets none of it but the necklace", JSON.stringify(trialGear({ foraging_tool: { hrid: "/items/shears", enhancementLevel: 6 }, neck: { hrid: "/items/neck" } }, { "/house_rooms/garden": 4 }, "woodcutting", gearData)) === JSON.stringify({ efficiency: 0, speed: 0.04 }));
+check("trial gear: another skill gets none of it but the necklace", JSON.stringify(trialGear({ foraging_tool: { hrid: "/items/shears", enhancementLevel: 6 }, neck: { hrid: "/items/neck" } }, { "/house_rooms/garden": 4 }, "woodcutting", gearData)) === JSON.stringify({ efficiency: 0, speed: 0.04, success: 0 }));
 check("gear pace: tarzwall's Foraging (Lv.105, eff 0.4214, speed 1.048) ≈ 149 × 1.3682 / 4.543 s", near(gearRate(105, { efficiency: 0.4214, speed: 1.048 }, scaleOf("foraging")) / ((149 * 1.3682) / 4.543), 1, 0.05));
 check("scale: learned beats the table, the table beats the default", scaleOf("foraging", { foraging: 0.2 }) === 0.2 && scaleOf("foraging") === 0.142 && scaleOf("milking") === 0.13);
 

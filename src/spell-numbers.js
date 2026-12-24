@@ -66,7 +66,7 @@ function rollOf(player, effect, critChance = player.combatDetails.combatStats.cr
     const element = ELEMENT[effect.damageType];
     if (!style || !element) return null;
     const mult = 1 + (stats[element.amplify] || 0);
-    const armorFlat = (effect.armorDamageRatio || 0) * d.totalArmor;
+    const armorFlat = (effect.armorDamageRatio || 0) * d.totalArmor + (effect.overallResistanceDamageRatio || 0) * d.totalOverallResistance;
     const min = mult * (1 + effect.damageFlat + armorFlat);
     const max = mult * (effect.damageRatio * d[style + "MaxDamage"] + effect.damageFlat + armorFlat);
     const lo = Math.min(min, max);

@@ -6,6 +6,9 @@ class CombatUnit {
     blindExpireTime = null;
     isSilenced = false;
     silenceExpireTime = null;
+    isBoss = false;
+    isCharging = false; // casting a charged ability (Dragonbreath): a stun or silence interrupts it
+    lastDamageDone = 0; // by the ability being cast (Shield Bash's buff grows with it)
 
     isOutOfMana = false;
 
@@ -64,6 +67,7 @@ class CombatUnit {
         totalWaterResistance: 0.4,
         totalNatureResistance: 0.4,
         totalFireResistance: 0.4,
+        totalOverallResistance: 0.3,
         abilityHaste: 0,
         tenacity: 0,
         totalThreat: 100,
@@ -128,6 +132,7 @@ class CombatUnit {
             ripple: 0,
             bloom: 0,
             blaze: 0,
+            finisher: 0,
             weaken: 0,
             fury: 0,
             foodHaste: 0,
@@ -325,6 +330,12 @@ class CombatUnit {
             this.combatDetails.totalFireResistance += baseFireResistance * boost.ratioBoost;
         }
 
+        this.combatDetails.totalOverallResistance =
+            (this.combatDetails.totalArmor +
+                (this.combatDetails.totalWaterResistance +
+                    this.combatDetails.totalNatureResistance +
+                    this.combatDetails.totalFireResistance) / 3) / 2;
+
         let hpRegenBoosts = this.getBuffBoost("/buff_types/hp_regen");
         this.combatDetails.combatStats.hpRegenPer10 += this.combatDetails.combatStats.hpRegenPer10 * hpRegenBoosts.ratioBoost;
         this.combatDetails.combatStats.hpRegenPer10 += hpRegenBoosts.flatBoost;
@@ -490,6 +501,7 @@ class CombatUnit {
         this.silenceExpireTime = null;
         this.isBlinded = false;
         this.blindExpireTime = null;
+        this.isCharging = false;
         this.combatDetails.combatStats.damageTaken = 0;
     }
 
@@ -555,7 +567,9 @@ class CombatUnit {
                     if (haste > 0) {
                         cooldownDuration = cooldownDuration * 100 / (100 + haste);
                     }
-                    ability.lastUsed = currentTime - Math.floor(cooldownDuration * 0.5) + Math.floor(Math.random() * cooldownDuration * 0.5);
+                    // What is left of the cooldown before the first use: 30–70 %, auras and other special abilities 10–40 %.
+                    let left = ability.isSpecialAbility ? 0.1 + 0.3 * Math.random() : 0.3 + 0.4 * Math.random();
+                    ability.lastUsed = currentTime - Math.floor(cooldownDuration * (1 - left));
                 }
             });
     }

@@ -1,8 +1,10 @@
 // The chance to clear a Labyrinth skilling room, worked out exactly (no simulation), with
-// the rules of the community's Labyrinth Clear Rate Calculator (greasyfork 566829):
+// the rules of the community's Labyrinth Clear Rate Calculator (greasyfork 566829) and the game guide's
+// formulas since the patch of 2026-12-24:
 // - 2 minutes; an action takes 10 s (Enhancing 8 s) / (1 + action speed): that many tries.
-// - Each try succeeds with 0.8 × (1 + level bonus + success bonus); the level bonus is +0.5%
-//   a level your effective level is above the room's, −1% a level below.
+// - Each try succeeds with 0.7 × (1 + level bonus + success bonus), at least 5% (0.8 before the patch); the level bonus is +0.5%
+//   a level your effective level is above the room's, −1% a level below. The success bonus: the shop's,
+//   and the Challenge Success of tools and skilling clothes – the game leaves it out of its buff lists.
 // - A success adds floor(effective level × (1 + efficiency)) progress, twice that with the
 //   double-progress chance (crate, shop, Gathering for milking/foraging/woodcutting,
 //   Gourmet for cooking/brewing); the room needs room level × 10.
@@ -15,6 +17,12 @@ export const ROOM_SECONDS = 120;
 // The success lost per level your effective level is below the room's, as the calculator has it.
 // Your own attempts can say otherwise (labyrinth-run.js fits it to them): who.penalty.
 export const LEVEL_PENALTY = 0.01;
+const BASE_SUCCESS = 0.7;
+const MIN_SUCCESS = 0.05;
+// When the patch came, and the rules before it: for the attempts logged under them.
+export const PATCH_AT = Date.parse("2026-12-24T02:06:56Z");
+export const OLD_BASE_SUCCESS = 0.8;
+export const CHALLENGE = "/buff_types/challenge_success"; // the advisor's own name for it
 // An action that would end a blink after the 2 minutes still counts (a room was seen cleared
 // by a 20th action of 6.005 s).
 const TRIES_SLACK = 0.05;
@@ -40,9 +48,24 @@ export function skillingBuffs(skill, buffs) {
         else if (t === "/buff_types/labyrinth_double_progress") out.double += x;
         else if (t === "/buff_types/gathering" && GATHERING.includes(skill)) out.double += x;
         else if (t === "/buff_types/gourmet" && GOURMET.includes(skill)) out.double += x;
-        else if (t === "/buff_types/success_rate" || t === `/buff_types/${skill}_success`) out.success += x;
+        else if (t === "/buff_types/success_rate" || t === `/buff_types/${skill}_success` || t === CHALLENGE) out.success += x;
     }
     return out;
+}
+
+// Challenge Success and Challenge Double Progress out of a sum of skilling stats, as buffs: value(stat) -> number.
+function challengeBuffs(skill, value) {
+    return [
+        { typeHrid: CHALLENGE, flatBoost: value(skill + "ChallengeSuccess") + value("skillingChallengeSuccess") },
+        { typeHrid: "/buff_types/labyrinth_double_progress", flatBoost: value("skillingChallengeDoubleProgress") },
+    ].filter((b) => b.flatBoost);
+}
+
+// The same of one item at its +level.
+export function itemChallengeBuffs(itemHrid, enhancementLevel, skill, data) {
+    const detail = data?.itemDetailMap?.[itemHrid]?.equipmentDetail;
+    const multiplier = data?.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
+    return challengeBuffs(skill, (stat) => (detail?.noncombatStats?.[stat] || 0) + (detail?.noncombatEnhancementBonuses?.[stat] || 0) * multiplier);
 }
 
 // The chance to reach `units` steps in `tries`, a try failing (q0: no step, or one back when
@@ -70,7 +93,7 @@ function reachChance(tries, units, success, double, fallBack) {
     return Math.min(1, Math.max(0, dist[units]));
 }
 
-// room: { skill: "milking", level } · who: { level, buffs: [buff lists], crateBuffs, shop: { speed, efficiency, success, double } (levels), penalty (optional) }
+// room: { skill: "milking", level } · who: { level, buffs: [buff lists], crateBuffs, shop: { speed, efficiency, success, double } (levels), penalty, base (optional) }
 export function skillingRoomChance(room, who) {
     const b = { level: 0, efficiency: 0, speed: 0, success: 0, double: 0 };
     for (const list of [...(who.buffs || []), who.crateBuffs || []]) {
@@ -86,7 +109,7 @@ export function skillingRoomChance(room, who) {
     const level = (who.level || 0) + b.level;
     const delta = level - room.level;
     const penalty = Number.isFinite(who.penalty) ? who.penalty : LEVEL_PENALTY;
-    const success = Math.min(1, Math.max(0, 0.8 * (1 + (delta >= 0 ? 0.005 : penalty) * delta + b.success)));
+    const success = Math.min(1, Math.max(MIN_SUCCESS, (who.base || BASE_SUCCESS) * (1 + (delta >= 0 ? 0.005 : penalty) * delta + b.success)));
     const double = Math.min(1, Math.max(0, b.double));
     const enhancing = room.skill === "enhancing";
     const seconds = (enhancing ? ENHANCING_SECONDS : ACTION_SECONDS) / Math.max(0.05, 1 + b.speed);
@@ -103,6 +126,8 @@ export function skillingWho(character, data, skill, teaCrateHrid) {
     const actionType = `/action_types/${skill}`;
     const level = (character?.characterSkills || []).find((s) => s.skillHrid === `/skills/${skill}`)?.level || 1;
     const buffs = BUFF_MAPS.map((key) => character?.[key]?.[actionType] || []);
+    // What you wear (talismans too) gives in Challenge Success: the game's sum of your skilling stats.
+    buffs[0] = [...buffs[0], ...challengeBuffs(skill, (stat) => Number(character?.noncombatStats?.[stat]) || 0)];
     const crateBuffs = (teaCrateHrid && data?.labyrinthCrateDetailMap?.[teaCrateHrid]) || [];
     const info = character?.characterInfo || {};
     const shop = { speed: info.labyrinthSkillActionSpeedLevel, efficiency: info.labyrinthSkillingEfficiencyLevel, success: info.labyrinthSkillingSuccessLevel, double: info.labyrinthSkillingDoubleProgressLevel };

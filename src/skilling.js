@@ -50,11 +50,15 @@ const BUFF = {
     artisan: "/buff_types/artisan",
     processing: "/buff_types/processing",
     wisdom: "/buff_types/wisdom",
+    actionXp: "/buff_types/action_experience",
     essence: "/buff_types/essence_find",
     rare: "/buff_types/rare_find",
 };
 
 const skillName = (skillHrid) => skillHrid.split("/").pop();
+// The XP bonus of some buffs, as a share: Wisdom times Action Experience (the charms', capes' and
+// clothes' XP for one skill – apart from Wisdom since the patch of 2026-12-24).
+export const xpBonus = (fraction) => (1 + fraction(BUFF.wisdom)) * (1 + fraction(BUFF.actionXp)) - 1;
 export const skillType = (skill) => "/action_types/" + skill;
 
 // What the calculation needs from init_character_data and the items.
@@ -300,7 +304,7 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
     const teaPerHour = teaCosts.reduce((sum, t) => sum + t.perHour, 0);
     const profitPerHour = actionsPerHour * (revenuePerAction - costPerAction) - teaPerHour;
     const margin = revenuePerAction > 0 ? profitPerHour / (actionsPerHour * revenuePerAction) : null;
-    const xpPerAction = (action.experienceGain?.value || 0) * (1 + fraction(BUFF.wisdom));
+    const xpPerAction = (action.experienceGain?.value || 0) * (1 + xpBonus(fraction));
 
     const main = outputs.filter((o) => o.kind === "product").sort((a, b) => b.value - a.value)[0] || null;
     const warnings = [];

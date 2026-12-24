@@ -570,7 +570,7 @@ function enhanceSections(e, section) {
     ].filter(Boolean)));
     const finXp = fin ? ` × ${dec(e.enhanceShare * 100, 1)}% enhancing` : "";
     const alchemyXp = fin ? ` Decomposing adds ${dec(fin.xp, 1)} Alchemy XP per item (${coins((fin.xp * e.itemsPerHour) * 24)}/day), not counted here.` : "";
-    sections.push(section("✨ XP", `${coins(e.xpPerHour)}/h`, [`1.4 × (1 + the +level) × (10 + ${e.requiredLevel})${e.wisdom ? ` × ${dec(1 + e.wisdom, 3)} wisdom` : ""} on a success, a tenth on a failure: ${dec(e.xpPerAction, 1)} per attempt on average × ${dec(e.actionsPerHour, 0)}${finXp} = ${coins(e.xpPerHour)}/h = <b>${coins(e.xpPerDay)}/day</b>.${alchemyXp}`]));
+    sections.push(section("✨ XP", `${coins(e.xpPerHour)}/h`, [`1.4 × (1 + the +level) × (10 + ${e.requiredLevel})${e.wisdom ? ` × ${dec(1 + e.wisdom, 3)} XP bonuses` : ""} on a success, a tenth on a failure: ${dec(e.xpPerAction, 1)} per attempt on average × ${dec(e.actionsPerHour, 0)}${finXp} = ${coins(e.xpPerHour)}/h = <b>${coins(e.xpPerDay)}/day</b>.${alchemyXp}`]));
     const rows = e.targets.filter((t) => t.target <= 12 || t.target === e.target || t.target % 5 === 0).map((t) => {
         const perXp = t.coinsPerXp === null ? "–" : t.coinsPerXp >= 0 ? `${dec(t.coinsPerXp, 1)} c/XP` : `earns ${dec(-t.coinsPerXp, 1)}/XP`;
         const text = `+${t.target}: ${count(t.attempts)} attempts${t.protect ? ` (protect from +${t.protect.from})` : ""}${t.finish ? " · 🧪 decompose" : ""} · ${coins(t.goldPerDay)}/day · ${coins(t.xpPerDay)} XP/day · ${perXp}`;

@@ -31,7 +31,7 @@
 // Beacons aren't used. Every setup is run on the same floors with the same luck, so a
 // difference between two of them is the change itself, not other dice.
 
-import { LEVEL_PENALTY, skillingRoomChance } from "./labyrinth-skilling.js";
+import { CHALLENGE, LEVEL_PENALTY, OLD_BASE_SUCCESS, PATCH_AT, skillingRoomChance } from "./labyrinth-skilling.js";
 import { SHOP_UPGRADES, shopLevels, shopSteps, tokensForFloor, tokensForTreasure } from "./labyrinth-shop.js";
 
 export const SKILLS = ["milking", "foraging", "woodcutting", "cheesesmithing", "crafting", "tailoring", "cooking", "brewing", "alchemy", "enhancing"];
@@ -123,7 +123,10 @@ export function fitPenalty(attempts, who) {
     for (const a of attempts || []) {
         if (a?.type !== "skilling" || !SKILLS.includes(a.what) || !(a.outcome === "win" || a.outcome === "loss") || !(a.level > 0)) continue;
         const tea = TIERS.find((t) => a.crates?.tea === `/items/${t}_tea_crate`) || null;
-        tries.push({ room: { skill: a.what, level: a.level }, who: who(a.what, a.levels?.[a.what], tea), won: a.outcome === "win" });
+        let then = who(a.what, a.levels?.[a.what], tea);
+        // Before the patch of 2026-12-24: 80 % at an equal level, no Challenge Success.
+        if (a.at < PATCH_AT) then = { ...then, base: OLD_BASE_SUCCESS, buffs: (then.buffs || []).map((list) => list.filter((b) => b.typeHrid !== CHALLENGE)) };
+        tries.push({ room: { skill: a.what, level: a.level }, who: then, won: a.outcome === "win" });
     }
     const likelihood = (penalty) => {
         let sum = 0;

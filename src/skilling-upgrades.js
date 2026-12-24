@@ -26,7 +26,8 @@ export function itemSkillBuffs(itemHrid, enhancementLevel, skill, data) {
     const add = (typeHrid, amount) => amount && buffs.push({ typeHrid, flatBoost: amount, ratioBoost: 0 });
     add("/buff_types/action_speed", value(skill + "Speed") + value("skillingSpeed"));
     add("/buff_types/efficiency", value(skill + "Efficiency") + value("skillingEfficiency"));
-    add("/buff_types/wisdom", value(skill + "Experience") + value("skillingExperience"));
+    add("/buff_types/wisdom", value("skillingExperience"));
+    add("/buff_types/action_experience", value(skill + "Experience"));
     add("/buff_types/rare_find", value(skill + "RareFind") + value("skillingRareFind"));
     add("/buff_types/essence_find", value(skill + "EssenceFind") + value("skillingEssenceFind"));
     add(`/buff_types/${skill}_success`, value(skill + "Success"));

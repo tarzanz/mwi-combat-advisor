@@ -11,7 +11,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
 // Monte Carlo of the rules, written separately from the exact count.
 function simulate(room, level, { efficiency = 0, speed = 0, success = 0, double = 0 } = {}, n = 40000) {
     const delta = level - room.level;
-    const p = Math.min(1, Math.max(0, 0.8 * (1 + (delta >= 0 ? 0.005 : 0.01) * delta + success)));
+    const p = Math.min(1, Math.max(0.05, 0.7 * (1 + (delta >= 0 ? 0.005 : 0.01) * delta + success)));
     const tries = Math.floor(120 / ((room.skill === "enhancing" ? 8 : 10) / (1 + speed)));
     let wins = 0;
     for (let i = 0; i < n; i++) {

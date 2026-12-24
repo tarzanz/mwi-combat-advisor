@@ -370,7 +370,7 @@ function expectedLootPerKill(monsterHrid, tier, sim) {
   const quantity = 1 + (sim.combatDropQuantity || 0);
   for (const drop of monster.dropTable || []) {
     if (drop.minDifficultyTier > tier) continue;
-    const rate2 = Math.min(1, (1 + 0.1 * tier) * (drop.dropRate + (drop.dropRatePerDifficultyTier ?? 0) * tier));
+    const rate2 = Math.min(1, (1 + 0.2 * tier) * (drop.dropRate + (drop.dropRatePerDifficultyTier ?? 0) * tier));
     if (rate2 <= 0) continue;
     const finalRate = Math.min(1, rate2 * (sim.dropRateMultiplier || 1));
     value += finalRate * ((drop.minCount + drop.maxCount) / 2) * quantity * sellValue(drop.itemHrid);
@@ -386,7 +386,7 @@ var FALLBACK_DATA_URL, PRICE_TTL_MS, clientData, prices, pricesFetchedAt, priceL
 var init_game_data = __esm({
   "src/game-data.js"() {
     init_data_shim();
-    FALLBACK_DATA_URL = "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/dev/src/combatsimulator/data/";
+    FALLBACK_DATA_URL = "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/00be8b7e16fe918a956cf8999dc1ddba1412d8de/src/combatsimulator/data/";
     PRICE_TTL_MS = 30 * 60 * 1e3;
     clientData = null;
     prices = null;
@@ -559,7 +559,7 @@ function evaluateAlchemy(action, who, data, market, teas, { score = (r) => r.gol
   const baseRate = kind === "transmute" ? detail.alchemyDetail.transmuteSuccessRate : k.rate;
   const penalty = levelPenalty(effectiveLevel, itemLevel);
   const successBuff = fraction("/buff_types/alchemy_success");
-  const wisdom = fraction("/buff_types/wisdom");
+  const wisdom = xpBonus(fraction);
   const xpBase = k.xp * (10 + itemLevel) * (1 + wisdom);
   const plus = action.enhancementLevel || 0;
   const plusAsk = plus > 0 ? plusBuy(action.itemHrid, plus) : null;
@@ -852,7 +852,7 @@ function evaluateEnhance(action, who, data, market, teas, { resale, owned = () =
   const detail = data.itemDetailMap[action.itemHrid];
   const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
   const actionsPerHour = 3600 / cycleSeconds;
-  const wisdom = fraction("/buff_types/wisdom");
+  const wisdom = xpBonus(fraction);
   const xpAt = rates.map((_, L) => 1.4 * (1 + L) * (10 + itemLevel) * (1 + wisdom));
   const cycles = enhanceCycles(rates, blessed, xpAt);
   const inputs = materials(detail, market) || [];
@@ -1358,7 +1358,8 @@ __export(skilling_exports, {
   thinMargin: () => thinMargin,
   totals: () => totals,
   unlockLevel: () => unlockLevel,
-  usableTeas: () => usableTeas
+  usableTeas: () => usableTeas,
+  xpBonus: () => xpBonus
 });
 function skillingCharacter(character, items, data) {
   const levels = {};
@@ -1552,7 +1553,7 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
   const teaPerHour = teaCosts.reduce((sum, t) => sum + t.perHour, 0);
   const profitPerHour = actionsPerHour * (revenuePerAction - costPerAction) - teaPerHour;
   const margin = revenuePerAction > 0 ? profitPerHour / (actionsPerHour * revenuePerAction) : null;
-  const xpPerAction = (action.experienceGain?.value || 0) * (1 + fraction(BUFF.wisdom));
+  const xpPerAction = (action.experienceGain?.value || 0) * (1 + xpBonus(fraction));
   const main2 = outputs.filter((o) => o.kind === "product").sort((a, b) => b.value - a.value)[0] || null;
   const warnings = [];
   if (missing.length) warnings.push({ kind: "noinput", items: missing });
@@ -2317,7 +2318,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, skillType, processingCache, teasByData, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, skillType, processingCache, teasByData, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2356,10 +2357,12 @@ var init_skilling = __esm({
       artisan: "/buff_types/artisan",
       processing: "/buff_types/processing",
       wisdom: "/buff_types/wisdom",
+      actionXp: "/buff_types/action_experience",
       essence: "/buff_types/essence_find",
       rare: "/buff_types/rare_find"
     };
     skillName = (skillHrid) => skillHrid.split("/").pop();
+    xpBonus = (fraction) => (1 + fraction(BUFF.wisdom)) * (1 + fraction(BUFF.actionXp)) - 1;
     skillType = (skill) => "/action_types/" + skill;
     processingCache = /* @__PURE__ */ new WeakMap();
     teasByData = /* @__PURE__ */ new WeakMap();
@@ -2613,7 +2616,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.169.0" : "dev";
+    VERSION = true ? "0.170.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -2815,7 +2818,7 @@ var init_sim_cache = __esm({
     memory = null;
     memoryMax = MAX_ENTRIES;
     opening = null;
-    SIM_CODE = true ? "c24ebc00ef1499ea" : null;
+    SIM_CODE = true ? "55d39fcf0015701f" : null;
     request = (req) => new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -3879,7 +3882,9 @@ var CombatUtilities = class _CombatUtilities {
       return Math.floor(minCeil - maxTail + Math.random() * (max - (minCeil - maxTail) + 1));
     }
   }
-  static processAttack(source, target, abilityEffect = null) {
+  // lastTarget: an auto-attack against the last enemy, where Mayhem (5 % more damage) and Pierce
+  // (10 % armor penetration) weapons have a bonus, even when it is the only one.
+  static processAttack(source, target, abilityEffect = null, lastTarget = false) {
     let combatStyle = abilityEffect ? abilityEffect.combatStyleHrid : source.combatDetails.combatStats.combatStyleHrid;
     let damageType = abilityEffect ? abilityEffect.damageType : source.combatDetails.combatStats.damageType;
     let sourceAccuracyRating = 1;
@@ -3911,10 +3916,16 @@ var CombatUtilities = class _CombatUtilities {
         sourceAutoAttackMaxDamage = source.combatDetails.magicMaxDamage;
         targetEvasionRating = target.combatDetails.magicEvasionRating;
         break;
+      case "/combat_styles/dragonbreath":
+        sourceAccuracyRating = 10 + source.combatDetails.attackLevel;
+        sourceAutoAttackMaxDamage = 10 + source.combatDetails.attackLevel;
+        targetEvasionRating = 10 + target.combatDetails.defenseLevel;
+        break;
       default:
         throw new Error("Unknown combat style: " + combatStyle);
     }
     let sourceDamageMultiplier = 1;
+    let targetAmplify = 0;
     let sourceResistance = 0;
     let sourcePenetration = 0;
     let targetResistance = 0;
@@ -3929,6 +3940,8 @@ var CombatUtilities = class _CombatUtilities {
         targetResistance = target.combatDetails.totalArmor;
         targetThornPower = target.combatDetails.combatStats.physicalThorns;
         targetPenetration = target.combatDetails.combatStats.armorPenetration;
+        targetAmplify = target.combatDetails.combatStats.physicalAmplify;
+        if (lastTarget && source.combatDetails.combatStats.pierce > 0) sourcePenetration += 0.1;
         thornType = "physicalThorns";
         break;
       case "/damage_types/water":
@@ -3938,6 +3951,7 @@ var CombatUtilities = class _CombatUtilities {
         targetResistance = target.combatDetails.totalWaterResistance;
         targetThornPower = target.combatDetails.combatStats.elementalThorns;
         targetPenetration = target.combatDetails.combatStats.waterPenetration;
+        targetAmplify = target.combatDetails.combatStats.waterAmplify;
         thornType = "elementalThorns";
         break;
       case "/damage_types/nature":
@@ -3947,6 +3961,7 @@ var CombatUtilities = class _CombatUtilities {
         targetResistance = target.combatDetails.totalNatureResistance;
         targetThornPower = target.combatDetails.combatStats.elementalThorns;
         targetPenetration = target.combatDetails.combatStats.naturePenetration;
+        targetAmplify = target.combatDetails.combatStats.natureAmplify;
         thornType = "elementalThorns";
         break;
       case "/damage_types/fire":
@@ -3956,7 +3971,12 @@ var CombatUtilities = class _CombatUtilities {
         targetResistance = target.combatDetails.totalFireResistance;
         targetThornPower = target.combatDetails.combatStats.elementalThorns;
         targetPenetration = target.combatDetails.combatStats.firePenetration;
+        targetAmplify = target.combatDetails.combatStats.fireAmplify;
         thornType = "elementalThorns";
+        break;
+      case "/damage_types/dragonbreath":
+        sourceResistance = source.combatDetails.totalOverallResistance;
+        targetResistance = target.combatDetails.totalOverallResistance + target.getBuffBoost("/buff_types/dragonbreath_resistance").flatBoost;
         break;
       default:
         throw new Error("Unknown damage type: " + damageType);
@@ -3969,7 +3989,7 @@ var CombatUtilities = class _CombatUtilities {
     if (abilityEffect) {
       sourceAccuracyRating *= 1 + abilityEffect.bonusAccuracyRatio;
     }
-    if (source.isWeakened) {
+    if (source.isWeakened && combatStyle != "/combat_styles/dragonbreath") {
       sourceAccuracyRating = sourceAccuracyRating - source.weakenPercentage * sourceAccuracyRating;
     }
     hitChance = Math.pow(sourceAccuracyRating, 1.4) / (Math.pow(sourceAccuracyRating, 1.4) + Math.pow(targetEvasionRating, 1.4));
@@ -3979,9 +3999,12 @@ var CombatUtilities = class _CombatUtilities {
     critChance = critChance + bonusCritChance;
     let baseDamageFlat = abilityEffect ? abilityEffect.damageFlat : 0;
     let baseDamageRatio = abilityEffect ? abilityEffect.damageRatio : 1;
-    let armorDamageRatioFlat = abilityEffect ? abilityEffect.armorDamageRatio * source.combatDetails.totalArmor : 0;
+    let armorDamageRatioFlat = abilityEffect ? abilityEffect.armorDamageRatio * source.combatDetails.totalArmor + (abilityEffect.overallResistanceDamageRatio || 0) * source.combatDetails.totalOverallResistance : 0;
     let sourceMinDamage = sourceDamageMultiplier * (1 + baseDamageFlat + armorDamageRatioFlat);
     let sourceMaxDamage = sourceDamageMultiplier * (baseDamageRatio * sourceAutoAttackMaxDamage + baseDamageFlat + armorDamageRatioFlat);
+    if (combatStyle == "/combat_styles/dragonbreath") {
+      sourceMinDamage = sourceMaxDamage * 0.5;
+    }
     if (Math.random() < critChance) {
       sourceMaxDamage = sourceMaxDamage * (1 + bonusCritDamage);
       sourceMinDamage = sourceMaxDamage;
@@ -3992,8 +4015,12 @@ var CombatUtilities = class _CombatUtilities {
     damageRoll *= 1 + target.combatDetails.combatStats.damageTaken;
     if (!abilityEffect) {
       damageRoll += damageRoll * source.combatDetails.combatStats.autoAttackDamage;
+      if (lastTarget && source.combatDetails.combatStats.mayhem > 0) damageRoll *= 1.05;
     } else {
       damageRoll *= 1 + source.combatDetails.combatStats.abilityDamage;
+    }
+    if (source.combatDetails.combatStats.finisher > 0 && target.combatDetails.currentHitpoints < target.combatDetails.maxHitpoints * 0.5) {
+      damageRoll *= 1 + source.combatDetails.combatStats.finisher;
     }
     let damageDone = 0;
     let thornDamageDone = 0;
@@ -4024,10 +4051,10 @@ var CombatUtilities = class _CombatUtilities {
       let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
       let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
       let targetDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
-      let thornsDamageRoll = _CombatUtilities.randomInt(
-        1,
-        targetDamageMultiplier * target.combatDetails.defensiveMaxDamage * (1 + targetResistance / 100) * targetThornPower
-      );
+      let thornsMaxDamage = targetDamageMultiplier * (1 + targetAmplify) * target.combatDetails.defensiveMaxDamage * (1 + targetResistance / 100) * targetThornPower;
+      let thornsCrit = Math.random() < target.combatDetails.combatStats.criticalRate;
+      if (thornsCrit) thornsMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
+      let thornsDamageRoll = _CombatUtilities.randomInt(thornsCrit ? thornsMaxDamage : 1, thornsMaxDamage);
       let mitigatedThornsDamage = Math.ceil(sourceDamageTakenRatio * thornsDamageRoll);
       thornDamageDone = Math.min(mitigatedThornsDamage, source.combatDetails.currentHitpoints);
       source.combatDetails.currentHitpoints -= thornDamageDone;
@@ -4046,11 +4073,15 @@ var CombatUtilities = class _CombatUtilities {
         }
         let targetTaskDamageMultiplier = 1 + _CombatUtilities.taskDamage(target, source);
         let sourceDamageTakenMultiplier = 1 + source.combatDetails.combatStats.damageTaken;
-        let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier;
+        let retaliationDamageMultiplier = targetTaskDamageMultiplier * sourceDamageTakenMultiplier * (1 + target.combatDetails.combatStats.physicalAmplify);
         let premitigatedDamage = damageRoll;
         premitigatedDamage = Math.min(premitigatedDamage, target.combatDetails.defensiveMaxDamage * 5);
         let retaliationMinDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * premitigatedDamage;
         let retaliationMaxDamage = retaliationDamageMultiplier * target.combatDetails.combatStats.retaliation * (target.combatDetails.defensiveMaxDamage + premitigatedDamage);
+        if (Math.random() < target.combatDetails.combatStats.criticalRate) {
+          retaliationMaxDamage *= 1 + target.combatDetails.combatStats.criticalDamage;
+          retaliationMinDamage = retaliationMaxDamage;
+        }
         let retaliationDamageRoll = _CombatUtilities.randomInt(retaliationMinDamage, retaliationMaxDamage);
         let mitigatedRetaliationDamage = Math.ceil(sourceDamageTakenRatio * retaliationDamageRoll);
         retaliationDamageDone = Math.min(mitigatedRetaliationDamage, source.combatDetails.currentHitpoints);
@@ -6104,6 +6135,16 @@ var FuryExpirationEvent = class _FuryExpirationEvent extends combatEvent_default
 };
 var furyExpirationEvent_default = FuryExpirationEvent;
 
+// engine/events/exposeExpirationEvent.js
+var ExposeExpirationEvent = class _ExposeExpirationEvent extends combatEvent_default {
+  static type = "exposeExpiration";
+  constructor(time, source) {
+    super(_ExposeExpirationEvent.type, time);
+    this.source = source;
+  }
+};
+var exposeExpirationEvent_default = ExposeExpirationEvent;
+
 // engine/events/enrageTickEvent.js
 var EnrageTickEvent = class _EnrageTickEvent extends combatEvent_default {
   static type = "enrageTick";
@@ -6400,6 +6441,7 @@ var Buff = class {
     this.duration = buff.duration;
     this.multiplierForSkillHrid = buff.multiplierForSkillHrid ?? "";
     this.multiplierPerSkillLevel = buff.multiplierPerSkillLevel ?? 0;
+    this.isPerDamageDealt = buff.isPerDamageDealt ?? false;
   }
 };
 var buff_default = Buff;
@@ -6497,6 +6539,7 @@ var Trigger = class _Trigger {
       case "/combat_trigger_conditions/ranged_coffee":
       case "/combat_trigger_conditions/swiftness_coffee":
       case "/combat_trigger_conditions/wisdom_coffee":
+      case "/combat_trigger_conditions/dragon_scale_coffee":
       case "/combat_trigger_conditions/ice_spear":
       case "/combat_trigger_conditions/puncture":
       case "/combat_trigger_conditions/frost_surge":
@@ -6554,6 +6597,10 @@ var Trigger = class _Trigger {
         return source.isBlinded || source.blindExpireTime == currentTime;
       case "/combat_trigger_conditions/silence_status":
         return source.isSilenced || source.silenceExpireTime == currentTime;
+      case "/combat_trigger_conditions/charging_status":
+        return source.isCharging;
+      case "/combat_trigger_conditions/boss_status":
+        return source.isBoss;
       default:
         throw new Error("Unknown conditionHrid in trigger: " + this.conditionHrid);
     }
@@ -6689,6 +6736,7 @@ var Ability = class _Ability {
     this.cooldownDuration = gameAbility.cooldownDuration;
     this.castDuration = gameAbility.castDuration;
     this.isSpecialAbility = gameAbility.isSpecialAbility;
+    this.isCharged = gameAbility.isCharged ?? false;
     this.abilityEffects = [];
     for (const effect of gameAbility.abilityEffects) {
       let abilityEffect = {
@@ -6702,6 +6750,7 @@ var Ability = class _Ability {
         damageOverTimeRatio: effect.damageOverTimeRatio,
         damageOverTimeDuration: effect.damageOverTimeDuration,
         armorDamageRatio: effect.armorDamageRatio + (this.level - 1) * effect.armorDamageRatioLevelBonus,
+        overallResistanceDamageRatio: (effect.overallResistanceDamageRatio ?? 0) + (this.level - 1) * (effect.overallResistanceDamageRatioLevelBonus ?? 0),
         hpDrainRatio: effect.hpDrainRatio,
         pierceChance: effect.pierceChance,
         blindChance: effect.blindChance,
@@ -6780,6 +6829,11 @@ var CombatUnit = class {
   blindExpireTime = null;
   isSilenced = false;
   silenceExpireTime = null;
+  isBoss = false;
+  isCharging = false;
+  // casting a charged ability (Dragonbreath): a stun or silence interrupts it
+  lastDamageDone = 0;
+  // by the ability being cast (Shield Bash's buff grows with it)
   isOutOfMana = false;
   // Base levels which don't change after initialization
   staminaLevel = 1;
@@ -6833,6 +6887,7 @@ var CombatUnit = class {
     totalWaterResistance: 0.4,
     totalNatureResistance: 0.4,
     totalFireResistance: 0.4,
+    totalOverallResistance: 0.3,
     abilityHaste: 0,
     tenacity: 0,
     totalThreat: 100,
@@ -6897,6 +6952,7 @@ var CombatUnit = class {
       ripple: 0,
       bloom: 0,
       blaze: 0,
+      finisher: 0,
       weaken: 0,
       fury: 0,
       foodHaste: 0,
@@ -7028,6 +7084,7 @@ var CombatUnit = class {
       this.combatDetails.totalFireResistance += boost.flatBoost;
       this.combatDetails.totalFireResistance += baseFireResistance * boost.ratioBoost;
     }
+    this.combatDetails.totalOverallResistance = (this.combatDetails.totalArmor + (this.combatDetails.totalWaterResistance + this.combatDetails.totalNatureResistance + this.combatDetails.totalFireResistance) / 3) / 2;
     let hpRegenBoosts = this.getBuffBoost("/buff_types/hp_regen");
     this.combatDetails.combatStats.hpRegenPer10 += this.combatDetails.combatStats.hpRegenPer10 * hpRegenBoosts.ratioBoost;
     this.combatDetails.combatStats.hpRegenPer10 += hpRegenBoosts.flatBoost;
@@ -7168,6 +7225,7 @@ var CombatUnit = class {
     this.silenceExpireTime = null;
     this.isBlinded = false;
     this.blindExpireTime = null;
+    this.isCharging = false;
     this.combatDetails.combatStats.damageTaken = 0;
   }
   getBuffBoosts(type) {
@@ -7212,7 +7270,8 @@ var CombatUnit = class {
         if (haste > 0) {
           cooldownDuration = cooldownDuration * 100 / (100 + haste);
         }
-        ability.lastUsed = currentTime - Math.floor(cooldownDuration * 0.5) + Math.floor(Math.random() * cooldownDuration * 0.5);
+        let left = ability.isSpecialAbility ? 0.1 + 0.3 * Math.random() : 0.3 + 0.4 * Math.random();
+        ability.lastUsed = currentTime - Math.floor(cooldownDuration * (1 - left));
       }
     });
   }
@@ -7277,6 +7336,7 @@ var Monster = class extends combatUnit_default {
     if (!gameMonster) {
       throw new Error("No monster found for hrid: " + this.hrid);
     }
+    this.isBoss = gameMonster.isBoss ?? false;
     this.enrageTime = gameMonster.enrageTime;
     let labyrinthScaleFactor = this.roomLevel / this.LabyrinthMonsterBaseRoomLevel;
     for (let i = 0; i < gameMonster.abilities.length; i++) {
@@ -7298,17 +7358,18 @@ var Monster = class extends combatUnit_default {
   updateCombatDetails() {
     let gameMonster = combatMonsterDetailMap_default[this.hrid];
     let levelMultiplier = 1 + 0.25 * this.difficultyTier;
+    let staminaLevelMultiplier = 1 + 0.5 * this.difficultyTier;
     let defLevelMultiplier = 1 + 0.15 * this.difficultyTier;
     let levelBonus2 = 20 * this.difficultyTier;
     let labyrinthScaleFactor = this.roomLevel / this.LabyrinthMonsterBaseRoomLevel;
-    this.staminaLevel = levelMultiplier * (gameMonster.combatDetails.staminaLevel + levelBonus2) * labyrinthScaleFactor;
+    this.staminaLevel = staminaLevelMultiplier * (gameMonster.combatDetails.staminaLevel + levelBonus2) * labyrinthScaleFactor;
     this.intelligenceLevel = levelMultiplier * (gameMonster.combatDetails.intelligenceLevel + levelBonus2) * labyrinthScaleFactor;
     this.attackLevel = levelMultiplier * (gameMonster.combatDetails.attackLevel + levelBonus2) * labyrinthScaleFactor;
     this.meleeLevel = levelMultiplier * (gameMonster.combatDetails.meleeLevel + levelBonus2) * labyrinthScaleFactor;
     this.defenseLevel = defLevelMultiplier * (gameMonster.combatDetails.defenseLevel + levelBonus2) * labyrinthScaleFactor;
     this.rangedLevel = levelMultiplier * (gameMonster.combatDetails.rangedLevel + levelBonus2) * labyrinthScaleFactor;
     this.magicLevel = levelMultiplier * (gameMonster.combatDetails.magicLevel + levelBonus2) * labyrinthScaleFactor;
-    let expMultiplier = 1 + 0.5 * this.difficultyTier;
+    let expMultiplier = 1 + 0.45 * this.difficultyTier + 0.15 * this.difficultyTier * this.difficultyTier;
     let expBonus = 5 * this.difficultyTier;
     this.experience = expMultiplier * (gameMonster.experience + expBonus);
     this.combatDetails.combatStats.combatStyleHrid = gameMonster.combatDetails.combatStats.combatStyleHrids[0];
@@ -7377,6 +7438,7 @@ var Monster = class extends combatUnit_default {
       "ripple",
       "bloom",
       "blaze",
+      "finisher",
       "attackSpeed",
       "foodHaste",
       "drinkConcentration",
@@ -7632,6 +7694,9 @@ var CombatSimulator = class extends EventTarget {
       case weakenExpirationEvent_default.type:
         this.processWeakenExpirationEvent(event);
         break;
+      case exposeExpirationEvent_default.type:
+        event.source.removeExpiredBuffs(this.simulationTime);
+        break;
       case furyExpirationEvent_default.type:
         this.processFuryExpirationEvent(event);
         break;
@@ -7771,7 +7836,8 @@ var CombatSimulator = class extends EventTarget {
         target = source;
         source = parryTarget;
       }
-      let attackResult = combatUtilities_default.processAttack(source, target);
+      if (parryTarget) this.parryHeal(source);
+      let attackResult = combatUtilities_default.processAttack(source, target, null, !parryTarget && i == aliveTargets.length - 1);
       if (this.zone?.isDungeon && target.isPlayer && attackResult.didHit && attackResult.damageDone > 0) {
         const log = this.generateCombatLog(source, "autoAttack", target, attackResult);
         this.addToWipeLogs(log);
@@ -7858,6 +7924,7 @@ var CombatSimulator = class extends EventTarget {
         source.addBuff(weakenBuff, this.simulationTime);
         this.eventQueue.addEvent(weakenExpirationEvent);
       }
+      if (!parryTarget) this.processExpose(source, target);
       if (!mayhem || mayhem && attackResult.didHit || mayhem && i == aliveTargets.length - 1) {
         let attackType = "autoAttack";
         if (parryTarget) attackType = "parry";
@@ -8025,6 +8092,10 @@ var CombatSimulator = class extends EventTarget {
           castDuration /= 1 + source.combatDetails.combatStats.castSpeed;
           let abilityCastEndEvent = new abilityCastEndEvent_default(this.simulationTime + castDuration, source, ability);
           this.eventQueue.addEvent(abilityCastEndEvent);
+          if (ability.isCharged) {
+            source.isCharging = true;
+            ability.lastUsed = this.simulationTime;
+          }
           usedAbility = true;
         }
       }
@@ -8306,6 +8377,8 @@ var CombatSimulator = class extends EventTarget {
     return true;
   }
   tryUseAbility(source, ability) {
+    if (ability.isCharged) source.isCharging = false;
+    source.lastDamageDone = 0;
     if (!this.canUseAbility(source, ability, true)) {
       return false;
     }
@@ -8317,7 +8390,7 @@ var CombatSimulator = class extends EventTarget {
       }
     }
     source.combatDetails.currentManapoints -= ability.manaCost;
-    ability.lastUsed = this.simulationTime;
+    if (!ability.isCharged) ability.lastUsed = this.simulationTime;
     let haste = source.combatDetails.combatStats.abilityHaste;
     let cooldownDuration = ability.cooldownDuration;
     if (haste > 0) {
@@ -8405,7 +8478,12 @@ var CombatSimulator = class extends EventTarget {
       throw new Error("Unsupported target type for buff ability effect: " + ability.hrid);
     }
     for (const buff of abilityEffect.buffs) {
-      source.addBuff(buff, this.simulationTime);
+      if (buff.isPerDamageDealt) {
+        if (source.lastDamageDone <= 0) continue;
+        source.addBuff({ ...buff, flatBoost: buff.flatBoost * source.lastDamageDone }, this.simulationTime);
+      } else {
+        source.addBuff(buff, this.simulationTime);
+      }
       let checkBuffExpirationEvent = new checkBuffExpirationEvent_default(this.simulationTime + buff.duration, source);
       this.eventQueue.addEvent(checkBuffExpirationEvent);
     }
@@ -8434,6 +8512,7 @@ var CombatSimulator = class extends EventTarget {
       if (parryTarget) {
         let tempTarget = source;
         let tempSource = parryTarget;
+        this.parryHeal(tempSource);
         let attackResult = combatUtilities_default.processAttack(tempSource, tempTarget);
         this.simResult.addAttack(
           tempSource,
@@ -8489,6 +8568,7 @@ var CombatSimulator = class extends EventTarget {
           break;
         }
         let attackResult = combatUtilities_default.processAttack(source, target, abilityEffect);
+        source.lastDamageDone += attackResult.damageDone;
         if (this.zone?.isDungeon && target.isPlayer && attackResult.didHit && attackResult.damageDone > 0) {
           const log = this.generateCombatLog(source, ability.hrid, target, attackResult);
           this.addToWipeLogs(log);
@@ -8520,6 +8600,7 @@ var CombatSimulator = class extends EventTarget {
         }
         if (attackResult.didHit && abilityEffect.stunChance > 0 && Math.random() < abilityEffect.stunChance * 100 / (100 + target.combatDetails.combatStats.tenacity)) {
           target.isStunned = true;
+          target.isCharging = false;
           target.stunExpireTime = this.simulationTime + abilityEffect.stunDuration;
           this.eventQueue.clearMatching((event) => (event.type == autoAttackEvent_default.type || event.type == abilityCastEndEvent_default.type || event.type == stunExpirationEvent_default.type) && event.source == target);
           let stunExpirationEvent = new stunExpirationEvent_default(target.stunExpireTime, target);
@@ -8537,6 +8618,7 @@ var CombatSimulator = class extends EventTarget {
         }
         if (attackResult.didHit && abilityEffect.silenceChance > 0 && Math.random() < abilityEffect.silenceChance * 100 / (100 + target.combatDetails.combatStats.tenacity)) {
           target.isSilenced = true;
+          target.isCharging = false;
           target.silenceExpireTime = this.simulationTime + abilityEffect.silenceDuration;
           this.eventQueue.clearMatching((event) => event.type == silenceExpirationEvent_default.type && event.source == target);
           if (this.eventQueue.clearMatching((event) => event.type == abilityCastEndEvent_default.type && event.source == target)) {
@@ -8627,6 +8709,7 @@ var CombatSimulator = class extends EventTarget {
           source.addBuff(weakenBuff, this.simulationTime);
           this.eventQueue.addEvent(weakenExpirationEvent);
         }
+        this.processExpose(source, target);
         this.simResult.addAttack(
           source,
           target,
@@ -8665,6 +8748,39 @@ var CombatSimulator = class extends EventTarget {
         break;
       }
     }
+  }
+  // Provoke: whoever attacks the caster loses armor and resistances for 6 s, by the caster's
+  // Overall Resistance (4 % and up per 100 of it, 50 % at most).
+  processExpose(source, target) {
+    const boost = target.combatBuffs["/buff_uniques/provoke_expose"]?.ratioBoost;
+    if (!(boost > 0)) return;
+    const ratio = Math.min(0.5, target.combatDetails.totalOverallResistance * boost / 100);
+    if (!(ratio > 0)) return;
+    const duration = 6 * ONE_SECOND;
+    this.eventQueue.clearMatching((event) => event.type == exposeExpirationEvent_default.type && event.source == source);
+    source.addBuffs(
+      ["armor", "water_resistance", "nature_resistance", "fire_resistance"].map((stat) => ({
+        "uniqueHrid": "/buff_uniques/provoke_expose_" + stat,
+        "typeHrid": "/buff_types/" + stat,
+        "ratioBoost": -ratio,
+        "ratioBoostLevelBonus": 0,
+        "flatBoost": 0,
+        "flatBoostLevelBonus": 0,
+        "startTime": "0001-01-01T00:00:00Z",
+        "duration": duration
+      })),
+      this.simulationTime
+    );
+    this.eventQueue.addEvent(new exposeExpirationEvent_default(this.simulationTime + duration, source));
+  }
+  // Parry heals the lowest HP% ally (the one who parried among them) for 100 HP.
+  parryHeal(source) {
+    const allies = (source.isPlayer ? this.players : this.enemies).filter((unit) => unit && unit.combatDetails.currentHitpoints > 0);
+    const share = (unit) => unit.combatDetails.currentHitpoints / unit.combatDetails.maxHitpoints;
+    const lowest = allies.reduce((a, b) => share(b) < share(a) ? b : a, allies[0]);
+    if (!lowest) return;
+    const healed = lowest.addHitpoints(100);
+    if (healed > 0) this.simResult.addHitpointsGained(lowest, "parry", healed);
   }
   processAbilityHealEffect(source, ability, abilityEffect) {
     if (abilityEffect.targetType == "allAllies") {
@@ -9038,6 +9154,7 @@ var Player = class _Player extends combatUnit_default {
       "ripple",
       "bloom",
       "blaze",
+      "finisher",
       "attackSpeed",
       "foodHaste",
       "drinkConcentration",
@@ -9167,8 +9284,8 @@ function install() {
     return used;
   };
   const processAttack = combatUtilities_default.processAttack;
-  combatUtilities_default.processAttack = function(source, target, abilityEffect = null) {
-    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+  combatUtilities_default.processAttack = function(source, target, abilityEffect = null, ...rest) {
+    if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect, ...rest);
     const hpBefore = target.combatDetails.currentHitpoints;
     const result = processAttack.call(this, source, target, abilityEffect);
     if (result.didHit) {

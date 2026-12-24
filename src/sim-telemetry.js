@@ -90,8 +90,8 @@ function install() {
 
     // Ability hits: the monster's HP before, what the hit did, and whether it died of it.
     const processAttack = CombatUtilities.processAttack;
-    CombatUtilities.processAttack = function (source, target, abilityEffect = null) {
-        if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect);
+    CombatUtilities.processAttack = function (source, target, abilityEffect = null, ...rest) {
+        if (!ctx || !ctx.casting || !abilityEffect || !source.isPlayer || !isYou(source) || target.isPlayer) return processAttack.call(this, source, target, abilityEffect, ...rest);
         const hpBefore = target.combatDetails.currentHitpoints;
         const result = processAttack.call(this, source, target, abilityEffect);
         if (result.didHit) {

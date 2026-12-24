@@ -16,6 +16,7 @@ import { allyByName, allyIndexByName, ensureAllies } from "./allies-ui.js";
 import { planMake, quoteFor } from "./make-ui.js";
 import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
+import { PATCH_AT } from "./labyrinth-skilling.js";
 import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, nextBuffCosts, scaleOf, signupAdvice, tierWork, trialGear } from "./guild-trials.js";
 
 // The finished trials' Stats, a week each (the last 6), kept on this device: what each member's
@@ -168,6 +169,8 @@ function learned() {
                 const u = units(id, trial, level);
                 return u === null ? null : u * scaleOf(skillOf(trial));
             },
+            // A trial from before the patch had no Challenge Success.
+            successOf: (id, trial) => (h.at < PATCH_AT ? 0 : gearOf(id, skillOf(trial))?.success || 0),
         });
         for (const [id, byTrial] of Object.entries(found)) factors[id] = { ...(factors[id] || {}), ...byTrial };
         for (const [trial, scale] of Object.entries(scales)) (scaleSum[skillOf(trial)] ||= []).push(scale);
@@ -185,8 +188,13 @@ function rateFor(id, level, trialHrid) {
     const gear = gearOf(id, skill);
     const base = gear ? gearRate(level, gear, scaleOf(skill, scales)) : medianRate(level);
     const f = factors[id]?.[trialHrid];
-    return { rate: base * (f > 0 ? f : 1), known: f > 0, gear: !!gear };
+    return { rate: base * (f > 0 ? f : 1), known: f > 0, gear: !!gear, success: gear?.success || 0 };
 }
+
+const paceOf = (id, level, trialHrid) => {
+    const { rate, success } = rateFor(id, level, trialHrid);
+    return { level, rate, success };
+};
 
 const skillOf = (trialHrid) => getClientData()?.guildTrialDetailMap?.[trialHrid]?.skillHrid?.split("/").pop() || trialHrid.split("/").pop();
 const myId = () => state.character?.character?.id ?? null;
@@ -217,7 +225,7 @@ function weekTrials() {
             .map((c) => {
                 const level = G.levels[c.characterID]?.skillingTrialLevel || 0;
                 const r = rateFor(c.characterID, level, hrid);
-                return { id: c.characterID, level, rate: r.rate, known: r.known, gear: r.gear };
+                return { id: c.characterID, level, rate: r.rate, success: r.success, known: r.known, gear: r.gear };
             });
         return { hrid, skill: skillOf(hrid), cap, members };
     });
@@ -233,10 +241,10 @@ function myRates(trials) {
         const level = myLevel(t.skill);
         if (!level) continue;
         const seen = rates[t.skill];
-        if (seen?.rate > 0 && seen.level > 0) out[t.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), measured: true };
+        if (seen?.rate > 0 && seen.level > 0) out[t.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), success: gearOf(myId(), t.skill)?.success || 0, measured: true };
         else {
             const r = rateFor(myId(), level, t.hrid);
-            out[t.skill] = { level, rate: r.rate, measured: r.known, gear: r.gear };
+            out[t.skill] = { level, rate: r.rate, success: r.success, measured: r.known, gear: r.gear };
         }
     }
     return out;
@@ -277,9 +285,9 @@ function guildPeople(trials) {
             const name = G.names[id] || String(id);
             const me = String(id) === String(myId());
             const skills = me ? null : allyIndexByName(name)?.skills;
-            const rates = me ? mine : skills ? Object.fromEntries(trials.filter((t) => skills[t.skill]).map((t) => [t.skill, { level: skills[t.skill], rate: rateFor(id, skills[t.skill], t.hrid).rate }])) : null;
+            const rates = me ? mine : skills ? Object.fromEntries(trials.filter((t) => skills[t.skill]).map((t) => [t.skill, paceOf(id, skills[t.skill], t.hrid)])) : null;
             const level = G.levels[id]?.skillingTrialLevel || 1;
-            return { id, name: me ? "you" : name, at: c.signedUpSkillingTrialHrid, rates, fixed: !rates, level, rate: rateFor(id, level, c.signedUpSkillingTrialHrid).rate };
+            return { id, name: me ? "you" : name, at: c.signedUpSkillingTrialHrid, rates, fixed: !rates, ...paceOf(id, level, c.signedUpSkillingTrialHrid) };
         });
 }
 

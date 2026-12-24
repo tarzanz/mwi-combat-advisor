@@ -20,6 +20,10 @@
 //   (log spread 0.10 against 0.15); a member's own factor takes what's left (clothes not seen,
 //   double progress).
 
+// - Challenge Success (tools and skilling clothes, since the patch of 2026-12-24) adds to that chance as
+//   in the Labyrinth's rooms: 0.8 × (1 − 1 % a level above + it). The base is taken as it was – the
+//   patch notes lower the Labyrinth's only; the first trial after the patch (2026-12-27) will tell.
+
 export const TRIAL_SECONDS = 3600;
 export const BASE_WORK = 40000;
 export const MAX_TIER = 21; // Lv.300
@@ -27,9 +31,9 @@ export const MAX_TIER = 21; // Lv.300
 export const tierLevel = (tier) => 100 + 10 * (tier - 1);
 export const tierWork = (tier, participants) => BASE_WORK * (1 + 0.1 * (tier - 1)) * (1 + 0.01 * participants);
 
-export function successChance(memberLevel, level) {
+export function successChance(memberLevel, level, challenge = 0) {
     const above = level - memberLevel;
-    const chance = above >= 0 ? 0.8 - 0.008 * above : 0.8 + 0.004 * -above;
+    const chance = (above >= 0 ? 0.8 - 0.008 * above : 0.8 + 0.004 * -above) + 0.8 * (challenge || 0);
     return Math.max(0, Math.min(0.95, chance));
 }
 
@@ -54,12 +58,14 @@ export function trialGear(equipment, houseRooms, skill, data) {
     const mult = data?.enhancementLevelTotalBonusMultiplierTable || [];
     let efficiency = 0;
     let speed = 0;
+    let success = 0; // Challenge Success
     for (const it of Object.values(equipment || {})) {
         const detail = it?.hrid && items[it.hrid]?.equipmentDetail;
         if (!detail) continue;
         const stat = (key) => (detail.noncombatStats?.[key] || 0) + (detail.noncombatEnhancementBonuses?.[key] || 0) * (mult[it.enhancementLevel || 0] || 0);
         efficiency += stat(skill + "Efficiency") + stat("skillingEfficiency");
         speed += stat(skill + "Speed") + stat("skillingSpeed");
+        success += stat(skill + "ChallengeSuccess") + stat("skillingChallengeSuccess");
     }
     for (const [hrid, level] of Object.entries(houseRooms || {})) {
         const room = data?.houseRoomDetailMap?.[hrid];
@@ -70,7 +76,7 @@ export function trialGear(equipment, houseRooms, skill, data) {
             if (b.typeHrid === "/buff_types/action_speed") speed += v;
         }
     }
-    return { efficiency, speed };
+    return { efficiency, speed, success };
 }
 
 // The skilling base points for tiers cleared, plus the unfinished one's share.
@@ -80,14 +86,14 @@ export function skillingPoints(cleared, progress = 0) {
     return whole + (cleared < MAX_TIER ? 0.5 * Math.max(0, Math.min(1, progress)) * next : 0);
 }
 
-// One trial run: members [{ level, rate }] (rate: work a second at full success), from a tier with
+// One trial run: members [{ level, rate, success }] (rate: work a second at full success; success: their Challenge Success), from a tier with
 // some work done, for the seconds left. Returns { cleared, progress, points, tierEnds: [seconds] }.
 export function runTrial(members, { seconds = TRIAL_SECONDS, tier = 1, work = 0, step = 5, participants = members.length } = {}) {
     let t = 0;
     const tierEnds = [];
     while (t < seconds && tier <= MAX_TIER) {
         const level = tierLevel(tier);
-        const pace = members.reduce((sum, m) => sum + m.rate * successChance(m.level, level), 0);
+        const pace = members.reduce((sum, m) => sum + m.rate * successChance(m.level, level, m.success), 0);
         const need = tierWork(tier, participants) - work;
         if (pace <= 0) break;
         const dt = Math.min(step, seconds - t);
@@ -125,7 +131,7 @@ export function signupAdvice(trials, you) {
             const mine = t.members.some((m) => String(m.id) === String(you.id));
             const full = !mine && t.cap > 0 && t.members.length >= t.cap;
             if (!me) return { hrid: t.hrid, skill: t.skill, without: base.get(t.hrid), with: null, gain: null, full, mine, members: others(t).length };
-            const run = runTrial([...others(t), { id: you.id, level: me.level, rate: me.rate }]);
+            const run = runTrial([...others(t), { id: you.id, level: me.level, rate: me.rate, success: me.success }]);
             return { hrid: t.hrid, skill: t.skill, without: base.get(t.hrid), with: run.points, gain: run.points - base.get(t.hrid), cleared: run.cleared, progress: run.progress, full, mine, members: others(t).length, total: totalBase + run.points - base.get(t.hrid), level: me.level, measured: !!me.measured, gear: !!me.gear };
         })
         .sort((a, b) => (b.gain ?? -Infinity) - (a.gain ?? -Infinity));
@@ -148,14 +154,17 @@ export function memberFactors(stats, levels, opts = {}) {
     }
     const out = {};
     for (const [trial, members] of byTrial) {
-        for (const m of members) m.rate = opts.rateOf?.(m.id, trial, m.level) || medianRate(m.level);
+        for (const m of members) {
+            m.rate = opts.rateOf?.(m.id, trial, m.level) || medianRate(m.level);
+            m.success = opts.successOf?.(m.id, trial) || 0;
+        }
         let timeline;
         let k = 1; // how much faster than the base paces the trial went, when its scale is fitted
         const party = opts.parties?.[trial];
         if (party && party.cleared >= 0) {
             const n = members.length;
             const needs = Array.from({ length: Math.min(MAX_TIER, party.cleared + 1) }, (_, i) => tierWork(i + 1, n) * (i < party.cleared ? 1 : Math.max(0, party.progress || 0)));
-            const raw = needs.map((need, i) => need / Math.max(1e-9, members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(i + 1)), 0)));
+            const raw = needs.map((need, i) => need / Math.max(1e-9, members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(i + 1), m.success), 0)));
             const total = raw.reduce((a, b) => a + b, 0);
             if (total > 0) {
                 timeline = [0];
@@ -174,7 +183,7 @@ export function memberFactors(stats, levels, opts = {}) {
         }
         for (const m of members) {
             let expected = 0;
-            for (let i = 0; i + 1 < timeline.length; i++) expected += k * m.rate * successChance(m.level, tierLevel(i + 1)) * (timeline[i + 1] - timeline[i]);
+            for (let i = 0; i + 1 < timeline.length; i++) expected += k * m.rate * successChance(m.level, tierLevel(i + 1), m.success) * (timeline[i + 1] - timeline[i]);
             if (expected > 0) (out[m.id] ||= {})[trial] = m.work / expected;
         }
     }
@@ -198,7 +207,7 @@ export function liveEstimate(samples, members, secondsLeft, participants = membe
     const pace = first && last.at > first.at ? (last.work - first.work) / ((last.at - first.at) / 1000) : null;
     const need = tierWork(last.tier, participants) - last.work;
     const eta = pace > 0 ? need / pace : null;
-    const modelPace = members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(last.tier)), 0);
+    const modelPace = members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(last.tier), m.success), 0);
     const scale = pace > 0 && modelPace > 0 ? pace / modelPace : 1;
     const scaled = members.map((m) => ({ ...m, rate: m.rate * scale }));
     const run = secondsLeft > 0 ? runTrial(scaled, { seconds: secondsLeft, tier: last.tier, work: last.work, participants }) : null;
@@ -341,7 +350,7 @@ export function guildPlan(trials, people, rounds = 40) {
     const memberOf = (p, hrid) => {
         const t = trials.find((x) => x.hrid === hrid);
         const r = p.rates?.[t?.skill];
-        return r ? { level: r.level, rate: r.rate } : p.fixed && p.at === hrid ? { level: p.level || 1, rate: p.rate || 0 } : null;
+        return r ? { level: r.level, rate: r.rate, success: r.success } : p.fixed && p.at === hrid ? { level: p.level || 1, rate: p.rate || 0, success: p.success } : null;
     };
     const pointsOf = (hrid) => {
         const members = people.filter((p) => place.get(p.id) === hrid).map((p) => memberOf(p, hrid)).filter(Boolean);

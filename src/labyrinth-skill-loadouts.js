@@ -7,7 +7,7 @@
 // Pure apart from the game's data and the character passed in.
 
 import { itemSkillBuffs } from "./skilling-upgrades.js";
-import { skillingRoomChance, skillingWho } from "./labyrinth-skilling.js";
+import { itemChallengeBuffs, skillingRoomChance, skillingWho } from "./labyrinth-skilling.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -31,7 +31,7 @@ export function loadoutSkillBuffs(loadout, skill, data) {
     const buffs = [];
     for (const hash of Object.values(loadout?.wearableMap || {})) {
         const item = hashItem(hash);
-        if (item && data.itemDetailMap[item.hrid]) buffs.push(...itemSkillBuffs(item.hrid, item.level, skill, data).buffs);
+        if (item && data.itemDetailMap[item.hrid]) buffs.push(...itemSkillBuffs(item.hrid, item.level, skill, data).buffs, ...itemChallengeBuffs(item.hrid, item.level, skill, data));
     }
     return buffs;
 }

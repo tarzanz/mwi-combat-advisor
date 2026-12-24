@@ -2,7 +2,7 @@
 
 import { ENGINE_TABLES } from "./data-shim.js";
 
-const FALLBACK_DATA_URL = "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/dev/src/combatsimulator/data/";
+const FALLBACK_DATA_URL = "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/00be8b7e16fe918a956cf8999dc1ddba1412d8de/src/combatsimulator/data/";
 const PRICE_TTL_MS = 30 * 60 * 1000;
 
 let clientData = null;
@@ -26,7 +26,7 @@ export async function loadClientData(win) {
     if (clientData) return clientData;
     const data = readClientData(win);
     if (!data) throw new Error("Game data not found yet. Wait for the game to finish loading and try again.");
-    // Any table the client does not ship is taken from the simulator's repository.
+    // Any table the client does not ship is taken from the simulator's repository (a fixed commit: its branches come and go).
     for (const table of [...ENGINE_TABLES, "abilitySlotsLevelRequirementList"]) {
         if (data[table]) continue;
         try {
@@ -155,7 +155,7 @@ export function expectedLootPerKill(monsterHrid, tier, sim) {
     const quantity = 1 + (sim.combatDropQuantity || 0);
     for (const drop of monster.dropTable || []) {
         if (drop.minDifficultyTier > tier) continue;
-        const rate = Math.min(1, (1 + 0.1 * tier) * (drop.dropRate + (drop.dropRatePerDifficultyTier ?? 0) * tier));
+        const rate = Math.min(1, (1 + 0.2 * tier) * (drop.dropRate + (drop.dropRatePerDifficultyTier ?? 0) * tier));
         if (rate <= 0) continue;
         const finalRate = Math.min(1, rate * (sim.dropRateMultiplier || 1));
         value += finalRate * ((drop.minCount + drop.maxCount) / 2) * quantity * sellValue(drop.itemHrid);

@@ -11,7 +11,7 @@
 //   Enhancing Essence (the game client's getAlchemyDecomposeEnhancingEssenceOutput).
 // On a failure the item and the coins are lost; a catalyst is used up only on a success.
 
-import { teaBuffs, totals } from "./skilling.js";
+import { teaBuffs, totals, xpBonus } from "./skilling.js";
 
 export const ALCHEMY = "alchemy";
 const TYPE = "/action_types/alchemy";
@@ -228,7 +228,7 @@ export function evaluateAlchemy(action, who, data, market, teas, { score = (r) =
     const baseRate = kind === "transmute" ? detail.alchemyDetail.transmuteSuccessRate : k.rate;
     const penalty = levelPenalty(effectiveLevel, itemLevel);
     const successBuff = fraction("/buff_types/alchemy_success");
-    const wisdom = fraction("/buff_types/wisdom");
+    const wisdom = xpBonus(fraction);
     const xpBase = k.xp * (10 + itemLevel) * (1 + wisdom);
 
     const plus = action.enhancementLevel || 0;

@@ -17,7 +17,7 @@
 //   Artisan's Crate ((100 + item level) / 120000 for a small one) – checked
 //   against the game's Enhancing window (Cheese Helmet: 10.1% and ~0.087%).
 
-import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas } from "./skilling.js";
+import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas, xpBonus } from "./skilling.js";
 
 export const ENHANCING = "enhancing";
 const TYPE = "/action_types/enhancing";
@@ -235,7 +235,7 @@ export function evaluateEnhance(action, who, data, market, teas, { resale, owned
     const detail = data.itemDetailMap[action.itemHrid];
     const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
     const actionsPerHour = 3600 / cycleSeconds;
-    const wisdom = fraction("/buff_types/wisdom");
+    const wisdom = xpBonus(fraction);
     const xpAt = rates.map((_, L) => 1.4 * (1 + L) * (10 + itemLevel) * (1 + wisdom));
     const cycles = enhanceCycles(rates, blessed, xpAt);
 
