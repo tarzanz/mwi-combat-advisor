@@ -9232,7 +9232,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var label = (s4) => s4.kind === "horizon" ? `<${s4.horizon}h` : LABELS[s4.kind];
   var l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
   var offText = (bid) => `\u2212${Math.round(-bid.off * 100)}%`;
-  var slowText = (s4) => s4.why === "bid" && !(s4.hoursAll >= s4.horizon) ? `${Math.round(s4.chance * 100)}% chance` : s4.hoursAll ? `\u2248${hoursText2(s4.hoursAll)}` : "slow";
+  var slowText = (s4) => s4.why === "bid" && !(s4.hoursAll >= s4.horizon) ? `${Math.round(s4.chance * 100)}%` : s4.hoursAll ? `\u2248${hoursText2(s4.hoursAll)}` : "slow";
   var num = (n10) => Math.round(n10).toLocaleString("en-US");
   var numberIn = (text) => {
     const found = String(text).match(/\d[\d\s,.]*[kmb]?/gi);

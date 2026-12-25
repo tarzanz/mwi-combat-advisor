@@ -33,7 +33,7 @@ const l = { win: null, scanTimer: null, loading: null, loadError: null, applying
 export const offText = (bid) => `−${Math.round(-bid.off * 100)}%`;
 // A slow price's time: how long all of it takes – or, when the trading would do but others would
 // likely undercut it, the chance that it goes in time.
-export const slowText = (s) => (s.why === "bid" && !(s.hoursAll >= s.horizon) ? `${Math.round(s.chance * 100)}% chance` : s.hoursAll ? `≈${hoursText(s.hoursAll)}` : "slow");
+export const slowText = (s) => (s.why === "bid" && !(s.hoursAll >= s.horizon) ? `${Math.round(s.chance * 100)}%` : s.hoursAll ? `≈${hoursText(s.hoursAll)}` : "slow");
 
 const num = (n) => Math.round(n).toLocaleString("en-US");
 // The last number in a text ("Best Sell Offer: 1 096" -> 1096), or null.
