@@ -108,7 +108,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   the suggested amount rather than added twice. A **🛒** button (drag it anywhere; the number on it is how many items
   wait) opens the list: what is left to buy, ~what it costs at the cheapest asks, ▲ ▼ for the order you go through it
   in, the quantity to change (0 or ✕ takes it out). **▶ Buy** opens the first item on the marketplace, and a bar at
-  the bottom of the marketplace takes you through the rest: ◀ ▶ step through the cart, the middle opens the item, and
+  the bottom of the marketplace takes you through the rest: ◀ ▶ step through the cart, the middle (the item's icon, how many
+  to buy and the cost) opens the item, and
   the cart's items are outlined in the market's list. A buy window (Buy Now, Buy Listing) gets the cart's quantity
   filled in – you check it and tap the game's own Buy or Post; what you type after stays. What your buy orders fill
   while the page is open comes off the cart; when an item is all bought the bar says so and moves on to the next one,

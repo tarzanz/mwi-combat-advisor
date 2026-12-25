@@ -226,7 +226,13 @@ export const CSS = `
   background: #171b2e; border: 1px solid #f2c25b; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 12px/1.3 sans-serif;
 }
 .mwia-cart-bar button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 7px 10px; font: inherit; cursor: pointer; touch-action: manipulation; }
-.mwia-cart-bar .mwia-cart-bar-item { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwia-cart-bar .mwia-cart-bar-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; white-space: nowrap; }
+.mwia-cart-bar-icon { flex: none; width: 28px; height: 28px; line-height: 28px; text-align: center; }
+.mwia-cart-bar-text { flex: 1; min-width: 0; line-height: 1.3; }
+.mwia-cart-bar-top { display: flex; gap: 5px; }
+.mwia-cart-bar-top > span { flex: none; }
+.mwia-cart-bar-top > .mwia-cart-bar-name { flex: 0 1 auto; }
+.mwia-cart-bar-name, .mwia-cart-bar-qty { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mwia-cart-bar.mwia-hidden { display: none; }
 .mwia-cart-bar.mwia-cart-bar-flash { border-color: #3fb950; }
 .mwia-cart-bar.mwia-cart-bar-flash .mwia-cart-bar-item { background: #17302a; border-color: #2f6b5a; }
@@ -546,6 +552,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-cart-qty { font-size: 16px; width: 72px; }
   .mwia-cart-bar { font-size: 13px; }
   .mwia-cart-bar button { padding: 9px 12px; }
+  .mwia-cart-bar .mwia-cart-bar-item { padding: 4px 8px; }
   .mwia-settings select, .mwia-settings input[type="text"] { font-size: 16px; padding: 6px 8px; }
   .mwia-settings input[type="checkbox"] { width: 22px; height: 22px; }
   .mwia-panel th[title], .mwia-panel span[title], .mwia-panel label[title] { text-decoration: underline dotted #5b6bb0; }

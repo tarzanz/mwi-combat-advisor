@@ -67,6 +67,9 @@ const server = http.createServer((req, res) => {
     } else if (req.url.startsWith("/game_data/marketplace.json")) {
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ marketData, timestamp: Math.floor(Date.now() / 3600000) * 3600 + 360 }));
+    } else if (req.url === "/sprites/items.svg") {
+        res.setHeader("content-type", "image/svg+xml");
+        res.end(`<svg xmlns="http://www.w3.org/2000/svg">${["cheese", "egg", "milk", "apple"].map((id, i) => `<symbol id="${id}" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${["#f2c25b", "#eee", "#9cf", "#e55"][i]}"/></symbol>`).join("")}</svg>`);
     } else if (req.url === "/client-data.json") {
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(clientData));
@@ -155,7 +158,22 @@ try {
     check("▶ Buy opens the first item through the game's handler", (await page.evaluate(() => window.opened.join())) === "/items/cheese|0");
     const bar = () => page.$eval(".mwia-cart-bar", (b) => (getComputedStyle(b).display === "none" ? null : { text: b.textContent.replace(/\s+/g, " ").trim(), flash: b.classList.contains("mwia-cart-bar-flash") })).catch(() => null);
     let b = await bar();
-    check("the bar: Cheese first, 1 of 3, how many and the cost", (b?.text || "").includes(`1/3 Cheese · 100 to buy · ~${shortCoins(5000)}`) && (await page.$eval(".mwia-cart-panel", (p) => p.classList.contains("mwia-hidden"))), JSON.stringify(b));
+    check("the bar: Cheese first, 1 of 3, how many and the cost", (b?.text || "").includes(`1/3 Cheese 100 to buy · ~${shortCoins(5000)}`) && (await page.$eval(".mwia-cart-panel", (p) => p.classList.contains("mwia-hidden"))), JSON.stringify(b));
+    check("the bar has the item's icon, from the game's sprite", (await page.$eval(".mwia-cart-bar .mwia-cart-bar-icon use", (u) => u.getAttribute("href")).catch(() => null)) === "/sprites/items.svg#cheese");
+    // A long name on a phone's width: the name is cut, never how many.
+    const fits = await page.evaluate(() => {
+        const bar = document.querySelector(".mwia-cart-bar");
+        const name = bar.querySelector(".mwia-cart-bar-name"), qty = bar.querySelector(".mwia-cart-bar-qty");
+        const [text, width] = [name.textContent, bar.style.width];
+        name.textContent = "Basic Tailoring Charm of a very long name indeed";
+        bar.style.width = "370px";
+        const box = bar.querySelector(".mwia-cart-bar-item").getBoundingClientRect();
+        const out = { cut: name.scrollWidth > name.clientWidth, whole: qty.scrollWidth <= qty.clientWidth, inside: qty.getBoundingClientRect().right <= box.right };
+        name.textContent = text;
+        bar.style.width = width;
+        return out;
+    });
+    check("a long name is cut, the quantity stays whole", fits.cut && fits.whole && fits.inside, JSON.stringify(fits));
     const marked = await page.$$eval(".mwia-cart-target", (els) => els.map((e) => e.dataset.item).join());
     check("the cart's items marked in the market's list", marked === "cheese,egg,apple", marked);
 
@@ -174,7 +192,7 @@ try {
     sendAll({ type: "market_listings_updated", endMarketListings: [{ id: 7, itemHrid: "/items/cheese", enhancementLevel: 0, isSell: false, orderQuantity: 100, filledQuantity: 80 }] });
     await wait(400);
     b = await bar();
-    check("a fill comes off: 60 Cheese left", /Cheese · 60 to buy/.test(b?.text || ""), JSON.stringify(b));
+    check("a fill comes off: 60 Cheese left", /Cheese 60 to buy/.test(b?.text || ""), JSON.stringify(b));
     sendAll({ type: "market_listings_updated", endMarketListings: [{ id: 8, itemHrid: "/items/cheese", enhancementLevel: 0, isSell: false, orderQuantity: 60, filledQuantity: 60 }] });
     await wait(400);
     b = await bar();
@@ -182,7 +200,7 @@ try {
     await page.click(".mwia-cart-bar .mwia-cart-bar-item");
     await wait(300);
     b = await bar();
-    check("the tap opens Apple; 1 of 2 now", (await page.evaluate(() => window.opened.at(-1))) === "/items/apple|0" && /1\/2 Apple · 8 to buy/.test(b?.text || ""), JSON.stringify(b));
+    check("the tap opens Apple; 1 of 2 now", (await page.evaluate(() => window.opened.at(-1))) === "/items/apple|0" && /1\/2 Apple 8 to buy/.test(b?.text || ""), JSON.stringify(b));
     await page.click('.mwia-cart-bar [data-cartbar="next"]');
     await wait(300);
     check("▶ steps to the next item (Egg) and opens it", (await page.evaluate(() => window.opened.at(-1))) === "/items/egg|0" && /2\/2 Egg/.test((await bar())?.text || ""));

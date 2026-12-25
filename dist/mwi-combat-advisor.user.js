@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.173.0
+// @version      0.173.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5189,7 +5189,13 @@
   background: #171b2e; border: 1px solid #f2c25b; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 12px/1.3 sans-serif;
 }
 .mwia-cart-bar button { background: #232a48; color: #e8ebff; border: 1px solid #3c4677; border-radius: 6px; padding: 7px 10px; font: inherit; cursor: pointer; touch-action: manipulation; }
-.mwia-cart-bar .mwia-cart-bar-item { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwia-cart-bar .mwia-cart-bar-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; white-space: nowrap; }
+.mwia-cart-bar-icon { flex: none; width: 28px; height: 28px; line-height: 28px; text-align: center; }
+.mwia-cart-bar-text { flex: 1; min-width: 0; line-height: 1.3; }
+.mwia-cart-bar-top { display: flex; gap: 5px; }
+.mwia-cart-bar-top > span { flex: none; }
+.mwia-cart-bar-top > .mwia-cart-bar-name { flex: 0 1 auto; }
+.mwia-cart-bar-name, .mwia-cart-bar-qty { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mwia-cart-bar.mwia-hidden { display: none; }
 .mwia-cart-bar.mwia-cart-bar-flash { border-color: #3fb950; }
 .mwia-cart-bar.mwia-cart-bar-flash .mwia-cart-bar-item { background: #17302a; border-color: #2f6b5a; }
@@ -5509,6 +5515,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-cart-qty { font-size: 16px; width: 72px; }
   .mwia-cart-bar { font-size: 13px; }
   .mwia-cart-bar button { padding: 9px 12px; }
+  .mwia-cart-bar .mwia-cart-bar-item { padding: 4px 8px; }
   .mwia-settings select, .mwia-settings input[type="text"] { font-size: 16px; padding: 6px 8px; }
   .mwia-settings input[type="checkbox"] { width: 22px; height: 22px; }
   .mwia-panel th[title], .mwia-panel span[title], .mwia-panel label[title] { text-decoration: underline dotted #5b6bb0; }
@@ -7163,7 +7170,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.173.0" : "dev";
+  var VERSION = true ? "0.173.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9619,6 +9626,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     root: null,
     icon: null,
     bar: null,
+    barHtml: "",
+    sprite: null,
+    // the address of the game's item icons
     scanTimer: null,
     prefilled: /* @__PURE__ */ new WeakMap(),
     // buy window -> the key it was filled for
@@ -9731,6 +9741,19 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return null;
   }
+  function itemIcon(hrid) {
+    if (!C2.sprite) {
+      const items = getClientData()?.itemDetailMap || {};
+      for (const use of document.querySelectorAll(`:is(${MARKET}) :is(${TILE}, ${CURRENT_ITEM}) svg use`)) {
+        const [file, id] = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#");
+        if (!file || !items[`/items/${id}`]) continue;
+        C2.sprite = file;
+        break;
+      }
+    }
+    if (!C2.sprite) return `<span class="mwia-cart-bar-icon">\u{1F6D2}</span>`;
+    return `<svg class="mwia-cart-bar-icon" aria-hidden="true"><use href="${esc(`${C2.sprite}#${hrid.split("/").pop()}`)}"></use></svg>`;
+  }
   var marketOpen = () => [...document.querySelectorAll(MARKET)].some(visible);
   function inputAfter2(modal, pattern) {
     const label4 = [...modal.querySelectorAll("*")].find((el) => !el.children.length && pattern.test(el.textContent.trim()));
@@ -9825,12 +9848,16 @@ i.mwia-history-bid { background: #7ee2b0; }
     const flash = C2.flash && Date.now() - C2.flash.at < FLASH_MS ? C2.flash : null;
     const ask = askPrice(e2.itemHrid, e2.level);
     const shown2 = marketItem() === e2.itemHrid;
-    const label4 = flash ? `${esc(flash.text)} \u25B6` : `${shown2 ? "" : "\u25B6 "}${esc(nameOf(e2))} \xB7 <b>${n(e2.quantity)}</b> to buy${e2.price ? ` at \u2264 ${shortCoins(e2.price)}` : ask ? ` \xB7 ~${shortCoins(ask * e2.quantity)}` : ""}`;
+    const cost = e2.price ? ` at \u2264 ${shortCoins(e2.price)}` : ask ? ` \xB7 ~${shortCoins(ask * e2.quantity)}` : "";
+    const label4 = flash ? `<span class="mwia-cart-bar-name">${esc(flash.text)} \u25B6</span>` : `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at2}/${items.length}</span> <span class="mwia-cart-bar-name">${shown2 ? "" : "\u25B6 "}${esc(itemName(e2.itemHrid))}</span>${e2.level ? ` <span>+${e2.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e2.quantity)}</b> to buy${cost}</span>`;
     C2.bar.classList.toggle("mwia-cart-bar-flash", !!flash);
-    C2.bar.innerHTML = `<button data-cartbar="prev" title="The item before">\u25C0</button>
-      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown2 ? "On the marketplace now \u2013 the buy window gets the quantity" : "Open it on the marketplace"}"><span class="mwia-dim">\u{1F6D2} ${at2}/${items.length}</span> ${label4}</button>
+    const html = `<button data-cartbar="prev" title="The item before">\u25C0</button>
+      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown2 ? "On the marketplace now \u2013 the buy window gets the quantity" : "Open it on the marketplace"}">${itemIcon(e2.itemHrid)}<span class="mwia-cart-bar-text">${label4}</span></button>
       <button data-cartbar="next" title="The next item">\u25B6</button>
       <button data-cartbar="hide" title="Hide the bar (the \u{1F6D2} button brings it back)">\u2715</button>`;
+    if (html === C2.barHtml) return;
+    C2.barHtml = html;
+    C2.bar.innerHTML = html;
   }
   function onBarClick(event) {
     const button3 = event.target.closest("[data-cartbar]");
@@ -25700,7 +25727,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.173.0" : "dev";
+  var VERSION4 = true ? "0.173.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
