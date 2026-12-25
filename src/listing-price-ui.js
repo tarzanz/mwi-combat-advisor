@@ -22,12 +22,18 @@ const BEST = '[class*="MarketplacePanel_bestPrice"]';
 const SCAN_MS = 300;
 const BOOK_OLD_MS = 10 * 60 * 1000;
 
-const LABELS = { match: "Match", wall: "Wall" };
+const LABELS = { match: "Match", wall: "Wall", bid: "Bid" };
 const label = (s) => (s.kind === "horizon" ? `<${s.horizon}h` : LABELS[s.kind]);
 
 // clicked: the last price button used, { key: side|item|level, kind } – it goes with the order to the Pi.
 // note: a line from Sell all · 8 h price (setListingNote).
 const l = { win: null, scanTimer: null, loading: null, loadError: null, applying: false, cache: { key: null, prices: null }, clicked: null, note: null };
+
+// How far under the lowest ask the best bid is: "−8%".
+export const offText = (bid) => `−${Math.round(-bid.off * 100)}%`;
+// A slow price's time: how long all of it takes – or, when the trading would do but others would
+// likely undercut it, the chance that it goes in time.
+export const slowText = (s) => (s.why === "bid" && !(s.hoursAll >= s.horizon) ? `${Math.round(s.chance * 100)}% chance` : s.hoursAll ? `≈${hoursText(s.hoursAll)}` : "slow");
 
 const num = (n) => Math.round(n).toLocaleString("en-US");
 // The last number in a text ("Best Sell Offer: 1 096" -> 1096), or null.
@@ -216,7 +222,7 @@ function boxHtml(c) {
     const buttons = c.suggestions.map((s, i) => {
         const shown = s.price === null ? "—" : s.kind === "wall" || s.under ? `${sell ? "<" : ">"} ${shortCoins(s.price)}` : shortCoins(s.price);
         // Too many for the horizon: first in line, with about how long all of it takes.
-        const slow = s.slow ? `<small class="mwia-slow">${s.hoursAll ? `≈${hoursText(s.hoursAll)}` : "slow"}</small>` : "";
+        const slow = s.slow ? `<small class="mwia-slow">${slowText(s)}</small>` : s.kind === "bid" ? `<small class="mwia-slow">${offText(s)}</small>` : "";
         return `<button type="button" data-listprice="${i}"${s.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s, c))}"><b>${label(s)}</b><small>${shown}</small>${slow}</button>`;
     });
     return `${noteHtml(c)}${limitHtml(c)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c)}</div>`;
@@ -243,14 +249,16 @@ function titleFor(s, c) {
     const cap = s.capped ? ` (the tradable range's ${s.capped})` : "";
     if (s.kind === "match") return `The best ${sell ? "sell" : "buy"} offer now: ${num(s.price)}${cap}.`;
     if (s.kind === "wall") return `One step ${sell ? "under" : "over"} ${num(s.wall.quantity)} at ${num(s.price)}, the first level with a fifth of all ${sell ? "listed" : "bid"}; ${num(s.wall.ahead)} lie in front of it.`;
+    if (s.kind === "bid") return `Sell to the buy orders now: the best bid, ${num(s.price)}, ${offText(s)} against the lowest ask.${s.instant > 0 ? ` ${num(s.instant)} of ${num(c.quantity)} go at once${s.instant < c.quantity ? ", the rest is first in line" : ""}.` : ""}`;
     return horizonTitle(s, c);
 }
 
 // What the buttons say, for an order placed from this window (see order-log.js).
 function prediction(c) {
     const key = `${c.side}|${c.hrid}|${c.level}`;
-    // model 2: the horizons from the week's moves laid on today's offer (v0.95).
-    const button = (s) => (s.kind === "horizon" ? { h: s.horizon, price: s.price, under: !!s.under, chance: s.chance ?? null, windows: s.windows ?? null, need: s.need ?? null, why: s.why ?? null, slow: !!s.slow, instant: s.instant ?? null, model: 2 } : { kind: s.kind, price: s.price });
+    // model 2: the horizons from the week's moves laid on today's offer (v0.95);
+    // 3: 8 and 24 h go down to the best bid only when it is close to the ask (v0.173).
+    const button = (s) => (s.kind === "horizon" ? { h: s.horizon, price: s.price, under: !!s.under, chance: s.chance ?? null, windows: s.windows ?? null, need: s.need ?? null, why: s.why ?? null, slow: !!s.slow, instant: s.instant ?? null, model: 3 } : { kind: s.kind, price: s.price });
     return {
         side: c.side,
         item: c.hrid,
@@ -285,7 +293,7 @@ function horizonTitle(s, c) {
     const instant = s.instant > 0 ? ` ${num(s.instant)} go at once to the ${sell ? "buy" : "sell"} orders at ${num(s.price)} (at your price).` : "";
     if (s.slow) {
         const all = s.hoursAll ? ` All ${num(c.quantity)} take about ${hoursText(s.hoursAll)} first in line at the recent pace.` : "";
-        const why = s.why === "quantity" ? `${num(c.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s.horizon} h at any price` : `No price ${goes} ${pct(FILLED)} of it within ${s.horizon} h in ${pct(CONFIDENCE)} of the stretches`;
+        const why = s.why === "bid" ? `Only the best bid (${num(s.bid.price)}, ${offText(s.bid)}) is ${pct(CONFIDENCE)} sure within ${s.horizon} h, and that is a lot to give away; this price made it in ${pct(s.chance)} of the past stretches` : s.why === "quantity" ? `${num(c.quantity)} is more than ${sell ? "buyers take" : "sellers fill"} in ${s.horizon} h at any price` : `No price ${goes} ${pct(FILLED)} of it within ${s.horizon} h in ${pct(CONFIDENCE)} of the stretches`;
         return `${why}: first in line, one step ${sell ? "under" : "over"} the best offer (${num(s.price)}).${instant}${all} ${rate} ${how}`;
     }
     const where = s.under ? `One step ${sell ? "under" : "over"} the best offer (${num(s.price)}): first in line now.` : `At ${num(s.price)}.`;

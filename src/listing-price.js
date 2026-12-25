@@ -69,6 +69,11 @@ export const VOLUME_SCALE = 3;
 // stretch a little weight). A peak then isn't read as a new level.
 export const SIMILAR = 0.02;
 const SIMILAR_FLOOR = 0.05;
+// Selling within BID_FROM hours or longer goes down to the best bid only when that is at most
+// BID_DROP under the lowest ask: thinly traded items have their bid 5–15% down, and there the
+// price is first in line instead (the bid is offered beside it).
+export const BID_DROP = 0.02;
+export const BID_FROM = 8;
 
 // What one hour's trading took from one side, as a function of the hour's
 // record. The file's v counts every trade of the hour; its average price p
@@ -135,6 +140,8 @@ export function takenPerHour(hours, side = "sell") {
 // and hoursAll, about how long all of it takes at the recent pace.
 //
 // hours: recentHours(…), oldest first; best: others' best offer now. Returns
+// When only the best bid makes it and that is too far down (BID_DROP), it is first in line
+// too: slow: true, why: "bid" and bid: { price, instant, off (−0.08: 8% under the ask) }.
 // { price, under (one step past price), chance, windows, need (hours first in
 // line it takes), instant (taken at once from the other side), slow, hoursAll }
 // or { price: null, why }.
@@ -236,16 +243,23 @@ export function horizonPrice({ side, hours, horizon, quantity = 1, best = null, 
         }
         return { chance: ok / total, instant };
     };
+    let bid = null;
     for (const c of candidates) {
         const { chance, instant } = chanceOf(c);
+        if (chance >= CONFIDENCE && sell && horizon >= BID_FROM && crossing(value(c)) && value(c) < anchor * (1 - BID_DROP) - 1e-9 * anchor) {
+            bid = { price: value(c), instant, off: value(c) / anchor - 1 };
+            break;
+        }
         if (chance >= CONFIDENCE) return { price: c.price, under: c.under, chance, windows: windows.length, need: hoursNeed, instant };
     }
     // Nothing makes it: first in line, said to be slow.
     const first = candidates.find((c) => c.under) || candidates.find((c) => !better(anchor, value(c)));
+    // The tradable range leaves nothing near the ask: the bid after all.
+    if (bid && (!first || crossing(value(first)))) return { price: bid.price, under: false, chance: chanceOf({ price: bid.price }).chance, windows: windows.length, need: hoursNeed, instant: bid.instant };
     if (!first) return { price: null, why: "none", windows: windows.length, need: hoursNeed };
     const { chance, instant } = chanceOf(first);
     const hoursAll = perHour ? Math.max(0, quantity - instant) / (perHour * scale) : null;
-    return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: hoursNeed > horizon ? "quantity" : "none" };
+    return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: bid ? "bid" : hoursNeed > horizon ? "quantity" : "none", ...(bid && { bid }) };
 }
 
 // How others' best offer has moved over the last day: the newest hour's
@@ -288,6 +302,9 @@ export function listingPrices({ side, book = null, own = [], ownOther = [], best
         const h = horizonPrice({ side, hours, horizon, quantity, best: othersBest, levels, range, taken, cross, crossLevels });
         out.push({ kind: "horizon", horizon, ...h, capped: null, step: h.under ? (sell ? -1 : 1) : 0 });
     }
+    // A horizon only the best bid makes, too far down for it: the bid as a choice of its own.
+    const bid = out.find((s) => s.bid)?.bid;
+    if (bid) out.push({ kind: "bid", ...bid, capped: null, step: 0 });
     const history = summary && summary.hours7 >= MIN_HOURS ? summary[sell ? "a" : "b"] : null;
     return { levels, suggestions: out, usual: history?.med7 ?? null, hours: summary?.hours7 ?? 0, taken, quantity, cross, move: dayMove(hours, side) };
 }

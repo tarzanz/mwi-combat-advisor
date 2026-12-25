@@ -1111,7 +1111,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   the order book now is bought before it. A price better than everyone's now is first in line at once, if it lies
   within the week's usual prices; "<" means one step under the best offer (">" over). Never under the best bid (over
   the best ask, buying): a sell listing at or under it fills those buy orders at once – at your own, lower price –
-  so the best bid is the floor, and at it the bids there count as sold at once. When no price makes it (too many for
+  so the best bid is the floor, and at it the bids there count as sold at once. Selling in 8 or 24 h goes down to the
+  best bid only when it is at most 2% under the lowest ask; further down the button is first in line (orange: about
+  how long all of it takes, or its chance to go in time) and **Bid** beside it sells to the buy orders now
+  (*9,280 −17%*) – *Sell all* and 💎's 💰 follow the same rule. When no price makes it (too many for
   the time) the button is first in line with **≈N h** in orange – about how long all of it takes at the recent
   pace; too little history (12 stretches of each length, at least half their hours with prices) shows "—". The line
   under the buttons also says how far the best offer moved in 24 h. Backtested on 36 days of hourly market files
@@ -1168,7 +1171,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   inventory), just under *View Marketplace*: one tap opens the item on the marketplace, a new sell listing, the
   quantity at Max and the price at the window's **<8h** price, with a line on top saying what was filled in
   ("Sell all 2,262 at 2,216. Check and tap Post Sell Listing." – or first in line and about how many hours, when
-  it's more than goes in 8 h). You check it and tap the game's own *Post Sell Listing*. *View Marketplace* is
+  it's more than goes in 8 h or only a far lower bid would do). You check it and tap the game's own *Post Sell Listing*. *View Marketplace* is
   clicked in the same tap, so the order book it asks for goes out as yours; the price waits up to 4 s for that
   fresh book. The order sent to the Pi says it came this way (`via: "sell-all"`).
 - **Job results in the Loot & XP Log** – the game's own log of your last jobs gets a **🧭** line under each finished

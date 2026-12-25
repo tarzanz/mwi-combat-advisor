@@ -16,7 +16,7 @@ import { getClientData, itemName, loadClientData } from "./game-data.js";
 import { orderBookAt } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { openMarketplace, setReactInput, visible } from "./game-nav.js";
-import { fillHorizon, listingContext, listingWindow, setListingNote } from "./listing-price-ui.js";
+import { fillHorizon, listingContext, listingWindow, offText, setListingNote } from "./listing-price-ui.js";
 
 export const HORIZON = 8;
 export const LABEL = "🧭 Sell all · 8 h price";
@@ -218,6 +218,6 @@ function noteFor(s, c, fresh) {
         return `Sell all ${esc(c.quantity.toLocaleString("en-US"))}: ${why} – the quantity is in, set the price yourself.`;
     }
     const price = `${s.under ? "one step under " : ""}${shortCoins(s.price)}`;
-    const slow = s.slow && s.hoursAll ? ` – more than goes in 8 h: first in line, about ${Math.round(s.hoursAll)} h for all` : "";
+    const slow = s.bid ? ` – first in line, ${s.hoursAll >= HORIZON ? `about ${Math.round(s.hoursAll)} h for all` : `${Math.round(s.chance * 100)}% chance within 8 h`}; <b>Bid</b> sells now at ${shortCoins(s.bid.price)} (${offText(s.bid)})` : s.slow && s.hoursAll ? ` – more than goes in 8 h: first in line, about ${Math.round(s.hoursAll)} h for all` : "";
     return `Sell all ${esc(c.quantity.toLocaleString("en-US"))} at ${price}${slow}${stale}. Check and tap <b>Post Sell Listing</b>.`;
 }

@@ -19,7 +19,7 @@ import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { goldOnly, withoutPlanTeas } from "./tea-focus.js";
 import { HORIZON, startListing } from "./quick-sell.js";
-import { fillHorizon, fillUnderAsk } from "./listing-price-ui.js";
+import { fillHorizon, fillUnderAsk, offText } from "./listing-price-ui.js";
 import { MARKET_TAX, heldStock } from "./skilling.js";
 
 const COIN = "/items/coin";
@@ -493,7 +493,7 @@ export function listFollowed(id) {
         };
         if (busy(job)) {
             const s = await fillHorizon(modal, HORIZON);
-            if (s && s.price !== null) return done(s.price, `the <${HORIZON}h price, it sells many a day`);
+            if (s && s.price !== null) return done(s.price, s.bid ? `${s.under ? "one step under it, " : ""}first in line (<b>Bid</b> sells now at ${coins(s.bid.price)}, ${offText(s.bid)})` : `the <${HORIZON}h price, it sells many a day`);
         }
         const f = await fillUnderAsk(modal, u.price);
         if (!f || !(f.price > 0)) return { html: `List: set the price yourself – 💎 expected ${coins(u.price)}.`, warn: true };

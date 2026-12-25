@@ -284,12 +284,14 @@ try {
     await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1000", { timeout: 4000 }).catch(() => null);
     check("<1h: stepped to its price", (await listing()).price === "1000", (await listing()).price);
     // 2,000 is far more than buyers take in a day: first in line, with how long all of it takes;
-    // in 24 h the best bid (960) – its 100 go at once, the rest first in line.
+    // in 24 h only the best bid (960) would do, 8% down – first in line there too, the bid a button of its own.
     await page.evaluate(() => (document.querySelector(".listing-modal .qty").value = "2000"));
-    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-slow").length === 2, { timeout: 4000 }).catch(() => null);
+    await page.waitForFunction(() => document.querySelectorAll(".listing-modal .mwia-slow").length === 4, { timeout: 4000 }).catch(() => null);
     const tooMany = await listing();
     const slow = await page.$$eval(".listing-modal .mwia-slow", (n) => n.map((s) => s.textContent));
-    check("too many to sell in time: first in line, and about how long", JSON.stringify(tooMany.buttons.slice(2)) === JSON.stringify(["<1h < 1,040", "<8h < 1,040", "<24h 960"]) && slow.length === 2 && slow.every((s) => /^≈\d+ h$/.test(s)) && /^2,000 is more than buyers take in 8 h at any price: first in line, one step under the best offer \(1,040\)\. All 2,000 take about \d+ h/.test(tooMany.titles[3]) && /^At 960\. 100 go at once to the buy orders at 960 \(at your price\)\./.test(tooMany.titles[4]), JSON.stringify({ tooMany, slow }));
+    check("too many to sell in time: first in line, and about how long", JSON.stringify(tooMany.buttons.slice(2)) === JSON.stringify(["<1h < 1,040", "<8h < 1,040", "<24h < 1,040", "Bid 960"]) && slow.length === 4 && slow.slice(0, 2).every((s) => /^≈\d+ h$/.test(s)) && slow[3] === "−8%" && /^2,000 is more than buyers take in 8 h at any price: first in line, one step under the best offer \(1,040\)\. All 2,000 take about \d+ h/.test(tooMany.titles[3]) && /^Only the best bid \(960, −8%\) is 75% sure within 24 h/.test(tooMany.titles[4]) && /^Sell to the buy orders now: the best bid, 960, −8% against the lowest ask\. 100 of 2,000 go at once, the rest is first in line\./.test(tooMany.titles[5]), JSON.stringify({ tooMany, slow }));
+    const slowRows = await page.$eval(".listing-modal .mwia-listprice-buttons", (n) => ({ rows: new Set([...n.children].map((b) => Math.round(b.getBoundingClientRect().top))).size, fits: [...n.children].every((b) => b.scrollWidth <= b.clientWidth + 1) && n.scrollWidth <= n.clientWidth + 1 }));
+    check("with the bid's button: at most two rows, nothing cut", slowRows.rows <= 2 && slowRows.fits, JSON.stringify(slowRows));
     await page.screenshot({ path: path.join(shotDir, "history-4-slow.png") });
     await page.click('.listing-modal [data-listprice="3"]');
     await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1030", { timeout: 4000 }).catch(() => null);
