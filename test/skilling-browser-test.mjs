@@ -849,10 +849,38 @@ try {
     await page.evaluate(() => (window.cart = []));
     await click(page, "#picker [data-tea-cart]");
     await page.waitForFunction(() => /Cart: added/.test(document.querySelector("#picker .mwia-tea-note")?.textContent || ""), { timeout: 3000 }).catch(() => null);
-    const perTea8 = Math.ceil(8 * teaEntry.current.drinksPerHour);
+    const perTeaDay = Math.ceil(24 * teaEntry.current.drinksPerHour);
     const teaCart = await page.evaluate(() => window.cart);
-    check("8 hours of the right teas go to the cart", rightTeas.every((hrid) => haveTea(hrid) >= perTea8 || teaCart.some((c) => c.itemHrid === hrid && c.quantity === perTea8 - haveTea(hrid))) && teaCart.length === rightTeas.filter((hrid) => haveTea(hrid) < perTea8).length,
-        `${JSON.stringify(teaCart)} × ${perTea8}`);
+    check("a day of the right teas goes to the cart", rightTeas.every((hrid) => haveTea(hrid) >= perTeaDay || teaCart.some((c) => c.itemHrid === hrid && c.quantity === perTeaDay - haveTea(hrid))) && teaCart.length === rightTeas.filter((hrid) => haveTea(hrid) < perTeaDay).length,
+        `${JSON.stringify(teaCart)} × ${perTeaDay}`);
+    // 🛒 More…: the times open over the picker without making it larger; one buys that much on top of what you have.
+    const pickerHeight = () => page.$eval("#picker", (n) => n.getBoundingClientRect().height);
+    await page.evaluate(() => (window.cart = []));
+    await click(page, "#picker [data-tea-more]");
+    await page.waitForSelector("#picker .mwia-tea-more", { timeout: 3000 }).catch(() => null);
+    const openHeight = await pickerHeight();
+    const times = await page.$$eval("#picker .mwia-tea-more button", (list) => list.map((b) => b.textContent));
+    check("🛒 More… offers 1 h, 8 h, 1 d and 2 d", times.join() === "+1 h,+8 h,+1 d,+2 d", times.join());
+    await page.screenshot({ path: path.join(shotDir, "skilling-11b-more-teas.png") });
+    await click(page, "#picker .mwia-tea-more button:last-child");
+    await page.waitForFunction(() => /Cart: /.test(document.querySelector("#picker .mwia-tea-note")?.textContent || "") && !document.querySelector("#picker .mwia-tea-more"), { timeout: 3000 }).catch(() => null);
+    const moreCart = await page.evaluate(() => window.cart);
+    const perTea2d = Math.ceil(48 * teaEntry.current.drinksPerHour);
+    check("+2 d puts two days of every right tea in the cart, whatever you have", moreCart.length === rightTeas.length && rightTeas.every((hrid) => moreCart.some((c) => c.itemHrid === hrid && c.quantity === perTea2d)), `${JSON.stringify(moreCart)} × ${perTea2d}`);
+    await click(page, "#picker [data-tea-more]");
+    await page.waitForSelector("#picker .mwia-tea-more", { timeout: 3000 }).catch(() => null);
+    await page.evaluate(() => document.querySelector("#teapage .title").click());
+    await page.waitForFunction(() => !document.querySelector("#picker .mwia-tea-more"), { timeout: 3000 }).catch(() => null);
+    check("a tap beside the times closes them, and they never made the picker taller", !(await page.$("#picker .mwia-tea-more")) && (await pickerHeight()) === openHeight, `${openHeight} vs ${await pickerHeight()}`);
+    // Plenty of every right tea: nothing is missing, 🛒 More… is still there.
+    const stocked = rightTeas.map((hrid, i) => ({ id: 99000 + i, characterID: character.character?.id, itemLocationHrid: "/item_locations/inventory", itemHrid: hrid, enhancementLevel: 0, count: 100000, hash: `tea-stock-${i}` }));
+    const teaItems = (count) => stocked.map((item) => ({ ...item, count }));
+    for (const socket of sockets) socket.send(JSON.stringify({ type: "items_updated", endCharacterItems: teaItems(100000) }));
+    await new Promise((r) => setTimeout(r, 800));
+    const plenty = await page.$eval("#picker .mwia-tea-note", (n) => ({ text: n.textContent, more: !!n.querySelector("[data-tea-more]"), day: !!n.querySelector("[data-tea-cart]") })).catch(() => null);
+    check("with over a day of every tea only 🛒 More… is left", !!plenty?.more && !plenty.day && !/Missing|Left/.test(plenty.text), JSON.stringify(plenty));
+    for (const socket of sockets) socket.send(JSON.stringify({ type: "items_updated", endCharacterItems: teaItems(0) }));
+    await new Promise((r) => setTimeout(r, 800));
     await page.evaluate(() => document.getElementById("picker").remove());
     // Another layout of the picker: found by its "Remove" choice.
     await page.evaluate((html) => document.body.insertAdjacentHTML("beforeend", html),

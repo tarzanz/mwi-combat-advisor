@@ -4,13 +4,15 @@
 // with your focus; for Enhancing and Alchemy the item in that job, and the
 // target set for it). A slot with the wrong tea – or empty while a right one
 // is missing – glows red; in the game's tea picker the right teas glow green,
-// and teas you don't have get a line with a cart button for 8 hours of them.
+// and under them is what lasts less than a day with a cart button that tops all of
+// them up to one, and always a small button with times to buy more for.
 // The combat page's food and drink slots the same way: right is what the last
 // Upgrades analysis for the zone you fight in (else the zone analysed last) said.
 
 import { actionName, getClientData, itemName, pricesStamp } from "./game-data.js";
 import { combatSetupNow, openedAction } from "./consumable-guide.js";
 import { onStateChange, state } from "./game-state.js";
+import { durationText } from "./action-time.js";
 import { esc } from "./format.js";
 import { visible } from "./game-nav.js";
 import { LEVELING_SKILLS, SKILLING_SKILLS, heldStock } from "./skilling.js";
@@ -20,7 +22,10 @@ const SCAN_MS = 300;
 // The advice is worked out again at most this often while nothing else changes
 // (the ranking moves a little with every finished action).
 const REFRESH_MS = 5 * 60 * 1000;
-export const TEA_HOURS = 8;
+// Teas that last less than this get the button that tops them up to it.
+export const TEA_HOURS = 24;
+// The times to buy more for, on top of what you have.
+const MORE = [[1, "1 h"], [8, "8 h"], [24, "1 d"], [48, "2 d"]];
 const LABEL = /^consumables$/i;
 const SLOTS = '[class*="ActionTypeConsumableSlots_consumableSlots"], [class*="BattlePanel_combatConsumableGrid"]';
 const MENU = '[class*="ItemSelector_menu"]';
@@ -28,7 +33,7 @@ const MENU_ITEM = '[class*="ItemSelector_itemContainer"]';
 const NAV = '[class*="NavigationBar"]';
 const VERSION = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
 
-const t = { deps: null, scanTimer: null, loading: null, key: "", at: 0, advice: null, status: "" };
+const t = { deps: null, scanTimer: null, loading: null, key: "", at: 0, advice: null, status: "", more: false };
 
 const skillLabel = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
 const SKILLS = [...SKILLING_SKILLS, ...LEVELING_SKILLS, "combat"];
@@ -166,7 +171,11 @@ function scan() {
             }
         });
         const picker = findPicker();
-        if (picker) {
+        if (!picker) {
+            // Closed: the next one starts afresh.
+            t.more = false;
+            t.status = "";
+        } else {
             const anyWrong = inSlots.some((hrid) => hrid && !right.has(hrid));
             for (const item of picker.items) {
                 const hrid = iconItem(item);
@@ -206,39 +215,52 @@ function unmark(el) {
     el.removeAttribute("title");
 }
 
-// In the picker: the right teas you don't have, and a button for 8 hours of all of them.
+// In the picker: the right teas (or drinks and food) that run out within a day with
+// a button that tops all of them up to one, and the small button to buy more anyway.
 function noteHtml(advice) {
+    if (!advice.teas.length) return "";
+    const perHour = (hrid) => (advice.combat ? advice.perHour[hrid] : advice.entry.current.drinksPerHour) || 0;
+    const what = advice.combat ? "drinks and food" : "teas";
     const lacking = advice.teas.filter((hrid) => have(hrid) <= 0);
-    if (!lacking.length) return t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : "";
-    if (advice.combat) return combatNoteHtml(advice, lacking);
-    // Every right tea topped up to 8 hours, not only the missing ones.
-    const perTea = Math.ceil(TEA_HOURS * advice.entry.current.drinksPerHour);
-    const items = advice.teas.map((hrid) => ({ hrid, quantity: perTea - have(hrid) })).filter((i) => i.quantity > 0);
-    const button = items.length
-        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of teas</button>`
+    const short = advice.teas.filter((hrid) => have(hrid) > 0 && have(hrid) < Math.ceil(TEA_HOURS * perHour(hrid)));
+    const topUp = advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(TEA_HOURS * perHour(hrid)) - have(hrid) })).filter((i) => i.quantity > 0);
+    const more = (hours) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours * perHour(hrid)) })).filter((i) => i.quantity > 0);
+    const lines = [
+        lacking.length ? `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>` : "",
+        short.length ? `<div class="mwia-dim">Left: ${esc(short.map((hrid) => `${itemName(hrid)} ${durationText((have(hrid) / perHour(hrid)) * 3600)}`).join(", "))}</div>` : "",
+    ].join("");
+    const buttons = [
+        topUp.length ? cartButton(topUp, `🛒 1 d of ${what}`) : "",
+        more(1).length ? `<button class="mwia-guide-cart" data-tea-more="1" aria-expanded="${t.more}" title="Buy more ${what} than you have">🛒 More…</button>` : "",
+    ].join("");
+    const popup = t.more
+        ? `<div class="mwia-tea-more"><div>Buy more ${what} for</div><div class="mwia-tea-buttons">${MORE.map(([hours, label]) => cartButton(more(hours), `+${label}`)).join("")}</div></div>`
         : "";
-    return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
-        <div class="mwia-dim">${TEA_HOURS} h is ${perTea} of each (${skillLabel(advice.action.type.split("/").pop())} job first in your queue).</div>
-        ${button}${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}`;
+    return `${lines}<div class="mwia-tea-buttons">${buttons}</div>${popup}${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}`;
 }
 
-// Combat: 8 hours of each drink and food at the pace the analysis used them.
-function combatNoteHtml(advice, lacking) {
-    const need = (hrid) => Math.ceil(TEA_HOURS * (advice.perHour[hrid] || 0));
-    const items = advice.teas.map((hrid) => ({ hrid, quantity: need(hrid) - have(hrid) })).filter((i) => i.quantity > 0);
-    const button = items.length
-        ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">🛒 ${TEA_HOURS} h of drinks and food</button>`
-        : "";
-    return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
-        <div class="mwia-dim">${TEA_HOURS} h at the pace of the advisor's Upgrades analysis for ${esc(advice.name)}.</div>
-        ${button}${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}`;
-}
+const cartButton = (items, label) =>
+    `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the 🛒 cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label}</button>`;
 
 async function onClick(event) {
-    const button = event.target.closest?.(".mwia-tea-note [data-tea-cart]");
-    if (!button) return;
+    const button = event.target.closest?.(".mwia-tea-note [data-tea-cart], .mwia-tea-note [data-tea-more]");
+    if (!button) {
+        // A tap beside the times closes them.
+        if (t.more && !event.target.closest?.(".mwia-tea-more")) {
+            t.more = false;
+            scheduleScan();
+        }
+        return;
+    }
     event.preventDefault();
     event.stopPropagation();
+    if (button.dataset.teaMore) {
+        t.more = !t.more;
+        t.status = "";
+        scan();
+        return;
+    }
+    t.more = false;
     const names = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
         const outcome = await t.deps.addToCart(JSON.parse(button.dataset.teaCart));

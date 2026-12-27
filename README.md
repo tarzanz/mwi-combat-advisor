@@ -397,13 +397,15 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   scores better). On the Enhancing and Alchemy pages it is the item in that job, and for Enhancing the target set
   for it; the Enhancing and Alchemy windows get the same tea box, for the item in the slot (and the target or tab). A slot with a wrong tea, or an empty one while a right tea is missing, glows red. Tap it and in the
   game's tea picker the right teas glow green ("Remove" does when a wrong tea has nothing to replace it). Right teas
-  you don't have are named in the picker, with a 🛒 button that tops all of them up to 8 hours in the 🛒 cart.
+  you don't have are named in the picker, and those that last less than a day with the time left; **🛒 1 d of teas** tops
+  all of them up to a day in the 🛒 cart. **🛒 More…** is always there: +1 h, +8 h, +1 d or +2 d of the right teas on
+  top of what you have (tapping a time twice doesn't double it in the cart).
   With no job for the skill in the queue, the job you last opened in an action window (in the last half hour)
   decides – so you can set the teas for a job before you queue it; else nothing shows.
 - **Food and drink slots on the combat page** – the same marks for combat: right is what your latest *Analyze
   upgrades* picked for the zone you fight in (or the zone you analysed last). A slot with food or a drink it doesn't
   use, or an empty one while something is missing, glows red; in the game's picker the right ones glow green, and
-  those you don't have are named with a 🛒 button for 8 hours of them at the pace of the analysis.
+  those you don't have or that last less than a day are named, with the same 🛒 buttons, at the pace of the analysis.
 - **🧭 What a spell does (the game's ability tooltip)** – one line under the tooltip's *Effect*: what the ability heals
   or hits for per cast on average, and a small line with the setup it is reckoned for and its magic damage
   (*≈ 112 HP a cast (38–186)* · *Healer · Magic dmg 268*). The setup is the loadout the Loadouts panel shows, else
