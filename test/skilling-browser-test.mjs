@@ -861,7 +861,18 @@ try {
     const openHeight = await pickerHeight();
     const times = await page.$$eval("#picker .mwia-tea-more button", (list) => list.map((b) => b.textContent));
     check("🛒 More… offers 1 h, 8 h, 1 d and 2 d", times.join() === "+1 h,+8 h,+1 d,+2 d", times.join());
+    // As narrow as the game's picker on a phone: the line doesn't widen it, the times fit in it.
+    const narrow = await page.evaluate(() => {
+        const picker = document.getElementById("picker");
+        picker.style.cssText = "display:inline-block;border:2px solid #446";
+        picker.firstElementChild.style.width = "206px";
+        const width = picker.getBoundingClientRect();
+        const more = picker.querySelector(".mwia-tea-more").getBoundingClientRect();
+        return { width: width.width, over: more.right - width.right };
+    });
+    check("the picker keeps its width on a phone and the times fit in it", narrow.width === 210 && narrow.over <= 0, JSON.stringify(narrow));
     await page.screenshot({ path: path.join(shotDir, "skilling-11b-more-teas.png") });
+    await page.evaluate(() => { const picker = document.getElementById("picker"); picker.style.cssText = ""; picker.firstElementChild.style.width = ""; });
     await click(page, "#picker .mwia-tea-more button:last-child");
     await page.waitForFunction(() => /Cart: /.test(document.querySelector("#picker .mwia-tea-note")?.textContent || "") && !document.querySelector("#picker .mwia-tea-more"), { timeout: 3000 }).catch(() => null);
     const moreCart = await page.evaluate(() => window.cart);
