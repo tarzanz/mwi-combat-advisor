@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.173.1
+// @version      0.174.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5497,6 +5497,11 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-laby-skip.mwia-laby-ok { color: #7ee2b0; }
 .mwia-laby-skip.mwia-laby-pick { color: #ffd479; }
 .mwia-tea-note { margin: 6px 4px 2px; padding: 5px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
+.mwia-tea-note { position: relative; }
+.mwia-tea-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.mwia-tea-more { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 2; padding: 6px 8px; border: 1px solid #5b6bb0; border-radius: 6px; background: #0f1222; box-shadow: 0 4px 16px rgba(0,0,0,.6); }
+.mwia-tea-more .mwia-tea-buttons { flex-wrap: nowrap; }
+.mwia-tea-more .mwia-guide-cart { padding: 6px 10px; white-space: nowrap; }
 .mwia-train-target { outline: 3px solid #ffd257 !important; outline-offset: 2px; border-radius: 4px; }
 .mwia-narrow-only { display: none; }
 .mwia-tip-pop {
@@ -7170,7 +7175,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.173.1" : "dev";
+  var VERSION = true ? "0.174.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -14504,15 +14509,15 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/tea-slots.js
   var SCAN_MS10 = 300;
   var REFRESH_MS2 = 5 * 60 * 1e3;
-  var TEA_HOURS = 8;
+  var TEA_HOURS = 24;
+  var MORE = [[1, "1 h"], [8, "8 h"], [24, "1 d"], [48, "2 d"]];
   var LABEL2 = /^consumables$/i;
   var SLOTS2 = '[class*="ActionTypeConsumableSlots_consumableSlots"], [class*="BattlePanel_combatConsumableGrid"]';
   var MENU3 = '[class*="ItemSelector_menu"]';
   var MENU_ITEM = '[class*="ItemSelector_itemContainer"]';
   var NAV = '[class*="NavigationBar"]';
   var VERSION3 = typeof GM_info !== "undefined" ? GM_info.script?.version || "" : "";
-  var t3 = { deps: null, scanTimer: null, loading: null, key: "", at: 0, advice: null, status: "" };
-  var skillLabel4 = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
+  var t3 = { deps: null, scanTimer: null, loading: null, key: "", at: 0, advice: null, status: "", more: false };
   var SKILLS = [...SKILLING_SKILLS, ...LEVELING_SKILLS, "combat"];
   var have3 = (hrid) => heldStock(state.character, state.items, hrid).inventory;
   var iconItem3 = (element) => {
@@ -14628,7 +14633,10 @@ i.mwia-history-bid { background: #7ee2b0; }
         }
       });
       const picker = findPicker();
-      if (picker) {
+      if (!picker) {
+        t3.more = false;
+        t3.status = "";
+      } else {
         const anyWrong = inSlots.some((hrid) => hrid && !right.has(hrid));
         for (const item of picker.items) {
           const hrid = iconItem3(item);
@@ -14665,29 +14673,43 @@ i.mwia-history-bid { background: #7ee2b0; }
     el.removeAttribute("title");
   }
   function noteHtml2(advice) {
+    if (!advice.teas.length) return "";
+    const perHour2 = (hrid) => (advice.combat ? advice.perHour[hrid] : advice.entry.current.drinksPerHour) || 0;
+    const what = advice.combat ? "drinks and food" : "teas";
     const lacking = advice.teas.filter((hrid) => have3(hrid) <= 0);
-    if (!lacking.length) return t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : "";
-    if (advice.combat) return combatNoteHtml(advice, lacking);
-    const perTea = Math.ceil(TEA_HOURS * advice.entry.current.drinksPerHour);
-    const items = advice.teas.map((hrid) => ({ hrid, quantity: perTea - have3(hrid) })).filter((i) => i.quantity > 0);
-    const button3 = items.length ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">\u{1F6D2} ${TEA_HOURS} h of teas</button>` : "";
-    return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
-        <div class="mwia-dim">${TEA_HOURS} h is ${perTea} of each (${skillLabel4(advice.action.type.split("/").pop())} job first in your queue).</div>
-        ${button3}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
+    const short5 = advice.teas.filter((hrid) => have3(hrid) > 0 && have3(hrid) < Math.ceil(TEA_HOURS * perHour2(hrid)));
+    const topUp = advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(TEA_HOURS * perHour2(hrid)) - have3(hrid) })).filter((i) => i.quantity > 0);
+    const more = (hours3) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours3 * perHour2(hrid)) })).filter((i) => i.quantity > 0);
+    const lines = [
+      lacking.length ? `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>` : "",
+      short5.length ? `<div class="mwia-dim">Left: ${esc(short5.map((hrid) => `${itemName(hrid)} ${durationText(have3(hrid) / perHour2(hrid) * 3600)}`).join(", "))}</div>` : ""
+    ].join("");
+    const buttons2 = [
+      topUp.length ? cartButton3(topUp, `\u{1F6D2} 1 d of ${what}`) : "",
+      more(1).length ? `<button class="mwia-guide-cart" data-tea-more="1" aria-expanded="${t3.more}" title="Buy more ${what} than you have">\u{1F6D2} More\u2026</button>` : ""
+    ].join("");
+    const popup = t3.more ? `<div class="mwia-tea-more"><div>Buy more ${what} for</div><div class="mwia-tea-buttons">${MORE.map(([hours3, label4]) => cartButton3(more(hours3), `+${label4}`)).join("")}</div></div>` : "";
+    return `${lines}<div class="mwia-tea-buttons">${buttons2}</div>${popup}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
   }
-  function combatNoteHtml(advice, lacking) {
-    const need = (hrid) => Math.ceil(TEA_HOURS * (advice.perHour[hrid] || 0));
-    const items = advice.teas.map((hrid) => ({ hrid, quantity: need(hrid) - have3(hrid) })).filter((i) => i.quantity > 0);
-    const button3 = items.length ? `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">\u{1F6D2} ${TEA_HOURS} h of drinks and food</button>` : "";
-    return `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>
-        <div class="mwia-dim">${TEA_HOURS} h at the pace of the advisor's Upgrades analysis for ${esc(advice.name)}.</div>
-        ${button3}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
-  }
+  var cartButton3 = (items, label4) => `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label4}</button>`;
   async function onClick9(event) {
-    const button3 = event.target.closest?.(".mwia-tea-note [data-tea-cart]");
-    if (!button3) return;
+    const button3 = event.target.closest?.(".mwia-tea-note [data-tea-cart], .mwia-tea-note [data-tea-more]");
+    if (!button3) {
+      if (t3.more && !event.target.closest?.(".mwia-tea-more")) {
+        t3.more = false;
+        scheduleScan10();
+      }
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
+    if (button3.dataset.teaMore) {
+      t3.more = !t3.more;
+      t3.status = "";
+      scan10();
+      return;
+    }
+    t3.more = false;
     const names2 = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
       const outcome2 = await t3.deps.addToCart(JSON.parse(button3.dataset.teaCart));
@@ -15736,7 +15758,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     html += lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the Labyrinth build says.</div>`;
     const gain = (build.picks || []).reduce((sum, p2) => sum + (p2.levels || 0), 0);
     if (build.picks?.length) html += `<div class="mwia-guide-note mwia-guide-dim">All of it \u2248 +${gain.toFixed(1)} room levels on those rooms (${build.picks.length} change${build.picks.length === 1 ? "" : "s"}; the Labyrinth tab lists each).</div>`;
-    if (buy.length) html += `<div class="mwia-guide-hours">${cartButton3(buy, null)}</div>`;
+    if (buy.length) html += `<div class="mwia-guide-hours">${cartButton4(buy, null)}</div>`;
     if (borrowed && !lab.waiting) html += `<div class="mwia-guide-hours">${nowButton(`\u25B6 Build ${name} on the Pi now`)}</div>`;
     html += `<div class="mwia-guide-note mwia-guide-dim">Drinks and food: the Labyrinth only uses its crates. ${rooms.length ? `The room check picks ${name} for ${esc(rooms.join(", "))}` : borrowed ? `The room check hasn't seen ${name} yet` : `The room check picks another loadout for every room type now`} \u2013 set it for those room types in the game's Labyrinth automation.</div>`;
     if (isPlans) html += `<div class="mwia-guide-note mwia-guide-low">${name} is the \u2694 plan's loadout too, and the plan and the Labyrinth want other abilities and triggers: a loadout of its own for the Labyrinth saves switching back and forth.</div>`;
@@ -15845,13 +15867,13 @@ i.mwia-history-bid { background: #7ee2b0; }
     let html = part("Abilities", [final.special, ...final.abilities], [from.special, ...from.abilities], abilityName) + (newOrder ? `<div class="mwia-guide-note">In this order: <b>${order.map((h4) => esc(abilityName(h4))).join(" \u2192 ")}</b></div>` : "") + part("Drinks", final.drinks, from.drinks, itemName, stock) + part("Food", final.food, from.food, itemName, stock);
     html += `<div class="mwia-guide-note">${unchanged ? "\u2713 This loadout is the best the advisor found for this fight." : `Change it as above and save the loadout: ${gainText(entry)}.`}</div>`;
     if (found) markSlots(found, final, marked);
-    const buttons2 = CART_HOURS.map((hours3) => cartButton3(cartItems2(entry, hours3), hours3)).join(" ");
+    const buttons2 = CART_HOURS.map((hours3) => cartButton4(cartItems2(entry, hours3), hours3)).join(" ");
     html += `<div class="mwia-guide-sub">Drinks and food for <span>\xB7 at the simulated pace, less what you have</span></div><div class="mwia-guide-hours">${buttons2}</div>`;
     return html + againButton("\u21BB Simulate again");
   }
   var againButton = (label4) => `<button class="mwia-guide-cart" data-loadout-again="1">${label4}</button>`;
   var statusHtml2 = () => g3.status ? `<div class="mwia-guide-status">${esc(g3.status)}</div>` : "";
-  function cartButton3(items, hours3) {
+  function cartButton4(items, hours3) {
     if (!items.length) return `<button class="mwia-guide-cart" disabled title="You have enough for ${hours3} h">\u2713 ${hours3} h</button>`;
     const title = items.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", ");
     return `<button class="mwia-guide-cart" data-loadout-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(title)}">\u{1F6D2} ${hours3 === null ? "What to buy" : `${hours3} h`}</button>`;
@@ -22495,7 +22517,7 @@ ${triggerWindowReport()}`, false);
     }
     return items;
   }
-  function buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton5, coins14) {
+  function buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton6, coins14) {
     const style = buildStyleSetting(settings2);
     const targets2 = monstersFor(data, style).map((h4) => esc(monsterName(h4)));
     let html = `${labyInfo("build", `Starts from your gear (<b>Gear from</b>) with a weapon for the style \u2013 yours, else the cheapest \u2013 and tries every piece of gear, every ability
@@ -22507,7 +22529,7 @@ ${triggerWindowReport()}`, false);
       <p class="mwia-dim">For: ${targets2.join(", ") || "no room type"}.</p>
       <button class="mwia-btn" data-action="laby-build" ${busy2 ? "disabled" : ""}>Build loadout</button>`;
     const done2 = build && build.style === style;
-    if (done2) html += builtHtml(build, `<b>${cap5(build.style)} loadout</b>`, cartButton5, coins14, "own");
+    if (done2) html += builtHtml(build, `<b>${cap5(build.style)} loadout</b>`, cartButton6, coins14, "own");
     const line = done2 ? `${cap5(style)}: ${buildLine(build, coins14)}` : `for one attack style (${cap5(style)}: ${targets2.join(", ") || "no room type"})`;
     return labySection("build", "Build a loadout yourself", line, html);
   }
@@ -22516,13 +22538,13 @@ ${triggerWindowReport()}`, false);
     const gain = build.picks.reduce((sum, p2) => sum + (p2.levels || 0), 0);
     return `${build.picks.length} change${build.picks.length === 1 ? "" : "s"}, \u2248 +${gain.toFixed(1)} room levels${build.spent ? `, ${coins14(build.spent)}` : ", free"}`;
   }
-  function builtHtml(build, title, cartButton5, coins14, key3) {
+  function builtHtml(build, title, cartButton6, coins14, key3) {
     const before = new Map(build.before.map((m2) => [m2.hrid, m2]));
     let html = `<div class="mwia-reco">${title} \u2013 ${build.picks.length || build.starter ? `for ${coins14(build.spent)} of your ${coins14(build.budget)}` : "nothing to buy"}`;
     if (build.starter) html += `<br>Weapon: <b>${esc(itemName(build.starter.hrid))}${build.starter.enhancementLevel ? " +" + build.starter.enhancementLevel : ""}</b> ${build.starter.owned ? '<span class="mwia-ok">you own it</span>' : "\u2013 " + coins14(build.starter.cost)}`;
     html += `<ol class="mwia-plan">${build.picks.map((p2) => `<li>${pickText(p2, coins14)}</li>`).join("") || "<li>Nothing tested takes these rooms clearly further within the budget.</li>"}</ol>`;
     const cart = cartOf(build);
-    if (cart.length) html += cartButton5(cart, "\u{1F6D2} Add all to the cart");
+    if (cart.length) html += cartButton6(cart, "\u{1F6D2} Add all to the cart");
     html += `</div>`;
     let rooms = `<table class="mwia-table mwia-wide mwia-laby-built"><thead><tr><th>Monster</th><th class="mwia-num" title="Highest room level with at least ${pctText(SAFE_WIN)} of the rooms won">Safe: now</th><th class="mwia-num">Safe: built</th><th class="mwia-num" title="Room level where you win half the rooms">50%: now</th><th class="mwia-num">50%: built</th></tr></thead><tbody>`;
     for (const m2 of build.after) {
@@ -22558,14 +22580,14 @@ ${triggerWindowReport()}`, false);
       <label title="Work it out again when a loadout changes or your combat levels rise \u2013 at most every 6 h."><input type="checkbox" data-setting="labyAuto" ${auto ? "checked" : ""}> Auto</label>
       <button class="mwia-btn" data-action="laby-combat-now" ${combat.waiting || combat.sending || busy2 || status3?.running ? "disabled" : ""}>\u25B6 Run on the Pi</button></p>`;
   }
-  function piBuildsHtml(result, data, cartButton5, coins14 = shortCoins) {
+  function piBuildsHtml(result, data, cartButton6, coins14 = shortCoins) {
     if (!result?.builds?.length) return "";
     let html = labyInfo("pi-builds", `For every loadout the check picks for some room type \u2013 one per attack style, a \u{1F300} Labyrinth loadout standing in for the others of its style: starting from what it wears, every piece of gear, ability and book within your
       budget (${coins14(result.builds.find((b) => b.build)?.build.budget || 0)}) tried against the room types weak to its attack style \u2013 as <b>Build a loadout yourself</b> does. Worked out ${whenText(result.at)}.`);
     for (const b of result.builds) {
       const title = `<b>${esc(b.setupName)}</b> <span class="mwia-dim">(${cap5(b.style)}: ${monstersFor(data, b.style).map((h4) => esc(monsterName(h4))).join(", ") || "no room type"})</span>`;
       if (b.error || !b.build) html += `<div class="mwia-reco">${title}: <span class="mwia-bad">${esc(b.error || "no result")}</span></div>`;
-      else html += builtHtml(b.build, b.reused && b.builtAt ? `${title} <span class="mwia-dim" title="The loadout, crates and budget are as they were: its build is kept (a week at most; \u25B6 on the Pi builds all again)">\xB7 built ${whenText(b.builtAt)}</span>` : title, cartButton5, coins14, b.setupId);
+      else html += builtHtml(b.build, b.reused && b.builtAt ? `${title} <span class="mwia-dim" title="The loadout, crates and budget are as they were: its build is kept (a week at most; \u25B6 on the Pi builds all again)">\xB7 built ${whenText(b.builtAt)}</span>` : title, cartButton6, coins14, b.setupId);
     }
     const line = result.builds.map((b) => `${esc(b.setupName)}: ${b.build ? buildLine(b.build, coins14) : "no result"}`).join(" \xB7 ");
     return labySection("pi-builds", "Upgrades for each loadout", line, html);
@@ -22626,7 +22648,7 @@ ${triggerWindowReport()}`, false);
     const line = fewTries ? `<span class="mwia-warn">\u26A0 Max attempts per room is ${maxAttempts} \u2013 raise it to ${rule.tries}</span>` : `clear ${Math.round(1e3 * rule.target) / 10}% within ${rule.tries} tries, ${advice.rows.length} room types`;
     return labySection("skip", title, line, html);
   }
-  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy: busy2, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton5, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
+  function renderLabyrinth({ lab, improve, build, profileOf, data, settings: settings2, busy: busy2, settingsHtml: settingsHtml4, slotted, setupsNote, cartButton: cartButton6, coins: coins14 = shortCoins, attempts = "", runs = "", skip = "", shop = "", pi = "", piBuilds = "" }) {
     const level = roomLevelSetting(settings2);
     let html = `<div class="mwia-laby-top"><button class="mwia-link" data-action="laby-sections" title="Show or fold every section">${allOpen() ? "\u25B8 Fold all" : "\u25BE Open all"}</button>
       ${labyInfo("about", `<p>Simulates your combat loadouts against each of the ten Labyrinth monsters, room level by room level, as the game fights a combat room:
@@ -22656,7 +22678,7 @@ ${triggerWindowReport()}`, false);
     html += skip;
     html += shop;
     html += runs;
-    html += buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton5, coins14);
+    html += buildHtml(build, data, settings2, busy2, settingsHtml4, cartButton6, coins14);
     html += attempts;
     html += labySection("tools", "Tools", "\u{1F4CB} read the game's Labyrinth for a report", `<p class="mwia-dim">For marks on the game's Labyrinth map and its automation the script learns how the game shows the Labyrinth: it keeps what the game sends about it while you play. After a run (or with the Labyrinth
       open \u2013 on its Automation tab for the per-room settings), tap this and paste the report into the chat \u2013 it only reads, nothing is changed.</p>
@@ -23463,7 +23485,7 @@ ${triggerWindowReport()}`, false);
   var LEVEL_DAY_CHOICES = [0, 3, 7, 14, 30];
   var coins11 = (n10) => (n10 < 0 ? "\u2212" : "") + shortCoins(Math.abs(n10));
   var signed6 = (n10) => (n10 >= 0 ? "+" : "\u2212") + shortCoins(Math.abs(n10));
-  var skillLabel5 = (hrid) => {
+  var skillLabel4 = (hrid) => {
     const name = String(hrid || "").split("/").pop();
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
@@ -23499,14 +23521,14 @@ ${triggerWindowReport()}`, false);
     const sold = x.sold ? `, sell ${plusName(x.sold, x.soldLevel)} for ${coins11(x.resale)}` : "";
     return `${icon} ${when3}${x.owned ? `${verb("put on")} ${what} (you have it)` : `${verb("buy")} ${what} for ${coins11(x.price)}`}${sold}${gain}`;
   }
-  var limitOf = (options) => options?.skill ? skillLabel5(options.skill) : null;
+  var limitOf = (options) => options?.skill ? skillLabel4(options.skill) : null;
   var teaText = (teas) => teas?.length ? teas.map((t6) => esc(itemName(t6))).join(", ") : "no teas";
   function settingsHtml(settings2) {
     const o2 = horizonOptions(settings2);
     const option = (value, label4, current) => `<option value="${value}" ${String(current) === String(value) ? "selected" : ""}>${label4}</option>`;
     return `<div class="mwia-settings">
       <label title="How far ahead the plan looks.">Days <select data-setting="horizonDays">${DAY_CHOICES.map((d) => option(d, `${d} days`, o2.days)).join("")}</select></label>
-      <label title="Plan with every gathering and production skill, or keep to one: its jobs, tools, clothes and house room only.">Skill <select data-setting="horizonSkill">${option("all", "All skills", o2.skill || "all")}${SKILLING_SKILLS.map((name) => option(name, skillLabel5(name), o2.skill || "all")).join("")}</select></label>
+      <label title="Plan with every gathering and production skill, or keep to one: its jobs, tools, clothes and house room only.">Skill <select data-setting="horizonSkill">${option("all", "All skills", o2.skill || "all")}${SKILLING_SKILLS.map((name) => option(name, skillLabel4(name), o2.skill || "all")).join("")}</select></label>
       <label title="Levels can't be sold, so the plan counts what the character can earn a day at the end, this many times, on top of what it is worth. With 0 a plan never trains near its end.">Levels worth <select data-setting="horizonLevelDays">${LEVEL_DAY_CHOICES.map((d) => option(d, d ? `${d} days of income` : "nothing", o2.levelDays)).join("")}</select></label>
       <button class="mwia-btn" data-action="horizon-run" title="Send your character to the Pi now and have it work the plan out (it takes the Pi a minute or two).">\u25B6 Plan now</button>
     </div>`;
@@ -23532,7 +23554,7 @@ ${triggerWindowReport()}`, false);
     const first = best.first;
     if (!first?.jobs?.length) return `<p>Nothing pays right now \u2013 the plan has no job for the next ${plan2.options.blockHours} hours.</p>`;
     const jobs2 = first.jobs.slice().sort((x, y) => y.hours - x.hours);
-    const rows = jobs2.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel5(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins11(j2.goldPerHour)}/h, ${j2.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j2.gear, "<br>")}</li>`).join("");
+    const rows = jobs2.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel4(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins11(j2.goldPerHour)}/h, ${j2.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j2.gear, "<br>")}</li>`).join("");
     const buys = best.purchases.filter((x) => x.day === 0).map((x) => `<li>${purchaseText2(x, null)}</li>`).join("");
     const idle = first.idle > 0.1 ? `<li class="mwia-dim">${Math.round(first.idle * 10) / 10} h left: your coins or the market don't carry more.</li>` : "";
     return `<p><b>The next ${plan2.options.blockHours} hours:</b></p><ul>${buys}${rows}${idle}</ul>`;
@@ -23566,12 +23588,12 @@ ${triggerWindowReport()}`, false);
   }
   function stepsHtml(p2) {
     const segs = p2.segments.map((s4) => {
-      const xp = Object.entries(s4.xp).map(([skill, amount2]) => `${skillLabel5(skill)} ${shortCoins(amount2)} XP`).join(", ");
+      const xp = Object.entries(s4.xp).map(([skill, amount2]) => `${skillLabel4(skill)} ${shortCoins(amount2)} XP`).join(", ");
       const also = s4.also.length ? ` <span class="mwia-dim">(also ${s4.also.slice(0, 4).map(esc).join(", ")}${s4.also.length > 4 ? ", \u2026" : ""} when the first can't fill the hours)</span>` : "";
-      return `<tr><td>Day ${dayText(s4.from)}\u2013${dayText(s4.to)}</td><td><b>${esc(s4.name)}</b>${s4.skill ? ` (${skillLabel5(s4.skill)})` : ""}${also}<br><span class="mwia-dim">${teaText(s4.teas)}${s4.tool ? ` \xB7 ${esc(itemName(s4.tool))}` : ""}</span>${gearText(s4.gear)}</td><td class="mwia-num">${coins11(s4.gold)}</td><td>${xp}</td></tr>`;
+      return `<tr><td>Day ${dayText(s4.from)}\u2013${dayText(s4.to)}</td><td><b>${esc(s4.name)}</b>${s4.skill ? ` (${skillLabel4(s4.skill)})` : ""}${also}<br><span class="mwia-dim">${teaText(s4.teas)}${s4.tool ? ` \xB7 ${esc(itemName(s4.tool))}` : ""}</span>${gearText(s4.gear)}</td><td class="mwia-num">${coins11(s4.gold)}</td><td>${xp}</td></tr>`;
     }).join("");
     const buys = p2.purchases.map((x) => `<li>${purchaseText2(x, x.day)}</li>`).join("");
-    const levels3 = Object.entries(p2.levels).map(([skill, [from, to]]) => `${skillLabel5(skill)} ${from} \u2192 ${to}`).join(", ");
+    const levels3 = Object.entries(p2.levels).map(([skill, [from, to]]) => `${skillLabel4(skill)} ${from} \u2192 ${to}`).join(", ");
     const house = Object.entries(p2.house || {}).map(([room, [from, to]]) => `${esc(roomName3(room))} ${from} \u2192 ${to}`).join(", ");
     return `<table class="mwia-horizon-steps"><thead><tr><th>When</th><th>Job</th><th>Gold</th><th>XP</th></tr></thead><tbody>${segs}</tbody></table>
       ${buys ? `<p><b>Tools, clothes and house</b></p><ul>${buys}</ul>` : ""}
@@ -23606,7 +23628,7 @@ ${triggerWindowReport()}`, false);
   function renderHorizon(settings2) {
     const st = horizonState();
     const o2 = horizonOptions(settings2);
-    let html = `<h3>\u{1F4C8} Plan ${o2.days} days ahead${o2.skill ? ` in ${skillLabel5(o2.skill)}` : ""}</h3>`;
+    let html = `<h3>\u{1F4C8} Plan ${o2.days} days ahead${o2.skill ? ` in ${skillLabel4(o2.skill)}` : ""}</h3>`;
     if (!st.linked) return html + `<p>The plan is worked out on your own Pi, a few times a day: link this browser to it first (the price box in the marketplace, <i>Chart and details</i>; setup in <code>pi/README.md</code>).</p>`;
     if (st.piOk && !st.makesPlans) return html + `<p>Your Pi doesn't make plans: it needs <code>MWIA_ORDERS=1</code> in <code>pi/.env</code> and the newest server (<code>git pull && docker compose up -d --build</code> in <code>pi/</code>).</p>`;
     html += settingsHtml(settings2) + statusHtml3(st, settings2);
@@ -24434,12 +24456,12 @@ ${triggerWindowReport()}`, false);
       settingsHtml: settingsHtml3,
       slotted: { coffee: slottedCrate(state.character, "coffee"), food: slottedCrate(state.character, "food") },
       setupsNote: `<p class="mwia-dim">Loadouts: ${setups.map((s4) => `<b>${esc(s4.name)}</b>`).join(", ")}${setups.length < 2 ? " \u2013 save a loadout per combat style in the game to compare them here" : ""}.</p>`,
-      cartButton: cartButton4,
+      cartButton: cartButton5,
       coins: coins13,
       attempts: attemptsHtml(attemptSummary(), labyrinthAttempts().slice(-15).reverse()),
       runs: runsHtml({ run: runsState(), setup: runSetup(ui.settings) }),
       pi: piCombatHtml(combatState(), ui.busy, ui.settings.labyAuto !== false),
-      piBuilds: piBuildsHtml(combatState().result, data, cartButton4, coins13),
+      piBuilds: piBuildsHtml(combatState().result, data, cartButton5, coins13),
       skip: skipHtml(skipAdviceNow(), ui.settings, runSetup(ui.settings).maxAttempts, runsState().result),
       shop: shopHtml({ run: runsState(), info: state.character?.characterInfo, tokens: heldTokens() })
     });
@@ -25032,7 +25054,7 @@ ${triggerWindowReport()}`, false);
   }
   var starterCart = (w) => w?.cost ? [{ hrid: w.hrid, quantity: 1, enhancementLevel: w.enhancementLevel }] : [];
   var cartLabel = (i) => `${i.quantity ? i.quantity + "\xD7 " : ""}${itemName(i.hrid)}${i.enhancementLevel ? " +" + i.enhancementLevel : ""}`;
-  function cartButton4(items, label4 = "\u{1F6D2} Add") {
+  function cartButton5(items, label4 = "\u{1F6D2} Add") {
     if (!items.length) return "";
     const id = String(ui.cartItems.size + 1);
     ui.cartItems.set(id, items);
@@ -25345,7 +25367,7 @@ ${triggerWindowReport()}`, false);
       if (plan2.starter) {
         const w = plan2.starter;
         html += `<li>${w.owned ? "Equip" : "Buy"} <b>${gearLabel(w)}</b> ${w.owned ? "from your inventory " : ""}to fight as ${STYLE_NAMES[ui.settings.combatStyle] || "the chosen style"}${w.replaces ? ` \u2013 replaces ${gearLabel(w.replaces)}` : ""}
-              ${w.cost ? `for ${coins13(w.cost)}` : "(free)"} <span class="mwia-dim">(everything here was simulated with it)</span> ${cartButton4(starterCart(w))}</li>`;
+              ${w.cost ? `for ${coins13(w.cost)}` : "(free)"} <span class="mwia-dim">(everything here was simulated with it)</span> ${cartButton5(starterCart(w))}</li>`;
       }
       for (const p2 of plan2.picks) {
         let what;
@@ -25357,19 +25379,19 @@ ${triggerWindowReport()}`, false);
         } else if (p2.kind === "ability") {
           what = `ability <b>${esc(abilityName(p2.hrid))}</b>${p2.cost ? ` (buy the book ${esc(itemName(p2.bookHrid))})` : ` (level ${p2.level})`}${p2.triggers ? `, triggers: <b>${esc(describeTriggers(p2.triggers, getClientData()))}</b>` : ""}`;
         } else if (p2.kind === "house") {
-          html += `<li>Build <b>${esc(p2.name)}</b> level ${p2.fromLevel} \u2192 ${p2.level} <span class="mwia-dim">(${houseMaterials(p2)})</span>: ${gainText3(p2)} for ${coins13(p2.cost)} ${cartButton4(cartItems3(p2), "\u{1F6D2} Materials")}</li>`;
+          html += `<li>Build <b>${esc(p2.name)}</b> level ${p2.fromLevel} \u2192 ${p2.level} <span class="mwia-dim">(${houseMaterials(p2)})</span>: ${gainText3(p2)} for ${coins13(p2.cost)} ${cartButton5(cartItems3(p2), "\u{1F6D2} Materials")}</li>`;
           continue;
         } else if (p2.enhance) {
           const own = p2.enhance.start === "worn" ? `your <b>${gearLabel(p2.replaces)}</b>` : p2.enhance.start === "owned" ? `your <b>${gearLabel({ hrid: p2.hrid, enhancementLevel: p2.enhance.from })}</b>` : `a <b>${gearLabel({ hrid: p2.hrid })}</b>`;
           const replaces2 = p2.enhance.start !== "worn" && p2.replaces ? ` \u2013 replaces ${gearLabel(p2.replaces)}` : "";
           html += `<li>${p2.enhance.start === "buy" ? "Buy" : "Take"} ${own} and enhance it to <span class="mwia-enh">+${p2.enhancementLevel}</span> yourself
-                  <span class="mwia-dim">(${esc(enhanceDetail(p2))})</span>${replaces2}: ${gainText3(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
+                  <span class="mwia-dim">(${esc(enhanceDetail(p2))})</span>${replaces2}: ${gainText3(p2)} ${costText3(p2)} ${cartButton5(cartItems3(p2))}</li>`;
           continue;
         } else {
           what = `<b>${gearLabel(p2)}</b> in ${SLOT_NAMES[p2.slot]}${p2.extraFood ? ` and put <b>${esc(itemName(p2.extraFood))}</b> in the new food slot` : ""}`;
         }
         const replaces = p2.replaces ? ` \u2013 replaces ${p2.kind === "ability" ? esc(abilityName(p2.replaces)) : gearLabel(p2.replaces)}` : "";
-        html += `<li>${p2.cost || p2.price ? "Buy" : "Use"} ${what}${replaces}: ${gainText3(p2)} ${costText3(p2)} ${cartButton4(cartItems3(p2))}</li>`;
+        html += `<li>${p2.cost || p2.price ? "Buy" : "Use"} ${what}${replaces}: ${gainText3(p2)} ${costText3(p2)} ${cartButton5(cartItems3(p2))}</li>`;
       }
       if (plan2.order) {
         html += `<li>Put your abilities in this order: <b>${plan2.order.order.map((h4) => esc(abilityName(h4))).join(" \u2192 ")}</b>
@@ -25388,7 +25410,7 @@ ${triggerWindowReport()}`, false);
           const where2 = pick3.replaces ? `instead of ${esc(itemName(pick3.replaces))}` : "in an empty slot";
           const money = pick3.costPerHourDelta < 0 ? `saves about ${coins13(perDay2(-pick3.costPerHourDelta))}/day` : `costs about ${coins13(perDay2(pick3.costPerHourDelta))}/day extra`;
           html += `<li>${kind} <b>${esc(itemName(pick3.hrid))}</b> ${where2}: ${gainText3(pick3)}, ${money}
-                  <span class="mwia-dim">(optional \u2013 a running cost)</span> ${cartButton4(cartItems3(pick3), "\u{1F6D2} 1 day")}`;
+                  <span class="mwia-dim">(optional \u2013 a running cost)</span> ${cartButton5(cartItems3(pick3), "\u{1F6D2} 1 day")}`;
         }
         if (dropsHpFood(pick3)) {
           html += `<br><span class="mwia-warn">You don't need HP food in this zone, but keep some at hand \u2013 put it back before you move to a harder zone or tier.</span>`;
@@ -25397,7 +25419,7 @@ ${triggerWindowReport()}`, false);
         html += `</li>`;
       }
       html += `</ol><p>Total one-time cost: <b>${coins13(plan2.spent)}</b> of your ${coins13(Number(ui.settings.budget) || 0)} budget.
-          ${cartButton4([...starterCart(plan2.starter), ...plan2.picks.flatMap(cartItems3)], "\u{1F6D2} Add all purchases to cart")}</p>`;
+          ${cartButton5([...starterCart(plan2.starter), ...plan2.picks.flatMap(cartItems3)], "\u{1F6D2} Add all purchases to cart")}</p>`;
       if (ui.verified && result.role === "trial") {
         const v = ui.verified;
         html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${dec3(v.base.trial?.hps || 0, 1)} \u2192 ${dec3(v.planned.trial?.hps || 0, 1)} HP/s</b>; the party gets ${trialReach(v.base.trial || {})} \u2192 ${trialReach(v.planned.trial || {})}.</div>`;
@@ -25500,7 +25522,7 @@ ${triggerWindowReport()}`, false);
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${slotText(c4)}</td><td>${nameHtml(c4)}</td><td>${replacesHtml(c4)}</td>
           <td class="mwia-num"${c4.resale ? ` title="${coins13(c4.price)} \u2212 ${coins13(c4.resale)} for what it replaces"` : ""}>${c4.cost ? coins13(c4.cost) : "0"}${c4.resale ? '<span class="mwia-dim">*</span>' : ""}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td>
           <td class="mwia-num">${pct9(c4.deltaPct)}</td><td class="mwia-num">${efficiency}</td><td class="mwia-num">${confidenceCell(c4)}</td>
-          <td>${upgradeNotes(c4, base)}</td><td>${cartButton4(cartItems3(c4))}</td></tr>`;
+          <td>${upgradeNotes(c4, base)}</td><td>${cartButton5(cartItems3(c4))}</td></tr>`;
     }
     return html + `</tbody></table>`;
   }
@@ -25570,7 +25592,7 @@ ${triggerWindowReport()}`, false);
           <td class="mwia-num">${c4.remove ? "\u2013" : coins13(askPrice(c4.hrid))}</td><td class="mwia-num">${coins13(perDay2(c4.costPerHourDelta))}</td><td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td>
           <td class="mwia-num">${signed7(coins13, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td><td class="mwia-num">${confidenceCell(c4)}</td>
           <td class="mwia-num ${c4.safe ? "" : "mwia-bad"}">${dec3(c4.result.deaths, 2)}${c4.safe ? "" : " \u2716"}</td><td class="mwia-num">${per1000}</td>
-          <td>${cartButton4(cartItems3(c4), "\u{1F6D2} 1 day")}</td></tr>`;
+          <td>${cartButton5(cartItems3(c4), "\u{1F6D2} 1 day")}</td></tr>`;
     }
     return html + `</tbody></table>`;
   }
@@ -25727,7 +25749,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.173.1" : "dev";
+  var VERSION4 = true ? "0.174.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
