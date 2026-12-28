@@ -1,6 +1,7 @@
 // The Skilling tab: gathering and crafting ranked by gold per day, with the
 // calculation behind every number one tap away.
 
+import { inLoadout } from "./quick-wins.js";
 import { setBuyLimits } from "./buy-limits.js";
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
@@ -1062,26 +1063,22 @@ function upgradeRanking(settings) {
         const isLeveling = LEVELING_SKILLS.includes(skill);
         const top = isLeveling ? levelingJob(settings, skill) : null;
         const fill = (top?.payBack && top.fill) || 1;
-        const equipped = {};
-        const owned = {};
-        for (const item of state.items.values()) {
-            if (!item.itemHrid) continue;
-            if (item.itemLocationHrid === INVENTORY) (owned[item.itemHrid] ||= []).push(item.enhancementLevel || 0);
-            else equipped[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-        }
+        // Against the loadout the game puts on for the skill, not what another skill has you wear now.
+        const { setup, who, owned } = inLoadout(skill, { character: state.character, items: state.items, data });
         const houseLevels = {};
         for (const [hrid, room] of Object.entries(state.character.characterHouseRoomMap || {})) houseLevels[hrid] = room.level || 0;
-        view.upgrades = rankUpgrades(skillingCharacter(state.character, state.items, data), data, skillingMarket(settings.skillingSellAt), skill, {
-            equipped,
+        view.upgrades = rankUpgrades(who, data, skillingMarket(settings.skillingSellAt), skill, {
+            equipped: setup.gear,
             owned,
             listings: (hrid) => marketListings(hrid),
             bids: (hrid) => marketBids(hrid),
             houseLevels,
-            gameEquipmentBuffs: state.character.equipmentActionTypeBuffsMap || null,
+            gameEquipmentBuffs: (!setup.loadout && state.character.equipmentActionTypeBuffsMap) || null, // the game only tells of what you wear
             actionHrid: isLeveling ? top?.hrid || null : topActionHrid(settings, skill),
             // Paid back: an XP is worth what it costs you, your time to earn its cost back counted.
             leveling: isLeveling ? { ...levelingOptions(settings, data), share: fill, xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay / fill - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {},
         });
+        view.upgrades.loadout = setup.loadout ? setup.name : null;
         view.upgradesKey = key;
     }
     return view.upgrades;
@@ -1089,7 +1086,9 @@ function upgradeRanking(settings) {
 
 function upgradesHtml(settings) {
     if (settings.skillingSkill === "all") return ""; // ⚡ Quick wins, on top (quick-wins-ui.js)
-    const { base, upgrades, outlived = [], check, xpPrice } = upgradeRanking(settings);
+    const { base, upgrades, outlived = [], check, xpPrice, loadout } = upgradeRanking(settings);
+    const against = loadout ? `the gear in your <b>${esc(loadout)}</b> loadout` : "what you wear now";
+    const inIt = loadout ? " in that gear" : "";
     const isLeveling = LEVELING_SKILLS.includes(settings.skillingSkill);
     let html = `<section><h3>Upgrades that pay back</h3>`;
     if (!base) return html + `<p class="mwia-dim">${isLeveling ? "Nothing in the list above to measure on." : "Nothing in this skill earns gold at your level yet."}</p></section>`;
@@ -1097,14 +1096,14 @@ function upgradesHtml(settings) {
         const repicked = settings.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
         const paid = ranking(settings).payBack;
         const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there – ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} – so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
-        html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, ÷ what it adds a day.</p>`;
-    } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, ÷ extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
+        html += `<p class="mwia-dim">Each tried in place of ${against}, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day${inIt}); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, ÷ what it adds a day.</p>`;
+    } else html += `<p class="mwia-dim">Each tried in place of ${against}, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day${inIt}). Payback = what it costs, less what it sells for again at the bid, ÷ extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check && !check.matches) {
         html += `<div class="mwia-notice mwia-notice-warn">Your gear's action speed here is ${pct(check.game)} by the game but ${pct(check.mine)} by the item stats, so these numbers may be a little off.</div>`;
     }
     const later = outlivedHtml(outlived);
     if (!upgrades.length) return html + `<p class="mwia-dim">Nothing for sale would earn more here.</p>${later}</section>`;
-    html += `<div class="mwia-upgrade-list">${upgrades.slice(0, UPGRADES_SHOWN).map((u) => upgradeRowHtml(u, xpPrice, base)).join("")}</div>${later}</section>`;
+    html += `<div class="mwia-upgrade-list">${upgrades.slice(0, UPGRADES_SHOWN).map((u) => upgradeRowHtml(u, xpPrice, base, loadout)).join("")}</div>${later}</section>`;
     return html;
 }
 
@@ -1122,8 +1121,8 @@ function outlivedHtml(outlived) {
 }
 
 // xpPrice: what an XP is worth (Enhancing and Alchemy); base: the day it is measured against.
-function upgradeRowHtml(u, xpPrice = 0, base = null) {
-    const payback = u.paybackDays === null ? "price unknown" : u.paybackDays === 0 ? (u.owned ? "free – you own it" : "sells again for what it costs") : `pays back in ${hoursText(u.paybackDays * 24)}`;
+function upgradeRowHtml(u, xpPrice = 0, base = null, loadout = null) {
+    const payback = u.paybackDays === null ? "price unknown" : u.paybackDays === 0 ? (u.owned ? (loadout ? `free – put it in ${esc(loadout)}` : "free – you own it") : "sells again for what it costs") : `pays back in ${hoursText(u.paybackDays * 24)}`;
     const gain = xpPrice > 0 ? levelingGainText(u, base) : `+${coins(u.gainPerDay)}/day${u.xpPerDay > 1 ? `, +${coins(u.xpPerDay)} XP/day` : ""}`;
     if (u.kind === "house") {
         const cart = u.materials.filter((m) => m.itemHrid !== "/items/coin").map((m) => ({ hrid: m.itemHrid, quantity: m.count }));
@@ -1136,7 +1135,7 @@ function upgradeRowHtml(u, xpPrice = 0, base = null) {
     const replaces = u.replaces ? `replaces ${esc(itemName(u.replaces.itemHrid))}${u.replaces.enhancementLevel ? ` +${u.replaces.enhancementLevel}` : ""}` : "empty slot";
     const cart = u.owned ? "" : `<button class="mwia-cart-btn" data-action="skilling-cart" data-teas="${esc(JSON.stringify([{ hrid: u.itemHrid, quantity: 1, enhancementLevel: u.enhancementLevel }]))}" title="Adds it to the 🛒 cart">🛒 Add</button>`;
     const resale = !u.owned && u.resale > 1 ? ` <span class="mwia-dim">(${resaleText(u)})</span>` : "";
-    const st = u.step;
+    const st = u.owned ? null : u.step; // yours: no price to step up for
     const step = st ? `<small class="mwia-dim">+${st.from} → +${u.enhancementLevel}: ${st.price >= 0 ? "+" : "−"}${coins(Math.abs(st.price))} for +${coins(st.gainPerDay)}/day${st.paybackDays === null ? " – adds nothing" : st.paybackDays === 0 ? " – no extra cost after resale" : ` – the step pays back in ${hoursText(st.paybackDays * 24)}`}</small>` : "";
     return `<div class="mwia-upgrade"><div><b>${name}</b> <span class="mwia-dim">${u.owned ? "you own it" : coins(u.price)}</span>${resale}
         <small>${gain} · ${payback} · ${replaces}${slotsText(u)}</small>${step}</div>${cart}</div>`;

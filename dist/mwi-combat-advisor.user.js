@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.178.1
+// @version      0.178.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2536,46 +2536,6 @@
     return { available, upcoming };
   }
 
-  // src/format.js
-  function parseCoins(text) {
-    const cleaned = String(text).trim().toLowerCase().replace(/\s+/g, "");
-    const match = cleaned.match(/^(\d+(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})+)([kmb]?)$/);
-    if (!match) return null;
-    const [, number, suffix] = match;
-    const value = suffix ? Number(number.replace(",", ".")) : Number(number.replace(/[.,](?=\d{3}(\D|$))/g, "").replace(",", "."));
-    const factor = { "": 1, k: 1e3, m: 1e6, b: 1e9 }[suffix];
-    return Number.isFinite(value) ? Math.round(value * factor) : null;
-  }
-  function coinsInput(n10) {
-    if (n10 >= 1e9 && n10 % 1e7 === 0) return n10 / 1e9 + "B";
-    if (n10 >= 1e6 && n10 % 1e4 === 0) return n10 / 1e6 + "M";
-    if (n10 >= 1e3 && n10 % 10 === 0) return n10 / 1e3 + "k";
-    return String(n10);
-  }
-  function shortCoins(n10) {
-    const abs = Math.abs(n10);
-    const fixed = (value, digits) => value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    if (abs >= 1e9) return fixed(n10 / 1e9, 2) + "B";
-    if (abs >= 1e6) return fixed(n10 / 1e6, abs >= 1e7 ? 1 : 2) + "M";
-    if (abs >= 1e4) return fixed(n10 / 1e3, abs >= 1e5 ? 0 : 1) + "k";
-    return Math.round(n10).toLocaleString("en-US");
-  }
-  function tinyCoins(n10) {
-    const abs = Math.abs(n10);
-    const unit2 = (value, suffix) => {
-      const text = value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value));
-      return (n10 < 0 ? "-" : "") + text + suffix;
-    };
-    if (abs >= 9995e5) return unit2(abs / 1e9, "B");
-    if (abs >= 999500) return unit2(abs / 1e6, "M");
-    if (abs >= 1e3) return unit2(abs / 1e3, "k");
-    return String(Math.round(n10));
-  }
-  var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
-  function listRow(name, numbers2, line2, buttons2, cls = "") {
-    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers2}</span></div>${[].concat(line2 || []).filter(Boolean).map((l2) => `<div class="mwia-row-l2">${l2}</div>`).join("")}</div>${buttons2 ? `<div class="mwia-row-btns">${buttons2}</div>` : ""}</div>`;
-  }
-
   // src/skilling-upgrades.js
   var MAX_HOUSE_LEVEL = 8;
   var UPGRADES_SHOWN = 10;
@@ -2862,6 +2822,487 @@
     return notices2.sort((a, b) => a.skill.localeCompare(b.skill));
   }
 
+  // src/talismans.js
+  var TARGET = "/talisman_modifier_targets/";
+  var SPECIAL = "/talisman_modifier_groups/special";
+  var COMBAT_TYPE = "/talisman_types/combat";
+  var FIRST_BELT = "/items/talisman_belt";
+  var isUnique = (detail) => detail?.groupHrid === SPECIAL;
+  var statName = (key3) => key3.charAt(0).toLowerCase() + key3.slice(1);
+  var fromGame = (t6) => ({ id: t6.id ?? null, type: t6.talismanTypeHrid || null, slotIndex: t6.slotIndex || 0, modifiers: (t6.modifiers || []).map((m2) => ({ hrid: m2.hrid, grade: m2.grade || 1 })) });
+  var wornTalismans = (list) => (list || []).map(fromGame).filter((t6) => t6.slotIndex > 0).sort((a, b) => a.slotIndex - b.slotIndex);
+  function loadoutTalismans(loadout, list) {
+    const byId = new Map((list || []).map((t6) => [String(t6.id), t6]));
+    return Object.entries(loadout?.talismanIdMap || {}).filter(([, id]) => id && byId.has(String(id))).map(([slot, id]) => ({ ...fromGame(byId.get(String(id))), slotIndex: Number(slot) }));
+  }
+  function beltGives(belt, data) {
+    const detail = belt?.hrid && data?.itemDetailMap?.[belt.hrid]?.equipmentDetail;
+    if (!detail) return { slots: 0, power: 0 };
+    const multiplier = data.enhancementLevelTotalBonusMultiplierTable?.[belt.enhancementLevel || 0] || 0;
+    return { slots: detail.combatStats?.talismanSlots || 0, power: (detail.combatStats?.talismanPower || 0) + multiplier * (detail.combatEnhancementBonuses?.talismanPower || 0) };
+  }
+  function modifierStats(hrid, grade, power, data, target) {
+    const detail = data?.talismanModifierDetailMap?.[hrid];
+    if (!detail || detail.targetHrid !== TARGET + target) return {};
+    const value = (detail.gradeValues?.[grade - 1] || 0) * (1 + power);
+    return Object.fromEntries((detail.keys || []).map((key3) => [statName(key3), value]));
+  }
+  function talismanStats(talismans, belt, data, target = "combat_stat") {
+    const { slots, power } = beltGives(belt, data);
+    const counted2 = [];
+    const uniques = /* @__PURE__ */ new Map();
+    for (const t6 of talismans || []) {
+      if (!(t6.slotIndex >= 1 && t6.slotIndex <= slots)) continue;
+      for (const m2 of t6.modifiers) {
+        if (isUnique(data?.talismanModifierDetailMap?.[m2.hrid])) uniques.set(m2.hrid, Math.max(m2.grade, uniques.get(m2.hrid) || 0));
+        else counted2.push(m2);
+      }
+    }
+    for (const [hrid, grade] of uniques) counted2.push({ hrid, grade });
+    const out = {};
+    for (const m2 of counted2) for (const [stat, value] of Object.entries(modifierStats(m2.hrid, m2.grade, power, data, target))) out[stat] = (out[stat] || 0) + value;
+    return out;
+  }
+  function fillSlots(talismans, bag, slots) {
+    const out = (talismans || []).filter((t6) => t6.slotIndex <= slots);
+    const used = new Set(out.map((t6) => String(t6.id)));
+    const grades = (t6) => t6.modifiers.reduce((sum, m2) => sum + m2.grade, 0);
+    const free = (bag || []).filter((t6) => !used.has(String(t6.id))).sort((a, b) => grades(b) - grades(a));
+    for (let slot = 1; slot <= slots && free.length; slot++) if (!out.some((t6) => t6.slotIndex === slot)) out.push({ ...free.shift(), slotIndex: slot });
+    return out;
+  }
+  var combatTalismans = (list) => (list || []).filter((t6) => t6.talismanTypeHrid === COMBAT_TYPE).map(fromGame);
+  function combatModifiers(data, grade, power) {
+    const all = Object.values(data?.talismanModifierDetailMap || {}).filter((m2) => m2.talismanTypeHrid === COMBAT_TYPE);
+    const total = all.reduce((sum, m2) => sum + (m2.weight || 0), 0);
+    return all.sort((a, b) => a.sortIndex - b.sortIndex).map((m2) => ({ hrid: m2.hrid, name: m2.name, unique: isUnique(m2), chance: total > 0 ? (m2.weight || 0) / total : 0, stats: modifierStats(m2.hrid, grade, power, data, "combat_stat") }));
+  }
+  var NEW_ROLL_OF_G6 = (4 * 1 + 2 * 1.5 + 1 * 2) / 7 / 4;
+
+  // src/labyrinth-skilling.js
+  var ROOM_SECONDS = 120;
+  var LEVEL_PENALTY = 0.01;
+  var BASE_SUCCESS = 0.7;
+  var MIN_SUCCESS = 0.05;
+  var PATCH_AT = Date.parse("2026-12-24T02:06:56Z");
+  var CHALLENGE = "/buff_types/challenge_success";
+  var TRIES_SLACK = 0.05;
+  var ACTION_SECONDS = 10;
+  var ENHANCING_SECONDS = 8;
+  var ENHANCING_TARGET = 5;
+  var BUFF_MAPS2 = ["equipmentActionTypeBuffsMap", "houseActionTypeBuffsMap", "communityActionTypeBuffsMap", "achievementActionTypeBuffsMap", "mooPassActionTypeBuffsMap"];
+  var GATHERING = ["milking", "foraging", "woodcutting"];
+  var GOURMET = ["cooking", "brewing"];
+  var amount = (b) => (Number(b.flatBoost) || 0) + (Number(b.flatBoostLevelBonus) || 0) + (Number(b.ratioBoost) || 0) + (Number(b.ratioBoostLevelBonus) || 0);
+  function skillingBuffs(skill, buffs) {
+    const out = { level: 0, efficiency: 0, speed: 0, success: 0, double: 0 };
+    for (const b of buffs || []) {
+      if (!b?.typeHrid) continue;
+      const t6 = b.typeHrid;
+      const x = amount(b);
+      if (t6 === `/buff_types/${skill}_level`) out.level += x;
+      else if (t6 === "/buff_types/efficiency") out.efficiency += x;
+      else if (t6 === "/buff_types/action_speed") out.speed += x;
+      else if (t6 === "/buff_types/labyrinth_double_progress") out.double += x;
+      else if (t6 === "/buff_types/gathering" && GATHERING.includes(skill)) out.double += x;
+      else if (t6 === "/buff_types/gourmet" && GOURMET.includes(skill)) out.double += x;
+      else if (t6 === "/buff_types/success_rate" || t6 === `/buff_types/${skill}_success` || t6 === CHALLENGE) out.success += x;
+    }
+    return out;
+  }
+  function challengeBuffs(skill, value) {
+    return [
+      { typeHrid: CHALLENGE, flatBoost: value(skill + "ChallengeSuccess") + value("skillingChallengeSuccess") },
+      { typeHrid: "/buff_types/labyrinth_double_progress", flatBoost: value("skillingChallengeDoubleProgress") }
+    ].filter((b) => b.flatBoost);
+  }
+  function itemChallengeBuffs(itemHrid, enhancementLevel, skill, data) {
+    const detail = data?.itemDetailMap?.[itemHrid]?.equipmentDetail;
+    const multiplier = data?.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
+    return challengeBuffs(skill, (stat) => (detail?.noncombatStats?.[stat] || 0) + (detail?.noncombatEnhancementBonuses?.[stat] || 0) * multiplier);
+  }
+  function reachChance(tries, units, success, double, fallBack) {
+    if (units <= 0) return 1;
+    if (success <= 0 || units > tries * 2) return 0;
+    const q0 = 1 - success;
+    const q1 = success * (1 - double);
+    const q2 = success * double;
+    let dist = new Float64Array(units + 1);
+    dist[0] = 1;
+    for (let t6 = 0; t6 < tries; t6++) {
+      const next = new Float64Array(units + 1);
+      next[units] = dist[units];
+      for (let u = 0; u < units; u++) {
+        const p2 = dist[u];
+        if (!p2) continue;
+        next[fallBack ? Math.max(0, u - 1) : u] += p2 * q0;
+        next[Math.min(units, u + 1)] += p2 * q1;
+        next[Math.min(units, u + 2)] += p2 * q2;
+      }
+      dist = next;
+    }
+    return Math.min(1, Math.max(0, dist[units]));
+  }
+  function skillingRoomChance(room, who) {
+    const b = { level: 0, efficiency: 0, speed: 0, success: 0, double: 0 };
+    for (const list of [...who.buffs || [], who.crateBuffs || []]) {
+      const x = skillingBuffs(room.skill, list);
+      for (const k in b) b[k] += x[k];
+    }
+    const shop = who.shop || {};
+    b.speed += 0.01 * (shop.speed || 0);
+    b.efficiency += 0.01 * (shop.efficiency || 0);
+    b.success += 5e-3 * (shop.success || 0);
+    b.double += 0.01 * (shop.double || 0);
+    const level = (who.level || 0) + b.level;
+    const delta = level - room.level;
+    const penalty = Number.isFinite(who.penalty) ? who.penalty : LEVEL_PENALTY;
+    const success = Math.min(1, Math.max(MIN_SUCCESS, (who.base || BASE_SUCCESS) * (1 + (delta >= 0 ? 5e-3 : penalty) * delta + b.success)));
+    const double = Math.min(1, Math.max(0, b.double));
+    const enhancing = room.skill === "enhancing";
+    const seconds = (enhancing ? ENHANCING_SECONDS : ACTION_SECONDS) / Math.max(0.05, 1 + b.speed);
+    const tries = Math.max(1, Math.floor(ROOM_SECONDS / seconds + TRIES_SLACK));
+    if (enhancing) return { chance: reachChance(tries, ENHANCING_TARGET, success, double, true), level, success, double, tries, needed: ENHANCING_TARGET, seconds };
+    const perSuccess = Math.max(0, Math.floor(level * (1 + b.efficiency)));
+    const needed = perSuccess > 0 ? Math.ceil(room.level * 10 / perSuccess - 1e-9) : Infinity;
+    return { chance: Number.isFinite(needed) ? reachChance(tries, needed, success, double, false) : 0, level, success, double, tries, needed, seconds };
+  }
+  function skillingWho(character, data, skill, teaCrateHrid) {
+    const actionType = `/action_types/${skill}`;
+    const level = (character?.characterSkills || []).find((s4) => s4.skillHrid === `/skills/${skill}`)?.level || 1;
+    const buffs = BUFF_MAPS2.map((key3) => character?.[key3]?.[actionType] || []);
+    buffs[0] = [...buffs[0], ...challengeBuffs(skill, (stat) => Number(character?.noncombatStats?.[stat]) || 0)];
+    const crateBuffs2 = teaCrateHrid && data?.labyrinthCrateDetailMap?.[teaCrateHrid] || [];
+    const info = character?.characterInfo || {};
+    const shop = { speed: info.labyrinthSkillActionSpeedLevel, efficiency: info.labyrinthSkillingEfficiencyLevel, success: info.labyrinthSkillingSuccessLevel, double: info.labyrinthSkillingDoubleProgressLevel };
+    return { level, buffs, crateBuffs: crateBuffs2, shop };
+  }
+
+  // src/labyrinth-skill-loadouts.js
+  var cap = (s4) => s4.charAt(0).toUpperCase() + s4.slice(1);
+  function chosenSkillLoadout(character, skill) {
+    const id = character?.characterSetting?.[`labyrinthLoadout${cap(skill)}`];
+    return id && String(id) !== "0" ? String(id) : null;
+  }
+  function hashItem(hash3) {
+    const parts = String(hash3 || "").split("::");
+    const hrid = parts.find((p2) => p2.startsWith("/items/"));
+    if (!hrid) return null;
+    const last = parts[parts.length - 1];
+    return { hrid, level: /^\d+$/.test(last) ? Number(last) : 0 };
+  }
+  var beltOf = (loadout) => {
+    const item = hashItem(loadout?.wearableMap?.["/item_locations/belt"]);
+    return item ? { hrid: item.hrid, enhancementLevel: item.level } : null;
+  };
+  function loadoutSkillBuffs(loadout, skill, data, talismans = []) {
+    const buffs = [];
+    for (const hash3 of Object.values(loadout?.wearableMap || {})) {
+      const item = hashItem(hash3);
+      if (item && data.itemDetailMap[item.hrid]) buffs.push(...itemSkillBuffs(item.hrid, item.level, skill, data).buffs, ...itemChallengeBuffs(item.hrid, item.level, skill, data));
+    }
+    const stats = talismanStats(loadoutTalismans(loadout, talismans), beltOf(loadout), data, "noncombat_stat");
+    const value = (stat) => stats[stat] || 0;
+    if (Object.keys(stats).length) buffs.push(...statBuffs(value, skill), ...challengeBuffs(skill, value));
+    return buffs;
+  }
+  function skillingWhoWith(character, data, skill, teaCrateHrid, loadoutId) {
+    const who = skillingWho(character, data, skill, teaCrateHrid);
+    const loadout = loadoutId ? character?.characterLoadoutMap?.[loadoutId] : null;
+    if (!loadout) return who;
+    return { ...who, buffs: [loadoutSkillBuffs(loadout, skill, data, character?.characterTalismans), ...who.buffs.slice(1)] };
+  }
+  function skillScore(skill, who, top = 300) {
+    let sum = 0;
+    for (let level = 1; level <= top; level++) {
+      const chance = skillingRoomChance({ skill, level }, who).chance;
+      sum += chance;
+      if (chance < 1e-6 && level > who.level) break;
+    }
+    return sum;
+  }
+  function skillLoadoutPick(character, data, skill, teaCrateHrid, penalty) {
+    const score2 = (id) => skillScore(skill, { ...skillingWhoWith(character, data, skill, teaCrateHrid, id), penalty });
+    const nameOf3 = (id) => id ? character?.characterLoadoutMap?.[id]?.name || "Loadout" : "what you wear now";
+    const chosenId = chosenSkillLoadout(character, skill);
+    const chosen = { id: chosenId, name: nameOf3(chosenId), score: score2(chosenId) };
+    let best = chosen;
+    for (const id of Object.keys(character?.characterLoadoutMap || {})) {
+      if (id === chosenId) continue;
+      const s4 = score2(id);
+      if (s4 > chosen.score + 0.1 && s4 > best.score) best = { id, name: nameOf3(id), score: s4 };
+    }
+    return { chosen, best, better: best !== chosen };
+  }
+
+  // src/quick-wins.js
+  var QUICK = { limitDays: 5, minShare: 0.02 };
+  var WORN = "what you wear";
+  var INVENTORY2 = "/item_locations/inventory";
+  var NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
+  var MAX_LOSS = 0.5;
+  var slotOf = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
+  var same = (a, b) => a && b && a.itemHrid === b.itemHrid && a.enhancementLevel === b.enhancementLevel;
+  function hashItem2(hash3) {
+    const parts = String(hash3 || "").split("::");
+    const itemHrid = parts.find((p2) => p2.startsWith("/items/"));
+    return itemHrid ? { itemHrid, enhancementLevel: Number(parts[parts.length - 1]) || 0 } : null;
+  }
+  function ownedLevels(items, data) {
+    var _a;
+    const out = {};
+    for (const item of items.values()) {
+      if (!item.itemHrid || !data.itemDetailMap[item.itemHrid]?.equipmentDetail || item.count === 0) continue;
+      (out[_a = item.itemHrid] || (out[_a] = [])).push(item.enhancementLevel || 0);
+    }
+    for (const levels3 of Object.values(out)) levels3.sort((a, b) => b - a);
+    return out;
+  }
+  function skillLoadout(skill, character, items, data, owned = ownedLevels(items, data)) {
+    const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2?.wearableMap).map(([id, l2]) => ({ ...l2, id: String(id) }));
+    const own = all.filter((l2) => l2.actionTypeHrid === skillType(skill));
+    const loadout = own.find((l2) => l2.isDefault) || own[0] || all.find((l2) => !l2.actionTypeHrid && l2.isDefault) || null;
+    const gear = {};
+    if (!loadout) {
+      for (const item of items.values()) if (item.itemHrid && item.itemLocationHrid !== INVENTORY2) gear[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+      return { key: "worn", name: WORN, shared: true, loadout: null, gear };
+    }
+    for (const [slot, hash3] of Object.entries(loadout.wearableMap)) {
+      const item = hashItem2(hash3);
+      const levels3 = item && owned[item.itemHrid];
+      if (levels3?.length) gear[slot] = { itemHrid: item.itemHrid, enhancementLevel: loadout.useExactEnhancement && levels3.includes(item.enhancementLevel) ? item.enhancementLevel : levels3[0] };
+    }
+    return { key: loadout.id, name: loadout.name || "Loadout", shared: !loadout.actionTypeHrid, loadout, gear };
+  }
+  function whoIn(skill, setup2, teas, character, items, data) {
+    const type = skillType(skill);
+    let who;
+    if (!setup2.loadout) who = skillingCharacter(character, items, data);
+    else {
+      const worn3 = new Map(Object.entries(setup2.gear).map(([slot, item]) => [slot, { ...item, itemLocationHrid: slot, count: 1 }]));
+      const wearableMap = Object.fromEntries(Object.entries(setup2.gear).map(([slot, i]) => [slot, `${i.itemHrid}::${i.enhancementLevel}`]));
+      const buffs = loadoutSkillBuffs({ ...setup2.loadout, wearableMap }, skill, data, character.characterTalismans);
+      who = skillingCharacter({ ...character, noncombatStats: null, equipmentActionTypeBuffsMap: { ...character.equipmentActionTypeBuffsMap || {}, [type]: buffs } }, worn3, data);
+    }
+    return teas?.length ? { ...who, drinks: { ...who.drinks, [type]: teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], teas.length) } } : who;
+  }
+  function ownedBeside(gear, owned) {
+    const out = {};
+    for (const [hrid, levels3] of Object.entries(owned)) {
+      const worn3 = Object.values(gear).find((g4) => g4.itemHrid === hrid);
+      const rest = worn3 ? levels3.filter((l2) => l2 !== worn3.enhancementLevel) : levels3;
+      if (rest.length) out[hrid] = rest;
+    }
+    return out;
+  }
+  function inLoadout(skill, { character, items, data }) {
+    const owned = ownedLevels(items, data);
+    const setup2 = skillLoadout(skill, character, items, data, owned);
+    return { setup: setup2, who: whoIn(skill, setup2, null, character, items, data), owned: ownedBeside(setup2.gear, owned) };
+  }
+  function prepareSkill(skill, job, { character, items, data, market }) {
+    const owned = ownedLevels(items, data);
+    const setup2 = skillLoadout(skill, character, items, data, owned);
+    const who = whoIn(skill, setup2, job?.teas, character, items, data);
+    const share2 = Math.min(1, Math.max(0.01, job?.share ?? 1));
+    const meter = gearMeter(who, data, market, skill, { actionHrid: job?.hrid || null, leveling: { ...job?.leveling, share: share2 } });
+    if (!meter) return null;
+    return { skill, setup: setup2, who, owned, base: meter.base, gold: meter.base.goldPerDay * share2, xp: meter.base.xpPerDay * share2, share: share2, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
+  }
+  function skillUpgrades(p2, perDay3, { data, market, listings, bids, houseLevels: houseLevels2 }) {
+    const leveling2 = { ...p2.leveling, share: p2.share, xpPrice: p2.xp > 0 ? Math.max(0, (perDay3 - p2.gold) / p2.xp) : 0 };
+    const owned = ownedBeside(p2.setup.gear, p2.owned);
+    const options = { actionHrid: p2.actionHrid, leveling: leveling2 };
+    const { upgrades, outlived } = rankUpgrades(p2.who, data, market, p2.skill, { equipped: p2.setup.gear, owned, listings, bids, houseLevels: houseLevels2, allRooms: true, ...options });
+    return { ...p2, perDay: perDay3, upgrades, outlived: outlived || [], meter: gearMeter(p2.who, data, market, p2.skill, options) };
+  }
+  var days = (cost, gain) => gain > 0 ? Math.max(0, cost) / gain : Infinity;
+  function bestStep(choices, limit) {
+    let at2 = null;
+    for (const c4 of [...choices].sort((a, b) => a.cost - b.cost || b.gain - a.gain)) {
+      if (c4.gain <= (at2?.gain || 0) + 1) continue;
+      if (days(c4.cost - (at2?.cost || 0), c4.gain - (at2?.gain || 0)) <= limit) at2 = c4;
+    }
+    return at2;
+  }
+  function groupByLoadout(skills) {
+    const byLoadout = /* @__PURE__ */ new Map();
+    for (const s4 of skills) {
+      if (!byLoadout.has(s4.setup.key)) byLoadout.set(s4.setup.key, []);
+      byLoadout.get(s4.setup.key).push(s4);
+    }
+    return byLoadout;
+  }
+  function loadoutPicks(group, { data, coins: coins15, limitDays, dear = /* @__PURE__ */ new Set(), clash = () => {
+  } }) {
+    const wins = [];
+    const gear = group[0].setup.gear;
+    const slots = /* @__PURE__ */ new Map();
+    for (const s4 of group) {
+      for (const u of s4.upgrades) {
+        if (u.kind !== "item") continue;
+        const id = `${u.itemHrid}+${u.enhancementLevel}`;
+        if (u.price > coins15) {
+          if (u.paybackDays <= limitDays) dear.add(id);
+          continue;
+        }
+        const slot = slotOf(u.itemHrid, data);
+        if (!slots.has(slot)) slots.set(slot, /* @__PURE__ */ new Map());
+        const choices = slots.get(slot);
+        if (!choices.has(id)) choices.set(id, { id, kind: "item", itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, extraSlots: u.extraSlots, replaces: gear[slot] || null, by: [] });
+        choices.get(id).by.push({ skill: s4.skill, gain: u.gainPerDay, days: u.paybackDays });
+      }
+    }
+    for (const [slot, choices] of slots) {
+      const fits = [];
+      for (const c4 of choices.values()) {
+        c4.by.sort((a, b) => b.gain - a.gain);
+        c4.gain = c4.by[0].gain;
+        if (days(c4.cost, c4.gain) > limitDays) continue;
+        c4.hurts = [];
+        if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot)) {
+          for (const s4 of group) {
+            if (c4.by.some((b) => b.skill === s4.skill)) continue;
+            const gain = s4.meter?.gain([{ from: gear[slot] || null, to: c4 }]) ?? 0;
+            if (gain < -s4.perDay / 1e3) c4.hurts.push({ skill: s4.skill, gain });
+          }
+          c4.hurts.sort((a, b) => a.gain - b.gain);
+        }
+        if (c4.hurts.length && -c4.hurts[0].gain > MAX_LOSS * c4.gain) {
+          for (const b of c4.by) clash(b.skill, c4.id);
+        } else fits.push(c4);
+      }
+      const total = (c4) => c4.by.reduce((sum, b) => sum + b.gain, 0);
+      const gainFor = (c4, skill) => c4.by.find((b) => b.skill === skill)?.gain || 0;
+      const picks = [...new Set(group.map((s4) => bestStep(fits.map((c4) => ({ c: c4, cost: c4.cost, gain: gainFor(c4, s4.skill) })), limitDays)?.c).filter(Boolean))];
+      const pick3 = picks.sort((a, b) => total(b) - total(a) || a.cost - b.cost)[0];
+      if (!pick3) continue;
+      for (const c4 of picks) for (const b of c4.by) if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot) && gainFor(pick3, b.skill) < b.gain * MAX_LOSS) clash(b.skill, c4.id);
+      const quicker = fits.filter((c4) => !c4.owned && c4.itemHrid === pick3.itemHrid && c4.cost < pick3.cost && days(c4.cost, c4.gain) < days(pick3.cost, pick3.gain) / 2).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))[0];
+      wins.push({ ...pick3, slot, skill: pick3.by[0].skill, days: days(pick3.cost, pick3.gain), helps: pick3.by.filter((b) => b.days <= limitDays), loadout: group[0].setup.name, first: quicker ? { itemHrid: quicker.itemHrid, enhancementLevel: quicker.enhancementLevel, price: quicker.price, days: days(quicker.cost, quicker.gain) } : null });
+    }
+    return wins;
+  }
+  function gearAdvice(skills, { data, coins: coins15 = Infinity, limitDays = QUICK.limitDays } = {}) {
+    var _a, _b;
+    const out = /* @__PURE__ */ new Map();
+    for (const [id, group] of groupByLoadout(skills)) {
+      if (id === "worn") continue;
+      const { name, shared } = group[0].setup;
+      const slots = {};
+      const least = Math.max(...group.map((s4) => s4.perDay)) / 1e3;
+      const own = group.map((s4) => ({ ...s4, upgrades: s4.upgrades.filter((u) => u.owned) }));
+      for (const w of loadoutPicks(own, { data, coins: coins15, limitDays })) if (w.gain > least) (slots[_a = w.slot] || (slots[_a] = {})).swap = w;
+      for (const w of loadoutPicks(group, { data, coins: coins15, limitDays })) if (!w.owned) (slots[_b = w.slot] || (slots[_b] = {})).buy = w;
+      out.set(id, { id, name, shared, skills: group.map((s4) => s4.skill), slots });
+    }
+    return out;
+  }
+  function quickWins(skills, { data, coins: coins15 = Infinity, limitDays = QUICK.limitDays, cowbell = null } = {}) {
+    const dear = /* @__PURE__ */ new Set();
+    const wins = [];
+    const conflicts = /* @__PURE__ */ new Map();
+    const clash = (skill, id) => {
+      if (!conflicts.has(skill)) conflicts.set(skill, /* @__PURE__ */ new Set());
+      conflicts.get(skill).add(id);
+    };
+    const byLoadout = groupByLoadout(skills);
+    for (const group of byLoadout.values()) wins.push(...loadoutPicks(group, { data, coins: coins15, limitDays, dear, clash }));
+    for (let i = 0; i < wins.length; i++) {
+      for (let j2 = wins.length - 1; j2 > i; j2--) {
+        if (!same(wins[i], wins[j2])) continue;
+        const [keep4, other] = wins[i].days <= wins[j2].days ? [wins[i], wins[j2]] : [wins[j2], wins[i]];
+        wins[i] = { ...keep4, helps: [...keep4.helps, ...other.helps], hurts: [...keep4.hurts, ...other.hurts], loadout: `${keep4.loadout}, ${other.loadout}` };
+        wins.splice(j2, 1);
+      }
+    }
+    const rooms = /* @__PURE__ */ new Map();
+    for (const s4 of skills) {
+      for (const u of s4.upgrades) {
+        if (u.kind !== "house" || u.price === null) continue;
+        if (!rooms.has(u.roomHrid)) rooms.set(u.roomHrid, { kind: "house", id: u.roomHrid, roomHrid: u.roomHrid, name: u.name, level: u.level, price: u.price, cost: u.price, materials: u.materials, owned: false, hurts: [], first: null, by: [] });
+        rooms.get(u.roomHrid).by.push({ skill: s4.skill, gain: u.gainPerDay, days: u.paybackDays });
+      }
+    }
+    for (const room of rooms.values()) {
+      room.by.sort((a, b) => b.gain - a.gain);
+      const top = room.by[0];
+      if (top.days > limitDays) continue;
+      if (room.price > coins15) dear.add(room.id);
+      else wins.push({ ...room, skill: top.skill, gain: top.gain, days: top.days, helps: room.by.filter((b) => b.days <= limitDays) });
+    }
+    wins.sort((a, b) => a.days - b.days || b.gain - a.gain);
+    return { wins, loadouts: ownLoadouts(skills, conflicts, byLoadout, { data, coins: coins15, limitDays, cowbell }), dear: dear.size };
+  }
+  function ownLoadouts(skills, conflicts, byLoadout, { data, coins: coins15, limitDays, cowbell }) {
+    const out = [];
+    for (const s4 of skills) {
+      const ids = conflicts.get(s4.skill);
+      if (!ids || !s4.setup.shared || byLoadout.get(s4.setup.key).length < 2 || !s4.meter) continue;
+      const slots = /* @__PURE__ */ new Map();
+      for (const u of s4.upgrades) {
+        if (u.kind !== "item" || u.price > coins15 || !ids.has(`${u.itemHrid}+${u.enhancementLevel}`)) continue;
+        const slot = slotOf(u.itemHrid, data);
+        if (!slots.has(slot)) slots.set(slot, []);
+        slots.get(slot).push({ slot, itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, gain: u.gainPerDay });
+      }
+      const items = [];
+      let spent = 0;
+      for (const pick3 of [...slots.values()].map((list) => bestStep(list, limitDays)).filter(Boolean).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))) {
+        if (spent + pick3.price > coins15) continue;
+        spent += pick3.price;
+        items.push(pick3);
+      }
+      if (!items.length) continue;
+      const gain = s4.meter.gain(items.map((i) => ({ from: s4.setup.gear[i.slot] || null, to: i })));
+      const cost = items.reduce((sum, i) => sum + i.cost, 0);
+      const share2 = s4.perDay > 0 ? gain / s4.perDay : 0;
+      if (share2 < QUICK.minShare || days(cost, gain) > limitDays) continue;
+      out.push({ skill: s4.skill, items, price: spent, cost, gain, share: share2, days: days(cost, gain), from: s4.setup.name, cowbells: cowbell > 0 ? Math.floor((gain * limitDays - cost) / cowbell) : null });
+    }
+    return out.sort((a, b) => b.gain - a.gain);
+  }
+
+  // src/format.js
+  function parseCoins(text) {
+    const cleaned = String(text).trim().toLowerCase().replace(/\s+/g, "");
+    const match = cleaned.match(/^(\d+(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})+)([kmb]?)$/);
+    if (!match) return null;
+    const [, number, suffix] = match;
+    const value = suffix ? Number(number.replace(",", ".")) : Number(number.replace(/[.,](?=\d{3}(\D|$))/g, "").replace(",", "."));
+    const factor = { "": 1, k: 1e3, m: 1e6, b: 1e9 }[suffix];
+    return Number.isFinite(value) ? Math.round(value * factor) : null;
+  }
+  function coinsInput(n10) {
+    if (n10 >= 1e9 && n10 % 1e7 === 0) return n10 / 1e9 + "B";
+    if (n10 >= 1e6 && n10 % 1e4 === 0) return n10 / 1e6 + "M";
+    if (n10 >= 1e3 && n10 % 10 === 0) return n10 / 1e3 + "k";
+    return String(n10);
+  }
+  function shortCoins(n10) {
+    const abs = Math.abs(n10);
+    const fixed = (value, digits) => value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    if (abs >= 1e9) return fixed(n10 / 1e9, 2) + "B";
+    if (abs >= 1e6) return fixed(n10 / 1e6, abs >= 1e7 ? 1 : 2) + "M";
+    if (abs >= 1e4) return fixed(n10 / 1e3, abs >= 1e5 ? 0 : 1) + "k";
+    return Math.round(n10).toLocaleString("en-US");
+  }
+  function tinyCoins(n10) {
+    const abs = Math.abs(n10);
+    const unit2 = (value, suffix) => {
+      const text = value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value));
+      return (n10 < 0 ? "-" : "") + text + suffix;
+    };
+    if (abs >= 9995e5) return unit2(abs / 1e9, "B");
+    if (abs >= 999500) return unit2(abs / 1e6, "M");
+    if (abs >= 1e3) return unit2(abs / 1e3, "k");
+    return String(Math.round(n10));
+  }
+  var esc = (s4) => String(s4 ?? "").replace(/[&<>"']/g, (c4) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c4]);
+  function listRow(name, numbers2, line2, buttons2, cls = "") {
+    return `<div class="mwia-row${cls ? " " + cls : ""}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name">${name}</span><span class="mwia-row-num">${numbers2}</span></div>${[].concat(line2 || []).filter(Boolean).map((l2) => `<div class="mwia-row-l2">${l2}</div>`).join("")}</div>${buttons2 ? `<div class="mwia-row-btns">${buttons2}</div>` : ""}</div>`;
+  }
+
   // src/price-history.js
   var DB_NAME = "mwia-price-history";
   var HOURLY = "hourly";
@@ -2880,7 +3321,7 @@
   var DAILY_FIELDS = ["a", "b", "aLow", "aHigh", "bLow", "bHigh", "n", "p", "v", "vn"];
   var COUNTS = /* @__PURE__ */ new Set(["n", "vn"]);
   var hasValue = (v) => Number.isFinite(v) && v !== 0;
-  var same = (x, y) => x === y || Number.isNaN(x) && Number.isNaN(y);
+  var same2 = (x, y) => x === y || Number.isNaN(x) && Number.isNaN(y);
   var emptyOf = (field, count5) => COUNTS.has(field) ? new Uint8Array(count5) : new Float32Array(count5).fill(NaN);
   var fieldAt = (array, field, i) => array && i < array.length ? array[i] : COUNTS.has(field) ? 0 : NaN;
   function encodeRecord(record2, previous, fields, keyOf2) {
@@ -2888,7 +3329,7 @@
     const key3 = !previous || keyOf2(previous) !== keyOf2(record2);
     const idx = [];
     for (let i = 0; i < count5; i++) {
-      const changed3 = key3 ? fields.some((f) => hasValue(fieldAt(record2[f], f, i))) : fields.some((f) => !same(fieldAt(record2[f], f, i), fieldAt(previous[f], f, i)));
+      const changed3 = key3 ? fields.some((f) => hasValue(fieldAt(record2[f], f, i))) : fields.some((f) => !same2(fieldAt(record2[f], f, i), fieldAt(previous[f], f, i)));
       if (changed3) idx.push(i);
     }
     const out = { count: count5, key: key3, idx: count5 < 65536 ? Uint16Array.from(idx) : Uint32Array.from(idx) };
@@ -4158,10 +4599,10 @@
   var ago = (at2) => hoursText((Date.now() - at2) / 36e5);
   var soldText = (n10) => n10 >= 10 ? Math.round(n10).toLocaleString("en-US") : dec(n10, 1);
   var have = (hrid, level = 0) => level > 0 ? heldAt(hrid, level) : heldStock(state.character, state.items, hrid).inventory;
-  var heldAt = (hrid, level) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
+  var heldAt = (hrid, level) => [...state.items.values()].filter((i) => i.itemHrid === hrid && i.itemLocationHrid === INVENTORY3 && (i.enhancementLevel || 0) === level).reduce((sum, i) => sum + (i.count || 0), 0);
   function heldLevels(hrid) {
     const levels3 = [];
-    for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY2 && i.enhancementLevel > 0 && i.count > 0) levels3.push(i.enhancementLevel);
+    for (const i of state.items.values()) if (i.itemHrid === hrid && i.itemLocationHrid === INVENTORY3 && i.enhancementLevel > 0 && i.count > 0) levels3.push(i.enhancementLevel);
     return levels3;
   }
   function poolText(i) {
@@ -4235,7 +4676,7 @@
         <span class="mwia-dim">The coins come back as the items sell, so a slow seller ties them up for a while.</span>`);
     return lines.join("<br>");
   }
-  var INVENTORY2 = "/item_locations/inventory";
+  var INVENTORY3 = "/item_locations/inventory";
   function topActionHrid(settings2, skill) {
     if (!SKILLING_SKILLS.includes(skill) || !state.character) return null;
     return ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid && e2.goldPerDay > 0)?.hrid || null;
@@ -4270,7 +4711,6 @@
     return top && { hrid: top.hrid, teas: top.teas, share: top.fill };
   }
   function upgradeRanking(settings2) {
-    var _a;
     const skill = settings2.skillingSkill;
     const key3 = [state.updatedAt, pricesStamp(), skill, topActionKey(settings2), LEVELING_SKILLS.includes(skill) ? payBackKey(payBackRate(settings2)) : 0].join("|");
     if (view.upgradesKey !== key3) {
@@ -4278,33 +4718,31 @@
       const isLeveling = LEVELING_SKILLS.includes(skill);
       const top = isLeveling ? levelingJob(settings2, skill) : null;
       const fill = top?.payBack && top.fill || 1;
-      const equipped = {};
-      const owned = {};
-      for (const item of state.items.values()) {
-        if (!item.itemHrid) continue;
-        if (item.itemLocationHrid === INVENTORY2) (owned[_a = item.itemHrid] || (owned[_a] = [])).push(item.enhancementLevel || 0);
-        else equipped[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-      }
+      const { setup: setup2, who, owned } = inLoadout(skill, { character: state.character, items: state.items, data });
       const houseLevels2 = {};
       for (const [hrid, room] of Object.entries(state.character.characterHouseRoomMap || {})) houseLevels2[hrid] = room.level || 0;
-      view.upgrades = rankUpgrades(skillingCharacter(state.character, state.items, data), data, skillingMarket(settings2.skillingSellAt), skill, {
-        equipped,
+      view.upgrades = rankUpgrades(who, data, skillingMarket(settings2.skillingSellAt), skill, {
+        equipped: setup2.gear,
         owned,
         listings: (hrid) => marketListings(hrid),
         bids: (hrid) => marketBids(hrid),
         houseLevels: houseLevels2,
-        gameEquipmentBuffs: state.character.equipmentActionTypeBuffsMap || null,
+        gameEquipmentBuffs: !setup2.loadout && state.character.equipmentActionTypeBuffsMap || null,
+        // the game only tells of what you wear
         actionHrid: isLeveling ? top?.hrid || null : topActionHrid(settings2, skill),
         // Paid back: an XP is worth what it costs you, your time to earn its cost back counted.
         leveling: isLeveling ? { ...levelingOptions(settings2, data), share: fill, xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay / fill - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {}
       });
+      view.upgrades.loadout = setup2.loadout ? setup2.name : null;
       view.upgradesKey = key3;
     }
     return view.upgrades;
   }
   function upgradesHtml(settings2) {
     if (settings2.skillingSkill === "all") return "";
-    const { base, upgrades, outlived = [], check: check2, xpPrice } = upgradeRanking(settings2);
+    const { base, upgrades, outlived = [], check: check2, xpPrice, loadout } = upgradeRanking(settings2);
+    const against = loadout ? `the gear in your <b>${esc(loadout)}</b> loadout` : "what you wear now";
+    const inIt = loadout ? " in that gear" : "";
     const isLeveling = LEVELING_SKILLS.includes(settings2.skillingSkill);
     let html = `<section><h3>Upgrades that pay back</h3>`;
     if (!base) return html + `<p class="mwia-dim">${isLeveling ? "Nothing in the list above to measure on." : "Nothing in this skill earns gold at your level yet."}</p></section>`;
@@ -4312,14 +4750,14 @@
       const repicked = settings2.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
       const paid = ranking(settings2).payBack;
       const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
-      html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
-    } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, \xF7 extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
+      html += `<p class="mwia-dim">Each tried in place of ${against}, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day${inIt}); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
+    } else html += `<p class="mwia-dim">Each tried in place of ${against}, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day${inIt}). Payback = what it costs, less what it sells for again at the bid, \xF7 extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check2 && !check2.matches) {
       html += `<div class="mwia-notice mwia-notice-warn">Your gear's action speed here is ${pct(check2.game)} by the game but ${pct(check2.mine)} by the item stats, so these numbers may be a little off.</div>`;
     }
     const later2 = outlivedHtml(outlived);
     if (!upgrades.length) return html + `<p class="mwia-dim">Nothing for sale would earn more here.</p>${later2}</section>`;
-    html += `<div class="mwia-upgrade-list">${upgrades.slice(0, UPGRADES_SHOWN).map((u) => upgradeRowHtml(u, xpPrice, base)).join("")}</div>${later2}</section>`;
+    html += `<div class="mwia-upgrade-list">${upgrades.slice(0, UPGRADES_SHOWN).map((u) => upgradeRowHtml(u, xpPrice, base, loadout)).join("")}</div>${later2}</section>`;
     return html;
   }
   function outlivedHtml(outlived) {
@@ -4333,8 +4771,8 @@
       return `<p class="mwia-dim">\u23F3 Left out: ${names2} \u2013 ${esc(itemName(next.itemHrid))} unlocks at level ${next.level} in about ${hoursText(next.days * 24)}, before ${items.length > 1 ? "they pay" : "it pays"} back. Wait for it.</p>`;
     }).join("");
   }
-  function upgradeRowHtml(u, xpPrice = 0, base = null) {
-    const payback = u.paybackDays === null ? "price unknown" : u.paybackDays === 0 ? u.owned ? "free \u2013 you own it" : "sells again for what it costs" : `pays back in ${hoursText(u.paybackDays * 24)}`;
+  function upgradeRowHtml(u, xpPrice = 0, base = null, loadout = null) {
+    const payback = u.paybackDays === null ? "price unknown" : u.paybackDays === 0 ? u.owned ? loadout ? `free \u2013 put it in ${esc(loadout)}` : "free \u2013 you own it" : "sells again for what it costs" : `pays back in ${hoursText(u.paybackDays * 24)}`;
     const gain = xpPrice > 0 ? levelingGainText(u, base) : `+${coins(u.gainPerDay)}/day${u.xpPerDay > 1 ? `, +${coins(u.xpPerDay)} XP/day` : ""}`;
     if (u.kind === "house") {
       const cart3 = u.materials.filter((m2) => m2.itemHrid !== "/items/coin").map((m2) => ({ hrid: m2.itemHrid, quantity: m2.count }));
@@ -4347,7 +4785,7 @@
     const replaces = u.replaces ? `replaces ${esc(itemName(u.replaces.itemHrid))}${u.replaces.enhancementLevel ? ` +${u.replaces.enhancementLevel}` : ""}` : "empty slot";
     const cart2 = u.owned ? "" : `<button class="mwia-cart-btn" data-action="skilling-cart" data-teas="${esc(JSON.stringify([{ hrid: u.itemHrid, quantity: 1, enhancementLevel: u.enhancementLevel }]))}" title="Adds it to the \u{1F6D2} cart">\u{1F6D2} Add</button>`;
     const resale = !u.owned && u.resale > 1 ? ` <span class="mwia-dim">(${resaleText(u)})</span>` : "";
-    const st = u.step;
+    const st = u.owned ? null : u.step;
     const step2 = st ? `<small class="mwia-dim">+${st.from} \u2192 +${u.enhancementLevel}: ${st.price >= 0 ? "+" : "\u2212"}${coins(Math.abs(st.price))} for +${coins(st.gainPerDay)}/day${st.paybackDays === null ? " \u2013 adds nothing" : st.paybackDays === 0 ? " \u2013 no extra cost after resale" : ` \u2013 the step pays back in ${hoursText(st.paybackDays * 24)}`}</small>` : "";
     return `<div class="mwia-upgrade"><div><b>${name}</b> <span class="mwia-dim">${u.owned ? "you own it" : coins(u.price)}</span>${resale}
         <small>${gain} \xB7 ${payback} \xB7 ${replaces}${slotsText(u)}</small>${step2}</div>${cart2}</div>`;
@@ -5837,63 +6275,6 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
   }
 
-  // src/talismans.js
-  var TARGET = "/talisman_modifier_targets/";
-  var SPECIAL = "/talisman_modifier_groups/special";
-  var COMBAT_TYPE = "/talisman_types/combat";
-  var FIRST_BELT = "/items/talisman_belt";
-  var isUnique = (detail) => detail?.groupHrid === SPECIAL;
-  var statName = (key3) => key3.charAt(0).toLowerCase() + key3.slice(1);
-  var fromGame = (t6) => ({ id: t6.id ?? null, type: t6.talismanTypeHrid || null, slotIndex: t6.slotIndex || 0, modifiers: (t6.modifiers || []).map((m2) => ({ hrid: m2.hrid, grade: m2.grade || 1 })) });
-  var wornTalismans = (list) => (list || []).map(fromGame).filter((t6) => t6.slotIndex > 0).sort((a, b) => a.slotIndex - b.slotIndex);
-  function loadoutTalismans(loadout, list) {
-    const byId = new Map((list || []).map((t6) => [String(t6.id), t6]));
-    return Object.entries(loadout?.talismanIdMap || {}).filter(([, id]) => id && byId.has(String(id))).map(([slot, id]) => ({ ...fromGame(byId.get(String(id))), slotIndex: Number(slot) }));
-  }
-  function beltGives(belt, data) {
-    const detail = belt?.hrid && data?.itemDetailMap?.[belt.hrid]?.equipmentDetail;
-    if (!detail) return { slots: 0, power: 0 };
-    const multiplier = data.enhancementLevelTotalBonusMultiplierTable?.[belt.enhancementLevel || 0] || 0;
-    return { slots: detail.combatStats?.talismanSlots || 0, power: (detail.combatStats?.talismanPower || 0) + multiplier * (detail.combatEnhancementBonuses?.talismanPower || 0) };
-  }
-  function modifierStats(hrid, grade, power, data, target) {
-    const detail = data?.talismanModifierDetailMap?.[hrid];
-    if (!detail || detail.targetHrid !== TARGET + target) return {};
-    const value = (detail.gradeValues?.[grade - 1] || 0) * (1 + power);
-    return Object.fromEntries((detail.keys || []).map((key3) => [statName(key3), value]));
-  }
-  function talismanStats(talismans, belt, data, target = "combat_stat") {
-    const { slots, power } = beltGives(belt, data);
-    const counted2 = [];
-    const uniques = /* @__PURE__ */ new Map();
-    for (const t6 of talismans || []) {
-      if (!(t6.slotIndex >= 1 && t6.slotIndex <= slots)) continue;
-      for (const m2 of t6.modifiers) {
-        if (isUnique(data?.talismanModifierDetailMap?.[m2.hrid])) uniques.set(m2.hrid, Math.max(m2.grade, uniques.get(m2.hrid) || 0));
-        else counted2.push(m2);
-      }
-    }
-    for (const [hrid, grade] of uniques) counted2.push({ hrid, grade });
-    const out = {};
-    for (const m2 of counted2) for (const [stat, value] of Object.entries(modifierStats(m2.hrid, m2.grade, power, data, target))) out[stat] = (out[stat] || 0) + value;
-    return out;
-  }
-  function fillSlots(talismans, bag, slots) {
-    const out = (talismans || []).filter((t6) => t6.slotIndex <= slots);
-    const used = new Set(out.map((t6) => String(t6.id)));
-    const grades = (t6) => t6.modifiers.reduce((sum, m2) => sum + m2.grade, 0);
-    const free = (bag || []).filter((t6) => !used.has(String(t6.id))).sort((a, b) => grades(b) - grades(a));
-    for (let slot = 1; slot <= slots && free.length; slot++) if (!out.some((t6) => t6.slotIndex === slot)) out.push({ ...free.shift(), slotIndex: slot });
-    return out;
-  }
-  var combatTalismans = (list) => (list || []).filter((t6) => t6.talismanTypeHrid === COMBAT_TYPE).map(fromGame);
-  function combatModifiers(data, grade, power) {
-    const all = Object.values(data?.talismanModifierDetailMap || {}).filter((m2) => m2.talismanTypeHrid === COMBAT_TYPE);
-    const total = all.reduce((sum, m2) => sum + (m2.weight || 0), 0);
-    return all.sort((a, b) => a.sortIndex - b.sortIndex).map((m2) => ({ hrid: m2.hrid, name: m2.name, unique: isUnique(m2), chance: total > 0 ? (m2.weight || 0) / total : 0, stats: modifierStats(m2.hrid, grade, power, data, "combat_stat") }));
-  }
-  var NEW_ROLL_OF_G6 = (4 * 1 + 2 * 1.5 + 1 * 2) / 7 / 4;
-
   // src/profile.js
   var COMBAT_SKILLS = ["stamina", "intelligence", "attack", "melee", "defense", "ranged", "magic"];
   var GEAR_TYPES = [
@@ -5913,7 +6294,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     "charm",
     "belt"
   ];
-  var INVENTORY3 = "/item_locations/inventory";
+  var INVENTORY4 = "/item_locations/inventory";
   var COMBAT = "/action_types/combat";
   function emptyTriggers(list) {
     return (list || []).map((t6) => ({
@@ -5962,7 +6343,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const inventory = [];
     for (const item of items.values()) {
       if (!item.itemHrid) continue;
-      if (item.itemLocationHrid === INVENTORY3) {
+      if (item.itemLocationHrid === INVENTORY4) {
         inventory.push({ hrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0, count: item.count ?? 1 });
         continue;
       }
@@ -6054,7 +6435,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!itemHrid) return null;
     const saved = levelOfHash2(hash3);
     const usable = [...items].filter(
-      (item) => item.itemHrid === itemHrid && item.count !== 0 && (taken.get(item) ?? 0) < (item.count ?? 1) && (item.hash === hash3 || item.itemLocationHrid === location2 || item.itemLocationHrid === INVENTORY3) && (!exact || (item.enhancementLevel || 0) === saved)
+      (item) => item.itemHrid === itemHrid && item.count !== 0 && (taken.get(item) ?? 0) < (item.count ?? 1) && (item.hash === hash3 || item.itemLocationHrid === location2 || item.itemLocationHrid === INVENTORY4) && (!exact || (item.enhancementLevel || 0) === saved)
     );
     usable.sort((a, b) => (b.enhancementLevel || 0) - (a.enhancementLevel || 0) || (b.hash === hash3) - (a.hash === hash3));
     return usable[0] ? { item: usable[0], itemHrid } : { item: null, itemHrid };
@@ -6085,7 +6466,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       inventory.set(key3, entry);
     };
     for (const item of owned) {
-      const worn3 = item.itemLocationHrid !== INVENTORY3;
+      const worn3 = item.itemLocationHrid !== INVENTORY4;
       if (worn3 && !GEAR_TYPES.includes(item.itemLocationHrid?.split("/").pop())) continue;
       const left = (item.count ?? 1) - (taken.get(item) ?? 0);
       if (left > 0) stash(item.itemHrid, item.enhancementLevel || 0, left);
@@ -7270,7 +7651,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.178.1" : "dev";
+  var VERSION = true ? "0.178.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -10267,7 +10648,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const [k, v] of Object.entries(setting)) if (k.startsWith("labyrinthLoadout") && normal(k.slice(16)) === name) return v;
     return null;
   }
-  function hashItem(hash3) {
+  function hashItem3(hash3) {
     const parts = String(hash3 || "").split("::");
     const hrid = parts.find((p2) => p2.startsWith("/items/"));
     if (!hrid) return null;
@@ -10279,7 +10660,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!l2) return null;
     const gear = {};
     for (const [location2, hash3] of Object.entries(l2.wearableMap || {})) {
-      const item = hashItem(hash3);
+      const item = hashItem3(hash3);
       if (item) gear[location2.split("/").pop()] = item;
     }
     return { id: String(id), name: l2.name || "Loadout", gear, abilities: Object.values(l2.abilityMap || {}).filter(Boolean), food: (l2.foodItemHrids || []).filter(Boolean), drinks: (l2.drinkItemHrids || []).filter(Boolean) };
@@ -10620,12 +11001,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/prefs.js
   var MAX_PREF_BYTES = 32 * 1024;
   var emptyPrefs = () => ({ v: {}, at: {} });
-  var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function notePrefs(shadow2, current, now2 = Date.now()) {
     const first = !shadow2 || !Object.keys(shadow2.v || {}).length;
     const out = { v: { ...shadow2?.v || {} }, at: { ...shadow2?.at || {} } };
     for (const [key3, value] of Object.entries(current)) {
-      if (value === void 0 || key3 in out.v && same2(out.v[key3], value)) continue;
+      if (value === void 0 || key3 in out.v && same3(out.v[key3], value)) continue;
       out.v[key3] = value;
       out.at[key3] = first ? 0 : now2;
     }
@@ -10634,8 +11015,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   function prefsToApply(merged, current, before = current) {
     const out = {};
     for (const [key3, value] of Object.entries(merged?.v || {})) {
-      if (!(key3 in current) || same2(current[key3], value)) continue;
-      if (!same2(current[key3], before[key3])) continue;
+      if (!(key3 in current) || same3(current[key3], value)) continue;
+      if (!same3(current[key3], before[key3])) continue;
       out[key3] = value;
     }
     return out;
@@ -10768,7 +11149,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var POINT_EVERY_MS = HOUR;
   var MAX_SKILLS = 40;
   var COIN9 = "/items/coin";
-  var INVENTORY4 = "/item_locations/inventory";
+  var INVENTORY5 = "/item_locations/inventory";
   var short = (hrid) => String(hrid || "").split("/").pop();
   var medianOf = (values) => {
     const list = [...values].sort((a, b) => a - b);
@@ -10801,7 +11182,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       const count5 = Number(i.count) || 0;
       if (!(count5 > 0)) continue;
       if (i.itemHrid === COIN9) w.coins += count5;
-      else if (i.itemLocationHrid === INVENTORY4) w.inv += value(i.itemHrid, Number(i.enhancementLevel) || 0, count5);
+      else if (i.itemLocationHrid === INVENTORY5) w.inv += value(i.itemHrid, Number(i.enhancementLevel) || 0, count5);
       else w.eq += value(i.itemHrid, Number(i.enhancementLevel) || 0, count5);
     }
     for (const l2 of listings) {
@@ -12018,381 +12399,6 @@ i.mwia-history-bid { background: #7ee2b0; }
       URL.revokeObjectURL(this.url);
     }
   };
-
-  // src/labyrinth-skilling.js
-  var ROOM_SECONDS = 120;
-  var LEVEL_PENALTY = 0.01;
-  var BASE_SUCCESS = 0.7;
-  var MIN_SUCCESS = 0.05;
-  var PATCH_AT = Date.parse("2026-12-24T02:06:56Z");
-  var CHALLENGE = "/buff_types/challenge_success";
-  var TRIES_SLACK = 0.05;
-  var ACTION_SECONDS = 10;
-  var ENHANCING_SECONDS = 8;
-  var ENHANCING_TARGET = 5;
-  var BUFF_MAPS2 = ["equipmentActionTypeBuffsMap", "houseActionTypeBuffsMap", "communityActionTypeBuffsMap", "achievementActionTypeBuffsMap", "mooPassActionTypeBuffsMap"];
-  var GATHERING = ["milking", "foraging", "woodcutting"];
-  var GOURMET = ["cooking", "brewing"];
-  var amount = (b) => (Number(b.flatBoost) || 0) + (Number(b.flatBoostLevelBonus) || 0) + (Number(b.ratioBoost) || 0) + (Number(b.ratioBoostLevelBonus) || 0);
-  function skillingBuffs(skill, buffs) {
-    const out = { level: 0, efficiency: 0, speed: 0, success: 0, double: 0 };
-    for (const b of buffs || []) {
-      if (!b?.typeHrid) continue;
-      const t6 = b.typeHrid;
-      const x = amount(b);
-      if (t6 === `/buff_types/${skill}_level`) out.level += x;
-      else if (t6 === "/buff_types/efficiency") out.efficiency += x;
-      else if (t6 === "/buff_types/action_speed") out.speed += x;
-      else if (t6 === "/buff_types/labyrinth_double_progress") out.double += x;
-      else if (t6 === "/buff_types/gathering" && GATHERING.includes(skill)) out.double += x;
-      else if (t6 === "/buff_types/gourmet" && GOURMET.includes(skill)) out.double += x;
-      else if (t6 === "/buff_types/success_rate" || t6 === `/buff_types/${skill}_success` || t6 === CHALLENGE) out.success += x;
-    }
-    return out;
-  }
-  function challengeBuffs(skill, value) {
-    return [
-      { typeHrid: CHALLENGE, flatBoost: value(skill + "ChallengeSuccess") + value("skillingChallengeSuccess") },
-      { typeHrid: "/buff_types/labyrinth_double_progress", flatBoost: value("skillingChallengeDoubleProgress") }
-    ].filter((b) => b.flatBoost);
-  }
-  function itemChallengeBuffs(itemHrid, enhancementLevel, skill, data) {
-    const detail = data?.itemDetailMap?.[itemHrid]?.equipmentDetail;
-    const multiplier = data?.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
-    return challengeBuffs(skill, (stat) => (detail?.noncombatStats?.[stat] || 0) + (detail?.noncombatEnhancementBonuses?.[stat] || 0) * multiplier);
-  }
-  function reachChance(tries, units, success, double, fallBack) {
-    if (units <= 0) return 1;
-    if (success <= 0 || units > tries * 2) return 0;
-    const q0 = 1 - success;
-    const q1 = success * (1 - double);
-    const q2 = success * double;
-    let dist = new Float64Array(units + 1);
-    dist[0] = 1;
-    for (let t6 = 0; t6 < tries; t6++) {
-      const next = new Float64Array(units + 1);
-      next[units] = dist[units];
-      for (let u = 0; u < units; u++) {
-        const p2 = dist[u];
-        if (!p2) continue;
-        next[fallBack ? Math.max(0, u - 1) : u] += p2 * q0;
-        next[Math.min(units, u + 1)] += p2 * q1;
-        next[Math.min(units, u + 2)] += p2 * q2;
-      }
-      dist = next;
-    }
-    return Math.min(1, Math.max(0, dist[units]));
-  }
-  function skillingRoomChance(room, who) {
-    const b = { level: 0, efficiency: 0, speed: 0, success: 0, double: 0 };
-    for (const list of [...who.buffs || [], who.crateBuffs || []]) {
-      const x = skillingBuffs(room.skill, list);
-      for (const k in b) b[k] += x[k];
-    }
-    const shop = who.shop || {};
-    b.speed += 0.01 * (shop.speed || 0);
-    b.efficiency += 0.01 * (shop.efficiency || 0);
-    b.success += 5e-3 * (shop.success || 0);
-    b.double += 0.01 * (shop.double || 0);
-    const level = (who.level || 0) + b.level;
-    const delta = level - room.level;
-    const penalty = Number.isFinite(who.penalty) ? who.penalty : LEVEL_PENALTY;
-    const success = Math.min(1, Math.max(MIN_SUCCESS, (who.base || BASE_SUCCESS) * (1 + (delta >= 0 ? 5e-3 : penalty) * delta + b.success)));
-    const double = Math.min(1, Math.max(0, b.double));
-    const enhancing = room.skill === "enhancing";
-    const seconds = (enhancing ? ENHANCING_SECONDS : ACTION_SECONDS) / Math.max(0.05, 1 + b.speed);
-    const tries = Math.max(1, Math.floor(ROOM_SECONDS / seconds + TRIES_SLACK));
-    if (enhancing) return { chance: reachChance(tries, ENHANCING_TARGET, success, double, true), level, success, double, tries, needed: ENHANCING_TARGET, seconds };
-    const perSuccess = Math.max(0, Math.floor(level * (1 + b.efficiency)));
-    const needed = perSuccess > 0 ? Math.ceil(room.level * 10 / perSuccess - 1e-9) : Infinity;
-    return { chance: Number.isFinite(needed) ? reachChance(tries, needed, success, double, false) : 0, level, success, double, tries, needed, seconds };
-  }
-  function skillingWho(character, data, skill, teaCrateHrid) {
-    const actionType = `/action_types/${skill}`;
-    const level = (character?.characterSkills || []).find((s4) => s4.skillHrid === `/skills/${skill}`)?.level || 1;
-    const buffs = BUFF_MAPS2.map((key3) => character?.[key3]?.[actionType] || []);
-    buffs[0] = [...buffs[0], ...challengeBuffs(skill, (stat) => Number(character?.noncombatStats?.[stat]) || 0)];
-    const crateBuffs2 = teaCrateHrid && data?.labyrinthCrateDetailMap?.[teaCrateHrid] || [];
-    const info = character?.characterInfo || {};
-    const shop = { speed: info.labyrinthSkillActionSpeedLevel, efficiency: info.labyrinthSkillingEfficiencyLevel, success: info.labyrinthSkillingSuccessLevel, double: info.labyrinthSkillingDoubleProgressLevel };
-    return { level, buffs, crateBuffs: crateBuffs2, shop };
-  }
-
-  // src/labyrinth-skill-loadouts.js
-  var cap = (s4) => s4.charAt(0).toUpperCase() + s4.slice(1);
-  function chosenSkillLoadout(character, skill) {
-    const id = character?.characterSetting?.[`labyrinthLoadout${cap(skill)}`];
-    return id && String(id) !== "0" ? String(id) : null;
-  }
-  function hashItem2(hash3) {
-    const parts = String(hash3 || "").split("::");
-    const hrid = parts.find((p2) => p2.startsWith("/items/"));
-    if (!hrid) return null;
-    const last = parts[parts.length - 1];
-    return { hrid, level: /^\d+$/.test(last) ? Number(last) : 0 };
-  }
-  var beltOf = (loadout) => {
-    const item = hashItem2(loadout?.wearableMap?.["/item_locations/belt"]);
-    return item ? { hrid: item.hrid, enhancementLevel: item.level } : null;
-  };
-  function loadoutSkillBuffs(loadout, skill, data, talismans = []) {
-    const buffs = [];
-    for (const hash3 of Object.values(loadout?.wearableMap || {})) {
-      const item = hashItem2(hash3);
-      if (item && data.itemDetailMap[item.hrid]) buffs.push(...itemSkillBuffs(item.hrid, item.level, skill, data).buffs, ...itemChallengeBuffs(item.hrid, item.level, skill, data));
-    }
-    const stats = talismanStats(loadoutTalismans(loadout, talismans), beltOf(loadout), data, "noncombat_stat");
-    const value = (stat) => stats[stat] || 0;
-    if (Object.keys(stats).length) buffs.push(...statBuffs(value, skill), ...challengeBuffs(skill, value));
-    return buffs;
-  }
-  function skillingWhoWith(character, data, skill, teaCrateHrid, loadoutId) {
-    const who = skillingWho(character, data, skill, teaCrateHrid);
-    const loadout = loadoutId ? character?.characterLoadoutMap?.[loadoutId] : null;
-    if (!loadout) return who;
-    return { ...who, buffs: [loadoutSkillBuffs(loadout, skill, data, character?.characterTalismans), ...who.buffs.slice(1)] };
-  }
-  function skillScore(skill, who, top = 300) {
-    let sum = 0;
-    for (let level = 1; level <= top; level++) {
-      const chance = skillingRoomChance({ skill, level }, who).chance;
-      sum += chance;
-      if (chance < 1e-6 && level > who.level) break;
-    }
-    return sum;
-  }
-  function skillLoadoutPick(character, data, skill, teaCrateHrid, penalty) {
-    const score2 = (id) => skillScore(skill, { ...skillingWhoWith(character, data, skill, teaCrateHrid, id), penalty });
-    const nameOf3 = (id) => id ? character?.characterLoadoutMap?.[id]?.name || "Loadout" : "what you wear now";
-    const chosenId = chosenSkillLoadout(character, skill);
-    const chosen = { id: chosenId, name: nameOf3(chosenId), score: score2(chosenId) };
-    let best = chosen;
-    for (const id of Object.keys(character?.characterLoadoutMap || {})) {
-      if (id === chosenId) continue;
-      const s4 = score2(id);
-      if (s4 > chosen.score + 0.1 && s4 > best.score) best = { id, name: nameOf3(id), score: s4 };
-    }
-    return { chosen, best, better: best !== chosen };
-  }
-
-  // src/quick-wins.js
-  var QUICK = { limitDays: 5, minShare: 0.02 };
-  var WORN = "what you wear";
-  var INVENTORY5 = "/item_locations/inventory";
-  var NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
-  var MAX_LOSS = 0.5;
-  var slotOf = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
-  var same3 = (a, b) => a && b && a.itemHrid === b.itemHrid && a.enhancementLevel === b.enhancementLevel;
-  function hashItem3(hash3) {
-    const parts = String(hash3 || "").split("::");
-    const itemHrid = parts.find((p2) => p2.startsWith("/items/"));
-    return itemHrid ? { itemHrid, enhancementLevel: Number(parts[parts.length - 1]) || 0 } : null;
-  }
-  function ownedLevels(items, data) {
-    var _a;
-    const out = {};
-    for (const item of items.values()) {
-      if (!item.itemHrid || !data.itemDetailMap[item.itemHrid]?.equipmentDetail || item.count === 0) continue;
-      (out[_a = item.itemHrid] || (out[_a] = [])).push(item.enhancementLevel || 0);
-    }
-    for (const levels3 of Object.values(out)) levels3.sort((a, b) => b - a);
-    return out;
-  }
-  function skillLoadout(skill, character, items, data, owned = ownedLevels(items, data)) {
-    const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2?.wearableMap).map(([id, l2]) => ({ ...l2, id: String(id) }));
-    const own = all.filter((l2) => l2.actionTypeHrid === skillType(skill));
-    const loadout = own.find((l2) => l2.isDefault) || own[0] || all.find((l2) => !l2.actionTypeHrid && l2.isDefault) || null;
-    const gear = {};
-    if (!loadout) {
-      for (const item of items.values()) if (item.itemHrid && item.itemLocationHrid !== INVENTORY5) gear[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-      return { key: "worn", name: WORN, shared: true, loadout: null, gear };
-    }
-    for (const [slot, hash3] of Object.entries(loadout.wearableMap)) {
-      const item = hashItem3(hash3);
-      const levels3 = item && owned[item.itemHrid];
-      if (levels3?.length) gear[slot] = { itemHrid: item.itemHrid, enhancementLevel: loadout.useExactEnhancement && levels3.includes(item.enhancementLevel) ? item.enhancementLevel : levels3[0] };
-    }
-    return { key: loadout.id, name: loadout.name || "Loadout", shared: !loadout.actionTypeHrid, loadout, gear };
-  }
-  function whoIn(skill, setup2, teas, character, items, data) {
-    const type = skillType(skill);
-    let who;
-    if (!setup2.loadout) who = skillingCharacter(character, items, data);
-    else {
-      const worn3 = new Map(Object.entries(setup2.gear).map(([slot, item]) => [slot, { ...item, itemLocationHrid: slot, count: 1 }]));
-      const wearableMap = Object.fromEntries(Object.entries(setup2.gear).map(([slot, i]) => [slot, `${i.itemHrid}::${i.enhancementLevel}`]));
-      const buffs = loadoutSkillBuffs({ ...setup2.loadout, wearableMap }, skill, data, character.characterTalismans);
-      who = skillingCharacter({ ...character, noncombatStats: null, equipmentActionTypeBuffsMap: { ...character.equipmentActionTypeBuffsMap || {}, [type]: buffs } }, worn3, data);
-    }
-    return teas?.length ? { ...who, drinks: { ...who.drinks, [type]: teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], teas.length) } } : who;
-  }
-  function prepareSkill(skill, job, { character, items, data, market }) {
-    const owned = ownedLevels(items, data);
-    const setup2 = skillLoadout(skill, character, items, data, owned);
-    const who = whoIn(skill, setup2, job?.teas, character, items, data);
-    const share2 = Math.min(1, Math.max(0.01, job?.share ?? 1));
-    const meter = gearMeter(who, data, market, skill, { actionHrid: job?.hrid || null, leveling: { ...job?.leveling, share: share2 } });
-    if (!meter) return null;
-    return { skill, setup: setup2, who, owned, base: meter.base, gold: meter.base.goldPerDay * share2, xp: meter.base.xpPerDay * share2, share: share2, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
-  }
-  function skillUpgrades(p2, perDay3, { data, market, listings, bids, houseLevels: houseLevels2 }) {
-    const leveling2 = { ...p2.leveling, share: p2.share, xpPrice: p2.xp > 0 ? Math.max(0, (perDay3 - p2.gold) / p2.xp) : 0 };
-    const owned = {};
-    for (const [hrid, levels3] of Object.entries(p2.owned)) {
-      const worn3 = Object.values(p2.setup.gear).find((g4) => g4.itemHrid === hrid);
-      const rest = worn3 ? levels3.filter((l2) => l2 !== worn3.enhancementLevel) : levels3;
-      if (rest.length) owned[hrid] = rest;
-    }
-    const options = { actionHrid: p2.actionHrid, leveling: leveling2 };
-    const { upgrades, outlived } = rankUpgrades(p2.who, data, market, p2.skill, { equipped: p2.setup.gear, owned, listings, bids, houseLevels: houseLevels2, allRooms: true, ...options });
-    return { ...p2, perDay: perDay3, upgrades, outlived: outlived || [], meter: gearMeter(p2.who, data, market, p2.skill, options) };
-  }
-  var days = (cost, gain) => gain > 0 ? Math.max(0, cost) / gain : Infinity;
-  function bestStep(choices, limit) {
-    let at2 = null;
-    for (const c4 of [...choices].sort((a, b) => a.cost - b.cost || b.gain - a.gain)) {
-      if (c4.gain <= (at2?.gain || 0) + 1) continue;
-      if (days(c4.cost - (at2?.cost || 0), c4.gain - (at2?.gain || 0)) <= limit) at2 = c4;
-    }
-    return at2;
-  }
-  function groupByLoadout(skills) {
-    const byLoadout = /* @__PURE__ */ new Map();
-    for (const s4 of skills) {
-      if (!byLoadout.has(s4.setup.key)) byLoadout.set(s4.setup.key, []);
-      byLoadout.get(s4.setup.key).push(s4);
-    }
-    return byLoadout;
-  }
-  function loadoutPicks(group, { data, coins: coins15, limitDays, dear = /* @__PURE__ */ new Set(), clash = () => {
-  } }) {
-    const wins = [];
-    const gear = group[0].setup.gear;
-    const slots = /* @__PURE__ */ new Map();
-    for (const s4 of group) {
-      for (const u of s4.upgrades) {
-        if (u.kind !== "item") continue;
-        const id = `${u.itemHrid}+${u.enhancementLevel}`;
-        if (u.price > coins15) {
-          if (u.paybackDays <= limitDays) dear.add(id);
-          continue;
-        }
-        const slot = slotOf(u.itemHrid, data);
-        if (!slots.has(slot)) slots.set(slot, /* @__PURE__ */ new Map());
-        const choices = slots.get(slot);
-        if (!choices.has(id)) choices.set(id, { id, kind: "item", itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, extraSlots: u.extraSlots, replaces: gear[slot] || null, by: [] });
-        choices.get(id).by.push({ skill: s4.skill, gain: u.gainPerDay, days: u.paybackDays });
-      }
-    }
-    for (const [slot, choices] of slots) {
-      const fits = [];
-      for (const c4 of choices.values()) {
-        c4.by.sort((a, b) => b.gain - a.gain);
-        c4.gain = c4.by[0].gain;
-        if (days(c4.cost, c4.gain) > limitDays) continue;
-        c4.hurts = [];
-        if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot)) {
-          for (const s4 of group) {
-            if (c4.by.some((b) => b.skill === s4.skill)) continue;
-            const gain = s4.meter?.gain([{ from: gear[slot] || null, to: c4 }]) ?? 0;
-            if (gain < -s4.perDay / 1e3) c4.hurts.push({ skill: s4.skill, gain });
-          }
-          c4.hurts.sort((a, b) => a.gain - b.gain);
-        }
-        if (c4.hurts.length && -c4.hurts[0].gain > MAX_LOSS * c4.gain) {
-          for (const b of c4.by) clash(b.skill, c4.id);
-        } else fits.push(c4);
-      }
-      const total = (c4) => c4.by.reduce((sum, b) => sum + b.gain, 0);
-      const gainFor = (c4, skill) => c4.by.find((b) => b.skill === skill)?.gain || 0;
-      const picks = [...new Set(group.map((s4) => bestStep(fits.map((c4) => ({ c: c4, cost: c4.cost, gain: gainFor(c4, s4.skill) })), limitDays)?.c).filter(Boolean))];
-      const pick3 = picks.sort((a, b) => total(b) - total(a) || a.cost - b.cost)[0];
-      if (!pick3) continue;
-      for (const c4 of picks) for (const b of c4.by) if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot) && gainFor(pick3, b.skill) < b.gain * MAX_LOSS) clash(b.skill, c4.id);
-      const quicker = fits.filter((c4) => !c4.owned && c4.itemHrid === pick3.itemHrid && c4.cost < pick3.cost && days(c4.cost, c4.gain) < days(pick3.cost, pick3.gain) / 2).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))[0];
-      wins.push({ ...pick3, slot, skill: pick3.by[0].skill, days: days(pick3.cost, pick3.gain), helps: pick3.by.filter((b) => b.days <= limitDays), loadout: group[0].setup.name, first: quicker ? { itemHrid: quicker.itemHrid, enhancementLevel: quicker.enhancementLevel, price: quicker.price, days: days(quicker.cost, quicker.gain) } : null });
-    }
-    return wins;
-  }
-  function gearAdvice(skills, { data, coins: coins15 = Infinity, limitDays = QUICK.limitDays } = {}) {
-    var _a, _b;
-    const out = /* @__PURE__ */ new Map();
-    for (const [id, group] of groupByLoadout(skills)) {
-      if (id === "worn") continue;
-      const { name, shared } = group[0].setup;
-      const slots = {};
-      const least = Math.max(...group.map((s4) => s4.perDay)) / 1e3;
-      const own = group.map((s4) => ({ ...s4, upgrades: s4.upgrades.filter((u) => u.owned) }));
-      for (const w of loadoutPicks(own, { data, coins: coins15, limitDays })) if (w.gain > least) (slots[_a = w.slot] || (slots[_a] = {})).swap = w;
-      for (const w of loadoutPicks(group, { data, coins: coins15, limitDays })) if (!w.owned) (slots[_b = w.slot] || (slots[_b] = {})).buy = w;
-      out.set(id, { id, name, shared, skills: group.map((s4) => s4.skill), slots });
-    }
-    return out;
-  }
-  function quickWins(skills, { data, coins: coins15 = Infinity, limitDays = QUICK.limitDays, cowbell = null } = {}) {
-    const dear = /* @__PURE__ */ new Set();
-    const wins = [];
-    const conflicts = /* @__PURE__ */ new Map();
-    const clash = (skill, id) => {
-      if (!conflicts.has(skill)) conflicts.set(skill, /* @__PURE__ */ new Set());
-      conflicts.get(skill).add(id);
-    };
-    const byLoadout = groupByLoadout(skills);
-    for (const group of byLoadout.values()) wins.push(...loadoutPicks(group, { data, coins: coins15, limitDays, dear, clash }));
-    for (let i = 0; i < wins.length; i++) {
-      for (let j2 = wins.length - 1; j2 > i; j2--) {
-        if (!same3(wins[i], wins[j2])) continue;
-        const [keep4, other] = wins[i].days <= wins[j2].days ? [wins[i], wins[j2]] : [wins[j2], wins[i]];
-        wins[i] = { ...keep4, helps: [...keep4.helps, ...other.helps], hurts: [...keep4.hurts, ...other.hurts], loadout: `${keep4.loadout}, ${other.loadout}` };
-        wins.splice(j2, 1);
-      }
-    }
-    const rooms = /* @__PURE__ */ new Map();
-    for (const s4 of skills) {
-      for (const u of s4.upgrades) {
-        if (u.kind !== "house" || u.price === null) continue;
-        if (!rooms.has(u.roomHrid)) rooms.set(u.roomHrid, { kind: "house", id: u.roomHrid, roomHrid: u.roomHrid, name: u.name, level: u.level, price: u.price, cost: u.price, materials: u.materials, owned: false, hurts: [], first: null, by: [] });
-        rooms.get(u.roomHrid).by.push({ skill: s4.skill, gain: u.gainPerDay, days: u.paybackDays });
-      }
-    }
-    for (const room of rooms.values()) {
-      room.by.sort((a, b) => b.gain - a.gain);
-      const top = room.by[0];
-      if (top.days > limitDays) continue;
-      if (room.price > coins15) dear.add(room.id);
-      else wins.push({ ...room, skill: top.skill, gain: top.gain, days: top.days, helps: room.by.filter((b) => b.days <= limitDays) });
-    }
-    wins.sort((a, b) => a.days - b.days || b.gain - a.gain);
-    return { wins, loadouts: ownLoadouts(skills, conflicts, byLoadout, { data, coins: coins15, limitDays, cowbell }), dear: dear.size };
-  }
-  function ownLoadouts(skills, conflicts, byLoadout, { data, coins: coins15, limitDays, cowbell }) {
-    const out = [];
-    for (const s4 of skills) {
-      const ids = conflicts.get(s4.skill);
-      if (!ids || !s4.setup.shared || byLoadout.get(s4.setup.key).length < 2 || !s4.meter) continue;
-      const slots = /* @__PURE__ */ new Map();
-      for (const u of s4.upgrades) {
-        if (u.kind !== "item" || u.price > coins15 || !ids.has(`${u.itemHrid}+${u.enhancementLevel}`)) continue;
-        const slot = slotOf(u.itemHrid, data);
-        if (!slots.has(slot)) slots.set(slot, []);
-        slots.get(slot).push({ slot, itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, gain: u.gainPerDay });
-      }
-      const items = [];
-      let spent = 0;
-      for (const pick3 of [...slots.values()].map((list) => bestStep(list, limitDays)).filter(Boolean).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))) {
-        if (spent + pick3.price > coins15) continue;
-        spent += pick3.price;
-        items.push(pick3);
-      }
-      if (!items.length) continue;
-      const gain = s4.meter.gain(items.map((i) => ({ from: s4.setup.gear[i.slot] || null, to: i })));
-      const cost = items.reduce((sum, i) => sum + i.cost, 0);
-      const share2 = s4.perDay > 0 ? gain / s4.perDay : 0;
-      if (share2 < QUICK.minShare || days(cost, gain) > limitDays) continue;
-      out.push({ skill: s4.skill, items, price: spent, cost, gain, share: share2, days: days(cost, gain), from: s4.setup.name, cowbells: cowbell > 0 ? Math.floor((gain * limitDays - cost) / cowbell) : null });
-    }
-    return out.sort((a, b) => b.gain - a.gain);
-  }
 
   // src/quick-wins-ui.js
   var COIN10 = "/items/coin";
@@ -26388,7 +26394,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.178.1" : "dev";
+  var VERSION4 = true ? "0.178.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

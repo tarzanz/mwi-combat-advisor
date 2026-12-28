@@ -5,7 +5,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer } from "../src/skilling.js";
-import { gearAdvice, prepareSkill, quickWins, skillLoadout, skillUpgrades } from "../src/quick-wins.js";
+import { rankUpgrades } from "../src/skilling-upgrades.js";
+import { gearAdvice, inLoadout, prepareSkill, quickWins, skillLoadout, skillUpgrades } from "../src/quick-wins.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const data = {};
@@ -69,6 +70,17 @@ const shared = skillLoadout("cooking", character, items, data);
 check("a skill's own loadout, else the one for all skills", own.name === "Tailoring" && !own.shared && shared.name === "All Skills" && shared.shared);
 check("…at the exact +level, else the highest you have", own.gear["/item_locations/tailoring_tool"].enhancementLevel === 0 && shared.gear["/item_locations/tailoring_tool"].enhancementLevel === 3);
 check("…without loadouts, what you wear", skillLoadout("cooking", { ...character, characterLoadoutMap: {} }, items, data).gear["/item_locations/tailoring_tool"].enhancementLevel === 0);
+
+// Upgrades for one skill: against its loadout, whatever another skill has you wear now.
+{
+    const worn = new Map([["w", { itemHrid: "/items/cheese_brush", enhancementLevel: 0, itemLocationHrid: "/item_locations/milking_tool", count: 1 }], ["i", { itemHrid: "/items/verdant_brush", enhancementLevel: 4, itemLocationHrid: inv, count: 1 }], ["j", { itemHrid: "/items/verdant_brush", enhancementLevel: 1, itemLocationHrid: inv, count: 1 }]]);
+    const c = { ...character, characterLoadoutMap: { 1: { name: "All Skills", actionTypeHrid: "", isDefault: true, wearableMap: { "/item_locations/milking_tool": `1::${inv}::/items/verdant_brush::4` } } } };
+    const m = inLoadout("milking", { character: c, items: worn, data });
+    const list = rankUpgrades(m.who, data, marketPricer(() => ({ a: 1000, b: 900 }), data, "ask"), "milking", { equipped: m.setup.gear, owned: m.owned, listings: () => [], houseLevels: {} }).upgrades.filter((x) => x.kind === "item");
+    check("what the skill's loadout already holds is no upgrade, nor a lower +level you own", m.setup.gear["/item_locations/milking_tool"].enhancementLevel === 4 && !list.length, JSON.stringify(list.map((x) => [x.itemHrid, x.enhancementLevel])));
+    const bare = inLoadout("milking", { character: { ...c, characterLoadoutMap: {} }, items: worn, data });
+    check("…without loadouts it is, against what you wear", rankUpgrades(bare.who, data, marketPricer(() => ({ a: 1000, b: 900 }), data, "ask"), "milking", { equipped: bare.setup.gear, owned: bare.owned, listings: () => [], houseLevels: {} }).upgrades.some((x) => x.itemHrid === "/items/verdant_brush" && x.owned));
+}
 
 // ----- the measure, on the game's data -----
 const prices = (hrid) => ({ a: 3 * (data.itemDetailMap[hrid]?.sellPrice || 1), b: 2.5 * (data.itemDetailMap[hrid]?.sellPrice || 1) });

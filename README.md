@@ -185,7 +185,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   so the whole chain takes about the planned hours (less what you hold), with what it still buys within the coin
   share of its thinnest market.   **Upgrades that pay back** (pick a skill): every tool,
   skilling top/bottoms, necklace, earrings, ring, charm, cape and pouch your levels allow – also +N copies for sale and
-  ones in your inventory – tried in place of what you wear, plus the skill's house room one level up (a pouch with
+  ones in your inventory – tried in place of the gear in the skill's loadout (its own default, else the one for all skills, else what you wear), plus the skill's house room one level up (a pouch with
   more drink slots is measured with the best teas for both the old and the new number of slots); ranked by days
   until it is earned back on what you'd make – the top of the Skilling list with your settings, not an action your
   coins or the market can't carry – counting what it sells for again at the bid for its +level (with nobody buying that level, the nearest lower level's bid as a floor; else the vendor price). Each +level

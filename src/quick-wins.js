@@ -79,6 +79,25 @@ function whoIn(skill, setup, teas, character, items, data) {
     return teas?.length ? { ...who, drinks: { ...who.drinks, [type]: teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], teas.length) } } : who;
 }
 
+// What you own beside the gear of a loadout: itemHrid -> [+levels].
+function ownedBeside(gear, owned) {
+    const out = {};
+    for (const [hrid, levels] of Object.entries(owned)) {
+        const worn = Object.values(gear).find((g) => g.itemHrid === hrid);
+        const rest = worn ? levels.filter((l) => l !== worn.enhancementLevel) : levels;
+        if (rest.length) out[hrid] = rest;
+    }
+    return out;
+}
+
+// A skill as the game does it, whatever you wear now: in its loadout's gear, with today's teas.
+// -> { setup, who, owned (what you have beside that gear) }
+export function inLoadout(skill, { character, items, data }) {
+    const owned = ownedLevels(items, data);
+    const setup = skillLoadout(skill, character, items, data, owned);
+    return { setup, who: whoIn(skill, setup, null, character, items, data), owned: ownedBeside(setup.gear, owned) };
+}
+
 // Step 1, a skill at a time: a day of it in its loadout, on the job you'd do.
 // job: { hrid, teas, share (of the day that the market and your coins keep it going), leveling }.
 export function prepareSkill(skill, job, { character, items, data, market }) {
@@ -94,12 +113,7 @@ export function prepareSkill(skill, job, { character, items, data, market }) {
 // Step 2: what could be bought or put on for it. perDay: the gold a day your time is worth.
 export function skillUpgrades(p, perDay, { data, market, listings, bids, houseLevels }) {
     const leveling = { ...p.leveling, share: p.share, xpPrice: p.xp > 0 ? Math.max(0, (perDay - p.gold) / p.xp) : 0 };
-    const owned = {};
-    for (const [hrid, levels] of Object.entries(p.owned)) {
-        const worn = Object.values(p.setup.gear).find((g) => g.itemHrid === hrid);
-        const rest = worn ? levels.filter((l) => l !== worn.enhancementLevel) : levels;
-        if (rest.length) owned[hrid] = rest;
-    }
+    const owned = ownedBeside(p.setup.gear, p.owned);
     const options = { actionHrid: p.actionHrid, leveling };
     const { upgrades, outlived } = rankUpgrades(p.who, data, market, p.skill, { equipped: p.setup.gear, owned, listings, bids, houseLevels, allRooms: true, ...options });
     return { ...p, perDay, upgrades, outlived: outlived || [], meter: gearMeter(p.who, data, market, p.skill, options) };
