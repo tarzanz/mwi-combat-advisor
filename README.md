@@ -1170,7 +1170,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   (6,000 random item-hours, the next hours as the outcome): the old way (absolute prices of the week, no floor) sold
   in time 59% of the time for a small pile against 84% now (58% against 79% for 40% of 8 hours of trading), at a higher price (99.1% of the ask against 98.3%), and
   priced under the best bid in up to 16% of big piles; following the last day's trend made it worse, so the price
-  doesn't chase it. Match and Wall are kept within the tradable range (read with the game's shortening, "98800 – 121K", even where its text runs on into the next label; the order book's exact range wins over a shortened one, and a range read upside down is left out). The game's own −/+
+  doesn't chase it. A tap fills in the price and nothing else; ⓘ in the box's corner then says in short what it rests on. Match and Wall are kept within the tradable range (read with the game's shortening, "98800 – 121K", even where its text runs on into the next label; the order book's exact range wins over a shortened one, and a range read upside down is left out). The game's own −/+
   make the steps, so the price is always one the game takes. A line says how many others offer a better price than
   the one in the box and how it compares with the usual price (after 12 hours of prices). +N items use that
   level's order book, history and tradable range (the range the game sends with the order book when the window

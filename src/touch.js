@@ -17,7 +17,8 @@ function hideTip() {
     tip = null;
 }
 
-export function showTip(anchor, text) {
+// above: over the anchor, for one with the button to press next right under it.
+export function showTip(anchor, text, { above = false } = {}) {
     hideTip();
     tip = document.createElement("div");
     tip.className = "mwia-tip-pop";
@@ -26,7 +27,7 @@ export function showTip(anchor, text) {
     const box = anchor.getBoundingClientRect();
     const left = Math.min(Math.max(8, box.left + box.width / 2 - tip.offsetWidth / 2), innerWidth - tip.offsetWidth - 8);
     const below = box.bottom + 6;
-    const top = below + tip.offsetHeight < innerHeight - 8 ? below : Math.max(8, box.top - tip.offsetHeight - 6);
+    const top = !above && below + tip.offsetHeight < innerHeight - 8 ? below : Math.max(8, box.top - tip.offsetHeight - 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
 }

@@ -404,7 +404,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-list li span .mwia-guide-low, .mwia-guide-low { color: #ffd479; font-weight: 600; }
 .mwia-guide-note { margin: 2px 0; }
 .mwia-guide-cart { margin-top: 4px; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; padding: 3px 10px; font: 12px sans-serif; cursor: pointer; }
-.mwia-listprice { margin: 6px 0; padding: 6px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
+.mwia-listprice { position: relative; margin: 6px 0; padding: 6px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
 .mwia-listprice-buttons { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .mwia-listprice-buttons button { display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: 44px; max-width: 80px; padding: 3px 2px; white-space: nowrap; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; font: 600 12px sans-serif; cursor: pointer; }
 .mwia-listprice-buttons button small { font-weight: 400; font-size: 11px; color: #9aa3cf; }
@@ -419,6 +419,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-listprice-limit small { font-weight: 400; font-size: 11px; color: #9fcfbd; }
 .mwia-listprice-limit.mwia-off { opacity: .5; cursor: help; }
 .mwia-listprice-info { margin-top: 4px; color: #9aa3cf; font-size: 11px; text-align: center; }
+.mwia-listprice-info:not(:last-child) { padding: 0 22px; }
+.mwia-listprice-why { position: absolute; right: 0; bottom: 0; padding: 6px 9px; color: #8fd3ff; font-size: 15px; line-height: 1; cursor: pointer; }
 .mwia-listprice-buttons button small.mwia-slow { color: #e8b86a; }
 .mwia-listprice-note { margin-bottom: 5px; padding: 4px 6px; border-radius: 4px; background: #24324f; color: #cfe0ff; font-size: 12px; text-align: center; }
 .mwia-listprice-note.mwia-warn { background: #4a3520; color: #ffd9a0; }

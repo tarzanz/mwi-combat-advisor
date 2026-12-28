@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.181.1
+// @version      0.181.2
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5980,7 +5980,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-guide-list li span .mwia-guide-low, .mwia-guide-low { color: #ffd479; font-weight: 600; }
 .mwia-guide-note { margin: 2px 0; }
 .mwia-guide-cart { margin-top: 4px; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; padding: 3px 10px; font: 12px sans-serif; cursor: pointer; }
-.mwia-listprice { margin: 6px 0; padding: 6px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
+.mwia-listprice { position: relative; margin: 6px 0; padding: 6px 8px; border: 1px solid #3c4677; border-radius: 6px; background: #1d2440; color: #dde2ff; font: 400 12px/1.4 sans-serif; text-align: left; }
 .mwia-listprice-buttons { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .mwia-listprice-buttons button { display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: 44px; max-width: 80px; padding: 3px 2px; white-space: nowrap; background: #2a3150; color: #dde2ff; border: 1px solid #3c4677; border-radius: 4px; font: 600 12px sans-serif; cursor: pointer; }
 .mwia-listprice-buttons button small { font-weight: 400; font-size: 11px; color: #9aa3cf; }
@@ -5995,6 +5995,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-listprice-limit small { font-weight: 400; font-size: 11px; color: #9fcfbd; }
 .mwia-listprice-limit.mwia-off { opacity: .5; cursor: help; }
 .mwia-listprice-info { margin-top: 4px; color: #9aa3cf; font-size: 11px; text-align: center; }
+.mwia-listprice-info:not(:last-child) { padding: 0 22px; }
+.mwia-listprice-why { position: absolute; right: 0; bottom: 0; padding: 6px 9px; color: #8fd3ff; font-size: 15px; line-height: 1; cursor: pointer; }
 .mwia-listprice-buttons button small.mwia-slow { color: #e8b86a; }
 .mwia-listprice-note { margin-bottom: 5px; padding: 4px 6px; border-radius: 4px; background: #24324f; color: #cfe0ff; font-size: 12px; text-align: center; }
 .mwia-listprice-note.mwia-warn { background: #4a3520; color: #ffd9a0; }
@@ -6280,7 +6282,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     tip?.remove();
     tip = null;
   }
-  function showTip(anchor, text) {
+  function showTip(anchor, text, { above: above2 = false } = {}) {
     hideTip();
     tip = document.createElement("div");
     tip.className = "mwia-tip-pop";
@@ -6289,7 +6291,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const box = anchor.getBoundingClientRect();
     const left = Math.min(Math.max(8, box.left + box.width / 2 - tip.offsetWidth / 2), innerWidth - tip.offsetWidth - 8);
     const below = box.bottom + 6;
-    const top = below + tip.offsetHeight < innerHeight - 8 ? below : Math.max(8, box.top - tip.offsetHeight - 6);
+    const top = !above2 && below + tip.offsetHeight < innerHeight - 8 ? below : Math.max(8, box.top - tip.offsetHeight - 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
   }
@@ -7756,7 +7758,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.181.1" : "dev";
+  var VERSION = true ? "0.181.2" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9976,7 +9978,20 @@ i.mwia-history-bid { background: #7ee2b0; }
       const slow = s4.slow ? `<small class="mwia-slow">${slowText(s4)}</small>` : s4.kind === "bid" ? `<small class="mwia-slow">${offText(s4)}</small>` : "";
       return `<button type="button" data-listprice="${i}"${s4.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s4, c4))}"><b>${label(s4)}</b><small>${shown2}</small>${slow}</button>`;
     });
-    return `${noteHtml(c4)}${limitHtml(c4)}${buttons2.length ? `<div class="mwia-listprice-buttons">${buttons2.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>`;
+    return `${noteHtml(c4)}${limitHtml(c4)}${buttons2.length ? `<div class="mwia-listprice-buttons">${buttons2.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c4)}</div>${whyHtml(c4)}`;
+  }
+  function whyHtml(c4) {
+    if (l.clicked?.key !== `${c4.side}|${c4.hrid}|${c4.level}` || l.clicked.via) return "";
+    const kind = l.clicked.kind;
+    const text = kind === "profit" ? c4.limit && limitTitle(c4.limit, c4) : c4.suggestions.filter((s4) => s4.price !== null && (s4.kind === "horizon" ? `<${s4.horizon}h` : s4.kind) === kind).map((s4) => shortWhy(s4, c4))[0];
+    return text ? `<span class="mwia-listprice-why" role="button" aria-label="Why this price" data-why="${esc(text)}">\u24D8</span>` : "";
+  }
+  function shortWhy(s4, c4) {
+    if (s4.kind !== "horizon") return titleFor(s4, c4);
+    const sell = c4.side === "sell";
+    const rate3 = c4.taken ? ` ${sell ? "Buyers take" : "Sellers fill"} about ${num(c4.taken.perHour)} an hour.` : "";
+    if (s4.slow) return `<${s4.horizon}h: no price is sure enough, so first in line.${s4.hoursAll ? ` All ${num(c4.quantity)} take about ${hoursText2(s4.hoursAll)}.` : ""}${rate3}`;
+    return `<${s4.horizon}h: ${sell ? "sold" : "bought"} in time in ${Math.round(s4.chance * 100)}% of the past week's ${s4.horizon} h stretches.${rate3}`;
   }
   function limitHtml(c4) {
     const t6 = c4.limit;
@@ -10170,11 +10185,18 @@ i.mwia-history-bid { background: #7ee2b0; }
     });
   }
   function onClick2(event) {
+    const why = event.target.closest?.(".mwia-listprice-why");
+    if (why) {
+      event.preventDefault();
+      event.stopPropagation();
+      showTip(why.closest(".mwia-listprice"), why.dataset.why, { above: true });
+      return;
+    }
     const button3 = event.target.closest?.(".mwia-listprice [data-listprice]");
     if (!button3) return;
     event.preventDefault();
     event.stopPropagation();
-    if (isTouch() || button3.classList.contains("mwia-off")) showTip(button3, button3.title);
+    if (button3.classList.contains("mwia-off")) showTip(button3.closest(".mwia-listprice"), button3.title, { above: true });
     const index = button3.dataset.listprice;
     apply(listingModals().find((modal) => modal.contains(button3)), index === "limit" ? index : Number(index));
   }
@@ -26827,7 +26849,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.181.1" : "dev";
+  var VERSION4 = true ? "0.181.2" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

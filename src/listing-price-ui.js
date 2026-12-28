@@ -8,7 +8,7 @@ import { getClientData, itemName, loadClientData } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
 import { setReactInput, visible } from "./game-nav.js";
-import { isTouch, showTip } from "./touch.js";
+import { showTip } from "./touch.js";
 import { PREDICTION_MS, notePrediction } from "./order-log.js";
 import { historyVersion, priceSummary, recentHours, versusUsual } from "./price-history.js";
 import { CONFIDENCE, FILLED, listingPrices, standing } from "./listing-price.js";
@@ -225,7 +225,23 @@ function boxHtml(c) {
         const slow = s.slow ? `<small class="mwia-slow">${slowText(s)}</small>` : s.kind === "bid" ? `<small class="mwia-slow">${offText(s)}</small>` : "";
         return `<button type="button" data-listprice="${i}"${s.price === null ? ' class="mwia-off"' : ""} title="${esc(titleFor(s, c))}"><b>${label(s)}</b><small>${shown}</small>${slow}</button>`;
     });
-    return `${noteHtml(c)}${limitHtml(c)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c)}</div>`;
+    return `${noteHtml(c)}${limitHtml(c)}${buttons.length ? `<div class="mwia-listprice-buttons">${buttons.join("")}</div>` : ""}<div class="mwia-listprice-info">${infoHtml(c)}</div>${whyHtml(c)}`;
+}
+
+// ⓘ after a tap on a price: what it rests on, in short (the whole of it is in the button's title).
+function whyHtml(c) {
+    if (l.clicked?.key !== `${c.side}|${c.hrid}|${c.level}` || l.clicked.via) return "";
+    const kind = l.clicked.kind;
+    const text = kind === "profit" ? c.limit && limitTitle(c.limit, c) : c.suggestions.filter((s) => s.price !== null && (s.kind === "horizon" ? `<${s.horizon}h` : s.kind) === kind).map((s) => shortWhy(s, c))[0];
+    return text ? `<span class="mwia-listprice-why" role="button" aria-label="Why this price" data-why="${esc(text)}">ⓘ</span>` : "";
+}
+
+function shortWhy(s, c) {
+    if (s.kind !== "horizon") return titleFor(s, c);
+    const sell = c.side === "sell";
+    const rate = c.taken ? ` ${sell ? "Buyers take" : "Sellers fill"} about ${num(c.taken.perHour)} an hour.` : "";
+    if (s.slow) return `<${s.horizon}h: no price is sure enough, so first in line.${s.hoursAll ? ` All ${num(c.quantity)} take about ${hoursText(s.hoursAll)}.` : ""}${rate}`;
+    return `<${s.horizon}h: ${sell ? "sold" : "bought"} in time in ${Math.round(s.chance * 100)}% of the past week's ${s.horizon} h stretches.${rate}`;
 }
 
 function limitHtml(c) {
@@ -464,12 +480,20 @@ export function setBuyListingPrice(modal, price) {
 }
 
 function onClick(event) {
+    const why = event.target.closest?.(".mwia-listprice-why");
+    if (why) {
+        event.preventDefault();
+        event.stopPropagation();
+        showTip(why.closest(".mwia-listprice"), why.dataset.why, { above: true });
+        return;
+    }
     const button = event.target.closest?.(".mwia-listprice [data-listprice]");
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    // No hover on a phone: a tap shows what the button rests on (and, without a price, why).
-    if (isTouch() || button.classList.contains("mwia-off")) showTip(button, button.title);
+    // A tap fills in the price and nothing more: a text over the window hid its Post button. What the price
+    // rests on is behind the ⓘ. Only a button without a price says at once why.
+    if (button.classList.contains("mwia-off")) showTip(button.closest(".mwia-listprice"), button.title, { above: true });
     const index = button.dataset.listprice;
     apply(listingModals().find((modal) => modal.contains(button)), index === "limit" ? index : Number(index));
 }

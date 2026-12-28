@@ -283,6 +283,17 @@ try {
     await page.click('.listing-modal [data-listprice="2"]');
     await page.waitForFunction(() => document.querySelector(".listing-modal .field").textContent.replace(/\s/g, "") === "1000", { timeout: 4000 }).catch(() => null);
     check("<1h: stepped to its price", (await listing()).price === "1000", (await listing()).price);
+    // On a phone too the tap only fills in the price: no text over the window's Post button. ⓘ says why, in short, above the box.
+    await page.evaluate(() => { window.realMatch = window.matchMedia; window.matchMedia = (q) => (/hover: none/.test(q) ? { matches: true } : window.realMatch(q)); });
+    await page.click('.listing-modal [data-listprice="2"]');
+    await new Promise((r) => setTimeout(r, 900));
+    check("a tap on a price opens no text over the window", !(await page.$(".mwia-tip-pop")));
+    await page.waitForSelector(".listing-modal .mwia-listprice-why", { timeout: 4000 }).catch(() => null);
+    await page.click(".listing-modal .mwia-listprice-why").catch(() => null);
+    const tipNow = await page.evaluate(() => { const t = document.querySelector(".mwia-tip-pop"); const box = document.querySelector(".listing-modal .mwia-listprice").getBoundingClientRect(); return t && { text: t.textContent, over: t.getBoundingClientRect().bottom <= box.top + 1 || t.getBoundingClientRect().top <= 9 }; });
+    check("ⓘ says why in short, not under the box", !!tipNow && /^<1h: sold in time in \d+% of the past week's 1 h stretches\. Buyers take about [\d,]+ an hour\.$/.test(tipNow.text) && tipNow.over, JSON.stringify(tipNow));
+    await page.screenshot({ path: path.join(shotDir, "history-3b-why.png") });
+    await page.evaluate(() => { window.matchMedia = window.realMatch; });
     // 2,000 is far more than buyers take in a day: first in line, with how long all of it takes;
     // in 24 h only the best bid (960) would do, 8% down – first in line there too, the bid a button of its own.
     await page.evaluate(() => (document.querySelector(".listing-modal .qty").value = "2000"));
