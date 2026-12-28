@@ -217,7 +217,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   and house rooms, over every skill, that pay for themselves within five days of use – quickest first; the 🏠 Home tile
   counts them. The time is hours spent on that skill and doesn't depend on what you trained lately (only Enhancing and
   Alchemy, slow to work out, are left out when you haven't trained them for a week). An XP is worth the gold you give up
-  to get it – what your best gold job (as in ⏱ Pay back) makes more than the skill, per XP – so no focus has to be
+  to get it – what your best gold job makes more than the skill, per XP, both measured in their own loadouts with everything bought (or the time value set in 🔨 Make) – so no focus has to be
   set; in the skill that earns the most only gold counts. One row a slot: the highest +level whose last step still
   pays within the limit, and beside it a lower one that pays back in less than half the time; a piece or a room that helps several skills is one row that names them,
   a better one you own is free, what costs more than your coins is only counted. A piece that gives the skill no more than the one you wear in

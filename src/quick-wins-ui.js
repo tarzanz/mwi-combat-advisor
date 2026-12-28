@@ -8,7 +8,7 @@ import { state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
 import { LEVELING_SKILLS, SKILLING_SKILLS, heldStock } from "./skilling.js";
 import { hoursText, isOpen, payBackRate, quickWinJob, skillLabel, skillingMarket, topActionKey } from "./skilling-ui.js";
-import { QUICK, WORN, gearAdvice, ownedLevels, prepareSkill, quickWins, skillLoadout, skillUpgrades } from "./quick-wins.js";
+import { QUICK, WORN, gearAdvice, ownedLevels, prepareSkill, quickWins, skillLoadout, skillUpgrades, timeWorth } from "./quick-wins.js";
 import { levelsGained } from "./progress-ui.js";
 
 const COIN = "/items/coin";
@@ -53,8 +53,9 @@ function work(settings, key, skills) {
             if (p) prepared.push(p);
         }),
         () => {
-            // Your time's worth: the same as ⏱ Pay back and 🔨 Make count with.
-            perDay = payBackRate({ ...settings, skillingPayBack: true })?.perDay || Math.max(0, ...prepared.map((p) => p.gold));
+            // Set by hand in 🔨 Make: that; else the best of these days.
+            const rate = payBackRate({ ...settings, skillingPayBack: true });
+            perDay = timeWorth(prepared, rate?.manual ? rate.perDay : null);
             const houseLevels = Object.fromEntries(Object.entries(state.character.characterHouseRoomMap || {}).map(([hrid, room]) => [hrid, room?.level || 0]));
             steps.push(...prepared.map((p) => () => done.push(skillUpgrades(p, perDay, { ...context(), listings: marketListings, bids: marketBids, houseLevels }))));
         },

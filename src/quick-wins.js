@@ -110,6 +110,11 @@ export function prepareSkill(skill, job, { character, items, data, market }) {
     return { skill, setup, who, owned, base: meter.base, gold: meter.base.goldPerDay * share, xp: meter.base.xpPerDay * share, share, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
 }
 
+// What a day of your time is worth here: the best of the skills' own days, measured as they are (in its
+// loadout, everything bought) – or what you set yourself. Not the list's top figure: that one may live off
+// materials you hold, and the best skill, measured without them, would then seem to give up gold to itself.
+export const timeWorth = (prepared, manual = null) => manual ?? Math.max(0, ...prepared.map((p) => p.gold));
+
 // Step 2: what could be bought or put on for it. perDay: the gold a day your time is worth.
 export function skillUpgrades(p, perDay, { data, market, listings, bids, houseLevels }) {
     const leveling = { ...p.leveling, share: p.share, xpPrice: p.xp > 0 ? Math.max(0, (perDay - p.gold) / p.xp) : 0 };

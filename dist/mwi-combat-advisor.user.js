@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.178.2
+// @version      0.178.3
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -3109,6 +3109,7 @@
     if (!meter) return null;
     return { skill, setup: setup2, who, owned, base: meter.base, gold: meter.base.goldPerDay * share2, xp: meter.base.xpPerDay * share2, share: share2, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
   }
+  var timeWorth = (prepared, manual = null) => manual ?? Math.max(0, ...prepared.map((p2) => p2.gold));
   function skillUpgrades(p2, perDay3, { data, market, listings, bids, houseLevels: houseLevels2 }) {
     const leveling2 = { ...p2.leveling, share: p2.share, xpPrice: p2.xp > 0 ? Math.max(0, (perDay3 - p2.gold) / p2.xp) : 0 };
     const owned = ownedBeside(p2.setup.gear, p2.owned);
@@ -7651,7 +7652,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.178.2" : "dev";
+  var VERSION = true ? "0.178.3" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12437,7 +12438,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         if (p2) prepared.push(p2);
       }),
       () => {
-        perDay3 = payBackRate({ ...settings2, skillingPayBack: true })?.perDay || Math.max(0, ...prepared.map((p2) => p2.gold));
+        const rate3 = payBackRate({ ...settings2, skillingPayBack: true });
+        perDay3 = timeWorth(prepared, rate3?.manual ? rate3.perDay : null);
         const houseLevels2 = Object.fromEntries(Object.entries(state.character.characterHouseRoomMap || {}).map(([hrid, room]) => [hrid, room?.level || 0]));
         steps.push(...prepared.map((p2) => () => done2.push(skillUpgrades(p2, perDay3, { ...context3(), listings: marketListings, bids: marketBids, houseLevels: houseLevels2 }))));
       }
@@ -26394,7 +26396,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.178.2" : "dev";
+  var VERSION4 = true ? "0.178.3" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
