@@ -150,6 +150,8 @@ try {
     check("the wrong tea is red, the locked slots unmarked", JSON.stringify(await teaMarks()) === '["wrong","",""]', JSON.stringify(await teaMarks()));
     const box = await text(".mwia-gear-box");
     check("the box says for which jobs, and what to change", /Donut \+ Cupcake/.test(box) && /➖ Woodcutting Tea/.test(box) && /➕/.test(box), box);
+    await new Promise((r) => setTimeout(r, 1500));
+    check("…and it is scrolled to: the teas are on the screen", await page.$eval(".LoadoutsPanel_consumables__q", (n) => { const r = n.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 60; }));
     await shot("queue-teas-loadout.png");
     await page.evaluate(() => document.querySelector(".ConsumableSlot_consumableSlotContainer__q").click());
     await page.waitForSelector('#popper [data-mwia-slot="advised"]', { timeout: 5000 });

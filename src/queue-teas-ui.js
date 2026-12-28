@@ -15,6 +15,7 @@ import { jointTeas, teaGroups } from "./queue-teas.js";
 import { remainingCount } from "./action-time.js";
 import { teaFocusOf } from "./tea-focus.js";
 import { openLoadout, openSkillPage } from "./game-nav.js";
+import { openForTeas } from "./loadout-gear.js";
 import { esc } from "./format.js";
 
 const HOST = '[class*="Header_actionName"]';
@@ -169,6 +170,7 @@ function tick() {
     }
     button.dataset.loadout = w.loadout || "";
     button.dataset.skill = w.skill || "";
+    button.dataset.teas = w.teas ? "1" : "";
 }
 
 const safely = () => {
@@ -191,7 +193,7 @@ export function startQueueTeas(deps) {
             event.preventDefault();
             event.stopPropagation();
             deps.before();
-            if (button.dataset.loadout) openLoadout(button.dataset.loadout).catch(() => false);
+            if (button.dataset.loadout) (button.dataset.teas ? openForTeas : openLoadout)(button.dataset.loadout).catch(() => false);
             else openSkillPage(button.dataset.skill);
         },
         true,

@@ -116,6 +116,20 @@ export function teaMarks(panel, advice) {
     });
 }
 
+// Opened for its teas: they are at the bottom of the loadout, off a phone's screen.
+export async function openForTeas(id) {
+    if (!(await openLoadout(id))) return false;
+    for (let i = 0; i < 20; i++) {
+        const row = document.querySelector(TEAS);
+        if (row && document.querySelector(".mwia-gear-tea")) {
+            row.scrollIntoView({ block: "center" });
+            return true;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    return true;
+}
+
 // In the picker a red tea slot opened: the teas missing glow, or Remove when nothing goes in.
 export function teaOptions(want, doc = document) {
     for (const menu of doc.querySelectorAll(MENU)) {
@@ -195,7 +209,7 @@ export function startGearButtons({ before }) {
             if (back) return goBack();
             leaving(button);
             const text = button.textContent;
-            const there = await openLoadout(button.dataset.openLoadout).catch(() => false);
+            const there = await (button.classList.contains("mwia-gear-teas") ? openForTeas : openLoadout)(button.dataset.openLoadout).catch(() => false);
             if (there) return before();
             button.textContent = "Open it under My Stuff → Loadouts";
             setTimeout(() => (button.textContent = text), 5000);

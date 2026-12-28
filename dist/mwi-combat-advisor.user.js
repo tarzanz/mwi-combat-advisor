@@ -12708,6 +12708,172 @@ i.mwia-history-bid { background: #7ee2b0; }
     return { teas: best.teas, current, wrong: !best.locked && !same4(best.teas, current), goldPerDay: best.goldPerDay - now2.goldPerDay, xpPerDay: best.xpPerDay - now2.xpPerDay };
   }
 
+  // src/loadout-gear.js
+  var LOCATION = "/item_locations/";
+  var MENU = '[class*="ItemSelector_menu"]';
+  var plus2 = (w) => `${itemName(w.itemHrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`;
+  var letters = (text) => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
+  var RENAMED = { necklace: "neck" };
+  var slotName = (slot) => {
+    const text = slot.slice(LOCATION.length).replaceAll("_", " ");
+    return text[0].toUpperCase() + text.slice(1);
+  };
+  var iconItem2 = (el) => {
+    const menu = el.closest(MENU);
+    const use = [...el.querySelectorAll("svg use")].find((u) => u.closest(MENU) === menu);
+    const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
+    return id ? `/items/${id}` : null;
+  };
+  function gearCells(panel, data) {
+    const cells = /* @__PURE__ */ new Map();
+    const known = new Set(Object.keys(data.itemDetailMap).filter((hrid) => data.itemDetailMap[hrid].equipmentDetail).map((hrid) => slotOf(hrid, data)));
+    const byName = new Map([...known].map((slot) => [letters(slot.slice(LOCATION.length)), slot]));
+    for (const cell of panel.querySelector('[class*="LoadoutsPanel_playerModel"]')?.children || []) {
+      const hrid = iconItem2(cell);
+      const text = letters(cell.textContent);
+      const slot = hrid ? data.itemDetailMap[hrid]?.equipmentDetail ? slotOf(hrid, data) : null : byName.get(RENAMED[text] || text);
+      if (!slot) continue;
+      cells.set(slot, cell);
+      if (slot === `${LOCATION}two_hand`) cells.set(`${LOCATION}main_hand`, cell);
+      if (slot === `${LOCATION}main_hand`) cells.set(`${LOCATION}two_hand`, cell);
+    }
+    return cells;
+  }
+  var gainOf = (w) => `+${shortCoins(w.gain)}/day`;
+  function gearMarks(cells, advice) {
+    const marks2 = /* @__PURE__ */ new Map();
+    for (const [slot, { swap, buy }] of Object.entries(advice.slots)) {
+      const el = cells.get(slot);
+      if (!el || marks2.has(el) && !swap) continue;
+      const now2 = (swap || buy).replaces;
+      const instead = now2 ? ` instead of ${plus2(now2)}` : "";
+      const title = swap ? `You own better: ${plus2(swap)}${instead}, worth ${gainOf(swap)} (MWI Advisor)` : `${plus2(buy)}${instead} pays back in ${hoursText(buy.days * 24)} (MWI Advisor)`;
+      marks2.set(el, { el, value: swap ? "wrong" : "buy", title, want: swap ? { itemHrid: swap.itemHrid, enhancementLevel: swap.enhancementLevel } : null });
+    }
+    return [...marks2.values()];
+  }
+  function gearBoxHtml(name, advice, { running: running2 = false, missing = "", status: status3 = "" } = {}) {
+    const wait = running2 ? ` <span class="mwia-guide-dim" title="Being worked out again">\u23F3</span>` : "";
+    const say = status3 ? `<div class="mwia-guide-status">${esc(status3)}</div>` : "";
+    const head3 = (text) => `<div class="mwia-guide-head mwia-guide-line"><b>\u{1F455} ${text}</b>${wait}</div>`;
+    if (!advice) return missing ? `<div class="mwia-guide-note mwia-guide-dim">\u{1F455} ${esc(missing)}</div>` : `<div class="mwia-guide-note mwia-guide-dim">\u{1F455} Checking the gear\u2026 \u23F3</div>`;
+    const slots = Object.entries(advice.slots);
+    const who = (w) => advice.shared && w.helps.length ? ` \xB7 ${w.helps.length > 2 ? `${esc(skillLabel(w.skill))} +${w.helps.length - 1} skills` : w.helps.map((h4) => esc(skillLabel(h4.skill))).join(", ")}` : "";
+    const why = (w) => esc([...w.by.map((b) => `${skillLabel(b.skill)}: +${shortCoins(b.gain)}/day`), ...w.hurts.map((h4) => `${skillLabel(h4.skill)}: \u2212${shortCoins(-h4.gain)}/day`)].join("\n"));
+    const swaps = slots.filter(([, s4]) => s4.swap).map(([slot, { swap }]) => `<li class="mwia-gear-swap" title="${why(swap)}">\u{1F534} ${esc(slotName(slot))}: <b>${esc(plus2(swap))}</b> <span>yours \xB7 ${gainOf(swap)}${who(swap)}</span></li>`);
+    const buys = slots.filter(([, s4]) => s4.buy).sort((a, b) => a[1].buy.days - b[1].buy.days).map(([slot, { buy }]) => {
+      const item = JSON.stringify([{ hrid: buy.itemHrid, quantity: 1, enhancementLevel: buy.enhancementLevel }]);
+      return `<li class="mwia-gear-buy" title="${why(buy)}"><div>\u{1F7E1} ${esc(slotName(slot))}: <b>${esc(plus2(buy))}</b> <span>${shortCoins(buy.price)} \xB7 back in ${hoursText(buy.days * 24)}${who(buy)}</span></div><button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the \u{1F6D2} cart">\u{1F6D2}</button></li>`;
+    });
+    const what = [swaps.length ? `${swaps.length} to swap` : "", buys.length ? `${buys.length} worth buying` : ""].filter(Boolean).join(" \xB7 ");
+    if (!what) return head3(`\u2713 ${esc(name)}: best gear`) + say;
+    return head3(`${esc(name)}: ${what}`) + `<ul class="mwia-guide-list">${swaps.join("")}${buys.join("")}</ul>` + say;
+  }
+  function pickerOption(want, doc = document) {
+    for (const menu of doc.querySelectorAll(MENU)) {
+      if (!visible(menu)) continue;
+      const same5 = [...menu.querySelectorAll('[class*="ItemSelector_itemContainer"]')].filter((el2) => iconItem2(el2) === want.itemHrid);
+      const level = (el2) => Number(/\+(\d+)/.exec(el2.textContent)?.[1] || 0);
+      const el = same5.find((o2) => level(o2) === want.enhancementLevel) || (same5.length === 1 ? same5[0] : null);
+      if (el) return { el, title: `${plus2(want)}: goes in this slot (MWI Advisor)` };
+    }
+    return null;
+  }
+  var TEAS = '[class*="LoadoutsPanel_consumables"]';
+  function teaMarks(panel, advice) {
+    const cells = [...panel.querySelector(TEAS)?.children || []].filter((el) => !/_label/.test(String(el.className)) && !el.closest('[class*="mwia"]') && !/require/i.test(el.textContent));
+    const held2 = cells.map(iconItem2);
+    const missing = advice.teas.filter((hrid) => !held2.includes(hrid));
+    let empty = missing.length - held2.filter((hrid) => hrid && !advice.teas.includes(hrid)).length;
+    const names2 = missing.map(itemName).join(" or ");
+    return cells.flatMap((el, i) => {
+      const hrid = held2[i];
+      if (hrid && advice.teas.includes(hrid)) return [{ el, value: "right", title: `${itemName(hrid)}: right for ${advice.names.join(", ")} (MWI Advisor)`, want: null }];
+      if (!hrid && empty-- <= 0) return [];
+      return [{ el, value: "wrong", title: `${hrid ? `${itemName(hrid)}: not for ${advice.names.join(", ")}` : "Empty"} \u2013 ${missing.length ? `put in ${names2}` : "take it out"} (MWI Advisor)`, want: { teas: missing } }];
+    });
+  }
+  async function openForTeas(id) {
+    if (!await openLoadout(id)) return false;
+    for (let i = 0; i < 20; i++) {
+      const row2 = document.querySelector(TEAS);
+      if (row2 && document.querySelector(".mwia-gear-tea")) {
+        row2.scrollIntoView({ block: "center" });
+        return true;
+      }
+      await new Promise((r2) => setTimeout(r2, 100));
+    }
+    return true;
+  }
+  function teaOptions(want, doc = document) {
+    for (const menu of doc.querySelectorAll(MENU)) {
+      if (!visible(menu)) continue;
+      if (!want.teas.length) {
+        const el = menu.querySelector('[class*="ItemSelector_removeButton"]');
+        return el ? [{ el, title: "Take it out (MWI Advisor)" }] : [];
+      }
+      return [...menu.querySelectorAll('[class*="ItemSelector_itemContainer"]')].filter((el) => want.teas.includes(iconItem2(el))).map((el) => ({ el, title: `${itemName(iconItem2(el))}: goes in (MWI Advisor)` }));
+    }
+    return [];
+  }
+  function teaHtml2(advice, have6) {
+    const missing = advice.teas.filter((hrid) => !advice.current.includes(hrid));
+    const extra = advice.current.filter((hrid) => !advice.teas.includes(hrid));
+    const jobs2 = advice.names.length > 2 ? `${esc(advice.names[0])} +${advice.names.length - 1} jobs` : esc(advice.names.join(" + "));
+    if (!missing.length && !extra.length) return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>\u{1F375} \u2713 Teas</b> <span>${jobs2}</span></div>`;
+    const buy = missing.filter((hrid) => !have6(hrid));
+    const cart2 = buy.length ? ` <button class="mwia-guide-cart" data-gear-cart="${esc(JSON.stringify(buy.map((hrid) => ({ hrid, quantity: 300 }))))}" title="You have none: 300 of each to the \u{1F6D2} cart (a day)">\u{1F6D2}</button>` : "";
+    return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>\u{1F375} Teas</b> <span>${jobs2}</span>${cart2}</div><ul class="mwia-guide-list">${missing.map((hrid) => `<li class="mwia-guide-add">\u2795 ${esc(itemName(hrid))}${have6(hrid) ? "" : " <span>you have none</span>"}</li>`).join("")}${extra.map((hrid) => `<li class="mwia-guide-remove">\u2796 ${esc(itemName(hrid))}</li>`).join("")}</ul>`;
+  }
+  var BACK_MS = 10 * 60 * 1e3;
+  var from = null;
+  var jobOf = (hrid) => getClientData()?.actionDetailMap?.[hrid] || null;
+  var backHtml = () => from && Date.now() - from.at < BACK_MS && jobOf(from.actionHrid) ? `<button class="mwia-guide-cart mwia-gear-back" data-back-job="1">\u2039 ${esc(jobOf(from.actionHrid).name)}</button>` : "";
+  function leaving(button3) {
+    const actionHrid = button3.closest(".mwia-guide-box")?.dataset.action;
+    const action = jobOf(actionHrid);
+    from = action ? { actionHrid, count: findActionPanel(action.name)?.input?.value ?? "", at: Date.now() } : null;
+  }
+  async function goBack() {
+    const { actionHrid, count: count5 } = from;
+    const action = jobOf(actionHrid);
+    from = null;
+    if (!await openAction(window, action, getClientData())) return;
+    const input = findActionPanel(action.name)?.input;
+    if (input && count5 && input.value !== count5) setReactInput(input, count5);
+  }
+  var swapText = (l2) => `${l2.name}: ${l2.swaps} to swap`;
+  var gearButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open" data-open-loadout="${esc(l2.id)}" title="You own better gear than the ${esc(l2.name)} loadout holds. Opens it, with what to swap in red.">\u{1F455} ${esc(swapText(l2))} \u203A</button>`;
+  var forWhat = (l2) => l2.skill ? skillLabel(l2.skill) : "all skills";
+  var defaultText = (l2) => `${l2.name} loadout isn't the default for ${forWhat(l2)}`;
+  var defaultButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open mwia-gear-default" data-open-loadout="${esc(l2.id)}" title="The game doesn't pick it for ${esc(forWhat(l2))} by itself, and the advisor doesn't count with it. Opens it: tick \u201CSet as the default loadout\u201D.">\u26A0\uFE0F ${esc(defaultText(l2))} \u203A</button>`;
+  var defaultNote = (l2) => `<div class="mwia-guide-note mwia-guide-low">\u26A0\uFE0F Not the default for ${esc(forWhat(l2))}: the game doesn't put it on by itself. Tick \u201CSet as the default loadout\u201D.</div>`;
+  function defaultBox(panel) {
+    const own = (el) => [...el.childNodes].filter((n10) => n10.nodeType === 3).map((n10) => n10.textContent).join("").trim();
+    const text = [...panel.querySelectorAll("*")].find((el) => /^set as the default loadout/i.test(own(el)) && !el.closest('[class*="mwia"]'));
+    return text ? text.closest("label") || text : null;
+  }
+  function startGearButtons({ before }) {
+    document.addEventListener(
+      "click",
+      async (event) => {
+        const back = event.target.closest?.("[data-back-job]");
+        const button3 = back || event.target.closest?.("[data-open-loadout]");
+        if (!button3) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (back) return goBack();
+        leaving(button3);
+        const text = button3.textContent;
+        const there = await (button3.classList.contains("mwia-gear-teas") ? openForTeas : openLoadout)(button3.dataset.openLoadout).catch(() => false);
+        if (there) return before();
+        button3.textContent = "Open it under My Stuff \u2192 Loadouts";
+        setTimeout(() => button3.textContent = text, 5e3);
+      },
+      true
+    );
+  }
+
   // src/queue-teas-ui.js
   var HOST = '[class*="Header_actionName"]';
   var TICK_MS = 1500;
@@ -12840,6 +13006,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     button3.dataset.loadout = w.loadout || "";
     button3.dataset.skill = w.skill || "";
+    button3.dataset.teas = w.teas ? "1" : "";
   }
   var safely = () => {
     try {
@@ -12859,162 +13026,8 @@ i.mwia-history-bid { background: #7ee2b0; }
         event.preventDefault();
         event.stopPropagation();
         deps.before();
-        if (button3.dataset.loadout) openLoadout(button3.dataset.loadout).catch(() => false);
+        if (button3.dataset.loadout) (button3.dataset.teas ? openForTeas : openLoadout)(button3.dataset.loadout).catch(() => false);
         else openSkillPage(button3.dataset.skill);
-      },
-      true
-    );
-  }
-
-  // src/loadout-gear.js
-  var LOCATION = "/item_locations/";
-  var MENU = '[class*="ItemSelector_menu"]';
-  var plus2 = (w) => `${itemName(w.itemHrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`;
-  var letters = (text) => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
-  var RENAMED = { necklace: "neck" };
-  var slotName = (slot) => {
-    const text = slot.slice(LOCATION.length).replaceAll("_", " ");
-    return text[0].toUpperCase() + text.slice(1);
-  };
-  var iconItem2 = (el) => {
-    const menu = el.closest(MENU);
-    const use = [...el.querySelectorAll("svg use")].find((u) => u.closest(MENU) === menu);
-    const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
-    return id ? `/items/${id}` : null;
-  };
-  function gearCells(panel, data) {
-    const cells = /* @__PURE__ */ new Map();
-    const known = new Set(Object.keys(data.itemDetailMap).filter((hrid) => data.itemDetailMap[hrid].equipmentDetail).map((hrid) => slotOf(hrid, data)));
-    const byName = new Map([...known].map((slot) => [letters(slot.slice(LOCATION.length)), slot]));
-    for (const cell of panel.querySelector('[class*="LoadoutsPanel_playerModel"]')?.children || []) {
-      const hrid = iconItem2(cell);
-      const text = letters(cell.textContent);
-      const slot = hrid ? data.itemDetailMap[hrid]?.equipmentDetail ? slotOf(hrid, data) : null : byName.get(RENAMED[text] || text);
-      if (!slot) continue;
-      cells.set(slot, cell);
-      if (slot === `${LOCATION}two_hand`) cells.set(`${LOCATION}main_hand`, cell);
-      if (slot === `${LOCATION}main_hand`) cells.set(`${LOCATION}two_hand`, cell);
-    }
-    return cells;
-  }
-  var gainOf = (w) => `+${shortCoins(w.gain)}/day`;
-  function gearMarks(cells, advice) {
-    const marks2 = /* @__PURE__ */ new Map();
-    for (const [slot, { swap, buy }] of Object.entries(advice.slots)) {
-      const el = cells.get(slot);
-      if (!el || marks2.has(el) && !swap) continue;
-      const now2 = (swap || buy).replaces;
-      const instead = now2 ? ` instead of ${plus2(now2)}` : "";
-      const title = swap ? `You own better: ${plus2(swap)}${instead}, worth ${gainOf(swap)} (MWI Advisor)` : `${plus2(buy)}${instead} pays back in ${hoursText(buy.days * 24)} (MWI Advisor)`;
-      marks2.set(el, { el, value: swap ? "wrong" : "buy", title, want: swap ? { itemHrid: swap.itemHrid, enhancementLevel: swap.enhancementLevel } : null });
-    }
-    return [...marks2.values()];
-  }
-  function gearBoxHtml(name, advice, { running: running2 = false, missing = "", status: status3 = "" } = {}) {
-    const wait = running2 ? ` <span class="mwia-guide-dim" title="Being worked out again">\u23F3</span>` : "";
-    const say = status3 ? `<div class="mwia-guide-status">${esc(status3)}</div>` : "";
-    const head3 = (text) => `<div class="mwia-guide-head mwia-guide-line"><b>\u{1F455} ${text}</b>${wait}</div>`;
-    if (!advice) return missing ? `<div class="mwia-guide-note mwia-guide-dim">\u{1F455} ${esc(missing)}</div>` : `<div class="mwia-guide-note mwia-guide-dim">\u{1F455} Checking the gear\u2026 \u23F3</div>`;
-    const slots = Object.entries(advice.slots);
-    const who = (w) => advice.shared && w.helps.length ? ` \xB7 ${w.helps.length > 2 ? `${esc(skillLabel(w.skill))} +${w.helps.length - 1} skills` : w.helps.map((h4) => esc(skillLabel(h4.skill))).join(", ")}` : "";
-    const why = (w) => esc([...w.by.map((b) => `${skillLabel(b.skill)}: +${shortCoins(b.gain)}/day`), ...w.hurts.map((h4) => `${skillLabel(h4.skill)}: \u2212${shortCoins(-h4.gain)}/day`)].join("\n"));
-    const swaps = slots.filter(([, s4]) => s4.swap).map(([slot, { swap }]) => `<li class="mwia-gear-swap" title="${why(swap)}">\u{1F534} ${esc(slotName(slot))}: <b>${esc(plus2(swap))}</b> <span>yours \xB7 ${gainOf(swap)}${who(swap)}</span></li>`);
-    const buys = slots.filter(([, s4]) => s4.buy).sort((a, b) => a[1].buy.days - b[1].buy.days).map(([slot, { buy }]) => {
-      const item = JSON.stringify([{ hrid: buy.itemHrid, quantity: 1, enhancementLevel: buy.enhancementLevel }]);
-      return `<li class="mwia-gear-buy" title="${why(buy)}"><div>\u{1F7E1} ${esc(slotName(slot))}: <b>${esc(plus2(buy))}</b> <span>${shortCoins(buy.price)} \xB7 back in ${hoursText(buy.days * 24)}${who(buy)}</span></div><button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the \u{1F6D2} cart">\u{1F6D2}</button></li>`;
-    });
-    const what = [swaps.length ? `${swaps.length} to swap` : "", buys.length ? `${buys.length} worth buying` : ""].filter(Boolean).join(" \xB7 ");
-    if (!what) return head3(`\u2713 ${esc(name)}: best gear`) + say;
-    return head3(`${esc(name)}: ${what}`) + `<ul class="mwia-guide-list">${swaps.join("")}${buys.join("")}</ul>` + say;
-  }
-  function pickerOption(want, doc = document) {
-    for (const menu of doc.querySelectorAll(MENU)) {
-      if (!visible(menu)) continue;
-      const same5 = [...menu.querySelectorAll('[class*="ItemSelector_itemContainer"]')].filter((el2) => iconItem2(el2) === want.itemHrid);
-      const level = (el2) => Number(/\+(\d+)/.exec(el2.textContent)?.[1] || 0);
-      const el = same5.find((o2) => level(o2) === want.enhancementLevel) || (same5.length === 1 ? same5[0] : null);
-      if (el) return { el, title: `${plus2(want)}: goes in this slot (MWI Advisor)` };
-    }
-    return null;
-  }
-  var TEAS = '[class*="LoadoutsPanel_consumables"]';
-  function teaMarks(panel, advice) {
-    const cells = [...panel.querySelector(TEAS)?.children || []].filter((el) => !/_label/.test(String(el.className)) && !el.closest('[class*="mwia"]') && !/require/i.test(el.textContent));
-    const held2 = cells.map(iconItem2);
-    const missing = advice.teas.filter((hrid) => !held2.includes(hrid));
-    let empty = missing.length - held2.filter((hrid) => hrid && !advice.teas.includes(hrid)).length;
-    const names2 = missing.map(itemName).join(" or ");
-    return cells.flatMap((el, i) => {
-      const hrid = held2[i];
-      if (hrid && advice.teas.includes(hrid)) return [{ el, value: "right", title: `${itemName(hrid)}: right for ${advice.names.join(", ")} (MWI Advisor)`, want: null }];
-      if (!hrid && empty-- <= 0) return [];
-      return [{ el, value: "wrong", title: `${hrid ? `${itemName(hrid)}: not for ${advice.names.join(", ")}` : "Empty"} \u2013 ${missing.length ? `put in ${names2}` : "take it out"} (MWI Advisor)`, want: { teas: missing } }];
-    });
-  }
-  function teaOptions(want, doc = document) {
-    for (const menu of doc.querySelectorAll(MENU)) {
-      if (!visible(menu)) continue;
-      if (!want.teas.length) {
-        const el = menu.querySelector('[class*="ItemSelector_removeButton"]');
-        return el ? [{ el, title: "Take it out (MWI Advisor)" }] : [];
-      }
-      return [...menu.querySelectorAll('[class*="ItemSelector_itemContainer"]')].filter((el) => want.teas.includes(iconItem2(el))).map((el) => ({ el, title: `${itemName(iconItem2(el))}: goes in (MWI Advisor)` }));
-    }
-    return [];
-  }
-  function teaHtml2(advice, have6) {
-    const missing = advice.teas.filter((hrid) => !advice.current.includes(hrid));
-    const extra = advice.current.filter((hrid) => !advice.teas.includes(hrid));
-    const jobs2 = advice.names.length > 2 ? `${esc(advice.names[0])} +${advice.names.length - 1} jobs` : esc(advice.names.join(" + "));
-    if (!missing.length && !extra.length) return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>\u{1F375} \u2713 Teas</b> <span>${jobs2}</span></div>`;
-    const buy = missing.filter((hrid) => !have6(hrid));
-    const cart2 = buy.length ? ` <button class="mwia-guide-cart" data-gear-cart="${esc(JSON.stringify(buy.map((hrid) => ({ hrid, quantity: 300 }))))}" title="You have none: 300 of each to the \u{1F6D2} cart (a day)">\u{1F6D2}</button>` : "";
-    return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>\u{1F375} Teas</b> <span>${jobs2}</span>${cart2}</div><ul class="mwia-guide-list">${missing.map((hrid) => `<li class="mwia-guide-add">\u2795 ${esc(itemName(hrid))}${have6(hrid) ? "" : " <span>you have none</span>"}</li>`).join("")}${extra.map((hrid) => `<li class="mwia-guide-remove">\u2796 ${esc(itemName(hrid))}</li>`).join("")}</ul>`;
-  }
-  var BACK_MS = 10 * 60 * 1e3;
-  var from = null;
-  var jobOf = (hrid) => getClientData()?.actionDetailMap?.[hrid] || null;
-  var backHtml = () => from && Date.now() - from.at < BACK_MS && jobOf(from.actionHrid) ? `<button class="mwia-guide-cart mwia-gear-back" data-back-job="1">\u2039 ${esc(jobOf(from.actionHrid).name)}</button>` : "";
-  function leaving(button3) {
-    const actionHrid = button3.closest(".mwia-guide-box")?.dataset.action;
-    const action = jobOf(actionHrid);
-    from = action ? { actionHrid, count: findActionPanel(action.name)?.input?.value ?? "", at: Date.now() } : null;
-  }
-  async function goBack() {
-    const { actionHrid, count: count5 } = from;
-    const action = jobOf(actionHrid);
-    from = null;
-    if (!await openAction(window, action, getClientData())) return;
-    const input = findActionPanel(action.name)?.input;
-    if (input && count5 && input.value !== count5) setReactInput(input, count5);
-  }
-  var swapText = (l2) => `${l2.name}: ${l2.swaps} to swap`;
-  var gearButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open" data-open-loadout="${esc(l2.id)}" title="You own better gear than the ${esc(l2.name)} loadout holds. Opens it, with what to swap in red.">\u{1F455} ${esc(swapText(l2))} \u203A</button>`;
-  var forWhat = (l2) => l2.skill ? skillLabel(l2.skill) : "all skills";
-  var defaultText = (l2) => `${l2.name} loadout isn't the default for ${forWhat(l2)}`;
-  var defaultButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open mwia-gear-default" data-open-loadout="${esc(l2.id)}" title="The game doesn't pick it for ${esc(forWhat(l2))} by itself, and the advisor doesn't count with it. Opens it: tick \u201CSet as the default loadout\u201D.">\u26A0\uFE0F ${esc(defaultText(l2))} \u203A</button>`;
-  var defaultNote = (l2) => `<div class="mwia-guide-note mwia-guide-low">\u26A0\uFE0F Not the default for ${esc(forWhat(l2))}: the game doesn't put it on by itself. Tick \u201CSet as the default loadout\u201D.</div>`;
-  function defaultBox(panel) {
-    const own = (el) => [...el.childNodes].filter((n10) => n10.nodeType === 3).map((n10) => n10.textContent).join("").trim();
-    const text = [...panel.querySelectorAll("*")].find((el) => /^set as the default loadout/i.test(own(el)) && !el.closest('[class*="mwia"]'));
-    return text ? text.closest("label") || text : null;
-  }
-  function startGearButtons({ before }) {
-    document.addEventListener(
-      "click",
-      async (event) => {
-        const back = event.target.closest?.("[data-back-job]");
-        const button3 = back || event.target.closest?.("[data-open-loadout]");
-        if (!button3) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (back) return goBack();
-        leaving(button3);
-        const text = button3.textContent;
-        const there = await openLoadout(button3.dataset.openLoadout).catch(() => false);
-        if (there) return before();
-        button3.textContent = "Open it under My Stuff \u2192 Loadouts";
-        setTimeout(() => button3.textContent = text, 5e3);
       },
       true
     );
