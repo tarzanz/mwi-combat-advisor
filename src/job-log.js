@@ -102,7 +102,7 @@ function whenReady(then) {
     return false;
 }
 
-const settings = () => ({ ...(j.deps?.settings() || {}), skillingTeas: "current" });
+const settings = () => ({ ...(j.deps?.settings() || {}), skillingTeas: "current", asWorn: true }); // the job runs in what is on, with the teas in the slots
 const itemOfHash = (hash) => String(hash || "").split("::")[2] || null;
 const levelOfHash = (hash) => Number(String(hash || "").split("::")[3]) || 0;
 const skillOf = (actionHrid) => String(actionHrid || "").split("/")[2] || "";

@@ -127,15 +127,17 @@ function adviceFor(skill) {
     // Else the job last open in an action window, before it is queued.
     const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type) || openedAction(type);
     if (!job) return null;
-    const settings = t.deps.settings();
+    // Running: the teas in the slots now. Not yet started: its loadout's, which go in as it starts.
+    const running = job === (state.character?.characterActions || []).find((a) => !a.isDone);
+    const settings = { ...t.deps.settings(), asWorn: running };
     const drinks = (state.character.actionTypeDrinkSlotsMap?.[type] || []).map((slot) => slot?.itemHrid || null);
     // Enhancing and Alchemy: the item in the job and the target set for it.
     const item = LEVELING_SKILLS.includes(skill) ? { itemHrid: itemOfHash(job.primaryItemHash), target: job.enhancingMaxLevel, level: levelOfHash(job.primaryItemHash) } : null;
-    const key = [job.actionHrid, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings)].join("|");
+    const key = [job.actionHrid, running, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings)].join("|");
     if (t.key !== key || Date.now() - t.at > REFRESH_MS) {
         const entry = skillingAdvice(job.actionHrid, settings, item);
         // As in the action window: keep the teas you have unless another setup scores better.
-        t.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: entry.betterTeas ? entry.best.result.teas : entry.current.teas, drinks };
+        t.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: entry.betterTeas ? entry.best.result.teas : entry.current.teas, drinks, loadout: running ? null : entry.teaLoadout };
         t.key = key;
         t.at = Date.now();
     }
@@ -236,7 +238,8 @@ function noteHtml(advice) {
     const popup = t.more
         ? `<div class="mwia-tea-more"><div>Buy more ${what} for</div><div class="mwia-tea-buttons">${MORE.map(([hours, label]) => cartButton(more(hours), `+${label}`)).join("")}</div></div>`
         : "";
-    return `${lines}<div class="mwia-tea-buttons">${buttons}</div>${popup}${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}`;
+    const where = advice.loadout ? `<div class="mwia-dim">The ${esc(advice.loadout.name)} loadout puts its own teas in when the job starts: <button class="mwia-guide-cart" data-open-loadout="${esc(advice.loadout.id)}">change them there ›</button></div>` : "";
+    return `${lines}${where}<div class="mwia-tea-buttons">${buttons}</div>${popup}${t.status ? `<div class="mwia-guide-status">${esc(t.status)}</div>` : ""}`;
 }
 
 const cartButton = (items, label) =>

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.179.0
+// @version      0.180.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2515,6 +2515,8 @@
         thinMargin: !!plan2?.hideThinMargins && thinMargin(shown2, price?.swing ?? null),
         teaSlots: who.slots[action.type],
         pouch: whoFor(who, action.type).pouch,
+        // The loadout that puts its own teas in as the job starts: the place to change them.
+        teaLoadout: who.own?.[action.type]?.teaLoadout || null,
         // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
         betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)
       };
@@ -3084,6 +3086,15 @@
     }
     return { key: loadout.id, name: loadout.name || "Loadout", shared: !loadout.actionTypeHrid, loadout, gear: loadoutGear(loadout, owned) };
   }
+  function loadoutsNotDefault(character) {
+    const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l2]) => l2?.wearableMap).map(([id, l2]) => ({ ...l2, id: String(id) }));
+    const out = [];
+    for (const skill of [...SKILLING_SKILLS, ...LEVELING_SKILLS, null]) {
+      const kind = all.filter((l2) => (l2.actionTypeHrid || "") === (skill ? skillType(skill) : ""));
+      if (kind.length && !kind.some((l2) => l2.isDefault)) out.push({ id: kind[0].id, name: kind[0].name || "Loadout", skill });
+    }
+    return out;
+  }
   function whoIn(skill, loadout, gear, character, items, data, options) {
     if (!loadout) return skillingCharacter(character, items, data, options);
     const type = skillType(skill);
@@ -3096,7 +3107,7 @@
     const who = skillingCharacter(character, items, data, options);
     if (!Object.keys(character?.characterLoadoutMap || {}).length) return who;
     const owned = ownedLevels(items, data);
-    const out = { ...who, buffs: { ...who.buffs || {} }, slots: { ...who.slots }, sources: { ...who.sources, equipmentActionTypeBuffsMap: { ...who.sources.equipmentActionTypeBuffsMap || {} } }, own: {} };
+    const out = { ...who, buffs: { ...who.buffs || {} }, slots: { ...who.slots }, drinks: { ...who.drinks }, sources: { ...who.sources, equipmentActionTypeBuffsMap: { ...who.sources.equipmentActionTypeBuffsMap || {} } }, own: {} };
     for (const skill of [...SKILLING_SKILLS, ...LEVELING_SKILLS]) {
       const named = loadoutOf3?.(skill);
       const setup2 = named ? { loadout: named, gear: loadoutGear(named, owned) } : skillLoadout(skill, character, items, data, owned);
@@ -3107,6 +3118,11 @@
       out.slots[type] = its.slots[type];
       out.sources.equipmentActionTypeBuffsMap[type] = its.sources.equipmentActionTypeBuffsMap?.[type] || [];
       out.own[type] = { concentration: its.concentration, pouch: its.pouch, equipped: its.equipped };
+      if (setup2.loadout.actionTypeHrid === type) {
+        out.slots[type] = drinkSlots(its.pouch, data);
+        out.drinks[type] = (setup2.loadout.drinkItemHrids || []).slice(0, out.slots[type]).filter(Boolean);
+        out.own[type].teaLoadout = { id: String(setup2.loadout.id ?? ""), name: setup2.loadout.name || "Loadout" };
+      }
     }
     return out;
   }
@@ -3344,6 +3360,7 @@
     if (!kept.who || kept.character !== state.character || kept.at !== state.updatedAt || kept.data !== data) Object.assign(kept, { character: state.character, at: state.updatedAt, data, who: whoByLoadout(state.character, state.items, data) });
     return kept.who;
   }
+  var whoWorn = () => skillingCharacter(state.character, state.items, getClientData());
   function whoAt(skill) {
     const { own, ...who } = whoFor(whoNow(), skillType(skill));
     return who;
@@ -4016,7 +4033,7 @@
   var KEPT_RANKINGS = 12;
   function ranking(settings2, fixed = null) {
     const payBack = LEVELING_SKILLS.includes(settings2.skillingSkill) ? payBackRate(settings2) : null;
-    const key3 = [state.updatedAt, pricesStamp(), settings2.skillingSkill, settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed), JSON.stringify(settings2.planTeas || null)].join("|");
+    const key3 = [state.updatedAt, pricesStamp(), settings2.skillingSkill, settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed), JSON.stringify(settings2.planTeas || null), !!settings2.asWorn].join("|");
     if (!rankings.has(key3)) {
       rankings.set(key3, computeRanking(settings2, fixed, payBack));
       while (rankings.size > KEPT_RANKINGS) rankings.delete(rankings.keys().next().value);
@@ -4056,7 +4073,7 @@
   function computeRanking(settings2, fixed = null, payBack = null) {
     const data = getClientData();
     {
-      const who = whoNow();
+      const who = settings2.asWorn ? whoWorn() : whoNow();
       const market = skillingMarket(settings2.skillingSellAt);
       const plan2 = {
         stock: (action) => heldStock(state.character, state.items, action.outputItems?.[0]?.itemHrid),
@@ -4567,7 +4584,7 @@
   }
   function teaHtml(entry) {
     const { current, best } = entry;
-    const now2 = (current.teas.length ? `Your teas: ${esc(names(current.teas))}.` : "You have no teas in this skill.") + ` ${slotsLine(entry)}`;
+    const now2 = (entry.teaLoadout ? `The ${esc(entry.teaLoadout.name)} loadout's teas: ${esc(names(current.teas)) || "none"}.` : current.teas.length ? `Your teas: ${esc(names(current.teas))}.` : "You have no teas in this skill.") + ` ${slotsLine(entry)}`;
     if (!entry.betterTeas) {
       if (!best.result.teas.length) return `${now2} No tea earns back its cost here.`;
       return `${now2} That is already the best setup. ${worthText(best.worth)}${purchaseText(entry.teaPlan)}`;
@@ -6044,7 +6061,9 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-gear-box li { display: block; }
 .mwia-gear-box li.mwia-gear-buy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mwia-gear-box li .mwia-guide-cart { flex: 0 0 auto; margin: 2px 0; padding: 3px 10px; }
+.mwia-guide-cart.mwia-gear-teas { display: block; margin: 2px 0 4px; }
 .mwia-guide-cart.mwia-gear-open { display: block; margin: 4px 0 0; border-color: #ff7a7a; }
+.mwia-guide-cart.mwia-gear-default { border-color: #ffe14d; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
 .mwia-loadout-purpose .mwia-guide-cart { margin-top: 0; }
 .mwia-loadout-box .mwia-guide-cart.mwia-purpose-on { background: #3a5bd9; border-color: #7f9bff; color: #fff; font-weight: bold; }
@@ -6836,7 +6855,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       ...best.map((hrid) => `${itemName(hrid)}: ${n10(have2(hrid))} in inventory (${n10(perDay3)} a day)${gain(hrid)}`),
       slotsLine(entry).replace(/<[^>]+>/g, "")
     ].join("\n");
-    return `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>\u{1F375} ${verdict3}</b>${planTag}${kept5.length ? ` <span>${kept5.join(" \xB7 ")}</span>` : ""}${count5 ? "" : cartButton(items, label4)}</div>` + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + (count5 ? materialsHtml(entry, count5) : "");
+    return `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>\u{1F375} ${verdict3}</b>${planTag}${kept5.length ? ` <span>${kept5.join(" \xB7 ")}</span>` : ""}${count5 ? "" : cartButton(items, label4)}</div>` + (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") + (lines.length && entry.teaLoadout ? `<button class="mwia-guide-cart mwia-gear-teas" data-open-loadout="${esc(entry.teaLoadout.id)}" title="The ${esc(entry.teaLoadout.name)} loadout puts its own teas in as the job starts, whatever is in the slots now">Change them in the ${esc(entry.teaLoadout.name)} loadout \u203A</button>` : "") + (count5 ? materialsHtml(entry, count5) : "");
   }
   function panelTier(panel) {
     const select = [...panel.querySelectorAll("select")].find((el) => /^T\d+$/.test(el.selectedOptions?.[0]?.textContent.trim() || ""));
@@ -7251,7 +7270,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     j.preparing || (j.preparing = j.deps?.prepare().then(() => then()).catch((error) => console.warn("[MWI Advisor] job log", error)).finally(() => j.preparing = null));
     return false;
   }
-  var settings = () => ({ ...j.deps?.settings() || {}, skillingTeas: "current" });
+  var settings = () => ({ ...j.deps?.settings() || {}, skillingTeas: "current", asWorn: true });
   var itemOfHash3 = (hash3) => String(hash3 || "").split("::")[2] || null;
   var levelOfHash3 = (hash3) => Number(String(hash3 || "").split("::")[3]) || 0;
   var skillOf2 = (actionHrid) => String(actionHrid || "").split("/")[2] || "";
@@ -7697,7 +7716,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.179.0" : "dev";
+  var VERSION = true ? "0.180.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12668,6 +12687,15 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var swapText = (l2) => `${l2.name}: ${l2.swaps} to swap`;
   var gearButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open" data-open-loadout="${esc(l2.id)}" title="You own better gear than the ${esc(l2.name)} loadout holds. Opens it, with what to swap in red.">\u{1F455} ${esc(swapText(l2))} \u203A</button>`;
+  var forWhat = (l2) => l2.skill ? skillLabel(l2.skill) : "all skills";
+  var defaultText = (l2) => `${l2.name} loadout isn't the default for ${forWhat(l2)}`;
+  var defaultButton = (l2) => `<button class="mwia-guide-cart mwia-gear-open mwia-gear-default" data-open-loadout="${esc(l2.id)}" title="The game doesn't pick it for ${esc(forWhat(l2))} by itself, and the advisor doesn't count with it. Opens it: tick \u201CSet as the default loadout\u201D.">\u26A0\uFE0F ${esc(defaultText(l2))} \u203A</button>`;
+  var defaultNote = (l2) => `<div class="mwia-guide-note mwia-guide-low">\u26A0\uFE0F Not the default for ${esc(forWhat(l2))}: the game doesn't put it on by itself. Tick \u201CSet as the default loadout\u201D.</div>`;
+  function defaultBox(panel) {
+    const own = (el) => [...el.childNodes].filter((n10) => n10.nodeType === 3).map((n10) => n10.textContent).join("").trim();
+    const text = [...panel.querySelectorAll("*")].find((el) => /^set as the default loadout/i.test(own(el)) && !el.closest('[class*="mwia"]'));
+    return text ? text.closest("label") || text : null;
+  }
   function startGearButtons({ before }) {
     document.addEventListener(
       "click",
@@ -15389,13 +15417,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     const data = getClientData();
     const job = (state.character?.characterActions || []).find((a) => data.actionDetailMap[a.actionHrid]?.type === type) || openedAction(type);
     if (!job) return null;
-    const settings2 = t3.deps.settings();
+    const running2 = job === (state.character?.characterActions || []).find((a) => !a.isDone);
+    const settings2 = { ...t3.deps.settings(), asWorn: running2 };
     const drinks = (state.character.actionTypeDrinkSlotsMap?.[type] || []).map((slot) => slot?.itemHrid || null);
     const item = LEVELING_SKILLS.includes(skill) ? { itemHrid: itemOfHash(job.primaryItemHash), target: job.enhancingMaxLevel, level: levelOfHash(job.primaryItemHash) } : null;
-    const key3 = [job.actionHrid, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings2)].join("|");
+    const key3 = [job.actionHrid, running2, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings2)].join("|");
     if (t3.key !== key3 || Date.now() - t3.at > REFRESH_MS2) {
       const entry = skillingAdvice(job.actionHrid, settings2, item);
-      t3.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: entry.betterTeas ? entry.best.result.teas : entry.current.teas, drinks };
+      t3.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: entry.betterTeas ? entry.best.result.teas : entry.current.teas, drinks, loadout: running2 ? null : entry.teaLoadout };
       t3.key = key3;
       t3.at = Date.now();
     }
@@ -15486,7 +15515,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       more(1).length ? `<button class="mwia-guide-cart" data-tea-more="1" aria-expanded="${t3.more}" title="Buy more ${what} than you have">\u{1F6D2} More\u2026</button>` : ""
     ].join("");
     const popup = t3.more ? `<div class="mwia-tea-more"><div>Buy more ${what} for</div><div class="mwia-tea-buttons">${MORE.map(([hours3, label4]) => cartButton3(more(hours3), `+${label4}`)).join("")}</div></div>` : "";
-    return `${lines}<div class="mwia-tea-buttons">${buttons2}</div>${popup}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
+    const where2 = advice.loadout ? `<div class="mwia-dim">The ${esc(advice.loadout.name)} loadout puts its own teas in when the job starts: <button class="mwia-guide-cart" data-open-loadout="${esc(advice.loadout.id)}">change them there \u203A</button></div>` : "";
+    return `${lines}${where2}<div class="mwia-tea-buttons">${buttons2}</div>${popup}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
   }
   var cartButton3 = (items, label4) => `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label4}</button>`;
   async function onClick9(event) {
@@ -16438,7 +16468,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const running2 = !!g3.deps.gearRunning?.();
     const name = loadout.name || "Loadout";
     const missing = running2 || !pricesStamp() ? "" : !all ? "The gear couldn't be checked" : !loadout.isDefault ? `${name} isn't a default loadout, so its gear isn't checked` : type ? "Gear not checked: only for skills that earn, Enhancing and Alchemy when trained in the last week" : "Every skill has a loadout of its own";
-    const html = gearBoxHtml(name, advice, { running: running2, missing, status: g3.gearStatus });
+    const slip = loadoutsNotDefault(state.character).find((l2) => (l2.skill ? `/action_types/${l2.skill}` : "") === type);
+    const tick5 = slip ? defaultBox(found.panel) : null;
+    if (tick5) setMark(tick5, "buy", "Tick this: the game puts the loadout on by itself only when it is the default (MWI Advisor)", marked);
+    const html = slip ? defaultNote(slip) : gearBoxHtml(name, advice, { running: running2, missing, status: g3.gearStatus });
     const under = found.panel.querySelector('[class*="LoadoutsPanel_equipment"]');
     let box = old.find((b) => found.panel.contains(b));
     for (const b of old) if (b !== box) b.remove();
@@ -25353,6 +25386,8 @@ ${triggerWindowReport()}`, false);
       if (fresh) st.oneoffs.badge = "new";
       now2.push({ kind: fresh ? "new" : "ok", icon: "\u{1F48E}", text: `One-off: ${oneOffText(oneOff)}`, tab: "oneoffs" });
     }
+    const slips = state.character ? loadoutsNotDefault(state.character) : [];
+    if (slips.length) now2.push({ kind: "red", icon: "\u26A0\uFE0F", text: `${defaultText(slips[0])}${slips.length > 1 ? ` (+${slips.length - 1} more)` : ""} \u203A`, loadout: slips[0].id });
     const swaps = skill ? quiet(() => gearSwaps(ui.settings)) || [] : [];
     if (swaps.length) now2.push({ kind: "red", icon: "\u{1F455}", text: `${swaps.map(swapText).join(" \xB7 ")} \u203A`, loadout: swaps[0].id });
     const hz = quiet(() => horizonState()) || {};
@@ -26457,7 +26492,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.179.0" : "dev";
+  var VERSION4 = true ? "0.180.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -26828,7 +26863,7 @@ ${triggerWindowReport()}`, false);
       }
     });
     startGearButtons({ before: () => ui.root.classList.add("mwia-hidden") });
-    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => gearSwaps(ui.settings, skill).map(gearButton).join("") });
+    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => loadoutsNotDefault(state.character).filter((l2) => l2.skill === skill).map(defaultButton).join("") + gearSwaps(ui.settings, skill).map(gearButton).join("") });
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
     startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });

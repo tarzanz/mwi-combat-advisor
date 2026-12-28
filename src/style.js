@@ -514,7 +514,9 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-gear-box li { display: block; }
 .mwia-gear-box li.mwia-gear-buy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mwia-gear-box li .mwia-guide-cart { flex: 0 0 auto; margin: 2px 0; padding: 3px 10px; }
+.mwia-guide-cart.mwia-gear-teas { display: block; margin: 2px 0 4px; }
 .mwia-guide-cart.mwia-gear-open { display: block; margin: 4px 0 0; border-color: #ff7a7a; }
+.mwia-guide-cart.mwia-gear-default { border-color: #ffe14d; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
 .mwia-loadout-purpose .mwia-guide-cart { margin-top: 0; }
 .mwia-loadout-box .mwia-guide-cart.mwia-purpose-on { background: #3a5bd9; border-color: #7f9bff; color: #fff; font-weight: bold; }

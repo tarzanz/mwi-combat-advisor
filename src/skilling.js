@@ -1342,6 +1342,8 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],
             pouch: whoFor(who, action.type).pouch,
+            // The loadout that puts its own teas in as the job starts: the place to change them.
+            teaLoadout: who.own?.[action.type]?.teaLoadout || null,
             // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
             betterTeas: (current.locked && !best.result.locked) || (!sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)),
         };

@@ -7,7 +7,7 @@ import { getClientData, itemName, marketBids, marketEntry, marketListings, price
 import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, steadyJob } from "./skilling.js";
-import { whoNow } from "./skilling-now.js";
+import { whoNow, whoWorn } from "./skilling-now.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
 import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence, transmutePools } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
@@ -105,7 +105,7 @@ const KEPT_RANKINGS = 12;
 // fixed: { hrid, target } – an Enhancing or Alchemy action always listed, at the target set in the game.
 function ranking(settings, fixed = null) {
     const payBack = LEVELING_SKILLS.includes(settings.skillingSkill) ? payBackRate(settings) : null;
-    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed), JSON.stringify(settings.planTeas || null)].join("|");
+    const key = [state.updatedAt, pricesStamp(), settings.skillingSkill, settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackKey(payBack), historyVersion(), JSON.stringify(fixed), JSON.stringify(settings.planTeas || null), !!settings.asWorn].join("|");
     if (!rankings.has(key)) {
         rankings.set(key, computeRanking(settings, fixed, payBack));
         while (rankings.size > KEPT_RANKINGS) rankings.delete(rankings.keys().next().value);
@@ -165,7 +165,7 @@ export const levelOfHash = (hash) => Number(String(hash || "").split("::")[3]) |
 function computeRanking(settings, fixed = null, payBack = null) {
     const data = getClientData();
     {
-        const who = whoNow();
+        const who = settings.asWorn ? whoWorn() : whoNow(); // asWorn: the job running now
         const market = skillingMarket(settings.skillingSellAt);
         const plan = {
             stock: (action) => heldStock(state.character, state.items, action.outputItems?.[0]?.itemHrid),
@@ -814,7 +814,7 @@ function teaSummary(entry) {
 
 function teaHtml(entry) {
     const { current, best } = entry;
-    const now = (current.teas.length ? `Your teas: ${esc(names(current.teas))}.` : "You have no teas in this skill.") + ` ${slotsLine(entry)}`;
+    const now = (entry.teaLoadout ? `The ${esc(entry.teaLoadout.name)} loadout's teas: ${esc(names(current.teas)) || "none"}.` : current.teas.length ? `Your teas: ${esc(names(current.teas))}.` : "You have no teas in this skill.") + ` ${slotsLine(entry)}`;
     if (!entry.betterTeas) {
         if (!best.result.teas.length) return `${now} No tea earns back its cost here.`;
         return `${now} That is already the best setup. ${worthText(best.worth)}${purchaseText(entry.teaPlan)}`;

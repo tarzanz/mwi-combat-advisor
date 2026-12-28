@@ -7,7 +7,7 @@ import { fixtureCharacter } from "./fixture-character.js";
 import { evaluateAction, marketPricer, rankSkilling, skillingCharacter, whoFor } from "../src/skilling.js";
 import { enhanceRates } from "../src/enhancing.js";
 import { itemSkillBuffs } from "../src/skilling-upgrades.js";
-import { whoByLoadout } from "../src/skilling-loadouts.js";
+import { loadoutsNotDefault, whoByLoadout } from "../src/skilling-loadouts.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const data = {};
@@ -61,6 +61,17 @@ const cow = data.actionDetailMap["/actions/milking/cow"];
 check("a queued job goes by the loadout it names", evaluateAction(cow, queued, data, market).cycleSeconds > evaluateAction(cow, a, data, market).cycleSeconds);
 const bare = { ...forForaging.character, characterLoadoutMap: {} };
 check("without loadouts, what you wear", JSON.stringify(whoByLoadout(bare, forForaging.items, data)) === JSON.stringify(skillingCharacter(bare, forForaging.items, data)));
+
+const tailoring = "/action_types/tailoring";
+const teas = ["/items/tailoring_tea", "/items/efficiency_tea", "/items/artisan_tea"];
+const withTeas = { ...forForaging.character, actionTypeDrinkSlotsMap: { [tailoring]: [{ itemHrid: "/items/wisdom_tea" }], "/action_types/foraging": [{ itemHrid: "/items/wisdom_tea" }] }, characterLoadoutMap: { ...forForaging.character.characterLoadoutMap } };
+withTeas.characterLoadoutMap[2] = { ...withTeas.characterLoadoutMap[2], drinkItemHrids: teas };
+const t = whoByLoadout(withTeas, forForaging.items, data);
+check("a skill's own loadout puts its own teas in, as many as its pouch holds", t.drinks[tailoring].join() === teas.slice(0, t.slots[tailoring]).join() && t.drinks[tailoring].length > 0 && t.own[tailoring].teaLoadout.name === "Tailoring", JSON.stringify([t.drinks[tailoring], t.slots[tailoring]]));
+check("…the one for all skills leaves the teas in the slots", t.drinks["/action_types/foraging"].join() === "/items/wisdom_tea" && !t.own["/action_types/foraging"].teaLoadout);
+check("a loadout nobody ticked as the default is told of", loadoutsNotDefault(forForaging.character).map((l) => `${l.skill}:${l.name}`).join() === "milking:Old brush");
+const two = { characterLoadoutMap: { ...forForaging.character.characterLoadoutMap, 4: { name: "New brush", actionTypeHrid: "/action_types/milking", isDefault: true, wearableMap: {} }, 1: { ...forForaging.character.characterLoadoutMap[1], isDefault: false } } };
+check("…not one beside a default, but the one for all skills too", loadoutsNotDefault(two).map((l) => `${l.skill}:${l.name}`).join() === "null:All Skills");
 
 console.log(failures ? `${failures} check(s) failed` : "All passed");
 process.exit(failures ? 1 : 0);

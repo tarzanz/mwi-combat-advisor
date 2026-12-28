@@ -64,6 +64,7 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   window.showLoadout = (id) => {
     main.innerHTML = '<div class="CharacterManagement_characterManagement__q"><div class="LoadoutsPanel_loadoutsPanel__q"><h1>Loadouts</h1><div class="LoadoutsPanel_navButtons__q"><button>View All Loadouts</button><button>Delete Loadout</button></div>' +
       '<div class="LoadoutsPanel_details__q"><div class="LoadoutsPanel_metadata__q">Name<svg width="16" height="16"><use href="/static/media/skills_sprite.svg#cooking"></use></svg>' + loadouts[id] + '<button>Edit</button></div>' +
+      '<div class="LoadoutsPanel_metadata__q"><label id="default"><span><input type="checkbox"></span><span>Set as the default loadout for ' + loadouts[id] + '</span></label></div>' +
       '<div class="LoadoutsPanel_setup__q"><div class="LoadoutsPanel_buttonsContainer__q"><button>Import Current Setup</button><button>Equip Loadout</button></div>' +
       '<div class="LoadoutsPanel_equipment__q"><div class="LoadoutsPanel_label__q">Equipment</div><div class="LoadoutsPanel_playerModel__q">' +
       cells.map(([name, row, column]) => '<div style="grid-row-start:' + row + ';grid-column-start:' + column + '"><div class="ItemSelector_itemSelector__q">' +
@@ -164,6 +165,25 @@ try {
     await page.waitForSelector(".mwia-guide-box", { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
     check("…and the button is gone", !(await page.$("[data-open-loadout]")));
+    // Nobody ticked it as the default: said in the window, and the game's tick box outlined.
+    const send = (more) => gameSocket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { ...character.characterLoadoutMap, 7: { ...cooking(wear("/items/azure_spatula", 2)), ...more } } }));
+    send({ isDefault: false });
+    await page.waitForSelector(".mwia-gear-default", { timeout: 10000 }).catch(() => {});
+    check("a loadout that isn't the default is told of in the job's window", /Cooking loadout isn't the default for Cooking/.test(await text(".mwia-gear-default")), await text(".mwia-gear-default"));
+    await shot("loadout-default-window.png");
+    await page.evaluate(() => showLoadout(7));
+    await page.waitForSelector("#default[data-mwia-slot]", { timeout: 10000 }).catch(() => {});
+    check("…in the loadout the game's tick box is outlined", !!(await page.$("#default[data-mwia-slot=buy]")) && /Not the default for Cooking/.test(await text(".mwia-gear-box")), await text(".mwia-gear-box"));
+    await shot("loadout-default.png");
+    // Its own teas: the 🍵 box sends you to the loadout.
+    send({ drinkItemHrids: ["/items/wisdom_tea", null, null] });
+    await page.waitForFunction(() => !document.querySelector("#default[data-mwia-slot]"), { timeout: 10000 }).catch(() => {});
+    check("…ticked: gone", !(await page.$("#default[data-mwia-slot]")));
+    await page.evaluate(() => showJob());
+    await page.waitForSelector(".mwia-gear-teas", { timeout: 10000 }).catch(() => {});
+    check("the 🍵 box takes out the loadout's tea and says where", /Take out Wisdom Tea/.test(await text(".mwia-guide-box")) && /Change them in the Cooking loadout/.test(await text(".mwia-gear-teas")), await text(".mwia-guide-box"));
+    await shot("loadout-teas-window.png");
+
     // The Skilling list counts Cooking in its loadout: other clothes on change nothing.
     const cookingGold = async () => {
         await page.evaluate(() => document.querySelector(".mwia-launcher").click());

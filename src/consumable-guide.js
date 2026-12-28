@@ -270,6 +270,7 @@ function skillingHtml(entry, count = null) {
     return (
         `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${planTag}${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
+        (lines.length && entry.teaLoadout ? `<button class="mwia-guide-cart mwia-gear-teas" data-open-loadout="${esc(entry.teaLoadout.id)}" title="The ${esc(entry.teaLoadout.name)} loadout puts its own teas in as the job starts, whatever is in the slots now">Change them in the ${esc(entry.teaLoadout.name)} loadout ›</button>` : "") +
         (count ? materialsHtml(entry, count) : "")
     );
 }

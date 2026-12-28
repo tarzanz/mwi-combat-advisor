@@ -102,6 +102,19 @@ export const swapText = (l) => `${l.name}: ${l.swaps} to swap`;
 
 export const gearButton = (l) => `<button class="mwia-guide-cart mwia-gear-open" data-open-loadout="${esc(l.id)}" title="You own better gear than the ${esc(l.name)} loadout holds. Opens it, with what to swap in red.">👕 ${esc(swapText(l))} ›</button>`;
 
+// ⚠ A loadout the game never puts on by itself (loadoutsNotDefault).
+const forWhat = (l) => (l.skill ? skillLabel(l.skill) : "all skills");
+export const defaultText = (l) => `${l.name} loadout isn't the default for ${forWhat(l)}`;
+export const defaultButton = (l) => `<button class="mwia-guide-cart mwia-gear-open mwia-gear-default" data-open-loadout="${esc(l.id)}" title="The game doesn't pick it for ${esc(forWhat(l))} by itself, and the advisor doesn't count with it. Opens it: tick “Set as the default loadout”.">⚠️ ${esc(defaultText(l))} ›</button>`;
+export const defaultNote = (l) => `<div class="mwia-guide-note mwia-guide-low">⚠️ Not the default for ${esc(forWhat(l))}: the game doesn't put it on by itself. Tick “Set as the default loadout”.</div>`;
+
+// The game's tick box for it in the open loadout, or null.
+export function defaultBox(panel) {
+    const own = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const text = [...panel.querySelectorAll("*")].find((el) => /^set as the default loadout/i.test(own(el)) && !el.closest('[class*="mwia"]'));
+    return text ? text.closest("label") || text : null;
+}
+
 // before(): hides the advisor's panel. A button that can't get there says where the loadout is.
 export function startGearButtons({ before }) {
     document.addEventListener(

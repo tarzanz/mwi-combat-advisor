@@ -22,7 +22,8 @@ import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { enableTapTips } from "./touch.js";
-import { gearBoxHtml, gearCells, gearMarks, pickerOption } from "./loadout-gear.js";
+import { defaultBox, defaultNote, gearBoxHtml, gearCells, gearMarks, pickerOption } from "./loadout-gear.js";
+import { loadoutsNotDefault } from "./skilling-loadouts.js";
 
 const SCAN_MS = 400;
 const STORE_KEY = "mwia-loadout-advice";
@@ -413,7 +414,10 @@ function gearPart(found, loadout, marked) {
     const running = !!g.deps.gearRunning?.();
     const name = loadout.name || "Loadout";
     const missing = running || !pricesStamp() ? "" : !all ? "The gear couldn't be checked" : !loadout.isDefault ? `${name} isn't a default loadout, so its gear isn't checked` : type ? "Gear not checked: only for skills that earn, Enhancing and Alchemy when trained in the last week" : "Every skill has a loadout of its own";
-    const html = gearBoxHtml(name, advice, { running, missing, status: g.gearStatus });
+    const slip = loadoutsNotDefault(state.character).find((l) => (l.skill ? `/action_types/${l.skill}` : "") === type);
+    const tick = slip ? defaultBox(found.panel) : null;
+    if (tick) setMark(tick, "buy", "Tick this: the game puts the loadout on by itself only when it is the default (MWI Advisor)", marked);
+    const html = slip ? defaultNote(slip) : gearBoxHtml(name, advice, { running, missing, status: g.gearStatus });
     const under = found.panel.querySelector('[class*="LoadoutsPanel_equipment"]');
     let box = old.find((b) => found.panel.contains(b));
     for (const b of old) if (b !== box) b.remove();

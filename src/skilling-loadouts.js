@@ -4,7 +4,7 @@
 // (and the 📈 plan, which takes off what you wear and picks each skill's gear itself) starts from
 // skillingCharacter. Pure: no browser.
 
-import { LEVELING_SKILLS, SKILLING_SKILLS, skillType, skillingCharacter } from "./skilling.js";
+import { LEVELING_SKILLS, SKILLING_SKILLS, drinkSlots, skillType, skillingCharacter } from "./skilling.js";
 import { loadoutSkillBuffs } from "./labyrinth-skill-loadouts.js";
 
 export const WORN = "what you wear"; // the "loadout" without loadouts
@@ -52,6 +52,19 @@ export function skillLoadout(skill, character, items, data, owned = ownedLevels(
     return { key: loadout.id, name: loadout.name || "Loadout", shared: !loadout.actionTypeHrid, loadout, gear: loadoutGear(loadout, owned) };
 }
 
+// Loadouts the game never puts on by itself: made for a skill (or for all skills) with none of its kind
+// ticked as the default. A second loadout beside a default one is a choice, not a slip.
+// -> [{ id, name, skill (null: all skills) }]
+export function loadoutsNotDefault(character) {
+    const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l]) => l?.wearableMap).map(([id, l]) => ({ ...l, id: String(id) }));
+    const out = [];
+    for (const skill of [...SKILLING_SKILLS, ...LEVELING_SKILLS, null]) {
+        const kind = all.filter((l) => (l.actionTypeHrid || "") === (skill ? skillType(skill) : ""));
+        if (kind.length && !kind.some((l) => l.isDefault)) out.push({ id: kind[0].id, name: kind[0].name || "Loadout", skill });
+    }
+    return out;
+}
+
 // The character for one skill in a loadout's gear. loadout: null – as you are.
 function whoIn(skill, loadout, gear, character, items, data, options) {
     if (!loadout) return skillingCharacter(character, items, data, options);
@@ -70,7 +83,7 @@ export function whoByLoadout(character, items, data, { loadoutOf = null, ...opti
     const who = skillingCharacter(character, items, data, options);
     if (!Object.keys(character?.characterLoadoutMap || {}).length) return who;
     const owned = ownedLevels(items, data);
-    const out = { ...who, buffs: { ...(who.buffs || {}) }, slots: { ...who.slots }, sources: { ...who.sources, equipmentActionTypeBuffsMap: { ...(who.sources.equipmentActionTypeBuffsMap || {}) } }, own: {} };
+    const out = { ...who, buffs: { ...(who.buffs || {}) }, slots: { ...who.slots }, drinks: { ...who.drinks }, sources: { ...who.sources, equipmentActionTypeBuffsMap: { ...(who.sources.equipmentActionTypeBuffsMap || {}) } }, own: {} };
     for (const skill of [...SKILLING_SKILLS, ...LEVELING_SKILLS]) {
         const named = loadoutOf?.(skill);
         const setup = named ? { loadout: named, gear: loadoutGear(named, owned) } : skillLoadout(skill, character, items, data, owned);
@@ -81,6 +94,12 @@ export function whoByLoadout(character, items, data, { loadoutOf = null, ...opti
         out.slots[type] = its.slots[type];
         out.sources.equipmentActionTypeBuffsMap[type] = its.sources.equipmentActionTypeBuffsMap?.[type] || [];
         out.own[type] = { concentration: its.concentration, pouch: its.pouch, equipped: its.equipped };
+        // A loadout for one skill puts its own teas in the slots too as a job starts; one for all skills only holds gear.
+        if (setup.loadout.actionTypeHrid === type) {
+            out.slots[type] = drinkSlots(its.pouch, data);
+            out.drinks[type] = (setup.loadout.drinkItemHrids || []).slice(0, out.slots[type]).filter(Boolean);
+            out.own[type].teaLoadout = { id: String(setup.loadout.id ?? ""), name: setup.loadout.name || "Loadout" };
+        }
     }
     return out;
 }

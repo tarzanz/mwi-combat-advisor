@@ -218,6 +218,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   Skilling list, your time's worth, 🔨 Make, 💎 One-offs, 🚂 trains, the 🍵 box, 🎯 Level to reach, the Task Board, the
   Enhancing plan and what enhancing gear yourself costs. What you happen to wear now changes nothing; it counts only
   without loadouts, and for the time of the job running now. A queued job's ⏱ goes by the loadout it was queued with.
+  A loadout for one skill also puts its own teas in as the job starts (one for all skills only holds gear – the game's
+  own guide), so the 🍵 box compares with those and its button opens the loadout to change them (since v0.180.0).
+  ⚠️ A loadout made for a skill, with none for that skill ticked as the default, is never put on by itself: 🏠 Home and
+  the skill's action window say so, a tap opens it and the game's *Set as the default loadout* box is outlined.
 - **⚡ Quick wins** (since v0.175.0) – with *All skills* picked, a line on top of the Skilling list that opens to the gear
   and house rooms, over every skill, that pay for themselves within five days of use – quickest first; the 🏠 Home tile
   counts them. The time is hours spent on that skill and doesn't depend on what you trained lately (only Enhancing and

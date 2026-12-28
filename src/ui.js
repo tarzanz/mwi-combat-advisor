@@ -31,7 +31,7 @@ import {
 import { FIRST_BELT, beltGives } from "./talismans.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { whoAt } from "./skilling-now.js";
-import { loadoutGear, ownedLevels } from "./skilling-loadouts.js";
+import { loadoutGear, loadoutsNotDefault, ownedLevels } from "./skilling-loadouts.js";
 import { PANELS, homeHtml, isNew, markSeen, panelOf, tabsHtml } from "./home-ui.js";
 import { cartItems as cartEntries } from "./cart.js";
 import { cartForPi } from "./cart-ui.js";
@@ -58,7 +58,7 @@ import { coinsInput, esc, parseCoins, shortCoins } from "./format.js";
 import { piConfig, piStatus } from "./pi-sync.js";
 import { addToCart } from "./mwitools-cart.js";
 import { gearNow, gearRunning, gearSwaps, quickWinStatus, quickWinsHtml, startQuickWins } from "./quick-wins-ui.js";
-import { gearButton, startGearButtons, swapText } from "./loadout-gear.js";
+import { defaultButton, defaultText, gearButton, startGearButtons, swapText } from "./loadout-gear.js";
 import { advisedTeas, bestSkillingGold, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
@@ -771,6 +771,9 @@ function renderHome() {
         if (fresh) st.oneoffs.badge = "new";
         now.push({ kind: fresh ? "new" : "ok", icon: "💎", text: `One-off: ${oneOffText(oneOff)}`, tab: "oneoffs" });
     }
+    // ⚠ A loadout nobody ticked as the default: the game never puts it on by itself.
+    const slips = state.character ? loadoutsNotDefault(state.character) : [];
+    if (slips.length) now.push({ kind: "red", icon: "⚠️", text: `${defaultText(slips[0])}${slips.length > 1 ? ` (+${slips.length - 1} more)` : ""} ›`, loadout: slips[0].id });
     // 👕 Better gear of yours than a loadout holds: straight to it.
     const swaps = skill ? quiet(() => gearSwaps(ui.settings)) || [] : [];
     if (swaps.length) now.push({ kind: "red", icon: "👕", text: `${swaps.map(swapText).join(" · ")} ›`, loadout: swaps[0].id });
@@ -2484,7 +2487,7 @@ export function mountUI(win, workerSource) {
         },
     });
     startGearButtons({ before: () => ui.root.classList.add("mwia-hidden") });
-    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => gearSwaps(ui.settings, skill).map(gearButton).join("") });
+    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => loadoutsNotDefault(state.character).filter((l) => l.skill === skill).map(defaultButton).join("") + gearSwaps(ui.settings, skill).map(gearButton).join("") });
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
     startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
