@@ -3,7 +3,7 @@
 // when it is newer than the device's.
 // Usage: node test/trial-healer-store-test.mjs
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openTrialHealer } from "../pi/trial-healer-store.mjs";
@@ -68,5 +68,13 @@ check("asked now: runs at once, Auto on or not", runs === 2 && g.result?.sig ===
 store.put(body("b", true));
 await store.idle();
 check("asked now with a fresh result: no run", runs === 2);
+// The server went down in the middle of a run: made up for, 6 h after it started.
+{
+    const file = path.join(dir, "trial-healer", "7", "status.json");
+    const s = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...s, started: clock, running: clock }));
+    const cutOff = openTrialHealer(dir, { runner, now: () => clock, checkMs: 0, memory: () => null });
+    check("a run cut off by a restart: again, 6 h after it started", cutOff.get(7).status.startsAt === clock + 6 * H, JSON.stringify(cutOff.get(7).status));
+}
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

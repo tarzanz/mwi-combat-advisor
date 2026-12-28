@@ -133,8 +133,10 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
             if (status(key).sig !== inputSig(key) || !existsSync(path.join(charDir(key), "result.json"))) start(key);
         }
     }
-    // Waiting runs outlive a restart of the Pi's server.
+    // Waiting runs outlive a restart of the Pi's server; one it cut off is made up for, though not at once
+    // (its start still counts: a run that brought the Pi down isn't tried again and again).
     for (const key of readdirSync(dir)) {
+        if (status(key).running) setStatus(key, { running: null, sig: null, loadout: null });
         const sent = input(key);
         if (sent) plan(key, sent);
     }
