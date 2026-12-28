@@ -18,10 +18,10 @@ import { addToCart } from "./cart-ui.js";
 import { esc, shortCoins } from "./format.js";
 import { loadoutTalismans, wornTalismans } from "./talismans.js";
 import { PATCH_AT } from "./labyrinth-skilling.js";
-import { GUILD_TOKEN, TRIAL_SECONDS, cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, nextBuffCosts, scaleOf, signupAdvice, tierWork, trialGear } from "./guild-trials.js";
+import { BASE_SUCCESS, GUILD_TOKEN, OLD_BASE_SUCCESS, TRIAL_SECONDS, TYPICAL_CHALLENGE, cheapestCredits, cheapestFor, gearRate, gearUnits, guildPlan, planBuffs, liveEstimate, liveRate, medianRate, memberFactors, nextBuffCosts, scaleOf, signupAdvice, tierWork, trialGear } from "./guild-trials.js";
 
 // The finished trials' Stats, a week each (the last 6), kept on this device: what each member's
-// factor and each skill's scale are worked out from, with the gear the 📚 library has now.
+// factor is worked out from, with the gear the 📚 library has now.
 // [{ week, at, parties: { trialHrid: { cleared, progress } }, levels: { id: level }, stats: [{ characterId, trialHrid, workDone, healingDone }] }]
 const HISTORY_KEY = "mwia-trial-history";
 const PLAN_KEY = "mwia-shrine-plan"; // { buffHrid: level } – the planner's targets, shared through the Pi
@@ -110,8 +110,11 @@ function gearOf(id, skill) {
     if (!data) return null;
     if (String(id) === String(myId())) return myGear(skill, data);
     const ally = allyByName(G.names[id]);
-    return ally?.worn?.equipment ? trialGear(ally.worn.equipment, ally.house, skill, data, ally.worn.talismans) : null;
+    return ally?.worn?.equipment ? trialGear(ally.worn.equipment, ally.house, skill, data, ally.worn.talismans, { achievements: ally.achievements, buffs: communityBuffs(skill) }) : null;
 }
+
+// The community's buffs in a skill, everyone's (a past week's are taken as today's).
+const communityBuffs = (skill) => state.character?.communityActionTypeBuffsMap?.["/action_types/" + skill] || [];
 
 function myGear(skill, data) {
     const house = {};
@@ -133,12 +136,14 @@ function myGear(skill, data) {
     const loadouts = state.character?.characterLoadoutMap || {};
     const signed = loadouts[G.characters[myId()]?.signedUpSkillingLoadoutID];
     const mine = state.character?.characterTalismans;
-    const gearOfLoadout = (l) => trialGear(fromLoadout(l), house, skill, data, loadoutTalismans(l, mine));
+    const achievements = Object.fromEntries((state.character?.characterAchievements || []).filter((a) => a.isCompleted).map((a) => [a.achievementHrid, true]));
+    const more = { achievements, buffs: [...communityBuffs(skill), ...(state.character?.guildActionTypeBuffsMap?.["/action_types/" + skill] || [])] };
+    const gearOfLoadout = (l) => trialGear(fromLoadout(l), house, skill, data, loadoutTalismans(l, mine), more);
     if (signed) return gearOfLoadout(signed);
-    return [trialGear(worn, house, skill, data, wornTalismans(mine)), ...Object.values(loadouts).map(gearOfLoadout)].sort((a, b) => gearUnits(100, b) - gearUnits(100, a))[0];
+    return [trialGear(worn, house, skill, data, wornTalismans(mine), more), ...Object.values(loadouts).map(gearOfLoadout)].sort((a, b) => gearUnits(100, b) - gearUnits(100, a))[0];
 }
 
-// Each member's factor and each skill's scale from the weeks kept (the newest week a member did a
+// Each member's factor from the weeks kept (the newest week a member did a
 // trial wins), worked out again when the history or the library's records change.
 function learned() {
     const history = readJson(HISTORY_KEY, []);
@@ -154,43 +159,38 @@ function learned() {
         });
     }
     const factors = {};
-    const scaleSum = {};
     for (const h of history) {
         const skillStats = h.stats.filter((s) => s.workDone > 0 && s.trialHrid.includes("/guild_skilling/"));
         const units = (id, trial, level) => {
             const gear = gearOf(id, skillOf(trial));
             return gear ? gearUnits(level, gear) : null;
         };
-        const allGeared = (trial) => skillStats.filter((s) => s.trialHrid === trial).every((s) => units(s.characterId, trial, h.levels[s.characterId] || 1) !== null);
-        const scales = {};
+        const old = Date.parse(h.week) < PATCH_AT; // (the week its trials were in, not when Stats was opened)
         const found = memberFactors(skillStats, h.levels, {
             parties: h.parties,
-            scales,
-            unitScale: (trial) => (allGeared(trial) ? scaleOf(skillOf(trial)) : 0),
+            base: old ? OLD_BASE_SUCCESS : BASE_SUCCESS,
             rateOf: (id, trial, level) => {
                 const u = units(id, trial, level);
                 return u === null ? null : u * scaleOf(skillOf(trial));
             },
             // A trial from before the patch had no Challenge Success.
-            successOf: (id, trial) => (h.at < PATCH_AT ? 0 : gearOf(id, skillOf(trial))?.success || 0),
+            successOf: (id, trial) => (old ? 0 : gearOf(id, skillOf(trial))?.success ?? TYPICAL_CHALLENGE),
         });
         for (const [id, byTrial] of Object.entries(found)) factors[id] = { ...(factors[id] || {}), ...byTrial };
-        for (const [trial, scale] of Object.entries(scales)) (scaleSum[skillOf(trial)] ||= []).push(scale);
     }
-    const scales = Object.fromEntries(Object.entries(scaleSum).map(([skill, list]) => [skill, list.reduce((a, b) => a + b, 0) / list.length]));
-    G.learned = { key, factors, scales };
+    G.learned = { key, factors };
     return G.learned;
 }
 
 // A member's pace in a trial (work a second at full success): their gear × the skill's scale, else
 // the median of their level; times their own factor from a past week in that trial.
 function rateFor(id, level, trialHrid) {
-    const { factors, scales } = learned();
+    const { factors } = learned();
     const skill = skillOf(trialHrid);
     const gear = gearOf(id, skill);
-    const base = gear ? gearRate(level, gear, scaleOf(skill, scales)) : medianRate(level);
+    const base = gear ? gearRate(level, gear, scaleOf(skill)) : medianRate(level);
     const f = factors[id]?.[trialHrid];
-    return { rate: base * (f > 0 ? f : 1), known: f > 0, gear: !!gear, success: gear?.success || 0 };
+    return { rate: base * (f > 0 ? f : 1), known: f > 0, gear: !!gear, success: gear?.success ?? TYPICAL_CHALLENGE };
 }
 
 const paceOf = (id, level, trialHrid) => {
@@ -243,7 +243,7 @@ function myRates(trials) {
         const level = myLevel(t.skill);
         if (!level) continue;
         const seen = rates[t.skill];
-        if (seen?.rate > 0 && seen.level > 0) out[t.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), success: gearOf(myId(), t.skill)?.success || 0, measured: true };
+        if (seen?.rate > 0 && seen.level > 0) out[t.skill] = { level, rate: seen.rate * (medianRate(level) / medianRate(seen.level)), success: gearOf(myId(), t.skill)?.success ?? TYPICAL_CHALLENGE, measured: true };
         else {
             const r = rateFor(myId(), level, t.hrid);
             out[t.skill] = { level, rate: r.rate, success: r.success, measured: r.known, gear: r.gear };
@@ -253,7 +253,9 @@ function myRates(trials) {
 }
 
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const pts = (n) => Math.floor(n).toLocaleString("en-US");
+const count = (n) => Math.floor(n).toLocaleString("en-US");
+// Points as the guild gets them: the Treasury adds 2 % a level (2026-12-27: 938 → 957 at level 1).
+const pts = (n) => count(n * (1 + (getClientData()?.guildBuildingDetailMap?.["/guild_buildings/treasury"]?.guildTokenBonusPerLevel || 0) * (G.buildings["/guild_buildings/treasury"] || 0)));
 
 function adviceHtml() {
     const trials = weekTrials();
@@ -332,7 +334,7 @@ function liveHtml() {
     const m = G.live;
     if (!m || !G.samples.length) return "";
     const trial = weekTrials().find((t) => t.hrid === m.trialHrid);
-    const members = trial?.members?.length ? trial.members : (m.participantIds || []).map(() => ({ level: 100, rate: medianRate(100) }));
+    const members = trial?.members?.length ? trial.members : (m.participantIds || []).map(() => ({ level: 100, rate: medianRate(100), success: TYPICAL_CHALLENGE }));
     const left = secondsLeft(m.trialHrid);
     const n = (m.participantIds || []).length || members.length;
     const est = liveEstimate(G.samples, members, left ?? 0, n);
@@ -341,7 +343,7 @@ function liveHtml() {
     const share = est.pace > 0 && mine > 0 ? ` · you ≈ ${Math.round((100 * mine) / est.pace)} % of the pace` : "";
     const end = est.end ? ` · by the end (${clock(left)} left): <b>tier ${est.end.cleared}${est.end.progress > 0.05 ? ` +${Math.round(est.end.progress * 100)} %` : ""}</b> ≈ ${pts(est.end.points)} points` : "";
     return `<div class="mwia-guild-live" style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,255,255,.15);border-radius:6px;font-size:13px">
-      ⏱ <b>${esc(cap1(skillOf(m.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${pts(m.currentWorkValue || 0)} / ${pts(tierWork(est.tier, n))})${est.eta ? ` · next tier in <b>${clock(est.eta)}</b>` : " · measuring the pace…"}${share}${end}</div>`;
+      ⏱ <b>${esc(cap1(skillOf(m.trialHrid)))} tier ${est.tier}</b>: ${Math.round(est.progress * 100)} % (${count(m.currentWorkValue || 0)} / ${count(tierWork(est.tier, n))})${est.eta ? ` · next tier in <b>${clock(est.eta)}</b>` : " · measuring the pace…"}${share}${end}</div>`;
 }
 
 const COLOURS = ["green", "brown", "white", "blue", "purple", "red", "silver", "gold"].map((c) => `/items/${c}_guild_credit`);

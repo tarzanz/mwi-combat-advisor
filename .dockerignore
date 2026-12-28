@@ -23,6 +23,7 @@
 !pi/labyrinth-sim-store.mjs
 !pi/labyrinth-sim.mjs
 !pi/one-at-a-time.mjs
+!pi/auto-run.mjs
 !pi/labyrinth-combat-store.mjs
 !pi/combat-plan-store.mjs
 !pi/trial-healer-store.mjs

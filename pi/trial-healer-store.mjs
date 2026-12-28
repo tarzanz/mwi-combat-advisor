@@ -4,15 +4,16 @@
 // run than a phone could), in a process of its own at the lowest priority, never beside the Pi's
 // other heavy jobs (gate). The newest result is there to read whenever the tab is opened.
 //
-// data/trial-healer/<character>/input.json     { input, sig, at, version } as a device sent it
+// data/trial-healer/<character>/input.json     { input, sig, loadout, at, version } as a device sent it
 // data/trial-healer/<character>/result.json    the newest analysis
 // data/trial-healer/<character>/progress.json  how far a run has got
-// data/trial-healer/<character>/status.json    { started, at, ms, error, sig }
+// data/trial-healer/<character>/status.json    { started, at, ms, error, sig, loadout } (sig, loadout: what the last run was for)
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { autoRunAt } from "./auto-run.mjs";
 import { characterKey } from "./plan-store.mjs";
 import { memoryNow } from "./combat-plan-store.mjs";
 
@@ -26,12 +27,6 @@ const START_SWAP_MB = 250;
 const STOP_SWAP_MB = 60;
 const STOP_AVAILABLE_MB = 150;
 const GUARD_MS = 5000;
-// Changes come in bursts (a loadout edited slot by slot): a run starts when the input has been still this long.
-const SETTLE_MS = 2 * 60 * 1000;
-// A safety net: a run on its own (not ▶) at most this often – a page that sends too often (its
-// signature caught the experience, once) can't keep the Pi busy all day.
-const MIN_GAP_MS = 60 * 60 * 1000;
-
 const writeAtomic = (file, text) => {
     writeFileSync(file + ".tmp", text);
     renameSync(file + ".tmp", file);
@@ -45,7 +40,7 @@ const readJson = (file) => {
 };
 const validBody = (b) => b && typeof b === "object" && characterKey(b.character?.id) && b.input && typeof b.input === "object" && b.input.you && b.input.zone && typeof b.sig === "string";
 
-export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job(), memory = memoryNow, now = () => Date.now(), runner = RUNNER, settleMs = SETTLE_MS, minGapMs = MIN_GAP_MS, checkMs = 30 * 1000, workers = null } = {}) {
+export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job(), memory = memoryNow, now = () => Date.now(), runner = RUNNER, gaps = {}, autoOn = () => true, checkMs = 30 * 1000, workers = null } = {}) {
     const dir = path.join(dataDir, "trial-healer");
     mkdirSync(dir, { recursive: true });
     const dataFile = path.join(dataDir, "labyrinth", "combat", "game-data.json.gz");
@@ -54,18 +49,28 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
     const running = new Set();
     const again = new Set();
     const jobs = new Set();
-    const due = new Map(); // key -> when the input settles
+    const due = new Map(); // key -> when a changed input is run
+    const retry = new Set(); // …those stopped for memory (run whether Auto is on or not)
 
     const charDir = (key) => path.join(dir, key);
     const status = (key) => readJson(path.join(charDir(key), "status.json")) || {};
     const setStatus = (key, fields) => writeAtomic(path.join(charDir(key), "status.json"), JSON.stringify({ ...status(key), ...fields }));
     const ready = (key) => existsSync(path.join(charDir(key), "input.json")) && existsSync(dataFile);
-    const inputSig = (key) => readJson(path.join(charDir(key), "input.json"))?.sig || null;
+    const input = (key) => readJson(path.join(charDir(key), "input.json"));
+    const inputSig = (key) => input(key)?.sig || null;
+    const waitsFor = (key) => (retry.has(key) || autoOn() ? due.get(key) ?? null : null);
+    // When what was sent last is due (nothing changed since the last run: not at all).
+    function plan(key, sent) {
+        if (retry.has(key)) return;
+        const at = autoRunAt(status(key), sent, now(), gaps);
+        if (at === null) due.delete(key);
+        else due.set(key, at);
+    }
 
     function run(key) {
         return new Promise((resolve) => {
             const started = now();
-            const sig = inputSig(key);
+            const { sig = null, loadout = null } = input(key) || {};
             waiting.delete(key);
             running.add(key);
             setStatus(key, { started, running: started });
@@ -94,10 +99,13 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
                 const lines = stderr.trim().split("\n").filter(Boolean);
                 const error = lowMemory ? "stopped: the Pi ran low on memory (tried again later)" : code === 0 ? null : (lines.find((l) => /Error: /.test(l))?.replace(/^.*?Error: /, "") || lines.pop() || `exit ${code}`).slice(0, 300);
                 // Done (or failed) for this input: the same input isn't run again; stopped for memory it is.
-                setStatus(key, { at: now(), ms, error, running: null, sig: lowMemory ? null : sig });
+                setStatus(key, { at: now(), ms, error, running: null, sig: lowMemory ? null : sig, loadout, stopped: lowMemory });
                 log(`trial healer ${key}: ${error ? "failed: " + error : "done"} in ${ms} ms`);
                 running.delete(key);
-                if (lowMemory) due.set(key, now() + 10 * 60 * 1000);
+                if (lowMemory) {
+                    retry.add(key);
+                    due.set(key, now() + 10 * 60 * 1000);
+                }
                 if (again.delete(key)) start(key);
                 resolve();
             });
@@ -119,28 +127,36 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
         if (m && m.swapFree < START_SWAP_MB) return;
         for (const [key, at] of due) {
             if (now() < at) continue;
+            if (!waitsFor(key)) continue; // Auto is off
             due.delete(key);
+            retry.delete(key);
             if (status(key).sig !== inputSig(key) || !existsSync(path.join(charDir(key), "result.json"))) start(key);
         }
+    }
+    // Waiting runs outlive a restart of the Pi's server.
+    for (const key of readdirSync(dir)) {
+        const sent = input(key);
+        if (sent) plan(key, sent);
     }
     const timer = checkMs ? setInterval(tick, checkMs) : null;
     timer?.unref?.();
 
-    // What a device sends: { character: { id }, input, sig, version, now }. A new sig is worked out
-    // once it has settled (at once with now).
+    // What a device sends: { character: { id }, input, sig, loadout, version, now }. A new sig is worked
+    // out when autoRunAt says (at once with now).
     function put(body) {
         if (!validBody(body)) return { ok: false, error: "character.id, input (you, zone) and sig" };
         const key = characterKey(body.character.id);
         mkdirSync(charDir(key), { recursive: true });
         const file = path.join(charDir(key), "input.json");
         const changed = inputSig(key) !== body.sig;
-        if (changed) writeAtomic(file, JSON.stringify({ input: body.input, sig: body.sig, version: body.version || null, at: now() }));
+        if (changed) writeAtomic(file, JSON.stringify({ input: body.input, sig: body.sig, loadout: typeof body.loadout === "string" ? body.loadout : null, version: body.version || null, at: now() }));
         const fresh = status(key).sig === body.sig && existsSync(path.join(charDir(key), "result.json"));
         if (body.now && !fresh) {
             due.delete(key);
+            retry.delete(key);
             start(key);
-        } else if (changed) due.set(key, Math.max(now() + settleMs, status(key).started ? status(key).started + minGapMs : 0));
-        return { ok: true, character: key, changed, queued: waiting.has(key) || running.has(key) || due.has(key) };
+        } else if (changed) plan(key, body);
+        return { ok: true, character: key, changed, queued: waiting.has(key) || running.has(key) || waitsFor(key) !== null };
     }
 
     // The newest result (left out when it is no newer than since: the device has it) and how a run stands.
@@ -161,8 +177,8 @@ export function openTrialHealer(dataDir, { log = () => {}, gate = (job) => job()
                 sig,
                 current: !!sig && s.sig === sig,
                 running: isRunning ? s.running : null,
-                queued: waiting.has(key) || again.has(key) || due.has(key),
-                startsAt: due.get(key) ?? null,
+                queued: waiting.has(key) || again.has(key) || waitsFor(key) !== null,
+                startsAt: waitsFor(key),
                 progress: isRunning ? readJson(path.join(charDir(key), "progress.json")) : null,
             },
         };

@@ -190,7 +190,7 @@ const worn = skillingWho({ characterSkills: [{ skillHrid: "/skills/foraging", le
 check("what you wear: the game's sum of your stats, the skill's own and all skills'", near(skillingRoomChance(room, worn).success, 0.7 * 1.14));
 check("another skill's tool gives nothing", itemChallengeBuffs("/items/holy_shears", 0, "milking", data).length === 0);
 check("floor tokens: 25 on 5, 125 on 10, 350 on 15", [5, 10, 15].map(tokensForFloor).join() === "25,125,350");
-check("guild trial: Challenge Success adds to the chance", near(successChance(105, 100, 0.1) - successChance(105, 100), 0.08));
+check("guild trial: Challenge Success adds to the chance", near(successChance(105, 100, 0.1) - successChance(105, 100), 0.07));
 
 // ---------- talismans and belts ----------
 const M = "/talisman_modifiers/";

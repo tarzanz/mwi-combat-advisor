@@ -30,7 +30,7 @@ mkdirSync(path.join(piData, "raw", "2026-12-14"), { recursive: true });
 writeFileSync(path.join(piData, "raw", "2026-12-14", "1.json.gz"), gzipSync(readFileSync(marketFile)));
 Object.assign(process.env, { MWIA_TRIAL_HEALER_REPEATS: "2", MWIA_TRIAL_HEALER_SEEDS: "2", MWIA_TRIAL_HEALER_SCOPE: "abilities", MWIA_TRIAL_HEALER_WORKERS: "1" });
 const piLog = [];
-const store = openTrialHealer(piData, { settleMs: 500, checkMs: 300, memory: () => null, log: (...a) => piLog.push(a.join(" ")) });
+const store = openTrialHealer(piData, { gaps: { settleMs: 500 }, checkMs: 300, memory: () => null, log: (...a) => piLog.push(a.join(" ")) });
 const posts = [];
 
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script></head>

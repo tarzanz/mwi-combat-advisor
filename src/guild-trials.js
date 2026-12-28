@@ -4,25 +4,19 @@
 // The model, fitted on the first trial seen (2026-12-13, 4 skilling trials, 2–15 members):
 // - The work a tier needs: 40 000 × (1 + 10 % a tier after the first) × (1 + 1 % a participant) –
 //   exact for all four trials (totals within 0.2 %).
-// - A member's chance an action counts falls 0.8 points a level the tier is above their level
-//   (82/76/68/…/20 % at Lv.100–180 for Foraging 105), +0.4 a level below.
-// - A member's work a second at full success grows with their level (better gear comes with
-//   levels): ~27 × (level/102)^1.6 – the members' median; some are well above it (1.6× for
-//   tarzwall in Foraging), which a member's own past work or your own measured rate replaces.
+// - A member's chance an action counts: 0.7 × (1 − 1 % a level the tier is above theirs, or + 0.5 % a
+//   level below, + Challenge Success), as in the Labyrinth's rooms. Before the patch of 2026-12-24 0.8
+//   and no Challenge Success (82/76/68/…/20 % at Lv.100–180 for Foraging 105). Found from the trials of
+//   2026-12-27: with 0.7 the same people kept their pace (×1.00 over 16), with 0.8 all were 13 % slower.
 // - Points: 200 for the first tier, 100 for each further one, and up to 50 % of the unfinished
-//   tier in proportion to its progress (exactly what the guild got).
-// - Gear (found from the second week, 2026-12-20): an action's work is level × (1 + efficiency)
-//   (Foraging 105 × 1.4214 = 149, Enhancing 77 × 1 = 77, as the game sent them), its time the skill's
-//   base over (1 + speed). So a member's work a second at full success is level × (1 + efficiency) ×
-//   (1 + speed) × the skill's scale ((1 + double progress) / base time, fitted: 0.115–0.156). The
-//   efficiency is the gear's and the house room's (1.5 % a level); speed the tool's and the gear's.
-//   Against the two weeks' Stats it leaves members a third less apart than the median by level
-//   (log spread 0.10 against 0.15); a member's own factor takes what's left (clothes not seen,
-//   double progress).
-
-// - Challenge Success (tools and skilling clothes, since the patch of 2026-12-24) adds to that chance as
-//   in the Labyrinth's rooms: 0.8 × (1 − 1 % a level above + it). The base is taken as it was – the
-//   patch notes lower the Labyrinth's only; the first trial after the patch (2026-12-27) will tell.
+//   tier in proportion to its progress; the guild's Treasury adds 2 % a level.
+// - A member's work a second at full success: level × (1 + efficiency), whole, × (1 + speed) ×
+//   (1 + double progress) × one scale for every skill but Enhancing. Their gear, house room and
+//   achievements, and the community's buffs (no teas); double progress is the gathering skills'
+//   gathering quantity: gear + community + achievement = tarzwall's 0.3682 to the last digit. One scale
+//   from the first two weeks gave the third week's work within 4 %. A member's own factor from a past
+//   week takes what's left (clothes not seen).
+// - Of a member whose gear isn't known: ~27 × (level/102)^1.6, the median's.
 
 import { talismanStats } from "./talismans.js";
 
@@ -33,35 +27,54 @@ export const MAX_TIER = 21; // Lv.300
 export const tierLevel = (tier) => 100 + 10 * (tier - 1);
 export const tierWork = (tier, participants) => BASE_WORK * (1 + 0.1 * (tier - 1)) * (1 + 0.01 * participants);
 
-export function successChance(memberLevel, level, challenge = 0) {
+export const BASE_SUCCESS = 0.7;
+export const OLD_BASE_SUCCESS = 0.8; // before the patch of 2026-12-24
+export function successChance(memberLevel, level, challenge = 0, base = BASE_SUCCESS) {
     const above = level - memberLevel;
-    const chance = (above >= 0 ? 0.8 - 0.008 * above : 0.8 + 0.004 * -above) + 0.8 * (challenge || 0);
-    return Math.max(0, Math.min(0.95, chance));
+    return Math.max(0.05, Math.min(0.95, base * (1 + (above >= 0 ? -0.01 : -0.005) * above + (challenge || 0))));
 }
+// Challenge Success of a member whose gear isn't known (the members' mean, 2026-12-27).
+export const TYPICAL_CHALLENGE = 0.1;
 
 // Work a second at full success for a member of that level (the median member).
 export const medianRate = (level) => 27 * Math.pow(Math.max(1, level) / 102, 1.6);
 
-// The skill's scale (work a second at full success per level × (1 + efficiency) × (1 + speed)), as
-// fitted to the trials of 2026-12-13 and 2026-12-20; a skill not seen yet takes their middle.
-export const SKILL_SCALE = { foraging: 0.142, woodcutting: 0.13, alchemy: 0.13, crafting: 0.117, cheesesmithing: 0.115, enhancing: 0.156 };
-export const DEFAULT_SCALE = 0.13;
-export const scaleOf = (skill, learned = {}) => learned[skill] || SKILL_SCALE[skill] || DEFAULT_SCALE;
+// Work a second at full success per gearUnits (one action's base time, ~9.8 s): the trials of 2026-12-13,
+// -20 and -27 gave 0.096–0.107 whatever the skill; Enhancing's actions are quicker (one trial seen).
+export const DEFAULT_SCALE = 0.102;
+export const SKILL_SCALE = { enhancing: 0.122 };
+export const scaleOf = (skill) => SKILL_SCALE[skill] || DEFAULT_SCALE;
 
-// Level × (1 + efficiency) × (1 + speed): the part of a member's pace their gear sets.
-export const gearUnits = (level, gear) => Math.max(1, level) * (1 + (gear?.efficiency || 0)) * (1 + (gear?.speed || 0));
+// Level × (1 + efficiency), whole, × (1 + speed) × (1 + double progress).
+export const gearUnits = (level, gear) => Math.floor(Math.max(1, level) * (1 + (gear?.efficiency || 0)) + 1e-9) * (1 + (gear?.speed || 0)) * (1 + (gear?.double || 0));
 export const gearRate = (level, gear, scale = DEFAULT_SCALE) => scale * gearUnits(level, gear);
 
-// The efficiency and speed equipment ({ slot: { hrid, enhancementLevel } }) and house rooms
+const GATHERING = ["milking", "foraging", "woodcutting"];
+// The buffs of the achievement tiers that are done, all of them.
+function achievementBuffs(done, skill, data) {
+    const all = Object.values(data?.achievementDetailMap || {});
+    return Object.values(data?.achievementTierDetailMap || {})
+        .filter((tier) => tier.buff && tier.usableInActionTypeMap?.["/action_types/" + skill])
+        .filter((tier) => {
+            const its = all.filter((a) => a.tierHrid === tier.hrid);
+            return its.length > 0 && its.every((a) => done[a.hrid]);
+        })
+        .map((tier) => tier.buff);
+}
+
+// The efficiency, speed, Challenge Success and double progress equipment ({ slot: { hrid, enhancementLevel } }) and house rooms
 // ({ roomHrid: level }) give in a skill – no teas, a trial takes none. data: the game's
-// itemDetailMap, enhancementLevelTotalBonusMultiplierTable and houseRoomDetailMap.
-// talismans: the ones in the belt's slots.
-export function trialGear(equipment, houseRooms, skill, data, talismans = []) {
+// itemDetailMap, enhancementLevelTotalBonusMultiplierTable, houseRoomDetailMap and the achievements'.
+// talismans: the ones in the belt's slots; achievements: { hrid: true }, a whole tier gives its buff;
+// buffs: the skill's others (the community's, as the game lists them).
+export function trialGear(equipment, houseRooms, skill, data, talismans = [], { achievements = null, buffs = [] } = {}) {
     const items = data?.itemDetailMap || {};
     const mult = data?.enhancementLevelTotalBonusMultiplierTable || [];
     let efficiency = 0;
     let speed = 0;
     let success = 0; // Challenge Success
+    let double = 0; // double progress: Challenge Double Progress, and the gathering skills' gathering quantity
+    const gathers = GATHERING.includes(skill);
     for (const it of Object.values(equipment || {})) {
         const detail = it?.hrid && items[it.hrid]?.equipmentDetail;
         if (!detail) continue;
@@ -69,22 +82,27 @@ export function trialGear(equipment, houseRooms, skill, data, talismans = []) {
         efficiency += stat(skill + "Efficiency") + stat("skillingEfficiency");
         speed += stat(skill + "Speed") + stat("skillingSpeed");
         success += stat(skill + "ChallengeSuccess") + stat("skillingChallengeSuccess");
+        double += stat("skillingChallengeDoubleProgress") + (gathers ? stat("gatheringQuantity") : 0);
     }
     const talisman = talismanStats(talismans, equipment?.belt, data, "noncombat_stat");
     const more = (key) => talisman[key] || 0;
     efficiency += more(skill + "Efficiency") + more("skillingEfficiency");
     speed += more(skill + "Speed") + more("skillingSpeed");
     success += more("skillingChallengeSuccess");
+    double += more("skillingChallengeDoubleProgress") + (gathers ? more("gatheringQuantity") : 0);
+    const add = (typeHrid, v) => {
+        if (typeHrid === "/buff_types/efficiency") efficiency += v;
+        else if (typeHrid === "/buff_types/action_speed") speed += v;
+        else if (typeHrid === "/buff_types/gathering" && gathers) double += v;
+    };
     for (const [hrid, level] of Object.entries(houseRooms || {})) {
         const room = data?.houseRoomDetailMap?.[hrid];
         if (!(level > 0) || !room?.usableInActionTypeMap?.["/action_types/" + skill]) continue;
-        for (const b of room.actionBuffs || []) {
-            const v = (b.flatBoost || 0) + (b.flatBoostLevelBonus || 0) * (level - 1);
-            if (b.typeHrid === "/buff_types/efficiency") efficiency += v;
-            if (b.typeHrid === "/buff_types/action_speed") speed += v;
-        }
+        for (const b of room.actionBuffs || []) add(b.typeHrid, (b.flatBoost || 0) + (b.flatBoostLevelBonus || 0) * (level - 1));
     }
-    return { efficiency, speed, success };
+    for (const b of buffs || []) add(b?.typeHrid, b?.flatBoost || 0);
+    if (achievements) for (const b of achievementBuffs(achievements, skill, data)) add(b.typeHrid, b.flatBoost || 0);
+    return { efficiency, speed, success, double };
 }
 
 // The skilling base points for tiers cleared, plus the unfinished one's share.
@@ -149,11 +167,10 @@ export function signupAdvice(trials, you) {
 // trialHrid, level) – from their gear –, else the median of their level) would have done in it.
 // With opts.parties ({ trialHrid: { cleared, progress } }, how far each got) the tiers' times are
 // the ones the trial had – the base paces scaled so its tiers take the hour –, else as a party of
-// median members would have climbed them. Returns { id: { trialHrid: factor } }. opts.scales (an
-// object) gets the scale fitted to a trial whose members' paces all came from their gear
-// (opts.unitScale(trialHrid): the scale they were worked out with, else 0); its factors are then
-// against that scale.
+// median members would have climbed them. opts.base: the chance at one's level then (0.8 before the
+// patch of 2026-12-24). Returns { id: { trialHrid: factor } }.
 export function memberFactors(stats, levels, opts = {}) {
+    const base = opts.base || BASE_SUCCESS;
     const byTrial = new Map();
     for (const s of stats) {
         if (!(s.workDone > 0) || !levels[s.characterId]) continue;
@@ -167,22 +184,15 @@ export function memberFactors(stats, levels, opts = {}) {
             m.success = opts.successOf?.(m.id, trial) || 0;
         }
         let timeline;
-        let k = 1; // how much faster than the base paces the trial went, when its scale is fitted
         const party = opts.parties?.[trial];
         if (party && party.cleared >= 0) {
             const n = members.length;
             const needs = Array.from({ length: Math.min(MAX_TIER, party.cleared + 1) }, (_, i) => tierWork(i + 1, n) * (i < party.cleared ? 1 : Math.max(0, party.progress || 0)));
-            const raw = needs.map((need, i) => need / Math.max(1e-9, members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(i + 1), m.success), 0)));
+            const raw = needs.map((need, i) => need / Math.max(1e-9, members.reduce((sum, m) => sum + m.rate * successChance(m.level, tierLevel(i + 1), m.success, base), 0)));
             const total = raw.reduce((a, b) => a + b, 0);
             if (total > 0) {
                 timeline = [0];
                 for (const t of raw) timeline.push(timeline[timeline.length - 1] + (t * TRIAL_SECONDS) / total);
-                // The scale that makes these paces take the hour (the rates were scale × units for
-                // everyone): the factors are then against it.
-                if (opts.scales && opts.unitScale?.(trial) > 0) {
-                    k = total / TRIAL_SECONDS;
-                    opts.scales[trial] = opts.unitScale(trial) * k;
-                }
             }
         }
         if (!timeline) {
@@ -191,7 +201,7 @@ export function memberFactors(stats, levels, opts = {}) {
         }
         for (const m of members) {
             let expected = 0;
-            for (let i = 0; i + 1 < timeline.length; i++) expected += k * m.rate * successChance(m.level, tierLevel(i + 1), m.success) * (timeline[i + 1] - timeline[i]);
+            for (let i = 0; i + 1 < timeline.length; i++) expected += m.rate * successChance(m.level, tierLevel(i + 1), m.success, base) * (timeline[i + 1] - timeline[i]);
             if (expected > 0) (out[m.id] ||= {})[trial] = m.work / expected;
         }
     }

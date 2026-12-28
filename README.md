@@ -665,15 +665,17 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   gain at G1 and G6, and what a new talisman's random modifier gives on average.
 - **🏰 Guild trials** – boxes in the game's Guild panel, from the game's own messages:
   - *Trials tab – Where to sign up*: for each skilling trial this week, the guild's points with the sign-ups as they
-    are and with you in it (out of the one you are in), the best one marked. The model was fitted on the first trial
-    seen (2026-12-13): a tier needs 40 000 × (1 + 10 % a tier) × (1 + 1 % a participant) work (exact for all four
-    trials); a member's chance an action counts falls 0.8 points a level the tier is above them, and their Challenge Success adds to it (0.8 × it). Their work a second
-    at full success is level × (1 + efficiency) × (1 + speed) × the skill's scale (found 2026-12-20: an action's work
-    is level × (1 + efficiency) and its time the skill's base over (1 + speed)) – efficiency from the gear and the
-    house room (1.5 % a level), speed from the tool and gear, no teas; from the 📚 library for the others (their
-    tools, house and what they wore when logged), from the skilling loadout you signed up with for you. The scale is
-    fitted to each finished trial whose members' gear is known (0.115–0.156 so far), and each member's own factor
-    from a past trial's Stats takes what gear doesn't explain (clothes not seen, double progress); without gear in
+    are and with you in it (out of the one you are in), the best one marked. A tier needs 40 000 × (1 + 10 % a
+    tier) × (1 + 1 % a participant) work (exact so far). A member's chance an action counts is 70 % at their level,
+    1 % of it less a level the tier is above them, their Challenge Success added – as in the Labyrinth (80 % before the
+    patch of 2026-12-24). Their work a second at full success is level × (1 + efficiency), whole, × (1 + speed) ×
+    (1 + double progress) × one scale for every skill but Enhancing: efficiency from the gear, the house room, the
+    achievements and the community's production buff; speed from the tool and gear; double progress in the gathering
+    skills from gathering quantity (gear, the community's buff, achievements); no teas. From the 📚 library for the
+    others (their tools, house and what they wore when logged), from the skilling loadout you signed up with for you.
+    Each member's own factor from a past trial's Stats takes what that doesn't explain (clothes not seen). Learned from
+    the first two weeks alone it gave 2026-12-27 within 1 % of its points (2 207 against 2 218). The guild's Treasury
+    adds 2 % a level to the points. Without gear in
     the library, the median of the level (~27 × (level/102)^1.6). The week's Stats are kept on the device (6 weeks;
     open the trial's Stats once after it ends). Yours is measured live in a trial when you have been in one.
     One more member in a big trial moves its end a little; a small trial gains a lot from a second member.
@@ -709,7 +711,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   second** into the others while the party fights (only HP that went in; how far the party gets – the points – is
   shown, not ranked: a party this far from a tier would make every healer upgrade look worthless). Healing on
   yourself is shown apart and not ranked; the game's trial Stats count it too, so the fit holds your healing with
-  it against the Stats (2026-12-20 Jellyfish, 29: 54 HP/s simulated, 52 in the game – 42 into the others alone). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the page sends what it starts from when the healer loadout, the party or the trial changes (levels at most every 6 h); **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Changes that look like less than +2 % get no extra runs (most of them sit around ±0 and were run up to 18 times), and each change's last gain is kept: one far from helping waits before it is tried again – a day around ±0, up to two weeks at −15 % and worse – so the long tail is spread over a fortnight. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
+  it against the Stats (2026-12-20 Jellyfish, 29: 54 HP/s simulated, 52 in the game – 42 into the others alone). Each run is the mean of 4 attempts (one attempt, to the first wipe, swings ±20 %). **Worked out on your Pi only**: with **Auto** on (synced) the Pi works it out again 3 minutes after the healer loadout (or the budget, accuracy or + Tank) last changed, at most every 6 h; when anything else that counts changes – your levels, the party, the trial – at most once a day; **▶ Run on the Pi** sends it at once. The Pi runs it thoroughly (8 attempts a run) and the tab shows the newest – *🥧 12 min ago*, *⏳ 1200/2300* (more on a hold). The copies are fitted to the week's finished trial on their own. A healer's analysis tries only gear and damage abilities of its own style (a mage healer: robes, staves, tomes – no plate, leather, Cleave), and no piece is tried that what you wear (or a piece costing no more) beats or matches in every stat that counts – ~300 changes instead of ~900, about a third of the time. Changes that look like less than +2 % get no extra runs (most of them sit around ±0 and were run up to 18 times), and each change's last gain is kept: one far from helping waits before it is tried again – a day around ±0, up to two weeks at −15 % and worse – so the long tail is spread over a fortnight. Stuns hardly work on a trial boss (tenacity 3000: Entangle's 10 % becomes 0.3 %). The week's trial
   (its monsters scaled to each tier like Labyrinth monsters and to the party's size: +1 % HP, +2 % attack and cast
   speed, +2 haste a member; no food or drinks, +3 % HP/MP regen), the party as signed up (or a size you pick): each
   member from the 📚 library when seen – their own gear, abilities and triggers –, the rest copies of you in a loadout,
@@ -742,8 +744,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **Worked out on your Pi** – with a Pi linked (`MWIA_ORDERS=1`), *Check the rooms*, *What should I
     improve?* and a *Build a loadout* for **each loadout in use** (every loadout the check picks for a room type, in its
     own attack style, from what it wears, with your budget and spending) are worked out there, so the tab shows a
-    result at once. With **☑ Auto** (synced) the Pi works it out again when a loadout, crate or setting changes or your
-    combat levels rise – at most every 6 hours –, after a game patch, and at night once a week for the prices; no other
+    result at once. With **☑ Auto** (synced) the Pi works it out again 3 minutes after a loadout, crate or setting
+    last changed, at most every 6 hours; when only your levels or what you own changed, at most once a day (what you
+    happen to wear now is no loadout); after a game patch, and at night once a week for the prices; no other
     nightly run. **▶ Run on the Pi** runs it at once. The page sends your loadouts as they are (gear, abilities,
     levels, buffs; of the inventory only the gear), the crates and the settings when they change (at most every 10
     minutes), and the game's data gzipped once a game patch; at least the *normal* accuracy is used. A build tries only
@@ -1366,6 +1369,7 @@ node test/prefs-browser-test.mjs /tmp                     # shared settings betw
 node test/party-finder-test.mjs                           # 🔍 group finder: combat level, group zones, party lists, where to look first
 node test/fights-test.mjs                                 # your fights: party sessions, the log's fights with their party, the Pi's store
 node test/trial-log-test.mjs                              # 📼 guild trial log: what is kept, the skilling and combat summaries, the Pi's store
+node test/auto-run-test.mjs                               # when Auto on the Pi runs 🩹 and 🌀 again: a changed loadout, anything else
 node test/guild-trials-test.mjs                           # 🏰 guild trials: the work model against 2026-12-13, where to sign up, live estimate, cheapest credits
 node test/allies-test.mjs                                 # 📚 library of players: profiles and trial loadouts kept, classed, merged, as fighters, the Pi's store
 node test/healer-test.mjs                                 # 🩹 healer role and guild trial runs: a party fights along, your heals counted, the goals, party zones, party-heal and Revive triggers

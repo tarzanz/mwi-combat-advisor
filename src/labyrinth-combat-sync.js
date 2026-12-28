@@ -8,6 +8,7 @@
 import { getClientData } from "./game-data.js";
 import { state } from "./game-state.js";
 import { chosenCrates } from "./labyrinth.js";
+import { hash, loadoutPart, stableProfile } from "./loadout-sig.js";
 import { onPiSync, piConfig, piStatus } from "./pi-sync.js";
 import { skillingCharacter } from "./skilling.js";
 import { scriptVersion } from "./version-tag.js";
@@ -24,20 +25,6 @@ const characterId = () => state.character?.character?.id ?? null;
 export const onCombatChange = (listener) => c.listeners.add(listener);
 const notify = () => c.listeners.forEach((listener) => listener());
 
-// cyrb53: a fast 53-bit string hash.
-function hash(text) {
-    let h1 = 0xdeadbeef;
-    let h2 = 0x41c6ce57;
-    for (let i = 0; i < text.length; i++) {
-        const ch = text.charCodeAt(i);
-        h1 = Math.imul(h1 ^ ch, 2654435761);
-        h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-
 function sentLog() {
     try {
         return JSON.parse(localStorage.getItem(SENT_KEY) || "{}");
@@ -45,9 +32,9 @@ function sentLog() {
         return {};
     }
 }
-function markSent(id, sig, setup) {
+function markSent(id, sig) {
     try {
-        localStorage.setItem(SENT_KEY, JSON.stringify({ ...sentLog(), [id]: { sig, setup, at: Date.now() } }));
+        localStorage.setItem(SENT_KEY, JSON.stringify({ ...sentLog(), [id]: { sig, at: Date.now() } }));
     } catch {
         // not kept: sent again after a reload
     }
@@ -146,11 +133,14 @@ export function labyrinthCombatRequest() {
         buildFor: (c.deps.buildFor?.() || []).map(String).filter((id) => setups.some((s) => String(s.id) === id)).sort(),
         who: skillingCharacter(character, state.items, data),
     };
-    // …and of what makes the fights go otherwise – a loadout, crate or setting, or stronger combat
-    // levels (not the skilling ones, the experience – it grows with every fight –, buff timers, nor how many of a piece you hold): what Auto has the Pi work out
-    // again (at most every 6 h; pi/labyrinth-combat-store.mjs).
-    const setup = hash(JSON.stringify({ ...body, who: null, setups: body.setups.map((s) => ({ ...s, profile: { ...s.profile, allLevels: null, allExperience: null, totalLevel: null, abilityExperience: null, extraBuffs: (s.profile.extraBuffs || []).map((b) => [b.uniqueHrid, b.typeHrid, b.ratioBoost, b.flatBoost].join("|")), inventory: (s.profile.inventory || []).map((i) => `${i.hrid}+${i.enhancementLevel || 0}`) } })) }));
-    return { request: { character: { id: characterId(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash(JSON.stringify(body)), setup };
+    // …and of what makes the fights go otherwise, for Auto (pi/auto-run.mjs): everything (setup), and only what you
+    // chose (loadout). What you happen to wear now is no loadout: it changes with every job.
+    const kept = body.setups.filter((s) => s.id !== "equipped");
+    const own = kept.length ? kept : body.setups;
+    const chosen = { crates: body.crates, settings: body.settings, buildFor: body.buildFor };
+    const setup = hash(JSON.stringify([chosen, own.map((s) => [s.id, stableProfile(s.profile)])]));
+    const loadout = hash(JSON.stringify([chosen, own.map((s) => [s.id, loadoutPart(s.profile)])]));
+    return { request: { character: { id: characterId(), name: character.character?.name || null }, version: scriptVersion(), ...body }, sig: hash(JSON.stringify(body)), setup, loadout };
 }
 
 // Sends the request when it changed (at most every 10 minutes; at once with force), or at once with now:
@@ -171,16 +161,16 @@ export function sendRequest(now, force = false) {
             const response = await fetch(`${config.url}/labyrinth/combat`, {
                 method: "POST",
                 headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ request: { ...built.request, at }, now: !!now, run: !now && c.deps.settings().labyAuto !== false && !!last && last.setup !== built.setup }),
+                body: JSON.stringify({ request: { ...built.request, at }, now: !!now, sig: built.setup, loadout: built.loadout }),
                 cache: "no-store",
                 signal: AbortSignal.timeout?.(60000),
             });
             if (response.status === 404 || response.status === 405) throw new Error("your Pi doesn't work out the Labyrinth yet – update it (git pull, docker compose up -d --build)");
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const answer = await response.json();
-            markSent(id, built.sig, built.setup);
+            markSent(id, built.sig);
             c.error = "";
-            // A run later (Auto's, settled and 6 h after the last) is no reason to wait here: ▶ stays free.
+            // A run later (Auto's) is no reason to wait here: ▶ stays free.
             if (now || answer.started) {
                 c.asked = at;
                 c.polls = 0;

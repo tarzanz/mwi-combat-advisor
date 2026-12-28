@@ -244,16 +244,20 @@ newest result and how the job stands (`running`, `queued`, `error`, `ms`).
 
 ### The combat rooms, when your loadouts or combat levels change
 
-`POST /labyrinth/combat` with `{ request, now }` (what the userscript sends when
+`POST /labyrinth/combat` with `{ request, now, sig, loadout }` (what the userscript sends when
 your loadouts change: the character's id and name, every combat and Labyrinth
 loadout as the advisor builds it – gear, abilities, levels, buffs, the gear in the
 inventory – the crates, the accuracy, budget and spending, and the character's
 skilling levels and buffs for enhancing costs; at most 3 MB) keeps the request.
 `POST /labyrinth/combat/data` takes the game's data, gzipped `{ hash, data }` (at
-most 8 MB; sent once a game patch). With the page's **Auto** on, a request whose loadouts,
-crates, settings or combat levels changed (not the experience, skilling levels, buff timers or
-how many of a piece you hold) comes with `run`: it is worked out once it has been still for 3
-minutes and not within 6 hours of the last run. A game patch queues one the same way, and a run
+most 8 MB; sent once a game patch). `sig` stands for everything that changes the result (not the
+experience, skilling levels, buff timers, how many of a piece you hold, or what you happen to wear
+now), `loadout` for only what you chose: gear, talismans, abilities, triggers, food and drinks of each
+loadout, the crates and the settings. With **Auto** on (the synced setting) `pi/auto-run.mjs` says when
+it is worked out again, the same for 🩹 below: a changed `loadout` once it has been still for 3 minutes,
+at most every 6 hours; anything else at most once a day; both counted from the last run's start (▶
+too), against what that run was for – changed back, nothing runs. A waiting run outlives a restart.
+A game patch queues one the same way, and a run
 a week old is done again at night at `MWIA_LAB_COMBAT_HOUR` (UTC, default 3) for the prices; no
 other nightly run. At once with `now` (▶ Run on the Pi), or when a character has no result yet,
 
@@ -275,16 +279,18 @@ as each part is done) and how the run stands (`running` with `progress`, `queued
     data/labyrinth/combat/<character>/request.json  what a device sent last
     data/labyrinth/combat/<character>/result.json   the newest result
     data/labyrinth/combat/<character>/progress.json how far a run has got
-    data/labyrinth/combat/<character>/status.json   { started, at, ms, error }
+    data/labyrinth/combat/<character>/status.json   { started, at, ms, error, sig, loadout }
 
 ### The 🩹 Trial healer, whenever your setup changes
 
 The page builds what the Trial healer's analysis starts from – you in the healer loadout, the party
 (the 📚 library's players, fitted copies for the rest), the week's combat trial, the budget – every
-couple of minutes and, with **Auto** on (▶ Run on the Pi sends it at once), `POST /trial-healer` sends `{ character: { id }, input, sig, version, now }`
-(at most 3 MB; ~200 kB for 21) when it changed: the loadout, the party or the trial at most every
-5 minutes, your levels alone at most every 6 hours (a run is long). A new `sig` is run once it has
-been still for 2 minutes (at once with `now`); the same input is never run twice.
+couple of minutes and, with **Auto** on (▶ Run on the Pi sends it at once), `POST /trial-healer` sends
+`{ character: { id }, input, sig, loadout, version, now }` (at most 3 MB; ~200 kB for 21) when it changed:
+the loadout at most every 5 minutes, anything else at most every hour. When it is run is
+`pi/auto-run.mjs`'s to say, as above: your healer loadout, budget, accuracy or + Tank 3 minutes after the
+last change and at most every 6 hours; levels, the party and the trial at most once a day; at once with
+`now`. The same input is never run twice.
 `dist/pi-trial-healer.mjs` (from `pi/trial-healer-entry.js`) runs `analyzeUpgrades` with role
 "trial" – each run the mean of 8 attempts and at least 6 runs of yours (the browser: 4 and 4) – in
 a process of its own (nice 19, 384 MB heap, `MWIA_TRIAL_HEALER_WORKERS` threads, default 2), never
@@ -292,10 +298,10 @@ beside the other heavy jobs, with the same memory guard as the combat plan. Abou
 party of 21 before v0.135.0 left out gear and abilities of another style and dominated gear (~300 changes instead of ~900). `GET /trial-healer?character=<id>&since=<at>` reads how it stands and the result (left
 out when it is no newer than `since`); the page keeps it in memory only.
 
-    data/trial-healer/<character>/input.json     { input, sig, at, version }
+    data/trial-healer/<character>/input.json     { input, sig, loadout, at, version }
     data/trial-healer/<character>/result.json    the newest analysis (raw, rated in the page)
     data/trial-healer/<character>/progress.json  how far a run has got
-    data/trial-healer/<character>/status.json    { started, at, ms, error, sig }
+    data/trial-healer/<character>/status.json    { started, at, ms, error, sig, loadout }
 
 ### The ⚔ combat plan, every night
 

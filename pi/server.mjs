@@ -109,6 +109,8 @@ function serve() {
     const labyrinth = ORDERS ? openLabyrinthStore(DATA) : null;
     const carts = ORDERS ? openCartStore(DATA) : null;
     const prefs = ORDERS ? openPrefsStore(DATA) : null;
+    // Auto as your devices share it: a run waiting while it is off isn't started.
+    const autoOn = (key) => () => prefs?.get().prefs.v["s." + key] !== false;
     // 🔔 Your one-offs' sell orders: a notice when one sells or is undercut (MWIA_NOTIFY_URL, e.g. a Home Assistant webhook).
     const saleWatch = ORDERS && process.env.MWIA_NOTIFY_URL ? openSaleWatch(DATA, { orders, prefs, url: process.env.MWIA_NOTIFY_URL, log }) : null;
     const watchSales = (...args) => saleWatch?.check(...args).catch((error) => log("sale watch failed:", String(error.message || error)));
@@ -120,10 +122,10 @@ function serve() {
     const plans = ORDERS ? openPlanStore(DATA, { typical: store.typical, log, gate: oneAtATime }) : null;
     const labyrinthSim = ORDERS ? openLabyrinthSim(DATA, { log, gate: oneAtATime }) : null;
     const combatHour = Number.isFinite(Number(process.env.MWIA_LAB_COMBAT_HOUR)) && process.env.MWIA_LAB_COMBAT_HOUR !== "" ? Number(process.env.MWIA_LAB_COMBAT_HOUR) : 3;
-    const labyrinthCombat = ORDERS ? openLabyrinthCombat(DATA, { log, gate: oneAtATime, hour: combatHour }) : null;
+    const labyrinthCombat = ORDERS ? openLabyrinthCombat(DATA, { log, gate: oneAtATime, hour: combatHour, autoOn: autoOn("labyAuto") }) : null;
     // The ⚔ combat plan: the same night, after the Labyrinth run (its loadouts and game data).
     const combatPlan = ORDERS ? openCombatPlan(DATA, { log, gate: oneAtATime, hour: combatHour }) : null;
-    const trialHealer = ORDERS ? openTrialHealer(DATA, { log, gate: oneAtATime }) : null;
+    const trialHealer = ORDERS ? openTrialHealer(DATA, { log, gate: oneAtATime, autoOn: autoOn("trialAuto") }) : null;
     const health = { lastFetch: null, lastError: null };
 
     async function poll() {

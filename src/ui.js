@@ -1513,7 +1513,7 @@ function piTrialStatus() {
     const pi = trialHealerState();
     const s = pi.status || {};
     const r = pi.result;
-    const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.tested ?? "?"} changes tried, ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min${r.skipped ? `; ${r.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : pi.levelsOnly ? "Your levels rose since: they go along within 6 h." : r && !pi.current ? "Your setup changed since: it goes along in a few minutes." : ""].filter(Boolean).join(" ");
+    const why = [r ? `Worked out on the Pi ${ago(r.finishedAt || r.at)}: ${r.tested ?? "?"} changes tried, ${r.repeats} attempts a run, ${Math.round((r.ms || 0) / 60000)} min${r.skipped ? `; ${r.skipped} far from helping last time wait for a later run (up to 2 weeks)` : ""}.` : "Not worked out yet.", !ui.settings.trialAuto ? "Auto is off: ▶ runs it." : r && !pi.current ? `Something changed since${s.startsAt ? `: worked out again ${inTime(s.startsAt)}` : ""}.` : ""].filter(Boolean).join(" ");
     let text = r ? `🥧 ${ago(r.finishedAt || r.at)}` : "–";
     if (s.running) text = `⏳ ${s.progress ? `${s.progress.done}/${s.progress.total}` : "…"}`;
     else if (s.queued) text += s.startsAt ? ` · next ${inTime(s.startsAt)}` : " · ⏳ queued";
@@ -1560,7 +1560,7 @@ function renderTrialHealer() {
     if (!pi.works) return html + `<p class="mwia-dim">Worked out on your Pi – link it first (Guide tab).</p>`;
     if (!picked) return html + `<p class="mwia-warn">No combat trial yet – open the game's Guild panel once.</p>`;
     html += `<p style="margin:4px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <label title="Work it out again whenever your healer loadout, levels or party change."><input type="checkbox" data-setting="trialAuto" ${ui.settings.trialAuto ? "checked" : ""}> Auto</label>
+        <label title="Work it out again a few minutes after your healer loadout changes, at most every 6 h; when your levels or the party change, once a day at most."><input type="checkbox" data-setting="trialAuto" ${ui.settings.trialAuto ? "checked" : ""}> Auto</label>
         <button class="mwia-btn" data-action="trial-pi-now" ${pi.status?.running ? "disabled" : ""}>▶ Run on the Pi</button>${piTrialStatus()}</p>`;
     if (ui.upgradeResult?.role === "trial") html += upgradeResultsHtml();
     return html;
