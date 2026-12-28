@@ -7,7 +7,7 @@ import path from "node:path";
 import { alchemyActions, alchemyHrid, catalystsFor, coinCost, decomposeAction, decomposeEssence, evaluateAlchemy, levelPenalty } from "../src/alchemy.js";
 import { BASE_RATES, MAX_TARGET, MIN_PROTECT, cheapestProtection, enhanceCycles, enhancingActions, evaluateEnhance, levelBonus, protectedCycle, selfEnhanceCosts } from "../src/enhancing.js";
 import { alchemyChain } from "../src/alchemy-chain.js";
-import { PAYBACK_FLOOR, PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling } from "../src/skilling.js";
+import { PAYBACK_FLOOR, PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling, steadyJob } from "../src/skilling.js";
 import { itemSkillBuffs, rankUpgrades } from "../src/skilling-upgrades.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -462,6 +462,19 @@ for (const skill of ["enhancing", "alchemy"]) {
     const house = [{ typeHrid: "/buff_types/wisdom", flatBoost: 0.0005, ratioBoost: 0 }, { typeHrid: "/buff_types/rare_find", flatBoost: 0.002, ratioBoost: 0 }];
     const both = worth([speed, success, ...house]) - worth([]);
     check("Observatory: its success counts too", observatory && near(observatory.gainPerDay, both, 1e-6 * Math.abs(both)) && both > worth([speed, ...house]) - worth([]) + 1e-9, `${observatory?.gainPerDay} vs ${both}`);
+}
+
+// The job gear is measured on: not one that is cheap only while the item you hold lasts.
+{
+    const day = 9e7;
+    const jobs = [
+        { hrid: "crossbow", valid: true, goldPerDay: -4.6e10, xpPerDay: 1.3e6, fill: 0.2, plannedGoldPerDay: 1e9 }, // one in the bag tops the list
+        { hrid: "locked", valid: false, goldPerDay: 1e9, xpPerDay: 9e6, fill: 1 },
+        { hrid: "milk", valid: true, goldPerDay: -1e7, xpPerDay: 1.2e6, fill: 1 },
+        { hrid: "bark", valid: true, goldPerDay: -1e7, xpPerDay: 0.7e6, fill: 1 },
+    ];
+    check("gear is measured on a job you can keep at, not on the one costly item you hold", steadyJob(jobs, day)?.hrid === "milk", steadyJob(jobs, day)?.hrid);
+    check("…none when nothing can be done", steadyJob(jobs.slice(1, 2), day) === null);
 }
 
 // Catalysts: one per success – enough for 90% of jobs, not the average (which runs short half the time).

@@ -1362,6 +1362,7 @@ __export(skilling_exports, {
   skillType: () => skillType,
   skillingActions: () => skillingActions,
   skillingCharacter: () => skillingCharacter,
+  steadyJob: () => steadyJob,
   suggestChainCount: () => suggestChainCount,
   suggestCount: () => suggestCount,
   swingShare: () => swingShare,
@@ -1708,6 +1709,13 @@ function paybackScore(perDay, xpOf = XP_PER_DAY) {
     const share = paybackShare(r.goldPerDay, perDay);
     return share > PAYBACK_FLOOR ? xp / share : xp / PAYBACK_FLOOR * (1 + PAYBACK_FLOOR - share);
   };
+}
+function steadyJob(entries, perDay) {
+  const score2 = paybackScore(perDay);
+  const rate = (e) => score2({ valid: e.valid, goldPerDay: e.goldPerDay * (e.fill ?? 1), xpPerDay: e.xpPerDay * (e.fill ?? 1) });
+  let best = null;
+  for (const e of entries) if (e.valid && (!best || rate(e) > rate(best))) best = e;
+  return best;
 }
 function teaPurchase(entry, { hours, have = () => 0 }) {
   const teas = entry.best.result.teas;
@@ -2784,7 +2792,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.178.0" : "dev";
+    VERSION = true ? "0.178.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

@@ -5,7 +5,7 @@ import { setBuyLimits } from "./buy-limits.js";
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter } from "./skilling.js";
+import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter, steadyJob } from "./skilling.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
 import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence, transmutePools } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
@@ -1028,16 +1028,21 @@ export function bestSkillingGold(settings) {
 // What the top action depends on, for caches.
 export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackOn(settings), historyVersion(), teaFocusKey()].join("|");
 
-// Enhancing and Alchemy: the top row of the list, earning gold or not.
-const topLevelingEntry = (settings, skill) => ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid) || null;
+// Enhancing and Alchemy: the job upgrades are measured on – the best you could keep at (steadyJob), earning gold
+// or not; the top row with ⏱ Pay back off (your Focus ranks) or while your time's worth isn't known.
+function levelingJob(settings, skill) {
+    const { available } = ranking({ ...settings, skillingSkill: skill });
+    const perDay = payBackRate(settings)?.perDay || 0;
+    return (perDay > 0 && steadyJob(available, perDay)) || available.find((e) => e.valid) || null;
+}
 
 // ⚡ The job a skill's quick wins are measured on: the top of its list – for gathering and
 // production read out of All skills' ranking (scored within the skill, as its own list is), so
 // nothing is ranked again. { hrid, teas, share (of the planned hours it runs), leveling } or null.
 export function quickWinJob(settings, skill) {
     if (LEVELING_SKILLS.includes(skill)) {
-        const top = topLevelingEntry(settings, skill);
-        return top && { hrid: top.hrid, teas: top.teas, share: 1, leveling: levelingOptions(settings, getClientData()) };
+        const top = levelingJob({ ...settings, skillingPayBack: true }, skill); // as your time's worth is counted there
+        return top && { hrid: top.hrid, teas: top.teas, share: top.fill ?? 1, leveling: levelingOptions(settings, getClientData()) };
     }
     const all = ranking({ ...settings, skillingSkill: "all" }).available.filter((e) => e.valid && skillOf(e) === skill);
     const list = all.some((e) => !e.thinMargin) ? all.filter((e) => !e.thinMargin) : all;
@@ -1055,7 +1060,8 @@ function upgradeRanking(settings) {
     if (view.upgradesKey !== key) {
         const data = getClientData();
         const isLeveling = LEVELING_SKILLS.includes(skill);
-        const top = isLeveling ? topLevelingEntry(settings, skill) : null;
+        const top = isLeveling ? levelingJob(settings, skill) : null;
+        const fill = (top?.payBack && top.fill) || 1;
         const equipped = {};
         const owned = {};
         for (const item of state.items.values()) {
@@ -1074,7 +1080,7 @@ function upgradeRanking(settings) {
             gameEquipmentBuffs: state.character.equipmentActionTypeBuffsMap || null,
             actionHrid: isLeveling ? top?.hrid || null : topActionHrid(settings, skill),
             // Paid back: an XP is worth what it costs you, your time to earn its cost back counted.
-            leveling: isLeveling ? { ...levelingOptions(settings, data), xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {},
+            leveling: isLeveling ? { ...levelingOptions(settings, data), share: fill, xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay / fill - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {},
         });
         view.upgradesKey = key;
     }
@@ -1091,7 +1097,7 @@ function upgradesHtml(settings) {
         const repicked = settings.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
         const paid = ranking(settings).payBack;
         const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there – ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} – so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
-        html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on the top of the list above (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, ÷ what it adds a day.</p>`;
+        html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, ÷ what it adds a day.</p>`;
     } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, ÷ extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check && !check.matches) {
         html += `<div class="mwia-notice mwia-notice-warn">Your gear's action speed here is ${pct(check.game)} by the game but ${pct(check.mine)} by the item stats, so these numbers may be a little off.</div>`;

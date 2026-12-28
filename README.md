@@ -246,7 +246,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     protection, catalyst and ⛓ chain are all picked by it, and the Focus slider is set aside. Each row says the time
     it takes to earn back (*⏱ +24 min Foraging/h*, *⏱ saves 12 min Foraging/h* when it earns) and *⏱ 1.71M XP/day*
     over all the time; a job that earns as much as your best gold job, or more, says *⏱ beats Foraging's gold* and
-    ranks first. *Upgrades that pay back* count an XP at what it costs you this way.
+    ranks first. *Upgrades that pay back* count an XP at what it costs you this way, on the best job you could keep at
+    with everything bought (⚡ Quick wins too): one costly item in your inventory can top the list, but is soon used up.
   - **Enhancing:** enhance an item towards a target +level again and again. A failure drops it back to +0, so the
     item is bought once per success while every attempt costs its enhancing materials; at the target the +level is
     sold and a new item bought. **Protection:** for every target each *protect from* +level (+2 and up) is tried

@@ -531,6 +531,18 @@ function paybackScore(perDay, xpOf = XP_PER_DAY) {
     };
 }
 
+// The Enhancing or Alchemy job gear is measured on: the best of the list for as long as you'd keep at it,
+// paid back as above with everything bought. What you hold of an item makes its job cheap, and first in
+// the list, but is soon used up: one crossbow in the bag isn't a day of transmuting crossbows, and a day
+// of buying them would make any XP look worth billions.
+export function steadyJob(entries, perDay) {
+    const score = paybackScore(perDay);
+    const rate = (e) => score({ valid: e.valid, goldPerDay: e.goldPerDay * (e.fill ?? 1), xpPerDay: e.xpPerDay * (e.fill ?? 1) });
+    let best = null;
+    for (const e of entries) if (e.valid && (!best || rate(e) > rate(best))) best = e;
+    return best;
+}
+
 // Teas to buy for a job: the best setup's teas for as many hours as the job
 // takes, less what is already in the inventory.
 export function teaPurchase(entry, { hours, have = () => 0 }) {

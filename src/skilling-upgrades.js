@@ -113,7 +113,8 @@ function measure(who, data, market, skill, actionHrid, leveling) {
     const evaluate = (w, teas, score) => (enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling.resale, owned, score, finish }) : evaluateAlchemy(action, w, data, market, teas, { score, plusBuy: leveling.plusBuy, plusHeld: leveling.plusHeld }));
     const plain = evaluate(who, who.drinks[action.type] || [], (r) => -(r.coinsPerXp ?? Infinity));
     const xpPrice = Math.max(0, leveling.xpPrice ?? plain.coinsPerXp ?? 0);
-    const worth = (r) => r.goldPerDay + xpPrice * r.xpPerDay;
+    const share = leveling.share ?? 1;
+    const worth = (r) => share * (r.goldPerDay + xpPrice * r.xpPerDay);
     const valid = (r) => (r.valid ? r : null);
     return {
         worth,

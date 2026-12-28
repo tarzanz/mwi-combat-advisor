@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.178.0
+// @version      0.178.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1873,6 +1873,13 @@
       return share2 > PAYBACK_FLOOR ? xp / share2 : xp / PAYBACK_FLOOR * (1 + PAYBACK_FLOOR - share2);
     };
   }
+  function steadyJob(entries, perDay3) {
+    const score2 = paybackScore(perDay3);
+    const rate3 = (e2) => score2({ valid: e2.valid, goldPerDay: e2.goldPerDay * (e2.fill ?? 1), xpPerDay: e2.xpPerDay * (e2.fill ?? 1) });
+    let best = null;
+    for (const e2 of entries) if (e2.valid && (!best || rate3(e2) > rate3(best))) best = e2;
+    return best;
+  }
   function teaPurchase(entry, { hours: hours3, have: have6 = () => 0 }) {
     const teas = entry.best.result.teas;
     if (!teas.length || !(hours3 > 0)) return null;
@@ -2631,8 +2638,8 @@
     if (skill !== ENHANCING && skill !== ALCHEMY) {
       const actions2 = skillActions(who, data, skill, actionHrid);
       const xpPrice2 = leveling2.xpPrice || 0;
-      const share2 = leveling2.share ?? 1;
-      const worth3 = (r2) => share2 * (r2.goldPerDay + xpPrice2 * r2.xpPerDay);
+      const share3 = leveling2.share ?? 1;
+      const worth3 = (r2) => share3 * (r2.goldPerDay + xpPrice2 * r2.xpPerDay);
       return { worth: worth3, xpPrice: xpPrice2, day: (w) => bestDay(actions2, w, data, market, worth3), dayWithTeas: (w) => bestDayWithTeas(actions2, w, data, market, worth3) };
     }
     const enhancing = skill === ENHANCING;
@@ -2643,7 +2650,8 @@
     const evaluate = (w, teas, score2) => enhancing ? evaluateEnhance(action, w, data, market, teas, { resale: leveling2.resale, owned, score: score2, finish: finish3 }) : evaluateAlchemy(action, w, data, market, teas, { score: score2, plusBuy: leveling2.plusBuy, plusHeld: leveling2.plusHeld });
     const plain = evaluate(who, who.drinks[action.type] || [], (r2) => -(r2.coinsPerXp ?? Infinity));
     const xpPrice = Math.max(0, leveling2.xpPrice ?? plain.coinsPerXp ?? 0);
-    const worth2 = (r2) => r2.goldPerDay + xpPrice * r2.xpPerDay;
+    const share2 = leveling2.share ?? 1;
+    const worth2 = (r2) => share2 * (r2.goldPerDay + xpPrice * r2.xpPerDay);
     const valid = (r2) => r2.valid ? r2 : null;
     return {
       worth: worth2,
@@ -4242,11 +4250,15 @@
     return best ? { perHour: day2(best) / 24, name: adviceName(best), skill: skillOf(best) } : null;
   }
   var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackOn(settings2), historyVersion(), teaFocusKey()].join("|");
-  var topLevelingEntry = (settings2, skill) => ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid) || null;
+  function levelingJob(settings2, skill) {
+    const { available } = ranking({ ...settings2, skillingSkill: skill });
+    const perDay3 = payBackRate(settings2)?.perDay || 0;
+    return perDay3 > 0 && steadyJob(available, perDay3) || available.find((e2) => e2.valid) || null;
+  }
   function quickWinJob(settings2, skill) {
     if (LEVELING_SKILLS.includes(skill)) {
-      const top2 = topLevelingEntry(settings2, skill);
-      return top2 && { hrid: top2.hrid, teas: top2.teas, share: 1, leveling: levelingOptions(settings2, getClientData()) };
+      const top2 = levelingJob({ ...settings2, skillingPayBack: true }, skill);
+      return top2 && { hrid: top2.hrid, teas: top2.teas, share: top2.fill ?? 1, leveling: levelingOptions(settings2, getClientData()) };
     }
     const all = ranking({ ...settings2, skillingSkill: "all" }).available.filter((e2) => e2.valid && skillOf(e2) === skill);
     const list = all.some((e2) => !e2.thinMargin) ? all.filter((e2) => !e2.thinMargin) : all;
@@ -4264,7 +4276,8 @@
     if (view.upgradesKey !== key3) {
       const data = getClientData();
       const isLeveling = LEVELING_SKILLS.includes(skill);
-      const top = isLeveling ? topLevelingEntry(settings2, skill) : null;
+      const top = isLeveling ? levelingJob(settings2, skill) : null;
+      const fill = top?.payBack && top.fill || 1;
       const equipped = {};
       const owned = {};
       for (const item of state.items.values()) {
@@ -4283,7 +4296,7 @@
         gameEquipmentBuffs: state.character.equipmentActionTypeBuffsMap || null,
         actionHrid: isLeveling ? top?.hrid || null : topActionHrid(settings2, skill),
         // Paid back: an XP is worth what it costs you, your time to earn its cost back counted.
-        leveling: isLeveling ? { ...levelingOptions(settings2, data), xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {}
+        leveling: isLeveling ? { ...levelingOptions(settings2, data), share: fill, xpPrice: top?.payBack && top.xpPerDay > 0 ? Math.max(0, (top.payBack.perDay / fill - top.goldPerDay) / top.xpPerDay) : Math.max(0, top?.coinsPerXp ?? 0) } : {}
       });
       view.upgradesKey = key3;
     }
@@ -4299,7 +4312,7 @@
       const repicked = settings2.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
       const paid = ranking(settings2).payBack;
       const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
-      html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on the top of the list above (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
+      html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on ${paid ? "the best job above to keep at, with everything bought" : "the top of the list above"} (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
     } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, \xF7 extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check2 && !check2.matches) {
       html += `<div class="mwia-notice mwia-notice-warn">Your gear's action speed here is ${pct(check2.game)} by the game but ${pct(check2.mine)} by the item stats, so these numbers may be a little off.</div>`;
@@ -7257,7 +7270,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.178.0" : "dev";
+  var VERSION = true ? "0.178.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -26375,7 +26388,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.178.0" : "dev";
+  var VERSION4 = true ? "0.178.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
