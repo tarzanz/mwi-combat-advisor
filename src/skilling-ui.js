@@ -1028,7 +1028,8 @@ export function bestSkillingGold(settings) {
 }
 
 // What the top action depends on, for caches.
-export const topActionKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackOn(settings), historyVersion(), teaFocusKey()].join("|");
+export const settingsKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackOn(settings), teaFocusKey()].join("|");
+export const topActionKey = (settings) => `${settingsKey(settings)}|${historyVersion()}`;
 
 // Enhancing and Alchemy: the job upgrades are measured on – the best you could keep at (steadyJob), earning gold
 // or not; the top row with ⏱ Pay back off (your Focus ranks) or while your time's worth isn't known.

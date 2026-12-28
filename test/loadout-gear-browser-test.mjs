@@ -158,9 +158,16 @@ try {
     // Swapped: the game says so, and the panel shows it.
     await page.evaluate(() => { document.getElementById("popper").innerHTML = ""; tools[7] = "/items/azure_spatula"; showLoadout(7); });
     gameSocket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { ...character.characterLoadoutMap, 7: cooking(wear("/items/azure_spatula", 2)) } }));
+    const busy = () => page.$eval(".mwia-gear-box", (n) => n.innerText.includes("⏳")).catch(() => false);
+    await new Promise((r) => setTimeout(r, 3500));
+    check("a change waits a few seconds before it is worked out: the slot is right at once, the rest ⏳", (await busy()) && !(await page.$('[data-mwia-slot="wrong"]')));
     await page.waitForFunction(() => document.querySelector(".mwia-gear-box") && !document.querySelector('[data-mwia-slot="wrong"]') && !/to swap/.test(document.querySelector(".mwia-gear-box").innerText) && !/⏳/.test(document.querySelector(".mwia-gear-box").innerText), { timeout: 60000 }).catch(() => {});
     seen = await marks();
     check("swapped: no red left, the yellow stays", !Object.values(seen).includes("wrong") && Object.values(seen).includes("buy"), JSON.stringify(seen) + (await text(".mwia-gear-box")));
+    // A combat loadout changed: nothing to work out.
+    gameSocket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { ...character.characterLoadoutMap, 7: cooking(wear("/items/azure_spatula", 2)), 9: { id: 9, name: "Fight", actionTypeHrid: "/action_types/combat", isDefault: true, ordinal: 3, wearableMap: {}, ...empty } } }));
+    await new Promise((r) => setTimeout(r, 1500));
+    check("a combat loadout changed sets nothing going", !(await busy()));
     await page.evaluate(() => showJob());
     await page.waitForSelector(".mwia-guide-box", { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));

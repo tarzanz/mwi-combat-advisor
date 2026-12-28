@@ -8,6 +8,7 @@ const PRICE_TTL_MS = 30 * 60 * 1000;
 let clientData = null;
 let prices = null;
 let pricesFetchedAt = 0;
+let pricesPublished = 0;
 
 function readClientData(win) {
     try {
@@ -65,6 +66,7 @@ export async function loadPrices(force = false) {
     const json = await response.json();
     prices = json.marketData || {};
     pricesFetchedAt = Date.now();
+    pricesPublished = json.timestamp || pricesFetchedAt;
     for (const listener of priceListeners) {
         try {
             listener(prices, json.timestamp);
@@ -88,6 +90,9 @@ export function marketEntry(itemHrid, enhancementLevel = 0) {
 export function pricesStamp() {
     return pricesFetchedAt;
 }
+
+// Which price file is in use: the same one read again (it comes out about once an hour) keeps its stamp.
+export const pricesFile = () => pricesPublished;
 
 // Cheapest price to buy right now, or null when nobody sells it.
 export function askPrice(itemHrid, enhancementLevel = 0) {

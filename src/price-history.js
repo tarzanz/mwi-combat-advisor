@@ -599,6 +599,9 @@ async function commit(newHours, newDays, meta) {
 // Bumps when new prices are recorded (for caches that depend on the history).
 export const historyVersion = () => store.version;
 
+// The newest hour known (0 without any): changes with the prices, not with every sync.
+export const historyHour = () => (store.hours.length ? store.hours[store.hours.length - 1].hour : 0);
+
 // The usual price of an item, or null before any data exists for it.
 export function priceSummary(itemHrid, level = 0) {
     if (!store.hours.length) return null;

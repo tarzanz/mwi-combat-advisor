@@ -3,12 +3,13 @@
 // of use, and 👕 a line for the skills worth a loadout of their own. Worked out a skill at a time
 // between the page's own work, kept until your levels, gear, loadouts, settings or the prices change.
 
-import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
+import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesFile, pricesStamp } from "./game-data.js";
 import { state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
 import { LEVELING_SKILLS, SKILLING_SKILLS, heldStock } from "./skilling.js";
-import { hoursText, isOpen, payBackRate, quickWinJob, skillLabel, skillingMarket, topActionKey } from "./skilling-ui.js";
-import { QUICK, WORN, gearAdvice, ownedLevels, prepareSkill, quickWins, skillLoadout, skillUpgrades, timeWorth } from "./quick-wins.js";
+import { hoursText, isOpen, payBackRate, quickWinJob, settingsKey, skillLabel, skillingMarket } from "./skilling-ui.js";
+import { QUICK, WORN, gearAdvice, ownedLevels, prepareSkill, quickKey, quickWins, skillLoadout, skillUpgrades, timeWorth } from "./quick-wins.js";
+import { historyHour } from "./price-history.js";
 import { levelsGained } from "./progress-ui.js";
 
 const COIN = "/items/coin";
@@ -18,8 +19,9 @@ const WEEK = 7 * 24 * 3600 * 1000;
 // Enhancing and Alchemy are slow to work out: only when trained this much (levels) in the last week.
 const TRAINED = 0.1;
 const STEP_MS = 30;
+const SETTLE_MS = 5000;
 
-const Q = { key: "", skills: null, perDay: 0, error: "", running: null, rerender: () => {}, listKey: "", list: null, gear: null, at: 0 };
+const Q = { key: "", skills: null, perDay: 0, error: "", running: null, rerender: () => {}, listKey: "", list: null, gear: null, at: 0, run: 0, want: "", timer: null };
 const GEAR_KEPT_MS = 5 * 60 * 1000; // a skill window is content with sums this old
 
 export function startQuickWins({ rerender }) {
@@ -28,20 +30,11 @@ export function startQuickWins({ rerender }) {
 
 const skillsNow = () => [...SKILLING_SKILLS, ...LEVELING_SKILLS.filter((skill) => levelsGained(skill, WEEK) >= TRAINED)];
 
-function keyNow(settings, skills) {
-    const c = state.character;
-    const loadouts = c.characterLoadoutMap || {};
-    // Which of your gear is on changes nothing with loadouts: every skill counts in its own.
-    const where = !Object.keys(loadouts).length;
-    const data = getClientData();
-    const gear = [];
-    for (const i of state.items.values()) if (data.itemDetailMap[i.itemHrid]?.equipmentDetail) gear.push(`${i.itemHrid}+${i.enhancementLevel || 0}${where ? i.itemLocationHrid : ""}`);
-    const levels = (c.characterSkills || []).map((s) => s.level);
-    return JSON.stringify([skills, levels, gear.sort(), loadouts, c.actionTypeDrinkSlotsMap, c.characterHouseRoomMap, c.communityActionTypeBuffsMap, pricesStamp(), topActionKey({ ...settings, skillingSkill: "all" })]);
-}
+const keyNow = (settings, skills) => [quickKey(skills, { character: state.character, items: state.items, data: getClientData() }), pricesFile(), historyHour(), settingsKey(settings)].join("|");
 
 function work(settings, key, skills) {
     Q.running = key;
+    const run = ++Q.run; // dropped (drop) when something changes meanwhile
     const prepared = [];
     const done = [];
     let perDay = 0;
@@ -66,6 +59,7 @@ function work(settings, key, skills) {
         Q.rerender();
     };
     const next = () => {
+        if (run !== Q.run) return;
         try {
             steps.shift()();
         } catch (error) {
@@ -78,12 +72,37 @@ function work(settings, key, skills) {
     setTimeout(next, STEP_MS);
 }
 
+function drop() {
+    clearTimeout(Q.timer);
+    Q.want = "";
+    if (Q.running) {
+        Q.running = null;
+        Q.run++;
+    }
+}
+
+// Something changed. The first sums start at once; after that only when nothing has changed for
+// SETTLE_MS, so you can change several things in a row (a loadout, say) and have it worked out once.
+function soon(settings, key, skills) {
+    if (!Q.skills) return Q.running ? undefined : work(settings, key, skills);
+    if (Q.want === key) return;
+    drop();
+    Q.want = key;
+    Q.timer = setTimeout(() => {
+        Q.want = "";
+        // Changed again unseen (the panel closed): that change waits its own turn.
+        if (state.character && keyNow(settings, skills) === key) work(settings, key, skills);
+        else Q.rerender();
+    }, SETTLE_MS);
+}
+
 // The list now (the last one while a new one is worked out), or null.
 function listNow(settings) {
     if (!state.character || !getClientData() || !pricesStamp()) return null;
     const skills = skillsNow();
     const key = keyNow(settings, skills);
-    if (Q.key !== key && !Q.running) work({ ...settings }, key, skills);
+    if (Q.key === key) drop();
+    else if (Q.running !== key) soon({ ...settings }, key, skills);
     if (!Q.skills) return null;
     const coins = heldStock(state.character, state.items, COIN).inventory;
     const listKey = `${Q.key}|${Number(coins).toPrecision(2)}`;
@@ -104,7 +123,7 @@ export function gearNow(settings, { relaxed = false } = {}) {
     return listNow(settings) && currentGear();
 }
 
-export const gearRunning = () => !!Q.running;
+export const gearRunning = () => !!(Q.running || Q.want);
 
 function currentGear() {
     if (!Q.gear || !state.character || !getClientData()) return null;
@@ -171,7 +190,7 @@ export function quickWinsHtml(settings) {
     const list = listNow(settings);
     if (!list) return Q.error ? `<p class="mwia-dim">⚡ Quick wins: ${esc(Q.error)}</p>` : `<p class="mwia-dim mwia-quick-wait">⚡ Looking for quick wins in every skill…</p>`;
     const { wins, loadouts, dear } = list;
-    const wait = Q.running ? ` <span class="mwia-dim" title="Being worked out again">⏳</span>` : "";
+    const wait = gearRunning() ? ` <span class="mwia-dim" title="Being worked out again">⏳</span>` : "";
     const how = fold("quick-how", "mwia-quick-more", `<span class="mwia-dim">How it is counted</span>`, `<p class="mwia-dim">The time is hours spent on that skill, whatever you train now: what it costs, less what it sells for again at the bid, ÷ what it adds. An XP is worth the gold you give up to get it: what your best gold job (${coins(Q.perDay)}/day) makes more than the skill, per XP – in the skill that earns the most only gold counts. Each skill is measured on the top of its list, in the loadout the game puts on for it. The +level is the highest whose last step still pays back in ${QUICK.limitDays} days. A piece for several skills shows the quickest; house rooms also give every skill a little XP and rare finds. Enhancing and Alchemy are in when you trained them in the last week. Pick a skill above for all its upgrades.</p>`);
     const foot = `${dear ? `<p class="mwia-dim">${dear} more cost${dear === 1 ? "s" : ""} more than your coins.</p>` : ""}${how}`;
     const rows = wins.slice(0, SHOWN).map(winRow).join("");

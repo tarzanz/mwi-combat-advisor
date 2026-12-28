@@ -232,6 +232,9 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   a better one you own is free, what costs more than your coins is only counted. A piece that gives the skill no more than the one you wear in
   anything is never offered (here nor under *Upgrades that pay back*). Each skill is measured in the loadout
   the game puts on for it (its own default, else the one for all skills, else what you wear).
+  Worked out again (⏳) when nothing has changed for 5 seconds, so several changes in a row – a loadout's gear – count once,
+  and only for what can move the sums: a new price file (not the same one read again), your skilling gear, the pieces
+  and teas a skill's loadout uses, levels, house rooms, settings. Another skill's tool or a combat loadout doesn't.
   **👕 Own loadout** – the skills sharing a loadout that would gain at least 2% of your time's worth from gear the others
   lose by (another top, their own charm): what to wear, what it costs, and the most cowbells a loadout slot may cost
   to pay back within five days of that skill.

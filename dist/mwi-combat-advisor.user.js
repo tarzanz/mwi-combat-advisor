@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.180.0
+// @version      0.180.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -460,6 +460,7 @@
   var clientData = null;
   var prices = null;
   var pricesFetchedAt = 0;
+  var pricesPublished = 0;
   function readClientData(win2) {
     try {
       const util = win2.localStorageUtil;
@@ -508,6 +509,7 @@
     const json = await response.json();
     prices = json.marketData || {};
     pricesFetchedAt = Date.now();
+    pricesPublished = json.timestamp || pricesFetchedAt;
     for (const listener of priceListeners) {
       try {
         listener(prices, json.timestamp);
@@ -526,6 +528,7 @@
   function pricesStamp() {
     return pricesFetchedAt;
   }
+  var pricesFile = () => pricesPublished;
   function askPrice(itemHrid, enhancementLevel = 0) {
     if (itemHrid === "/items/coin") return 1;
     const entry = prices?.[itemHrid]?.[String(enhancementLevel)];
@@ -565,17 +568,17 @@
     if (!monster) return 0;
     let value = 0;
     const quantity = 1 + (sim.combatDropQuantity || 0);
-    for (const drop of monster.dropTable || []) {
-      if (drop.minDifficultyTier > tier2) continue;
-      const rate3 = Math.min(1, (1 + 0.2 * tier2) * (drop.dropRate + (drop.dropRatePerDifficultyTier ?? 0) * tier2));
+    for (const drop2 of monster.dropTable || []) {
+      if (drop2.minDifficultyTier > tier2) continue;
+      const rate3 = Math.min(1, (1 + 0.2 * tier2) * (drop2.dropRate + (drop2.dropRatePerDifficultyTier ?? 0) * tier2));
       if (rate3 <= 0) continue;
       const finalRate = Math.min(1, rate3 * (sim.dropRateMultiplier || 1));
-      value += finalRate * ((drop.minCount + drop.maxCount) / 2) * quantity * sellValue(drop.itemHrid);
+      value += finalRate * ((drop2.minCount + drop2.maxCount) / 2) * quantity * sellValue(drop2.itemHrid);
     }
-    for (const drop of monster.rareDropTable || []) {
-      if (drop.minDifficultyTier > tier2) continue;
-      const finalRate = drop.dropRate * (sim.rareFindMultiplier || 1);
-      value += finalRate * ((drop.minCount + drop.maxCount) / 2) * quantity * sellValue(drop.itemHrid);
+    for (const drop2 of monster.rareDropTable || []) {
+      if (drop2.minDifficultyTier > tier2) continue;
+      const finalRate = drop2.dropRate * (sim.rareFindMultiplier || 1);
+      value += finalRate * ((drop2.minCount + drop2.maxCount) / 2) * quantity * sellValue(drop2.itemHrid);
     }
     return value;
   }
@@ -675,7 +678,7 @@
     return 0;
   }
   var bulkOf = (detail) => Math.max(1, Math.floor(detail.alchemyDetail?.bulkMultiplier || 1));
-  var meanCount = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
+  var meanCount = (drop2) => (Number(drop2.dropRate ?? 1) || 0) * ((Number(drop2.minCount ?? 1) + Number(drop2.maxCount ?? 1)) / 2);
   function decomposeEssence(itemLevel, level) {
     return level > 0 ? Math.round(2 * (0.5 + 0.1 * Math.pow(1.05, itemLevel || 0)) * Math.pow(2, level)) : 0;
   }
@@ -1630,7 +1633,7 @@
   }
   function marketPricer(entryOf2, data, sellAt = "ask", usualAsk = () => null, soldOf2 = () => null) {
     const cache = /* @__PURE__ */ new Map();
-    const contents = (hrid) => (data.openableLootDropMap?.[hrid] || []).reduce((sum, drop) => sum + meanCount2(drop) * (drop.itemHrid === hrid ? 0 : this_.sell(drop.itemHrid).price), 0);
+    const contents = (hrid) => (data.openableLootDropMap?.[hrid] || []).reduce((sum, drop2) => sum + meanCount2(drop2) * (drop2.itemHrid === hrid ? 0 : this_.sell(drop2.itemHrid).price), 0);
     const vendor = (hrid) => data.itemDetailMap[hrid]?.sellPrice || 0;
     const tradable = (hrid) => !!data.itemDetailMap[hrid]?.isTradable;
     const this_ = {
@@ -1675,7 +1678,7 @@
     return { price: share2 * sell.price + (1 - share2) * sell.floor, salesCap: { perDay: sell.sold, made, floor: sell.floor } };
   }
   var withAbundance = (quantity, action, fraction) => gathers(action) ? (1 + quantity) * (1 + 2 * Math.max(0, fraction(BUFF.abundance))) - 1 : quantity;
-  var meanCount2 = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.minCount ?? 1) + Number(drop.maxCount ?? 1)) / 2);
+  var meanCount2 = (drop2) => (Number(drop2.dropRate ?? 1) || 0) * ((Number(drop2.minCount ?? 1) + Number(drop2.maxCount ?? 1)) / 2);
   function evaluateAction(action, who, data, market, teas = who.drinks[action.type] || [], level = who.levels[action.levelRequirement.skillHrid] ?? 1) {
     who = whoFor(who, action.type);
     const skill = action.levelRequirement.skillHrid;
@@ -1704,7 +1707,7 @@
       outputs.push({ itemHrid, count: count5, kind, price, sell, value: count5 * price, salesCap });
     };
     const base = action.outputItems?.length ? action.outputItems.map((o2) => ({ itemHrid: o2.itemHrid, count: o2.count })) : (action.dropTable || []).map((d) => ({ itemHrid: d.itemHrid, count: meanCount2(d) }));
-    const rareOf = (drop) => meanCount2(drop) * (1 + fraction(BUFF.rare));
+    const rareOf = (drop2) => meanCount2(drop2) * (1 + fraction(BUFF.rare));
     const mainItems = new Set(base.map((o2) => o2.itemHrid));
     for (const output of base) {
       const count5 = output.count * (1 + quantity);
@@ -1715,8 +1718,8 @@
     }
     const prosperity = PROSPERS.test(action.type) ? fraction(BUFF.prosperity) : 0;
     if (prosperity > 0) addOutput(COIN3, prosperity * base.reduce((sum, o2) => sum + o2.count * (1 + quantity) * (data.itemDetailMap[o2.itemHrid]?.sellPrice || 0), 0), "prosperity");
-    for (const drop of action.essenceDropTable || []) addOutput(drop.itemHrid, meanCount2(drop) * (1 + fraction(BUFF.essence)), "essence");
-    for (const drop of action.rareDropTable || []) if (!mainItems.has(drop.itemHrid)) addOutput(drop.itemHrid, rareOf(drop), "rare");
+    for (const drop2 of action.essenceDropTable || []) addOutput(drop2.itemHrid, meanCount2(drop2) * (1 + fraction(BUFF.essence)), "essence");
+    for (const drop2 of action.rareDropTable || []) if (!mainItems.has(drop2.itemHrid)) addOutput(drop2.itemHrid, rareOf(drop2), "rare");
     const inputs = (action.inputItems || []).map((input) => ({ itemHrid: input.itemHrid, count: input.count * (1 - artisan) }));
     if (action.upgradeItemHrid) inputs.push({ itemHrid: action.upgradeItemHrid, count: 1, upgrade: true });
     const missing = [];
@@ -3147,6 +3150,22 @@
     const setup2 = skillLoadout(skill, character, items, data, owned);
     return { setup: setup2, who: whoByLoadout(character, items, data), owned: ownedBeside(setup2.gear, owned) };
   }
+  function quickKey(skills, { character, items, data }) {
+    const owned = ownedLevels(items, data);
+    const matters = (hrid) => {
+      const detail = data.itemDetailMap[hrid]?.equipmentDetail;
+      return Object.keys(detail?.noncombatStats || {}).length > 0 || detail?.combatStats?.drinkSlots > 0;
+    };
+    const setups = skills.map((skill) => {
+      const { key: key3, name, gear: gear2, loadout } = skillLoadout(skill, character, items, data, owned);
+      const own = loadout?.actionTypeHrid === skillType(skill);
+      const pieces = Object.entries(gear2).filter(([slot, i]) => (!slot.endsWith("_tool") || slot === `/item_locations/${skill}_tool`) && matters(i.itemHrid)).map(([slot, i]) => `${slot}:${i.itemHrid}+${i.enhancementLevel}`).sort();
+      const teas = own ? loadout.drinkItemHrids || [] : (character.actionTypeDrinkSlotsMap?.[skillType(skill)] || []).map((slot) => slot?.itemHrid || "");
+      return [skill, key3, name, own, pieces, teas, loadout?.talismanIdMap || null];
+    });
+    const gear = Object.entries(owned).filter(([hrid]) => matters(hrid)).map(([hrid, levels3]) => `${hrid}+${[...new Set(levels3)].join()}`).sort();
+    return JSON.stringify([setups, gear, (character.characterSkills || []).map((s4) => s4.level), Object.entries(character.characterHouseRoomMap || {}).map(([hrid, room]) => `${hrid}:${room?.level || 0}`).sort(), character.communityActionTypeBuffsMap || null]);
+  }
   function prepareSkill(skill, job, { character, items, data, market }) {
     const owned = ownedLevels(items, data);
     const setup2 = skillLoadout(skill, character, items, data, owned);
@@ -3820,6 +3839,7 @@
     store2.summaries.clear();
   }
   var historyVersion = () => store2.version;
+  var historyHour = () => store2.hours.length ? store2.hours[store2.hours.length - 1].hour : 0;
   function priceSummary(itemHrid, level = 0) {
     if (!store2.hours.length) return null;
     const key3 = historyKey(itemHrid, level);
@@ -4753,7 +4773,8 @@
     }
     return best ? { perHour: day2(best) / 24, name: adviceName(best), skill: skillOf(best) } : null;
   }
-  var topActionKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackOn(settings2), historyVersion(), teaFocusKey()].join("|");
+  var settingsKey = (settings2) => [settings2.skillingSellAt, settings2.skillingTeas, planMode(settings2), focusKey(settings2), !!settings2.countLevels, payBackOn(settings2), teaFocusKey()].join("|");
+  var topActionKey = (settings2) => `${settingsKey(settings2)}|${historyVersion()}`;
   function levelingJob(settings2, skill) {
     const { available } = ranking({ ...settings2, skillingSkill: skill });
     const perDay3 = payBackRate(settings2)?.perDay || 0;
@@ -7716,7 +7737,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.180.0" : "dev";
+  var VERSION = true ? "0.180.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12472,25 +12493,18 @@ i.mwia-history-bid { background: #7ee2b0; }
   var WEEK = 7 * 24 * 3600 * 1e3;
   var TRAINED = 0.1;
   var STEP_MS = 30;
+  var SETTLE_MS = 5e3;
   var Q = { key: "", skills: null, perDay: 0, error: "", running: null, rerender: () => {
-  }, listKey: "", list: null, gear: null, at: 0 };
+  }, listKey: "", list: null, gear: null, at: 0, run: 0, want: "", timer: null };
   var GEAR_KEPT_MS = 5 * 60 * 1e3;
   function startQuickWins({ rerender }) {
     Q.rerender = rerender;
   }
   var skillsNow = () => [...SKILLING_SKILLS, ...LEVELING_SKILLS.filter((skill) => levelsGained(skill, WEEK) >= TRAINED)];
-  function keyNow(settings2, skills) {
-    const c4 = state.character;
-    const loadouts = c4.characterLoadoutMap || {};
-    const where2 = !Object.keys(loadouts).length;
-    const data = getClientData();
-    const gear = [];
-    for (const i of state.items.values()) if (data.itemDetailMap[i.itemHrid]?.equipmentDetail) gear.push(`${i.itemHrid}+${i.enhancementLevel || 0}${where2 ? i.itemLocationHrid : ""}`);
-    const levels3 = (c4.characterSkills || []).map((s4) => s4.level);
-    return JSON.stringify([skills, levels3, gear.sort(), loadouts, c4.actionTypeDrinkSlotsMap, c4.characterHouseRoomMap, c4.communityActionTypeBuffsMap, pricesStamp(), topActionKey({ ...settings2, skillingSkill: "all" })]);
-  }
+  var keyNow = (settings2, skills) => [quickKey(skills, { character: state.character, items: state.items, data: getClientData() }), pricesFile(), historyHour(), settingsKey(settings2)].join("|");
   function work(settings2, key3, skills) {
     Q.running = key3;
+    const run = ++Q.run;
     const prepared = [];
     const done2 = [];
     let perDay3 = 0;
@@ -12514,6 +12528,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       Q.rerender();
     };
     const next = () => {
+      if (run !== Q.run) return;
       try {
         steps.shift()();
       } catch (error) {
@@ -12525,11 +12540,31 @@ i.mwia-history-bid { background: #7ee2b0; }
     };
     setTimeout(next, STEP_MS);
   }
+  function drop() {
+    clearTimeout(Q.timer);
+    Q.want = "";
+    if (Q.running) {
+      Q.running = null;
+      Q.run++;
+    }
+  }
+  function soon(settings2, key3, skills) {
+    if (!Q.skills) return Q.running ? void 0 : work(settings2, key3, skills);
+    if (Q.want === key3) return;
+    drop();
+    Q.want = key3;
+    Q.timer = setTimeout(() => {
+      Q.want = "";
+      if (state.character && keyNow(settings2, skills) === key3) work(settings2, key3, skills);
+      else Q.rerender();
+    }, SETTLE_MS);
+  }
   function listNow(settings2) {
     if (!state.character || !getClientData() || !pricesStamp()) return null;
     const skills = skillsNow();
     const key3 = keyNow(settings2, skills);
-    if (Q.key !== key3 && !Q.running) work({ ...settings2 }, key3, skills);
+    if (Q.key === key3) drop();
+    else if (Q.running !== key3) soon({ ...settings2 }, key3, skills);
     if (!Q.skills) return null;
     const coins15 = heldStock(state.character, state.items, COIN10).inventory;
     const listKey = `${Q.key}|${Number(coins15).toPrecision(2)}`;
@@ -12545,7 +12580,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (relaxed && Q.gear && Q.listKey && Date.now() - Q.at < GEAR_KEPT_MS) return currentGear();
     return listNow(settings2) && currentGear();
   }
-  var gearRunning = () => !!Q.running;
+  var gearRunning = () => !!(Q.running || Q.want);
   function currentGear() {
     if (!Q.gear || !state.character || !getClientData()) return null;
     const data = getClientData();
@@ -12602,7 +12637,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const list = listNow(settings2);
     if (!list) return Q.error ? `<p class="mwia-dim">\u26A1 Quick wins: ${esc(Q.error)}</p>` : `<p class="mwia-dim mwia-quick-wait">\u26A1 Looking for quick wins in every skill\u2026</p>`;
     const { wins, loadouts, dear } = list;
-    const wait = Q.running ? ` <span class="mwia-dim" title="Being worked out again">\u23F3</span>` : "";
+    const wait = gearRunning() ? ` <span class="mwia-dim" title="Being worked out again">\u23F3</span>` : "";
     const how = fold("quick-how", "mwia-quick-more", `<span class="mwia-dim">How it is counted</span>`, `<p class="mwia-dim">The time is hours spent on that skill, whatever you train now: what it costs, less what it sells for again at the bid, \xF7 what it adds. An XP is worth the gold you give up to get it: what your best gold job (${coins4(Q.perDay)}/day) makes more than the skill, per XP \u2013 in the skill that earns the most only gold counts. Each skill is measured on the top of its list, in the loadout the game puts on for it. The +level is the highest whose last step still pays back in ${QUICK.limitDays} days. A piece for several skills shows the quickest; house rooms also give every skill a little XP and rare finds. Enhancing and Alchemy are in when you trained them in the last week. Pick a skill above for all its upgrades.</p>`);
     const foot = `${dear ? `<p class="mwia-dim">${dear} more cost${dear === 1 ? "s" : ""} more than your coins.</p>` : ""}${how}`;
     const rows = wins.slice(0, SHOWN).map(winRow).join("");
@@ -13385,15 +13420,15 @@ i.mwia-history-bid { background: #7ee2b0; }
     const byItem = /* @__PURE__ */ new Map();
     const actions2 = Object.values(data.actionDetailMap).filter((action) => action.function === "/action_functions/gathering").sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
     for (const action of actions2) {
-      for (const drop of action.dropTable || []) {
-        const p2 = drop.dropRate ?? 1;
-        const low = drop.minCount ?? 1;
-        const high = drop.maxCount ?? low;
+      for (const drop2 of action.dropTable || []) {
+        const p2 = drop2.dropRate ?? 1;
+        const low = drop2.minCount ?? 1;
+        const high = drop2.maxCount ?? low;
         const spread = (high + low) / 2;
         const mean = p2 * spread;
         const variance = p2 * (((high - low + 1) ** 2 - 1) / 12 + spread ** 2) - mean ** 2;
-        const best = byItem.get(drop.itemHrid);
-        if (mean > 0 && (!best || mean > best.mean)) byItem.set(drop.itemHrid, { action, mean, variance });
+        const best = byItem.get(drop2.itemHrid);
+        if (mean > 0 && (!best || mean > best.mean)) byItem.set(drop2.itemHrid, { action, mean, variance });
       }
     }
     gatherCache.set(data, byItem);
@@ -22645,8 +22680,8 @@ ${triggerWindowReport()}`, false);
   var TRIES_KEY = "mwia-laby-tries";
   var L3 = { deps: null, tries: createTryLog(), progress: null, battle: null, sim: null, fresh: null, simFor: null, running: false, seed: 1, timer: null, offset: 0, saveTimer: null };
   var serverNow = () => Date.now() + L3.offset;
-  function saveTries(soon = true) {
-    if (soon && L3.saveTimer) return;
+  function saveTries(soon2 = true) {
+    if (soon2 && L3.saveTimer) return;
     clearTimeout(L3.saveTimer);
     const save11 = () => {
       L3.saveTimer = null;
@@ -22655,7 +22690,7 @@ ${triggerWindowReport()}`, false);
       } catch {
       }
     };
-    if (soon) L3.saveTimer = setTimeout(save11, 1500);
+    if (soon2) L3.saveTimer = setTimeout(save11, 1500);
     else save11();
   }
   function loadTries() {
@@ -23187,8 +23222,8 @@ ${triggerWindowReport()}`, false);
       if (c4.kind !== "swap") continue;
       for (const m2 of c4.perMonster) {
         if (m2.levels < 1 || m2.after <= m2.before) continue;
-        const drop = c4.hrid && c4.replaces ? dropOf(c4, m2.hrid) : null;
-        if (drop && m2.levels < drop.levels + 1) continue;
+        const drop2 = c4.hrid && c4.replaces ? dropOf(c4, m2.hrid) : null;
+        if (drop2 && m2.levels < drop2.levels + 1) continue;
         const known = out.get(m2.hrid);
         if (!known || m2.levels > known.levels) out.set(m2.hrid, { levels: m2.levels, label: c4.label });
       }
@@ -26492,7 +26527,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.180.0" : "dev";
+  var VERSION4 = true ? "0.180.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

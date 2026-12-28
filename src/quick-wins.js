@@ -48,6 +48,25 @@ export function inLoadout(skill, { character, items, data }) {
     return { setup, who: whoByLoadout(character, items, data), owned: ownedBeside(setup.gear, owned) };
 }
 
+// What of you the sums rest on, as a key: a change that can't move them leaves it as it was – another
+// skill's tool in a loadout, a combat loadout, combat gear, the same teas.
+export function quickKey(skills, { character, items, data }) {
+    const owned = ownedLevels(items, data);
+    const matters = (hrid) => {
+        const detail = data.itemDetailMap[hrid]?.equipmentDetail;
+        return Object.keys(detail?.noncombatStats || {}).length > 0 || detail?.combatStats?.drinkSlots > 0;
+    };
+    const setups = skills.map((skill) => {
+        const { key, name, gear, loadout } = skillLoadout(skill, character, items, data, owned);
+        const own = loadout?.actionTypeHrid === skillType(skill);
+        const pieces = Object.entries(gear).filter(([slot, i]) => (!slot.endsWith("_tool") || slot === `/item_locations/${skill}_tool`) && matters(i.itemHrid)).map(([slot, i]) => `${slot}:${i.itemHrid}+${i.enhancementLevel}`).sort();
+        const teas = own ? loadout.drinkItemHrids || [] : (character.actionTypeDrinkSlotsMap?.[skillType(skill)] || []).map((slot) => slot?.itemHrid || "");
+        return [skill, key, name, own, pieces, teas, loadout?.talismanIdMap || null];
+    });
+    const gear = Object.entries(owned).filter(([hrid]) => matters(hrid)).map(([hrid, levels]) => `${hrid}+${[...new Set(levels)].join()}`).sort();
+    return JSON.stringify([setups, gear, (character.characterSkills || []).map((s) => s.level), Object.entries(character.characterHouseRoomMap || {}).map(([hrid, room]) => `${hrid}:${room?.level || 0}`).sort(), character.communityActionTypeBuffsMap || null]);
+}
+
 // Step 1, a skill at a time: a day of it in its loadout, on the job you'd do.
 // job: { hrid, teas, share (of the day that the market and your coins keep it going), leveling }.
 export function prepareSkill(skill, job, { character, items, data, market }) {

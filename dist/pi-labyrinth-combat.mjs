@@ -261,6 +261,7 @@ __export(game_data_exports, {
   monsterName: () => monsterName,
   onPricesLoaded: () => onPricesLoaded,
   pricesAge: () => pricesAge,
+  pricesFile: () => pricesFile,
   pricesStamp: () => pricesStamp,
   sellValue: () => sellValue
 });
@@ -311,6 +312,7 @@ async function loadPrices(force = false) {
   const json = await response.json();
   prices = json.marketData || {};
   pricesFetchedAt = Date.now();
+  pricesPublished = json.timestamp || pricesFetchedAt;
   for (const listener of priceListeners) {
     try {
       listener(prices, json.timestamp);
@@ -382,7 +384,7 @@ function expectedLootPerKill(monsterHrid, tier, sim) {
   }
   return value;
 }
-var FALLBACK_DATA_URL, PRICE_TTL_MS, clientData, prices, pricesFetchedAt, priceListeners;
+var FALLBACK_DATA_URL, PRICE_TTL_MS, clientData, prices, pricesFetchedAt, pricesPublished, priceListeners, pricesFile;
 var init_game_data = __esm({
   "src/game-data.js"() {
     init_data_shim();
@@ -391,7 +393,9 @@ var init_game_data = __esm({
     clientData = null;
     prices = null;
     pricesFetchedAt = 0;
+    pricesPublished = 0;
     priceListeners = /* @__PURE__ */ new Set();
+    pricesFile = () => pricesPublished;
   }
 });
 
@@ -2713,7 +2717,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.180.0" : "dev";
+    VERSION = true ? "0.180.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

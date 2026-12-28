@@ -6,7 +6,7 @@ import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer } from "../src/skilling.js";
 import { rankUpgrades } from "../src/skilling-upgrades.js";
-import { gearAdvice, inLoadout, prepareSkill, quickWins, skillLoadout, skillUpgrades, timeWorth } from "../src/quick-wins.js";
+import { gearAdvice, inLoadout, prepareSkill, quickKey, quickWins, skillLoadout, skillUpgrades, timeWorth } from "../src/quick-wins.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const data = {};
@@ -80,6 +80,21 @@ check("…without loadouts, what you wear", skillLoadout("cooking", { ...charact
     check("what the skill's loadout already holds is no upgrade, nor a lower +level you own", m.setup.gear["/item_locations/milking_tool"].enhancementLevel === 4 && !list.length, JSON.stringify(list.map((x) => [x.itemHrid, x.enhancementLevel])));
     const bare = inLoadout("milking", { character: { ...c, characterLoadoutMap: {} }, items: worn, data });
     check("…without loadouts it is, against what you wear", rankUpgrades(bare.who, data, marketPricer(() => ({ a: 1000, b: 900 }), data, "ask"), "milking", { equipped: bare.setup.gear, owned: bare.owned, listings: () => [], houseLevels: {} }).upgrades.some((x) => x.itemHrid === "/items/verdant_brush" && x.owned));
+}
+
+// What sets the sums going again, and what doesn't.
+{
+    const hold = (slot, name, level = 0) => [`/item_locations/${slot}`, `1::${inv}::/items/${name}::${level}`];
+    const have = new Map(["cheese_needle", "azure_needle", "cheese_brush", "tailors_top", "birch_water_staff"].map((name) => [name, { itemHrid: `/items/${name}`, enhancementLevel: 0, itemLocationHrid: inv, count: 1 }]));
+    const key = (tailoring, fight = {}, drinks = ["/items/efficiency_tea"], more = []) => quickKey(["tailoring", "milking"], { data, items: new Map([...have, ...more]), character: { ...character, characterLoadoutMap: {
+        1: { name: "All Skills", actionTypeHrid: "", isDefault: true, wearableMap: Object.fromEntries([hold("milking_tool", "cheese_brush")]) },
+        2: { name: "Tailoring", actionTypeHrid: "/action_types/tailoring", isDefault: true, wearableMap: Object.fromEntries(tailoring), drinkItemHrids: drinks },
+        3: { name: "Magic", actionTypeHrid: "/action_types/combat", isDefault: true, wearableMap: {}, ...fight },
+    } } });
+    const base = key([hold("tailoring_tool", "cheese_needle"), hold("milking_tool", "cheese_brush")]);
+    check("another skill's tool taken out of a loadout changes nothing", key([hold("tailoring_tool", "cheese_needle")]) === base);
+    check("…nor does a combat loadout, or a fighter's piece bought", key([hold("tailoring_tool", "cheese_needle")], { name: "Fire", abilityMap: { 1: "/abilities/fireball" } }) === base && key([hold("tailoring_tool", "cheese_needle")], {}, undefined, [["sword", { itemHrid: "/items/cheese_sword", enhancementLevel: 0, itemLocationHrid: inv, count: 1 }]]) === base);
+    check("…its own tool, clothes and teas do", key([hold("tailoring_tool", "azure_needle")]) !== base && key([hold("tailoring_tool", "cheese_needle"), hold("body", "tailors_top")]) !== base && key([hold("tailoring_tool", "cheese_needle")], {}, []) !== base);
 }
 
 // ----- the measure, on the game's data -----
