@@ -126,10 +126,10 @@ try {
     const marks = () => page.$$eval(".LoadoutsPanel_playerModel__q > div", (list) => Object.fromEntries(list.filter((n) => n.dataset.mwiaSlot).map((n) => [n.querySelector("use")?.getAttribute("href").split("#")[1] || n.innerText.trim(), n.dataset.mwiaSlot])));
 
     await page.evaluate(() => showJob());
-    await page.waitForSelector("[data-open-loadout]", { timeout: 60000 });
-    check("the Cooking window has a small button: something of yours to swap in", /Cooking: 1 to swap/.test(await text("[data-open-loadout]")), await text("[data-open-loadout]"));
+    await page.waitForSelector(".mwia-gear-open", { timeout: 60000 });
+    check("the Cooking window has a small button: something of yours to swap in", /Cooking: 1 to swap/.test(await text(".mwia-gear-open")), await text(".mwia-gear-open"));
     await shot("loadout-gear-window.png");
-    await page.click("[data-open-loadout]");
+    await page.click(".mwia-gear-open");
     await page.waitForSelector(".LoadoutsPanel_playerModel__q", { timeout: 5000 });
     const calls = await page.evaluate(() => window.calls);
     check("it opens the loadout: My Stuff, Loadouts, Cooking (by number)", JSON.stringify(calls) === '[["nav","my stuff"],["tab","loadouts"],["loadout",7]]', JSON.stringify(calls));
@@ -164,7 +164,7 @@ try {
     await page.evaluate(() => showJob());
     await page.waitForSelector(".mwia-guide-box", { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
-    check("…and the button is gone", !(await page.$("[data-open-loadout]")));
+    check("…and the button is gone", !(await page.$(".mwia-gear-open")));
     // Nobody ticked it as the default: said in the window, and the game's tick box outlined.
     const send = (more) => gameSocket.send(JSON.stringify({ type: "loadouts_updated", characterLoadoutMap: { ...character.characterLoadoutMap, 7: { ...cooking(wear("/items/azure_spatula", 2)), ...more } } }));
     send({ isDefault: false });
