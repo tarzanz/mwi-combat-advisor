@@ -305,8 +305,10 @@ try {
 
     // Best teas ranking.
     await select(page, "skillingTeas", "best");
-    const best = await rows(page);
     const expBest = expectRank(character, { skill: "foraging", teaMode: "best" });
+    // A slow machine takes longer than select's wait to rank with every tea setup.
+    await page.waitForFunction((gold) => document.querySelector(".mwia-skill-row .mwia-skill-nums b")?.textContent === gold, { timeout: 5000 }, rowGold(expBest.available[0])).catch(() => null);
+    const best = await rows(page);
     check("best-teas ranking matches", best[0].gold === rowGold(expBest.available[0]), `${best[0].gold} vs ${rowGold(expBest.available[0])}`);
     check("best teas earn at least as much", expBest.available[0].profitPerHour >= top.profitPerHour - 1e-6);
 
