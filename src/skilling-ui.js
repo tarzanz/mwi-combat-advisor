@@ -1027,6 +1027,9 @@ export function bestSkillingGold(settings) {
     return best ? { perHour: day(best) / 24, name: adviceName(best), skill: skillOf(best) } : null;
 }
 
+// What a skill's list scores gold and XP against: { gold, xp }.
+export const skillRefs = (settings, skill) => ranking({ ...settings, skillingSkill: skill }).refs?.[`/action_types/${skill}`] || { gold: 1, xp: 1 };
+
 // What the top action depends on, for caches.
 export const settingsKey = (settings) => [settings.skillingSellAt, settings.skillingTeas, planMode(settings), focusKey(settings), !!settings.countLevels, payBackOn(settings), teaFocusKey()].join("|");
 export const topActionKey = (settings) => `${settingsKey(settings)}|${historyVersion()}`;

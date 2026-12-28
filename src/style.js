@@ -260,6 +260,12 @@ export const CSS = `
 .mwia-mkt-filter .mwia-mkt-count { color: #f2c25b; }
 .mwia-inv-cat { margin-left: 6px; color: #f2c25b; font-weight: 400; }
 .mwia-eta { margin-left: 6px; color: #8fd3ff; font: 400 0.85em/1.2 sans-serif; white-space: nowrap; }
+.mwia-queue-fix { position: relative; flex: 0 0 auto; align-self: center; height: 22px; padding: 0 7px; border: 1px solid #ff7a7a; border-radius: 11px; background: #5a1f2c; color: #fff; font: 700 12px/20px sans-serif; white-space: nowrap; cursor: pointer; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; animation: mwia-tea-wrong 1.6s ease-in-out infinite; }
+.mwia-queue-fix::after { content: ""; position: absolute; inset: -8px -6px -1px; }
+.mwia-queue-fix i { position: absolute; top: -6px; right: -5px; min-width: 14px; height: 14px; border-radius: 7px; background: #ff4d4d; font: 700 10px/14px sans-serif; text-align: center; }
+@media (max-width: 700px) { .mwia-queue-fix > span { display: none; } }
+.mwia-gear-tea { margin-top: 4px; }
+.mwia-gear-back { margin-top: 6px; }
 .mwia-eta-row { display: block; contain: inline-size; margin-top: 1px; color: #8fd3ff; font: 400 11px/1.3 sans-serif; white-space: normal; }
 .mwia-target { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: stretch; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 4px 0; color: #8fd3ff; font: 400 12px/1.3 sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mwia-target label { white-space: nowrap; }

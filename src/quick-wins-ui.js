@@ -123,6 +123,9 @@ export function gearNow(settings, { relaxed = false } = {}) {
     return listNow(settings) && currentGear();
 }
 
+// …as last worked out, starting nothing.
+export const gearKnown = () => currentGear();
+
 export const gearRunning = () => !!(Q.running || Q.want);
 
 function currentGear() {

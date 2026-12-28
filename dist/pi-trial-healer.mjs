@@ -2360,7 +2360,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
     return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), unlockAt: required, unlockTea: reach.tea, needXp, hoursToUnlock: hours };
   });
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
-  return { available, upcoming };
+  return { available, upcoming, refs: skillRefs };
 }
 var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, whoFor, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
@@ -2807,7 +2807,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.180.1" : "dev";
+    VERSION = true ? "0.181.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

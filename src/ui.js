@@ -58,6 +58,7 @@ import { coinsInput, esc, parseCoins, shortCoins } from "./format.js";
 import { piConfig, piStatus } from "./pi-sync.js";
 import { addToCart } from "./mwitools-cart.js";
 import { gearNow, gearRunning, gearSwaps, quickWinStatus, quickWinsHtml, startQuickWins } from "./quick-wins-ui.js";
+import { loadoutTeas, slotTeas, startQueueTeas, withQueue } from "./queue-teas-ui.js";
 import { defaultButton, defaultText, gearButton, startGearButtons, swapText } from "./loadout-gear.js";
 import { advisedTeas, bestSkillingGold, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
@@ -2487,11 +2488,12 @@ export function mountUI(win, workerSource) {
         },
     });
     startGearButtons({ before: () => ui.root.classList.add("mwia-hidden") });
-    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => loadoutsNotDefault(state.character).filter((l) => l.skill === skill).map(defaultButton).join("") + gearSwaps(ui.settings, skill).map(gearButton).join("") });
+    startQueueTeas({ ...gameDeps, before: () => ui.root.classList.add("mwia-hidden") });
+    startConsumableGuide({ ...gameDeps, withQueue, gearButtons: (skill) => loadoutsNotDefault(state.character).filter((l) => l.skill === skill).map(defaultButton).join("") + gearSwaps(ui.settings, skill).map(gearButton).join("") });
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
     startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
-    startTeaSlots(gameDeps);
+    startTeaSlots({ ...gameDeps, queueTeas: slotTeas });
     startLoadoutAdvice({
         settings: () => ui.settings,
         prepare: gameDeps.prepare,
@@ -2503,6 +2505,7 @@ export function mountUI(win, workerSource) {
         labyrinth: combatState,
         gear: () => gearNow(ui.settings),
         gearRunning,
+        teas: loadoutTeas,
         labyrinthNow: askCombatNow,
         // A loadout marked for the Labyrinth: the Pi builds for it, so the request goes again (not run now).
         onPurpose: () => sendLabyrinthRequest(false, true),

@@ -220,6 +220,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   without loadouts, and for the time of the job running now. A queued job's ⏱ goes by the loadout it was queued with.
   A loadout for one skill also puts its own teas in as the job starts (one for all skills only holds gear – the game's
   own guide), so the 🍵 box compares with those and its button opens the loadout to change them (since v0.180.0).
+  **🍵 The right teas for the queue** (since v0.181.0) – while a job waits in the queue whose loadout holds other teas than
+  it should (or worse gear than you own), a small glowing button shows by the running job at the top of the page. A tap
+  opens that loadout with its tea slots green and red; tap a red one and the right teas glow in the game's picker. All
+  waiting jobs of the skill get the same teas, so they are the best for those jobs together, each weighed by its hours
+  (at most a day; Enhancing and Alchemy: the longest job's), and the 🍵 box in an action window counts the queue in too.
+  A setup within 1% of the best is left alone. Jobs without a loadout of their skill use the skill's own slots: the button
+  opens its page. From an action window *Change them in the … loadout ›* does the same, with *‹ Donut* to go back.
   ⚠️ A loadout made for a skill, with none for that skill ticked as the default, is never put on by itself: 🏠 Home and
   the skill's action window say so, a tap opens it and the game's *Set as the default loadout* box is outlined.
 - **⚡ Quick wins** (since v0.175.0) – with *All skills* picked, a line on top of the Skilling list that opens to the gear
@@ -1408,6 +1415,8 @@ node test/horizon-browser-test.mjs /tmp                   # the 📈 plan end to
 node test/version-tag-browser-test.mjs /tmp                # the version next to the name, red when a newer one is out
 node test/export-browser-test.mjs /tmp                    # Export for chat: under the inventory, share sheet or download
 node test/labyrinth-browser-test.mjs /tmp                 # Labyrinth tab: loadouts per room type, floors, improvements, builder
+node test/queue-teas-test.mjs                             # one tea setup for the jobs that share them
+node test/queue-teas-browser-test.mjs /tmp               # the 🍵 button by the running job, the loadout's teas, back to the job
 node test/loadout-gear-browser-test.mjs /tmp              # Loadouts panel: a skill's gear red and yellow, the picker, the 👕 button
 node test/loadout-advice-browser-test.mjs /tmp            # Loadouts panel: the next fight's loadout simulated, marks, 🛒 8 h / 24 h
 node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling rooms: exact clear chance against a simulation

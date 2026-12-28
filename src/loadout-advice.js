@@ -22,7 +22,7 @@ import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
 import { enableTapTips } from "./touch.js";
-import { defaultBox, defaultNote, gearBoxHtml, gearCells, gearMarks, pickerOption } from "./loadout-gear.js";
+import { backHtml, defaultBox, defaultNote, gearBoxHtml, gearCells, gearMarks, pickerOption, teaHtml, teaMarks, teaOptions } from "./loadout-gear.js";
 import { loadoutsNotDefault } from "./skilling-loadouts.js";
 
 const SCAN_MS = 400;
@@ -50,6 +50,7 @@ const n = (v) => Math.round(v).toLocaleString("en-US");
 // analyze(loadout, zone, onProgress) -> analyzeLoadout's result, addToCart(items) -> the cart outcome,
 // plan() -> the ⚔ plan's loadout and phase, labyrinth() -> the Pi's Labyrinth state (combatState()),
 // gear() -> what the skills' loadouts should change (gearNow), gearRunning() -> true while that is worked out,
+// teas(loadout) -> the teas a skill's loadout should hold (loadoutTeas),
 // labyrinthNow() -> asks the Pi to work the Labyrinth out now, onPurpose() -> a loadout's mark changed.
 export function startLoadoutAdvice(deps) {
     g.deps = deps;
@@ -411,13 +412,23 @@ function gearPart(found, loadout, marked) {
         const option = tap?.want?.itemHrid ? pickerOption(tap.want) : null;
         if (option) setMark(option.el, "advised", option.title, marked);
     }
+    // 🍵 Its teas, for the jobs waiting with it (a loadout for all skills holds none).
+    const teas = type && data ? g.deps.teas?.(loadout) || null : null;
+    if (teas) {
+        for (const mark of teaMarks(found.panel, teas)) {
+            setMark(mark.el, mark.value, mark.title, marked);
+            if (mark.want) g.slotWant.set(mark.el, mark.want);
+        }
+        const tap = g.tapped && Date.now() - g.tapped.at < TAP_KEPT_MS ? g.tapped : null;
+        if (tap?.want?.teas) for (const option of teaOptions(tap.want)) setMark(option.el, "advised", option.title, marked);
+    }
     const running = !!g.deps.gearRunning?.();
     const name = loadout.name || "Loadout";
     const missing = running || !pricesStamp() ? "" : !all ? "The gear couldn't be checked" : !loadout.isDefault ? `${name} isn't a default loadout, so its gear isn't checked` : type ? "Gear not checked: only for skills that earn, Enhancing and Alchemy when trained in the last week" : "Every skill has a loadout of its own";
     const slip = loadoutsNotDefault(state.character).find((l) => (l.skill ? `/action_types/${l.skill}` : "") === type);
     const tick = slip ? defaultBox(found.panel) : null;
     if (tick) setMark(tick, "buy", "Tick this: the game puts the loadout on by itself only when it is the default (MWI Advisor)", marked);
-    const html = slip ? defaultNote(slip) : gearBoxHtml(name, advice, { running, missing, status: g.gearStatus });
+    const html = (slip ? defaultNote(slip) : gearBoxHtml(name, advice, { running, missing, status: g.gearStatus })) + (teas ? teaHtml(teas, have) : "") + backHtml();
     const under = found.panel.querySelector('[class*="LoadoutsPanel_equipment"]');
     let box = old.find((b) => found.panel.contains(b));
     for (const b of old) if (b !== box) b.remove();

@@ -4,9 +4,9 @@
 // game's picker. And the small button – shown only when there is something of yours to swap in – that
 // opens the loadout. Nothing is changed here: the taps in the panel are the player's.
 
-import { itemName } from "./game-data.js";
+import { getClientData, itemName } from "./game-data.js";
 import { esc, shortCoins } from "./format.js";
-import { openLoadout, visible } from "./game-nav.js";
+import { findActionPanel, openAction, openLoadout, setReactInput, visible } from "./game-nav.js";
 import { hoursText, skillLabel } from "./skilling-ui.js";
 import { slotOf } from "./quick-wins.js";
 
@@ -96,6 +96,73 @@ export function pickerOption(want, doc = document) {
     return null;
 }
 
+// ---------- the teas ----------
+
+const TEAS = '[class*="LoadoutsPanel_consumables"]';
+
+// The loadout's tea slots against the teas it should hold: [{ el, value, title, want }] – green the right
+// ones, red a wrong one or an empty one that should hold a tea.
+export function teaMarks(panel, advice) {
+    const cells = [...(panel.querySelector(TEAS)?.children || [])].filter((el) => !/_label/.test(String(el.className)) && !el.closest('[class*="mwia"]') && !/require/i.test(el.textContent));
+    const held = cells.map(iconItem);
+    const missing = advice.teas.filter((hrid) => !held.includes(hrid));
+    let empty = missing.length - held.filter((hrid) => hrid && !advice.teas.includes(hrid)).length;
+    const names = missing.map(itemName).join(" or ");
+    return cells.flatMap((el, i) => {
+        const hrid = held[i];
+        if (hrid && advice.teas.includes(hrid)) return [{ el, value: "right", title: `${itemName(hrid)}: right for ${advice.names.join(", ")} (MWI Advisor)`, want: null }];
+        if (!hrid && empty-- <= 0) return [];
+        return [{ el, value: "wrong", title: `${hrid ? `${itemName(hrid)}: not for ${advice.names.join(", ")}` : "Empty"} – ${missing.length ? `put in ${names}` : "take it out"} (MWI Advisor)`, want: { teas: missing } }];
+    });
+}
+
+// In the picker a red tea slot opened: the teas missing glow, or Remove when nothing goes in.
+export function teaOptions(want, doc = document) {
+    for (const menu of doc.querySelectorAll(MENU)) {
+        if (!visible(menu)) continue;
+        if (!want.teas.length) {
+            const el = menu.querySelector('[class*="ItemSelector_removeButton"]');
+            return el ? [{ el, title: "Take it out (MWI Advisor)" }] : [];
+        }
+        return [...menu.querySelectorAll('[class*="ItemSelector_itemContainer"]')].filter((el) => want.teas.includes(iconItem(el))).map((el) => ({ el, title: `${itemName(iconItem(el))}: goes in (MWI Advisor)` }));
+    }
+    return [];
+}
+
+// The line for them. have(hrid): how many you have – the game's picker only lists teas you own.
+export function teaHtml(advice, have) {
+    const missing = advice.teas.filter((hrid) => !advice.current.includes(hrid));
+    const extra = advice.current.filter((hrid) => !advice.teas.includes(hrid));
+    const jobs = advice.names.length > 2 ? `${esc(advice.names[0])} +${advice.names.length - 1} jobs` : esc(advice.names.join(" + "));
+    if (!missing.length && !extra.length) return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>🍵 ✓ Teas</b> <span>${jobs}</span></div>`;
+    const buy = missing.filter((hrid) => !have(hrid));
+    const cart = buy.length ? ` <button class="mwia-guide-cart" data-gear-cart="${esc(JSON.stringify(buy.map((hrid) => ({ hrid, quantity: 300 }))))}" title="You have none: 300 of each to the 🛒 cart (a day)">🛒</button>` : "";
+    return `<div class="mwia-guide-head mwia-guide-line mwia-gear-tea"><b>🍵 Teas</b> <span>${jobs}</span>${cart}</div><ul class="mwia-guide-list">${missing.map((hrid) => `<li class="mwia-guide-add">➕ ${esc(itemName(hrid))}${have(hrid) ? "" : " <span>you have none</span>"}</li>`).join("")}${extra.map((hrid) => `<li class="mwia-guide-remove">➖ ${esc(itemName(hrid))}</li>`).join("")}</ul>`;
+}
+
+// ---------- back to the job ----------
+// A loadout opened from an action window: a small way back to it, its count as it was.
+
+const BACK_MS = 10 * 60 * 1000;
+let from = null; // { actionHrid, count, at }
+const jobOf = (hrid) => getClientData()?.actionDetailMap?.[hrid] || null;
+export const backHtml = () => (from && Date.now() - from.at < BACK_MS && jobOf(from.actionHrid) ? `<button class="mwia-guide-cart mwia-gear-back" data-back-job="1">‹ ${esc(jobOf(from.actionHrid).name)}</button>` : "");
+
+function leaving(button) {
+    const actionHrid = button.closest(".mwia-guide-box")?.dataset.action;
+    const action = jobOf(actionHrid);
+    from = action ? { actionHrid, count: findActionPanel(action.name)?.input?.value ?? "", at: Date.now() } : null;
+}
+
+async function goBack() {
+    const { actionHrid, count } = from;
+    const action = jobOf(actionHrid);
+    from = null;
+    if (!(await openAction(window, action, getClientData()))) return;
+    const input = findActionPanel(action.name)?.input;
+    if (input && count && input.value !== count) setReactInput(input, count);
+}
+
 // ---------- the button ----------
 
 export const swapText = (l) => `${l.name}: ${l.swaps} to swap`;
@@ -120,10 +187,13 @@ export function startGearButtons({ before }) {
     document.addEventListener(
         "click",
         async (event) => {
-            const button = event.target.closest?.("[data-open-loadout]");
+            const back = event.target.closest?.("[data-back-job]");
+            const button = back || event.target.closest?.("[data-open-loadout]");
             if (!button) return;
             event.preventDefault();
             event.stopPropagation();
+            if (back) return goBack();
+            leaving(button);
             const text = button.textContent;
             const there = await openLoadout(button.dataset.openLoadout).catch(() => false);
             if (there) return before();

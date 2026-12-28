@@ -133,11 +133,12 @@ function adviceFor(skill) {
     const drinks = (state.character.actionTypeDrinkSlotsMap?.[type] || []).map((slot) => slot?.itemHrid || null);
     // Enhancing and Alchemy: the item in the job and the target set for it.
     const item = LEVELING_SKILLS.includes(skill) ? { itemHrid: itemOfHash(job.primaryItemHash), target: job.enhancingMaxLevel, level: levelOfHash(job.primaryItemHash) } : null;
-    const key = [job.actionHrid, running, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings)].join("|");
+    const shared = t.deps.queueTeas?.(skill) || null; // several jobs wait for these slots
+    const key = [shared?.join(), job.actionHrid, running, JSON.stringify(item), JSON.stringify(drinks), pricesStamp(), topActionKey(settings)].join("|");
     if (t.key !== key || Date.now() - t.at > REFRESH_MS) {
         const entry = skillingAdvice(job.actionHrid, settings, item);
         // As in the action window: keep the teas you have unless another setup scores better.
-        t.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: entry.betterTeas ? entry.best.result.teas : entry.current.teas, drinks, loadout: running ? null : entry.teaLoadout };
+        t.advice = entry && { action: entry.action, name: adviceName(entry), entry, teas: shared || (entry.betterTeas ? entry.best.result.teas : entry.current.teas), drinks, loadout: running ? null : entry.teaLoadout };
         t.key = key;
         t.at = Date.now();
     }

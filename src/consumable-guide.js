@@ -117,7 +117,7 @@ function scan() {
         const action = actionByName(name);
         if (!action) continue;
         if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
-        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel)) + gearHtml(action.type);
+        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : jobHtml(action, panelCount(panel)) + gearHtml(action.type);
         if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
     }
     // Enhancing and Alchemy: the teas for the item in the slot (and the target set).
@@ -129,6 +129,13 @@ function scan() {
         if (html) shown.add(placeBox(panel, buttons, `${actionHrid}#${itemHrid}+${target ?? ""}`, html));
     }
     document.querySelectorAll(".mwia-guide-box").forEach((box) => shown.has(box) || box.remove());
+}
+
+// A job's box: the teas that suit it and the jobs waiting in the queue with the same loadout (or slots).
+function jobHtml(action, count) {
+    if (!state.character) return "";
+    const { settings, others } = g.deps.withQueue?.(action, count, g.deps.settings()) || { settings: g.deps.settings(), others: 0 };
+    return skillingHtml(skillingAdvice(action.hrid, settings), count, others);
 }
 
 // 👕 Only when you own better than the skill's loadout holds: the way to it.
@@ -218,7 +225,7 @@ function materialsHtml(entry, count) {
     );
 }
 
-function skillingHtml(entry, count = null) {
+function skillingHtml(entry, count = null, others = 0) {
     const settings = g.deps.settings();
     if (!entry) return "";
     // Another setup that only ties with yours is no reason to swap.
@@ -268,7 +275,7 @@ function skillingHtml(entry, count = null) {
         slotsLine(entry).replace(/<[^>]+>/g, ""),
     ].join("\n");
     return (
-        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${planTag}${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
+        `<div class="mwia-guide-head mwia-guide-line" title="${esc(why)}" data-for="${esc(adviceName(entry))}"><b>🍵 ${verdict}</b>${planTag}${others ? ` <span class="mwia-guide-dim" title="The best teas for this job and ${others === 1 ? "the other one" : `the ${others} others`} of the skill in the queue together, each weighed by its hours: they get the same teas">· with ${others} in the queue</span>` : ""}${kept.length ? ` <span>${kept.join(" · ")}</span>` : ""}${count ? "" : cartButton(items, label)}</div>` +
         (lines.length ? `<ul class="mwia-guide-list">${lines.join("")}</ul>` : "") +
         (lines.length && entry.teaLoadout ? `<button class="mwia-guide-cart mwia-gear-teas" data-open-loadout="${esc(entry.teaLoadout.id)}" title="The ${esc(entry.teaLoadout.name)} loadout puts its own teas in as the job starts, whatever is in the slots now">Change them in the ${esc(entry.teaLoadout.name)} loadout ›</button>` : "") +
         (count ? materialsHtml(entry, count) : "")

@@ -1375,6 +1375,6 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
         return { ...atUnlock, needLevels: required - (who.levels[skillHrid] ?? 1), unlockAt: required, unlockTea: reach.tea, needXp, hoursToUnlock: hours };
     });
     upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
-    return { available, upcoming };
+    return { available, upcoming, refs: skillRefs };
 }
 

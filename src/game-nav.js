@@ -288,6 +288,9 @@ export async function openAction(win, action, data, timeoutMs = 4000) {
     return false;
 }
 
+// The skill's page, by its link in the game's navigation bar.
+export const openSkillPage = (skill) => !!clickSkill(skill);
+
 // ---------- Enhancing and Alchemy ----------
 // The game opens these with an inventory item already in the slot through its
 // own handlers (the item menu's Enhance / Alchemize). The item's key is
