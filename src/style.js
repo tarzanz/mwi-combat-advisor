@@ -326,6 +326,10 @@ export const CSS = `
 .mwia-book-check .mwia-btn { margin: 0; }
 .mwia-btn-quiet { background: #2a3150; border: 1px solid #3c4677; }
 .mwia-upgrade { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid #262d4d; }
+.mwia-quick { border: 1px solid #3a4478; border-radius: 6px; margin: 6px 0; padding: 0 8px; }
+.mwia-quick > summary { padding: 7px 0; cursor: pointer; }
+.mwia-quick-more { margin: 4px 0; font-size: 12px; }
+.mwia-quick-more > summary { cursor: pointer; padding: 4px 0; }
 .mwia-upgrade small { display: block; color: #8189b0; font-size: 11px; }
 .mwia-skill-sec { border-top: 1px solid #232a48; }
 .mwia-skill-sec > summary { padding: 5px 0; cursor: pointer; list-style: none; }

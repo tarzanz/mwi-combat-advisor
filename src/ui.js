@@ -56,6 +56,7 @@ import { CSS } from "./style.js";
 import { coinsInput, esc, parseCoins, shortCoins } from "./format.js";
 import { piConfig, piStatus } from "./pi-sync.js";
 import { addToCart } from "./mwitools-cart.js";
+import { quickWinStatus, quickWinsHtml, startQuickWins } from "./quick-wins-ui.js";
 import { advisedTeas, bestSkillingGold, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
@@ -734,7 +735,9 @@ function renderHome() {
     const pi = [];
     // Earn
     const skill = state.character ? quiet(() => bestSkillingGold(ui.settings)) : null;
-    st.skilling = skill ? { text: `${skill.name} · ${shortCoins(skill.perHour * 24)}/d`, why: "The best job in the Skilling list now" } : { text: "" };
+    // ⚡ What pays for itself within days, over every skill.
+    const quick = skill ? quiet(() => quickWinStatus(ui.settings)) : null;
+    st.skilling = skill ? { text: quick?.count ? `⚡${quick.count} · ${shortCoins(skill.perHour * 24)}/d` : `${skill.name} · ${shortCoins(skill.perHour * 24)}/d`, why: `The best job in the Skilling list now: ${skill.name}${quick?.count ? ` · ⚡ ${quick.count} quick win${quick.count === 1 ? "" : "s"}, first ${quick.first}` : ""}` } : { text: "" };
     const cart = quiet(() => cartEntries(cartForPi()?.cart).length) || 0;
     st.make = { text: cart ? `${cart} in 🛒` : "" };
     const alerts = quiet(() => marketAlerts()) || 0;
@@ -1920,7 +1923,7 @@ function renderSkillingTab() {
     if (!state.character) {
         return `<p>The script hasn't seen your character yet. It reads it when the game connects, so <b>reload the page (F5)</b> with the script enabled.</p>`;
     }
-    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings);
+    if (getClientData() && pricesAge() !== null) return renderSkilling(ui.settings, ui.settings.skillingSkill === "all" ? quickWinsHtml(ui.settings) : "");
     const load = ui.skillingLoad;
     if (load?.error) {
         return `<div class="mwia-error">${esc(load.error)}</div><button class="mwia-btn" data-action="skilling-load">Try again</button>`;
@@ -2454,6 +2457,7 @@ export function mountUI(win, workerSource) {
         addToCart: (items) => addToCart(ui.win, items),
     };
     startProgress({ win, rerender: () => ui.tab === "progress" && !ui.root.classList.contains("mwia-hidden") && render() });
+    startQuickWins({ rerender: () => (ui.tab === "skilling" || ui.tab === "home") && !ui.busy && !ui.root.classList.contains("mwia-hidden") && render() });
     startConsumableGuide(gameDeps);
     startJobLog(gameDeps);
     startToolNotice(gameDeps);

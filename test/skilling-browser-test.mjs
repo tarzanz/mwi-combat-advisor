@@ -613,6 +613,21 @@ try {
         `${JSON.stringify(cart)} vs ${forTeas.best.result.teas.join(",")} × ${perTea}`);
     check("cart result is shown", /Shopping cart: added/.test(await page.$eval(".mwia-body", (n) => n.textContent)));
 
+    // ⚡ Quick wins, over every skill: worked out in the background, once.
+    await select(page, "skillingSkill", "all");
+    const quick = await page.waitForSelector(".mwia-quick", { timeout: 60000 }).catch(() => null);
+    check("⚡ quick wins on top of All skills", !!quick && /^⚡ \d+ quick wins? · the first/.test(await quick.evaluate((n) => n.querySelector("summary").textContent)), quick ? await quick.evaluate((n) => n.textContent.slice(0, 200)) : "none");
+    if (quick) {
+        await page.$eval(".mwia-quick", (n) => { n.open = true; });
+        await new Promise((r) => setTimeout(r, 1500));
+        const wins = await page.$$eval(".mwia-quick .mwia-quick-win", (list) => list.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
+        check("⚡ …open, with their payback and what they are worth, and not worked out over and over", wins.length > 0 && wins.every((t) => /worth \+/.test(t)) && !(await page.$eval(".mwia-quick summary", (n) => n.textContent.includes("⏳"))) && (await page.$eval(".mwia-quick", (n) => n.open)), JSON.stringify(wins.slice(0, 5)));
+        check("⚡ …within the panel's width", await page.$eval(".mwia-quick", (n) => n.scrollWidth <= n.clientWidth + 1));
+        await page.$eval(".mwia-quick", (n) => n.scrollIntoView());
+        await page.screenshot({ path: path.join(shotDir, "skilling-6b-quick-wins.png") });
+        await page.$eval(".mwia-quick", (n) => { n.open = false; });
+    }
+
     // Upgrades that pay back, for one skill.
     await select(page, "skillingSkill", "tailoring");
     const equippedNow = {};

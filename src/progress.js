@@ -213,10 +213,37 @@ export function fractionalLevel(table, xp, level = 0) {
     return lo + (xp - table[lo]) / Math.max(1, table[lo + 1] - table[lo]);
 }
 
+// How fast a skill goes while it is trained: the XP an hour of its last job, read from the points –
+// a range's XP a day also counts the hours spent on other things. The newest stretch between two
+// points at half the best pace of the last two weeks or more (a few XP on the side, from a
+// Labyrinth room, isn't a job), and of the stretches in a row there the fastest: those at the
+// ends hold only part of the job. { perHour, at (when it ended) } or null.
+const PACE_DAYS = 14;
+const PACE_MIN_MS = 20 * 60 * 1000;
+export function lastPace(points, skill) {
+    const list = [];
+    for (let i = 1; i < (points || []).length; i++) {
+        const xp = points[i].xp[skill] - points[i - 1].xp[skill];
+        const ms = points[i].at - points[i - 1].at;
+        if (ms >= PACE_MIN_MS) list.push({ at: points[i].at, perHour: xp > 0 ? (xp / ms) * HOUR : 0 });
+    }
+    const since = points?.length ? points[points.length - 1].at - PACE_DAYS * DAY : 0;
+    const recent = list.filter((s) => s.at >= since);
+    const from = recent.some((s) => s.perHour > 0) ? recent : list;
+    const floor = Math.max(0, ...from.map((s) => s.perHour)) / 2;
+    if (!(floor > 0)) return null;
+    let i = from.length - 1;
+    while (from[i].perHour < floor) i--;
+    const at = from[i].at;
+    let perHour = 0;
+    for (; i >= 0 && from[i].perHour >= floor; i--) perHour = Math.max(perHour, from[i].perHour);
+    return { perHour, at };
+}
+
 // Each skill over a list of points: { skill, level, frac (the way to the next level, null without the table), gain (levels with decimals in the range),
-// xp, perDay, nextIn (ms to the next level at the range's pace, null when it didn't move) },
-// most levels gained first.
-export function skillProgress(points, table) {
+// xp, perDay, pace (lastPace), nextIn (ms of training to the next level at that pace, null when it isn't known) },
+// most levels gained first. all: every point there is, for the pace of a skill the range doesn't hold.
+export function skillProgress(points, table, all = points) {
     if (!points?.length) return [];
     const from = points[0];
     const to = points[points.length - 1];
@@ -228,8 +255,9 @@ export function skillProgress(points, table) {
             const xp = (to.xp[skill] || 0) - (from.xp[skill] ?? to.xp[skill] ?? 0);
             const perDay = days > 0 ? xp / days : 0;
             const next = Array.isArray(table) ? table[to.lv[skill] + 1] : undefined;
-            const nextIn = perDay > 0 && days >= 0.2 && Number.isFinite(next) ? Math.max(0, ((next - to.xp[skill]) / perDay) * DAY) : null;
-            return { skill, level: to.lv[skill], frac: Array.isArray(table) ? now - Math.floor(now) : null, gain: now - start, xp, perDay, nextIn };
+            const pace = lastPace(all, skill);
+            const nextIn = pace && Number.isFinite(next) ? Math.max(0, ((next - to.xp[skill]) / pace.perHour) * HOUR) : null;
+            return { skill, level: to.lv[skill], frac: Array.isArray(table) ? now - Math.floor(now) : null, gain: now - start, xp, perDay, pace, nextIn };
         })
         .sort((x, y) => y.gain - x.gain || y.level - x.level);
 }

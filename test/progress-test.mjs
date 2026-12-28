@@ -6,7 +6,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, usualBid, validPoint, worth, fractionalLevel, skillProgress, levelUps, priceGaps } from "../src/progress.js";
+import { DAY, HOUR, compactPoints, expandPoints, mergePoints, niceTicks, pointFrom, summarize, thinPoints, totalLevel, unitValue, usualBid, validPoint, worth, fractionalLevel, skillProgress, levelUps, lastPace, priceGaps } from "../src/progress.js";
 import { openProgressStore } from "../pi/progress-store.mjs";
 
 let failures = 0;
@@ -34,6 +34,12 @@ const day0 = new Date(2026, 11, 1, 12).getTime();
 const lvPts = [0, 1, 2].map((d) => ({ at: day0 + d * DAY, lv: { milking: 30 + d, attack: 20 }, xp: { milking: xpTable[30 + d] + 10, attack: xpTable[20] }, w: { coins: 100, inv: 0, eq: 0, list: 0 } }));
 const sp = skillProgress(lvPts, xpTable);
 check("skill progress: most levels gained first, XP a day, the next level's time at that pace; an idle skill has none", sp[0].skill === "milking" && Math.abs(sp[0].gain - 2) < 0.01 && Math.round(sp[0].perDay) === 3100 && Math.round(sp[0].nextIn / HOUR) === 25 && sp[1].skill === "attack" && sp[1].gain === 0 && sp[1].nextIn === null, JSON.stringify(sp));
+// The pace: 30k XP/h in the last job, a day of other work since, a little XP on the side in a Labyrinth room.
+const jobAt = (h, x) => ({ at: day0 + h * HOUR, lv: { milking: 50 }, xp: { milking: x }, w: { coins: 0, inv: 0, eq: 0, list: 0 } });
+const jobPts = [jobAt(0, 0), jobAt(1, 10000), jobAt(5, 130000), jobAt(6, 135000), jobAt(30, 135000), jobAt(31, 136000), jobAt(40, 136000)];
+const paced = lastPace(jobPts, "milking");
+check("pace: the last job's XP an hour, not the range's average nor a few XP on the side", paced?.perHour === 30000 && paced.at === day0 + 5 * HOUR && lastPace([jobAt(0, 5), jobAt(9, 5)], "milking") === null, JSON.stringify(paced));
+check("…also for a skill the range doesn't hold", skillProgress(jobPts.slice(-1), xpTable, jobPts)[0].pace.perHour === 30000);
 const ups = levelUps(lvPts);
 check("level-ups: newest day first, a skill's levels in a day as one", ups.length === 2 && ups[0].ups[0].skill === "milking" && ups[0].ups[0].to === 32 && levelUps([lvPts[0], { ...lvPts[2], at: lvPts[0].at + HOUR }])[0].ups[0].from === 31, JSON.stringify(ups));
 const wp = (at, coins) => ({ at, lv: { milking: 1 }, xp: { milking: 0 }, w: { coins, inv: 0, eq: 0, list: 0 } });

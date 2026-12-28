@@ -5,7 +5,7 @@ import { setBuyLimits } from "./buy-limits.js";
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter } from "./skilling.js";
+import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter } from "./skilling.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
 import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence, transmutePools } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
@@ -23,7 +23,7 @@ const dec = (n, d = 1) => n.toLocaleString("en-US", { minimumFractionDigits: d, 
 const pct = (fraction) => `${fraction >= 0 ? "+" : ""}${dec(fraction * 100, 1)}%`;
 const count = (n) => (n >= 100 ? dec(n, 0) : n >= 1 ? dec(n, 2) : n.toPrecision(2));
 const coins = (n) => (n < 0 ? "−" : "") + shortCoins(Math.abs(n));
-const skillLabel = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
+export const skillLabel = (skill) => skill.charAt(0).toUpperCase() + skill.slice(1);
 const skillOf = (entry) => entry.skill.split("/").pop();
 const names = (teas) => teas.map(itemName).join(", ");
 
@@ -64,7 +64,7 @@ const payBackName = (p) => (p.manual ? "your time" : p.skill ? skillLabel(p.skil
 // Two significant figures: the ranking isn't redone for every small move of the market.
 const payBackKey = (p) => (p ? Number(p.perDay.toPrecision(2)) : 0);
 
-function hoursText(hours) {
+export function hoursText(hours) {
     if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
     if (hours < 48) return `${dec(hours, hours < 10 && Math.round(hours * 10) % 10 ? 1 : 0)} h`;
     return `${dec(hours / 24, hours < 240 ? 1 : 0)} days`;
@@ -324,8 +324,8 @@ export function toggleShowAll() {
     view.showAll = !view.showAll;
 }
 
-// afterBest: HTML put under Best now (none now: 💎 One-offs has its own tab).
-export function renderSkilling(settings, afterBest = "") {
+// quickWins: ⚡ over the list of all skills (quick-wins-ui.js).
+export function renderSkilling(settings, quickWins = "") {
     const { available, upcoming } = ranking(settings);
     setBuyLimits(
         available
@@ -340,6 +340,7 @@ export function renderSkilling(settings, afterBest = "") {
     if (available[0] && !available[0].buffsKnown) {
         html += `<div class="mwia-notice mwia-notice-warn">The game hasn't sent your buffs (house, equipment, community) yet, so only levels and teas are counted. Reload the page to fix it.</div>`;
     }
+    html += quickWins;
     const listed = available.filter((entry) => !entry.thinMargin);
     const thin = available.length - listed.length;
     const shown = view.showAll ? available : listed.slice(0, SHORT_LIST);
@@ -354,7 +355,6 @@ export function renderSkilling(settings, afterBest = "") {
         html += `<button class="mwia-link" data-action="skilling-all">${view.showAll ? "Show fewer" : `Show all ${available.length}${hidden}`}</button>`;
     }
     html += `</section>`;
-    html += afterBest;
     html += upgradesHtml(settings);
     if (upcoming.length) {
         html += `<section><h3>Unlocks soon</h3><p class="mwia-dim">Within ${NEAR_LEVELS} levels, worked out at the level it unlocks. The time assumes you train the skill with its fastest XP action you have now.</p>
@@ -1032,6 +1032,24 @@ export const topActionKey = (settings) => [settings.skillingSellAt, settings.ski
 // Enhancing and Alchemy: the top row of the list, earning gold or not.
 const topLevelingEntry = (settings, skill) => ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid) || null;
 
+// ⚡ The job a skill's quick wins are measured on: the top of its list – for gathering and
+// production read out of All skills' ranking (scored within the skill, as its own list is), so
+// nothing is ranked again. { hrid, teas, share (of the planned hours it runs), leveling } or null.
+export function quickWinJob(settings, skill) {
+    if (LEVELING_SKILLS.includes(skill)) {
+        const top = topLevelingEntry(settings, skill);
+        return top && { hrid: top.hrid, teas: top.teas, share: 1, leveling: levelingOptions(settings, getClientData()) };
+    }
+    const all = ranking({ ...settings, skillingSkill: "all" }).available.filter((e) => e.valid && skillOf(e) === skill);
+    const list = all.some((e) => !e.thinMargin) ? all.filter((e) => !e.thinMargin) : all;
+    const day = (e) => ({ goldPerDay: e.plannedGoldPerDay ?? e.goldPerDay, xpPerDay: e.xpPerDay * e.fill });
+    const refs = { gold: Math.max(1, ...list.map((e) => day(e).goldPerDay)), xp: Math.max(1, ...list.map((e) => day(e).xpPerDay)) };
+    const score = focusScore(focusFor(settings, skill) / 100, refs);
+    let top = null;
+    for (const e of list) if (!top || score(day(e)) > score(day(top))) top = e;
+    return top && { hrid: top.hrid, teas: top.teas, share: top.fill };
+}
+
 function upgradeRanking(settings) {
     const skill = settings.skillingSkill;
     const key = [state.updatedAt, pricesStamp(), skill, topActionKey(settings), LEVELING_SKILLS.includes(skill) ? payBackKey(payBackRate(settings)) : 0].join("|");
@@ -1065,9 +1083,7 @@ function upgradeRanking(settings) {
 }
 
 function upgradesHtml(settings) {
-    if (settings.skillingSkill === "all") {
-        return `<section><h3>Upgrades that pay back</h3><p class="mwia-dim">Pick a skill above to see which tools, clothes, jewellery and house rooms pay for themselves.</p></section>`;
-    }
+    if (settings.skillingSkill === "all") return ""; // ⚡ Quick wins, on top (quick-wins-ui.js)
     const { base, upgrades, outlived = [], check, xpPrice } = upgradeRanking(settings);
     const isLeveling = LEVELING_SKILLS.includes(settings.skillingSkill);
     let html = `<section><h3>Upgrades that pay back</h3>`;

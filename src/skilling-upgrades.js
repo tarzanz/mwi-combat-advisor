@@ -7,7 +7,7 @@
 // XP an upgrade adds counts at the coins per XP of the top row (what that XP
 // would cost you otherwise), so a charm that only adds XP pays back too.
 
-import { MARKET_TAX, SKILLING_SKILLS, bestTeas, decomposeFinisher, drinkSlots, daily, evaluateAction, skillType, skillingActions } from "./skilling.js";
+import { MARKET_TAX, SKILLING_SKILLS, bestTeas, decomposeFinisher, drinkSlots, daily, evaluateAction, skillType, skillingActions, unlockLevel } from "./skilling.js";
 import { ENHANCING, enhancingActions, evaluateEnhance } from "./enhancing.js";
 import { ALCHEMY, alchemyActions, evaluateAlchemy } from "./alchemy.js";
 
@@ -48,38 +48,42 @@ const negate = (buffs) => buffs.map((b) => ({ ...b, flatBoost: -b.flatBoost }));
 const location = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
 
 // The skill's best action, gold and XP a day, with these buffs.
-function bestDay(actions, who, data, market) {
+function bestDay(actions, who, data, market, worth = (r) => r.goldPerDay) {
     let best = null;
     for (const action of actions) {
         const r = daily(evaluateAction(action, who, data, market));
-        if (r.valid && (!best || r.goldPerDay > best.goldPerDay)) best = r;
+        if (r.valid && (!best || worth(r) > worth(best))) best = r;
     }
     return best;
 }
 
 // The same with the best teas for its slots: a pouch with an extra slot only
 // pays off with a tea to put in it, so both sides use the best setup.
-function bestDayWithTeas(actions, who, data, market) {
+function bestDayWithTeas(actions, who, data, market, worth = (r) => r.goldPerDay) {
     let best = null;
     for (const action of actions) {
         const evaluate = (teas) => daily(evaluateAction(action, who, data, market, teas));
-        const r = bestTeas(action, who, data, market, evaluate).result;
-        if (r.valid && (!best || r.goldPerDay > best.goldPerDay)) best = r;
+        const r = bestTeas(action, who, data, market, evaluate, worth).result;
+        if (r.valid && (!best || worth(r) > worth(best))) best = r;
     }
     return best;
 }
 
-// The skill's actions your levels allow – only actionHrid when given and allowed.
+// The skill's actions your levels allow – only actionHrid when given and allowed (a level tea in the slots counts).
 function skillActions(who, data, skill, actionHrid = null) {
     const type = skillType(skill);
-    const actions = skillingActions(data).filter((a) => a.type === type && (who.levels[a.levelRequirement.skillHrid] ?? 1) >= a.levelRequirement.level);
-    const chosen = actionHrid && actions.find((a) => a.hrid === actionHrid);
+    const levelOf = (a) => who.levels[a.levelRequirement.skillHrid] ?? 1;
+    const all = skillingActions(data).filter((a) => a.type === type);
+    const actions = all.filter((a) => levelOf(a) >= a.levelRequirement.level);
+    const chosen = actionHrid && (actions.find((a) => a.hrid === actionHrid) || all.find((a) => a.hrid === actionHrid && levelOf(a) >= unlockLevel(a, who, data)));
     return chosen ? [chosen] : actions;
 }
 
 // How a day of the skill is measured, with some buffs (day) or the best teas
 // for its slots (dayWithTeas), and what a day is worth.
-// Gathering and production: the gold a day of the skill's actions (or actionHrid).
+// Gathering and production: the gold a day of the skill's actions (or actionHrid) – with
+// leveling.xpPrice (⚡ Quick wins) the XP too, at that many coins, and only share of the day
+// (the part of it the market and your coins keep the job going).
 // Enhancing and Alchemy: the item action actionHrid – the top row – with its
 // target or catalyst picked again for the most worth; XP is worth xpPrice
 // coins (the top row's coins per XP, none when it earns gold).
@@ -87,7 +91,10 @@ function skillActions(who, data, skill, actionHrid = null) {
 function measure(who, data, market, skill, actionHrid, leveling) {
     if (skill !== ENHANCING && skill !== ALCHEMY) {
         const actions = skillActions(who, data, skill, actionHrid);
-        return { worth: (r) => r.goldPerDay, xpPrice: 0, day: (w) => bestDay(actions, w, data, market), dayWithTeas: (w) => bestDayWithTeas(actions, w, data, market) };
+        const xpPrice = leveling.xpPrice || 0;
+        const share = leveling.share ?? 1;
+        const worth = (r) => share * (r.goldPerDay + xpPrice * r.xpPerDay);
+        return { worth, xpPrice, day: (w) => bestDay(actions, w, data, market, worth), dayWithTeas: (w) => bestDayWithTeas(actions, w, data, market, worth) };
     }
     const enhancing = skill === ENHANCING;
     const owned = (hrid) => leveling.owned?.(hrid, 0) || 0;
@@ -105,6 +112,33 @@ function measure(who, data, market, skill, actionHrid, leveling) {
         xpPrice,
         day: (w) => valid(evaluate(w, w.drinks[action.type] || [], worth)),
         dayWithTeas: (w) => valid(bestTeas(action, w, data, market, (teas, score) => evaluate(w, teas, score), worth).result),
+    };
+}
+
+// What other gear does to a day of a skill, on the same measure as rankUpgrades:
+// { base (the day now), xpPrice, gain(swaps) } – swaps: [{ from, to }], each an
+// { itemHrid, enhancementLevel } or null, all changed at once; gain: worth a day. Null when nothing can be done.
+export function gearMeter(who, data, market, skill, { actionHrid = null, leveling = {} } = {}) {
+    const type = skillType(skill);
+    const m = measure(who, data, market, skill, actionHrid, leveling);
+    const base = m?.day(who);
+    if (!base) return null;
+    const stats = (item) => (item ? itemSkillBuffs(item.itemHrid, item.enhancementLevel, skill, data) : { buffs: [], concentration: 0 });
+    return {
+        base,
+        xpPrice: m.xpPrice,
+        gain(swaps) {
+            const buffs = [...(who.buffs?.[type] || [])];
+            let concentration = who.concentration;
+            for (const { from, to } of swaps) {
+                const old = stats(from);
+                const next = stats(to);
+                buffs.push(...negate(old.buffs), ...next.buffs);
+                concentration += next.concentration - old.concentration;
+            }
+            const after = m.day({ ...who, buffs: { ...(who.buffs || {}), [type]: buffs }, concentration });
+            return after ? m.worth(after) - m.worth(base) : -Infinity;
+        },
     };
 }
 
@@ -138,7 +172,8 @@ export function swapGain(who, data, market, skill, current, itemHrid, enhancemen
 // listings carry the bid for the level too; actionHrid: the action to measure on.
 // leveling (Enhancing and Alchemy): { resale, owned, xpPrice }, see measure.
 // gainPerDay is the worth a day gained: the gold, plus the XP at xpPrice.
-export function rankUpgrades(who, data, market, skill, { equipped, owned, listings, bids = null, houseLevels, gameEquipmentBuffs = null, actionHrid = null, leveling = {} }) {
+// allRooms: every house room – another skill's gives this one its wisdom and rare finds –, not just the skill's own.
+export function rankUpgrades(who, data, market, skill, { equipped, owned, listings, bids = null, houseLevels, gameEquipmentBuffs = null, actionHrid = null, leveling = {}, allRooms = false }) {
     const type = skillType(skill);
     const m = measure(who, data, market, skill, actionHrid, leveling);
     const base = m?.day(who);
@@ -209,12 +244,13 @@ export function rankUpgrades(who, data, market, skill, { equipped, owned, listin
         }
     }
 
-    // The skill's house room, one level up.
-    const room = Object.values(data.houseRoomDetailMap || {}).find((r) => r.skillHrid === "/skills/" + skill);
-    const level = room ? houseLevels[room.hrid] || 0 : MAX_HOUSE_LEVEL;
-    if (room && level < MAX_HOUSE_LEVEL) {
+    // The skill's house room (allRooms: every room), one level up.
+    const ownRoom = (r) => r.skillHrid === "/skills/" + skill;
+    for (const room of Object.values(data.houseRoomDetailMap || {}).filter((r) => allRooms || ownRoom(r))) {
+        const level = houseLevels[room.hrid] || 0;
+        if (level >= MAX_HOUSE_LEVEL) continue;
         // The Observatory's success is a ratio; the rest flat.
-        const step = [...(room.actionBuffs || []), ...(room.globalBuffs || [])].map((b) => ({ typeHrid: b.typeHrid, flatBoost: (level === 0 ? b.flatBoost : b.flatBoostLevelBonus) || 0, ratioBoost: (level === 0 ? b.ratioBoost : b.ratioBoostLevelBonus) || 0 }));
+        const step = [...(ownRoom(room) ? room.actionBuffs || [] : []), ...(room.globalBuffs || [])].map((b) => ({ typeHrid: b.typeHrid, flatBoost: (level === 0 ? b.flatBoost : b.flatBoostLevelBonus) || 0, ratioBoost: (level === 0 ? b.ratioBoost : b.ratioBoostLevelBonus) || 0 }));
         const after = m.day(withBuffs(step));
         const costs = room.upgradeCostsMap?.[String(level + 1)] || [];
         const priced = costs.map((c) => ({ itemHrid: c.itemHrid, count: c.count, price: market.buy(c.itemHrid) }));

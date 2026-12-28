@@ -211,6 +211,18 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   – with the best teas when yours don't unlock it, marked *🍵 needs Ultra Brewing Tea* – and *Unlocks soon* counts
   the levels to where the tea unlocks it (*Brewing 95 (87 + Ultra Brewing Tea) · in 8 levels*). The ⛓ chains, the
   🔨 Make tab and the 📈 plan count it the same way.
+- **⚡ Quick wins** (since v0.175.0) – with *All skills* picked, a line on top of the Skilling list that opens to the gear
+  and house rooms, over every skill, that pay for themselves within five days of use – quickest first; the 🏠 Home tile
+  counts them. The time is hours spent on that skill and doesn't depend on what you trained lately (only Enhancing and
+  Alchemy, slow to work out, are left out when you haven't trained them for a week). An XP is worth the gold you give up
+  to get it – what your best gold job (as in ⏱ Pay back) makes more than the skill, per XP – so no focus has to be
+  set; in the skill that earns the most only gold counts. One row a slot: the highest +level whose last step still
+  pays within the limit, and beside it a lower one that pays back in less than half the time; a piece or a room that helps several skills is one row that names them,
+  a better one you own is free, what costs more than your coins is only counted. Each skill is measured in the loadout
+  the game puts on for it (its own default, else the one for all skills, else what you wear).
+  **👕 Own loadout** – the skills sharing a loadout that would gain at least 2% of your time's worth from gear the others
+  lose by (another top, their own charm): what to wear, what it costs, and the most cowbells a loadout slot may cost
+  to pay back within five days of that skill.
 - **Levelling Enhancing and Alchemy** – two more choices in the Skilling tab's *Skill* list (not part of *All
   skills*). These skills mostly cost gold, so the **Focus** slider weighs time against money there: *Gold only* ranks
   the cheapest coins per XP first, *XP only* the most XP a day whatever it costs, and in between each counts as a
@@ -614,7 +626,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - *Skills*: every skill a line, *Levels gained* (all from 0 at the range's start, so a level-52 and a level-105 skill
     compare) or *Level*, with decimals from the game's XP table; up to five in colour and named at their end in the
     line's colour (at first the five that gained most; the list names them in it too), the rest thin and grey; All, Skilling or Combat. Below, the skills as a list – level
-    with a bar to the next, levels gained, XP a day and when the next level comes at that pace (eight, the rest behind
+    with a bar to the next, the hours of training to it at the pace of the skill's last job (the XP an hour while it was
+    trained, not the range's average with the hours spent on other skills), levels gained and XP a day (eight, the rest behind
     a tap); a tap on one puts it on the chart or takes it off (a sixth replaces the first picked).
   - *Level-ups* by day (the last five days, the rest behind a tap).
   - One crosshair: touching or hovering a chart reads that moment on both. What the tab shows (the range, the views,

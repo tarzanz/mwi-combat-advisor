@@ -1,0 +1,76 @@
+// ⚡ Quick wins (src/quick-wins.js): an XP worth the gold given up for it, each skill in its own
+// loadout, a shared piece against the skills it costs, one piece a slot, house rooms, 👕 own loadouts.
+// Usage: node test/quick-wins-test.mjs
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fixtureCharacter } from "./fixture-character.js";
+import { marketPricer } from "../src/skilling.js";
+import { prepareSkill, quickWins, skillLoadout, skillUpgrades } from "../src/quick-wins.js";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const data = {};
+for (const f of readdirSync(path.join(root, "engine/data"))) data[f.replace(".json", "")] = JSON.parse(readFileSync(path.join(root, "engine/data", f), "utf8"));
+let failures = 0;
+const check = (name, ok, detail = "") => {
+    if (!ok) failures++;
+    console.log(`${ok ? "PASS" : "FAIL"} ${name}${!ok && detail ? " — " + detail : ""}`);
+};
+
+// ----- the choosing, on made-up numbers -----
+const gearOf = { "/item_locations/body": { itemHrid: "/items/foragers_top", enhancementLevel: 0 } };
+const u = (itemHrid, enhancementLevel, price, cost, gainPerDay, more = {}) => ({ kind: "item", itemHrid, enhancementLevel, price, cost, gainPerDay, paybackDays: cost / gainPerDay, owned: false, extraSlots: 0, ...more });
+const skill = (name, upgrades, loss = {}, setup = { key: "1", name: "All Skills", shared: true, gear: gearOf }) => ({ skill: name, setup, upgrades, perDay: 1e6, meter: { gain: (swaps) => swaps.reduce((sum, s) => sum + (upgrades.find((x) => x.itemHrid === s.to.itemHrid && x.enhancementLevel === s.to.enhancementLevel)?.gainPerDay ?? loss[s.to.itemHrid] ?? 0), 0) } });
+const ids = (list) => list.map((w) => `${(w.itemHrid || w.roomHrid).split("/").pop()}+${w.enhancementLevel ?? w.level}`).join();
+
+let r = quickWins([skill("milking", [u("/items/holy_brush", 0, 1000, 1000, 10000), u("/items/holy_brush", 5, 60000, 50000, 30000), u("/items/holy_brush", 10, 900000, 800000, 40000)])], { data });
+check("the highest +level whose last step still pays within five days, with the quicker one beside it", ids(r.wins) === "holy_brush+5" && r.wins[0].first?.enhancementLevel === 0, ids(r.wins));
+r = quickWins([skill("milking", [u("/items/holy_brush", 0, 1000, 1000, 100)])], { data });
+check("nothing slower than five days", !r.wins.length);
+r = quickWins([skill("milking", [u("/items/holy_brush", 0, 5000, 1000, 10000)])], { data, coins: 4000 });
+check("what you can't afford is left out and counted, by its whole price", !r.wins.length && r.dear === 1);
+r = quickWins([skill("milking", [u("/items/necklace_of_speed", 0, 9000, 1000, 1000)]), skill("cooking", [u("/items/necklace_of_speed", 0, 9000, 1000, 4000)])], { data });
+check("a piece for several skills is one row: the quickest skill's payback, every skill it helps", r.wins.length === 1 && r.wins[0].skill === "cooking" && r.wins[0].days === 0.25 && r.wins[0].helps.length === 2, JSON.stringify(r.wins));
+
+const chef = [u("/items/chefs_top", 0, 20000, 10000, 50000)];
+r = quickWins([skill("cooking", chef), skill("foraging", [], { "/items/chefs_top": -80000 })], { data, cowbell: 1000 });
+check("a shared piece that costs another skill more is no quick win, but a reason for a loadout", !r.wins.length && r.loadouts.length === 1 && r.loadouts[0].skill === "cooking" && ids(r.loadouts[0].items) === "chefs_top+0" && Math.abs(r.loadouts[0].share - 0.05) < 1e-9 && r.loadouts[0].cowbells === 240, JSON.stringify(r));
+r = quickWins([skill("cooking", chef), skill("foraging", [], { "/items/chefs_top": -5000 })], { data });
+check("…a small loss is said on the row", ids(r.wins) === "chefs_top+0" && r.wins[0].hurts[0]?.skill === "foraging" && !r.loadouts.length, JSON.stringify(r));
+r = quickWins([skill("cooking", chef, {}, { key: "2", name: "Cooking", shared: false, gear: gearOf }), skill("foraging", [], { "/items/chefs_top": -80000 })], { data });
+check("…and in a loadout of its own it costs nobody", ids(r.wins) === "chefs_top+0" && !r.wins[0].hurts.length && !r.loadouts.length, JSON.stringify(r));
+r = quickWins([skill("cooking", [u("/items/basic_cooking_charm", 0, 5000, 5000, 60000)]), skill("brewing", [u("/items/basic_brewing_charm", 0, 5000, 5000, 40000)])], { data });
+check("one charm on the shared loadout, the other skill's for its own", ids(r.wins) === "basic_cooking_charm+0" && r.loadouts.length === 1 && r.loadouts[0].skill === "brewing", JSON.stringify(r));
+const kitchen = (gainPerDay) => ({ kind: "house", roomHrid: "/house_rooms/kitchen", name: "Kitchen", level: 3, price: 10000, materials: [], gainPerDay, paybackDays: 10000 / gainPerDay });
+r = quickWins([skill("cooking", [kitchen(20000)]), skill("foraging", [kitchen(5000)]), skill("milking", [kitchen(10)])], { data });
+check("a house room is one row over the skills it pays back in", ids(r.wins) === "kitchen+3" && r.wins[0].days === 0.5 && r.wins[0].helps.map((h) => h.skill).join() === "cooking,foraging", JSON.stringify(r.wins));
+
+// ----- loadouts -----
+const character = fixtureCharacter();
+character.characterSkills.push({ skillHrid: "/skills/tailoring", level: 20, experience: 1e5 }, { skillHrid: "/skills/total_level", level: 800 });
+const inv = "/item_locations/inventory";
+const items = new Map([["a", { itemHrid: "/items/cheese_needle", enhancementLevel: 0, itemLocationHrid: "/item_locations/tailoring_tool", count: 1 }], ["b", { itemHrid: "/items/cheese_needle", enhancementLevel: 3, itemLocationHrid: inv, count: 1 }]]);
+const wear = (level) => ({ wearableMap: { "/item_locations/tailoring_tool": `1::${inv}::/items/cheese_needle::${level}`, "/item_locations/body": "" } });
+character.characterLoadoutMap = { 1: { name: "All Skills", actionTypeHrid: "", isDefault: true, ...wear(0) }, 2: { name: "Tailoring", actionTypeHrid: "/action_types/tailoring", isDefault: true, useExactEnhancement: true, ...wear(0) }, 3: { name: "Fight", actionTypeHrid: "/action_types/combat", isDefault: true, ...wear(0) } };
+const own = skillLoadout("tailoring", character, items, data);
+const shared = skillLoadout("cooking", character, items, data);
+check("a skill's own loadout, else the one for all skills", own.name === "Tailoring" && !own.shared && shared.name === "All Skills" && shared.shared);
+check("…at the exact +level, else the highest you have", own.gear["/item_locations/tailoring_tool"].enhancementLevel === 0 && shared.gear["/item_locations/tailoring_tool"].enhancementLevel === 3);
+check("…without loadouts, what you wear", skillLoadout("cooking", { ...character, characterLoadoutMap: {} }, items, data).gear["/item_locations/tailoring_tool"].enhancementLevel === 0);
+
+// ----- the measure, on the game's data -----
+const prices = (hrid) => ({ a: 3 * (data.itemDetailMap[hrid]?.sellPrice || 1), b: 2.5 * (data.itemDetailMap[hrid]?.sellPrice || 1) });
+const market = marketPricer(prices, data, "ask");
+const context = { character, items, data, market };
+const p = prepareSkill("tailoring", null, context);
+const up = (perDay) => skillUpgrades(p, perDay, { data, market, listings: (h) => [{ enhancementLevel: 0, price: prices(h).a, bid: prices(h).b }], bids: () => [], houseLevels: {} });
+const rich = up(p.gold + 1e6);
+check("an XP is worth the gold given up for it", Math.abs(rich.meter.xpPrice - 1e6 / p.xp) < 1e-9, `${rich.meter.xpPrice}`);
+check("…nothing in the skill that earns the most", up(p.gold).meter.xpPrice === 0);
+const needle = rich.upgrades.find((x) => x.itemHrid === "/items/azure_needle");
+const swap = needle && rich.meter.gain([{ from: p.setup.gear["/item_locations/tailoring_tool"], to: needle }]);
+check("the meter and the upgrades agree", needle && Math.abs(swap - needle.gainPerDay) < 1e-6 * Math.abs(swap), `${swap} vs ${needle?.gainPerDay}`);
+check("the +3 you own is there for free", rich.upgrades.some((x) => x.itemHrid === "/items/cheese_needle" && x.owned && x.enhancementLevel === 3));
+check("every house room is weighed, another skill's for its wisdom", rich.upgrades.some((x) => x.roomHrid === "/house_rooms/sewing_parlor") && rich.upgrades.some((x) => x.roomHrid === "/house_rooms/kitchen"));
+
+console.log(failures ? `${failures} failed` : "All passed");
+process.exit(failures ? 1 : 0);

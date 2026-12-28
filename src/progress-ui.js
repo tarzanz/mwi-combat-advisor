@@ -187,6 +187,15 @@ export function progressOpened() {
     emit("opened");
 }
 
+// How far a skill got in the last ms, in levels with decimals – 0 when the points don't say.
+export function levelsGained(skill, ms) {
+    ensureOwner();
+    const since = Date.now() - ms;
+    const points = mergePoints(P.remote || [], P.local.points).filter((p) => p.at >= since);
+    const table = getClientData()?.levelExperienceTable;
+    return points.length > 1 ? skillProgress(points, table).find((k) => k.skill === skill)?.gain || 0 : 0;
+}
+
 // ----- what the tab shows: kept and synced with your settings (synced-prefs.js) ----
 
 function readView() {
@@ -272,7 +281,7 @@ export function renderProgress() {
         return html + sourceLine(all) + "</div>";
     }
     html += worthSection(owned, v, gapsShown);
-    html += skillsSection(shown, v, span);
+    html += skillsSection(shown, v, span, all);
     html += levelUpsSection(shown);
     html += sourceLine(all) + "</div>";
     return html;
@@ -297,9 +306,9 @@ function worthSection(points, v, gapsShown) {
     return html;
 }
 
-function skillsSection(points, v, span) {
+function skillsSection(points, v, span, all) {
     const table = getClientData()?.levelExperienceTable;
-    const stats = skillProgress(points, table);
+    const stats = skillProgress(points, table, all);
     P.autoSkills = stats.filter((k) => k.gain > 0).slice(0, SLOTS.length).map((k, slot) => ({ skill: k.skill, slot }));
     const picked = (v.skills || P.autoSkills).filter((x) => x.slot >= 0 && x.slot < SLOTS.length);
     const colorOf = (skill) => SLOTS[picked.find((x) => x.skill === skill)?.slot] || null;
@@ -319,7 +328,9 @@ function skillsSection(points, v, span) {
         const color = colorOf(k.skill);
         const moved = k.xp > 0;
         const bar = k.frac === null ? "" : `<span class="mwia-pbar"><i style="width:${Math.round(k.frac * 100)}%"></i></span>${Math.floor(k.frac * 100)}% · `;
-        const line2 = bar + (moved ? `${shortCoins(k.perDay)} XP a day${k.nextIn !== null ? ` · ${k.level + 1} in ${durationText(k.nextIn / 1000)}` : ""}` : `no XP in ${span}`);
+        // The next level: hours of training at the last job's pace, not at the range's average with the hours spent elsewhere.
+        const next = k.nextIn === null ? "" : `<span title="${esc(`${k.level + 1} after ${durationText(k.nextIn / 1000)} of training at ${shortCoins(k.pace.perHour)} XP an hour, the pace of its last job (${when(k.pace.at)})`)}">${k.level + 1} in ${durationText(k.nextIn / 1000)} at ${shortCoins(k.pace.perHour)} XP/h</span>`;
+        const line2 = bar + [next, moved ? `${shortCoins(k.perDay)} XP a day` : `no XP in ${span}`].filter(Boolean).join(" · ");
         return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"${color ? ` style="color:${color}"` : ""}><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
     }).join("")}</div>`;
     if (listed.length > LIST_SKILLS) html += `<button class="mwia-link" data-progress-more="skills">${P.more.skills ? "Fewer" : `All ${listed.length} skills`}</button>`;
@@ -341,7 +352,7 @@ function levelUpsSection(points) {
 function sourceLine(all) {
     const first = all[0];
     const pi = P.sync.linked ? (P.sync.error ? ` Pi: ${esc(P.sync.error)}.` : P.remote ? " The older points come from your Pi." : " Reading your Pi …") : " Not linked to a Pi: this browser keeps the last two days an hour apart and a point a day before that.";
-    return `<p class="mwia-dim">What you own is valued at the usual best bid – the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. Hide price gaps leaves out stretches where that fell more than 12% and was back inside a day (an item valued far too low while nobody bid on it). Tap a part of what you own to leave it out, a skill to put it on the chart or take it off. Levels have decimals from the game's XP table. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
+    return `<p class="mwia-dim">What you own is valued at the usual best bid – the median of the week's bids in the price history your Pi keeps (the bid now where it has none; the vendor's price where that is more) – coins, your inventory, what you wear and what your market orders hold. Hide price gaps leaves out stretches where that fell more than 12% and was back inside a day (an item valued far too low while nobody bid on it). Tap a part of what you own to leave it out, a skill to put it on the chart or take it off. Levels have decimals from the game's XP table; the time to the next is hours of training at the pace of the skill's last job. A point an hour while the game is open with the script${first ? `; the first ${when(first.at)}` : ""}.${pi}</p>`;
 }
 
 // ----- a chart -----------------------------------------------------------------

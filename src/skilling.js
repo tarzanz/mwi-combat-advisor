@@ -481,7 +481,7 @@ export const CHAIN_XP_VALUES = [0, 3, 10, 30, 100];
 // XP ↔ gold focus: each counts as a share of the most any action in the list gives.
 // xpOf: XP a day, or the levels it gives (see levelProgress).
 const XP_PER_DAY = (r) => r.xpPerDay;
-function focusScore(goldWeight, refs, xpOf = XP_PER_DAY) {
+export function focusScore(goldWeight, refs, xpOf = XP_PER_DAY) {
     return (r) => (goldWeight * r.goldPerDay) / refs.gold + ((1 - goldWeight) * xpOf(r)) / refs.xp;
 }
 
