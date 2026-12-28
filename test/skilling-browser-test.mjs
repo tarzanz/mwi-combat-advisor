@@ -1037,9 +1037,13 @@ try {
     await page.waitForSelector(".lvl .mwia-plan-box [data-plan-run]", { timeout: 3000 }).catch(() => null);
     const planIntro = await page.$eval(".lvl .mwia-plan-box", (n) => n.textContent).catch(() => "");
     check("Enhancing window: plan box with 🎲 for the item", /🎯 Enhancing plan/.test(planIntro) && planIntro.includes(topEnhance.action.name) && /🎲 Simulate \+1 … \+20/.test(planIntro), planIntro.slice(0, 200));
+    // Watched from before the click: a quick simulation is over before the test could ask.
+    await page.evaluate(() => {
+        window.sawBusy = false;
+        new MutationObserver(() => (window.sawBusy ||= !!document.querySelector(".lvl .mwia-plan-busy"))).observe(document.body, { childList: true, subtree: true });
+    });
     await click(page, ".lvl .mwia-plan-box [data-plan-run]");
-    await page.waitForSelector(".lvl .mwia-plan-busy", { timeout: 3000 }).catch(() => null);
-    check("🎲 says it is simulating before it starts", await page.$(".lvl .mwia-plan-busy").then((n) => !!n));
+    check("🎲 says it is simulating before it starts", await page.waitForFunction(() => window.sawBusy, { timeout: 3000 }).then(() => true, () => false));
     await page.waitForSelector(".lvl .mwia-plan-row", { timeout: 30000 }).catch(() => null);
     const planRows = await page.$$eval(".lvl .mwia-plan-row > summary", (list) => list.map((n) => [...n.children].map((c) => c.textContent)));
     check("plan: a row per target with typical and bad-luck cost and time", planRows.length === 20 && planRows[0][0] === "+1" && planRows.slice(0, 5).every((r) => r.length === 5 && r[2] && r[4]), JSON.stringify(planRows.slice(0, 3)));
