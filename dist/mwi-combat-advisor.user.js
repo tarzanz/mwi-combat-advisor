@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.175.0
+// @version      0.175.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -2596,6 +2596,10 @@
     for (const [stat, amount2] of UNIQUE_STATS) add2(amount2, value(stat));
     return buffs;
   }
+  function noBetter(next, old) {
+    const sum = (item, type) => item.buffs.filter((b) => b.typeHrid === type).reduce((total, b) => total + b.flatBoost, 0);
+    return next.concentration <= old.concentration + 1e-12 && next.buffs.every((b) => sum(next, b.typeHrid) <= sum(old, b.typeHrid) + 1e-12);
+  }
   var negate = (buffs) => buffs.map((b) => ({ ...b, flatBoost: -b.flatBoost }));
   var location = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
   function bestDay(actions2, who, data, market, worth2 = (r2) => r2.goldPerDay) {
@@ -2720,6 +2724,7 @@
         seen.add(key3);
         if (current && current.itemHrid === item.hrid && current.enhancementLevel >= offer.enhancementLevel) continue;
         const next = itemSkillBuffs(item.hrid, offer.enhancementLevel, skill, data);
+        if (!moreSlots && noBetter(next, old)) continue;
         const changed3 = withBuffs([...negate(old.buffs), ...next.buffs], next.concentration - old.concentration, Math.max(slotsAfter, who.drinks[type]?.length || 0));
         let after;
         let from = base;
@@ -7221,7 +7226,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.175.0" : "dev";
+  var VERSION = true ? "0.175.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -26141,7 +26146,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.175.0" : "dev";
+  var VERSION4 = true ? "0.175.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

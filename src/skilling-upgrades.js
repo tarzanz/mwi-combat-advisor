@@ -44,6 +44,14 @@ export function statBuffs(value, skill) {
     return buffs;
 }
 
+// Whether one piece gives a skill no more than another in anything. Such a piece is never an
+// upgrade, whatever the sums say: where the market takes only so many of what a job makes (an
+// enhanced item), making fewer of them can come out ahead – a Cheese Enhancer over a Rainbow one.
+function noBetter(next, old) {
+    const sum = (item, type) => item.buffs.filter((b) => b.typeHrid === type).reduce((total, b) => total + b.flatBoost, 0);
+    return next.concentration <= old.concentration + 1e-12 && next.buffs.every((b) => sum(next, b.typeHrid) <= sum(old, b.typeHrid) + 1e-12);
+}
+
 const negate = (buffs) => buffs.map((b) => ({ ...b, flatBoost: -b.flatBoost }));
 const location = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
 
@@ -207,6 +215,7 @@ export function rankUpgrades(who, data, market, skill, { equipped, owned, listin
             seen.add(key);
             if (current && current.itemHrid === item.hrid && current.enhancementLevel >= offer.enhancementLevel) continue;
             const next = itemSkillBuffs(item.hrid, offer.enhancementLevel, skill, data);
+            if (!moreSlots && noBetter(next, old)) continue;
             const changed = withBuffs([...negate(old.buffs), ...next.buffs], next.concentration - old.concentration, Math.max(slotsAfter, who.drinks[type]?.length || 0));
             let after;
             let from = base;

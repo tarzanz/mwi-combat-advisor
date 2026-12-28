@@ -218,7 +218,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   to get it – what your best gold job (as in ⏱ Pay back) makes more than the skill, per XP – so no focus has to be
   set; in the skill that earns the most only gold counts. One row a slot: the highest +level whose last step still
   pays within the limit, and beside it a lower one that pays back in less than half the time; a piece or a room that helps several skills is one row that names them,
-  a better one you own is free, what costs more than your coins is only counted. Each skill is measured in the loadout
+  a better one you own is free, what costs more than your coins is only counted. A piece that gives the skill no more than the one you wear in
+  anything is never offered (here nor under *Upgrades that pay back*). Each skill is measured in the loadout
   the game puts on for it (its own default, else the one for all skills, else what you wear).
   **👕 Own loadout** – the skills sharing a loadout that would gain at least 2% of your time's worth from gear the others
   lose by (another top, their own charm): what to wear, what it costs, and the most cowbells a loadout slot may cost

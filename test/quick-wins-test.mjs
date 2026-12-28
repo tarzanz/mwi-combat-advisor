@@ -72,5 +72,21 @@ check("the meter and the upgrades agree", needle && Math.abs(swap - needle.gainP
 check("the +3 you own is there for free", rich.upgrades.some((x) => x.itemHrid === "/items/cheese_needle" && x.owned && x.enhancementLevel === 3));
 check("every house room is weighed, another skill's for its wisdom", rich.upgrades.some((x) => x.roomHrid === "/house_rooms/sewing_parlor") && rich.upgrades.some((x) => x.roomHrid === "/house_rooms/kitchen"));
 
+// ----- a worse tool is never an upgrade -----
+// An enhancing job whose +level sells one a day, the rest for next to nothing: making fewer looks
+// better there, so a tool with less success came out ahead (a Cheese Enhancer over a Rainbow +4).
+{
+    const c = { ...character, characterSkills: [...character.characterSkills.filter((x) => x.skillHrid !== "/skills/enhancing"), { skillHrid: "/skills/enhancing", level: 77, experience: 1e6 }], characterLoadoutMap: {} };
+    const tools = new Map([["t", { itemHrid: "/items/rainbow_enhancer", enhancementLevel: 4, itemLocationHrid: "/item_locations/enhancing_tool", count: 1 }]]);
+    const leveling = { resale: (hrid, level) => ({ price: level === 7 ? prices(hrid).a * 1e4 : 0, source: "history", level, floor: 0, sold: 0.5 }), owned: () => 0 };
+    const job = "/actions/enhancing/enhance#/items/cheese_sword";
+    const e = prepareSkill("enhancing", { hrid: job, leveling }, { character: c, items: tools, data, market });
+    const ranked = skillUpgrades(e, 0, { data, market, listings: (h) => [0, 2].map((enhancementLevel) => ({ enhancementLevel, price: 100, bid: 90 })), bids: () => [], houseLevels: {} });
+    const cheese = ranked.meter.gain([{ from: e.setup.gear["/item_locations/enhancing_tool"], to: { itemHrid: "/items/cheese_enhancer", enhancementLevel: 0 } }]);
+    check("(the sums do favour the worse tool here)", cheese > 1, String(cheese));
+    const offered = ranked.upgrades.filter((x) => /_enhancer$/.test(x.itemHrid || "")).map((x) => x.itemHrid);
+    check("a tool worse in everything than the one worn is never offered", !offered.some((h) => /(cheese|verdant|azure|burble|crimson|rainbow)_enhancer/.test(h)), offered.join());
+}
+
 console.log(failures ? `${failures} failed` : "All passed");
 process.exit(failures ? 1 : 0);
