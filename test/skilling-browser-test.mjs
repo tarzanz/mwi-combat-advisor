@@ -371,8 +371,9 @@ try {
         await select(page, "skillingSkill", "tailoring");
     };
     await setBag(100000);
-    const heldNums = await page.$$eval(`.mwia-skill-row[data-hrid="${topTailoring.hrid}"] .mwia-skill-full`, (list) => list.map((n) => n.textContent));
-    check("with the materials in the bag: 'with what you have', and what buying them gives", heldNums[0] === "with what you have" && heldNums[1] === `${coinText(planEntry.goldPerDay)}/day buying`, JSON.stringify(heldNums));
+    const heldNums = await page.$$eval(`.mwia-skill-row[data-hrid="${topTailoring.hrid}"] .mwia-skill-full`, (list) => [...list.map((n) => n.textContent), list[0]?.parentElement.querySelector("b").textContent]);
+    const amount = (text) => parseFloat(text.replace("−", "-").replace(/,/g, "")) * ({ k: 1e3, M: 1e6, B: 1e9 }[/[kMB](?=\/)/.exec(text)?.[0]] || 1);
+    check("with the materials in the bag: 'with what you have', and what buying them gives", heldNums[0] === "with what you have" && /\/day buying$/.test(heldNums[1] || "") && amount(heldNums[1]) < amount(heldNums[2]), JSON.stringify(heldNums));
     await page.screenshot({ path: path.join(shotDir, "skilling-2b-held.png") });
     await setBag(0);
 

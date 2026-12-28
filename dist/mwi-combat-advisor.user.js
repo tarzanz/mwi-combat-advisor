@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.181.3
+// @version      0.181.4
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -4323,7 +4323,8 @@
     const gold = entry.valid ? `<span class="${shownDay < 0 && !leveling2 ? "mwia-bad" : shownDay > 0 && (best || leveling2) ? "mwia-ok" : ""}">${coins(shownDay)}/day</span>` : `<span class="mwia-dim">\u2013</span>`;
     const batch = entry.suggestion?.batch;
     const held2 = cut2 && batch?.heldSaving > 0.05 * Math.abs(batch.profit);
-    const full = held2 ? `<span class="mwia-skill-full" title="Counted with the materials you hold, at what they would sell for now">with what you have</span><span class="mwia-skill-full" title="When every material is bought at the lowest ask: the rate once yours are used up">${coins(day2)}/day buying</span>` : cut2 ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day2)}/day</span>` : "";
+    const bought = held2 ? shownDay - batch.heldSaving * 24 / entry.suggestion.plannedHours : 0;
+    const full = held2 ? `<span class="mwia-skill-full" title="Counted with the materials you hold, at what they would sell for now">with what you have</span><span class="mwia-skill-full" title="The same job with every material bought at the lowest ask: what the next one gives, once yours are used up">${coins(bought)}/day buying</span>` : cut2 ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day2)}/day</span>` : "";
     const chainHint = !upcoming && entry.chain && entry.chain.goldPerDay > entry.goldPerDay + 1 ? `<span class="mwia-skill-hint">\u26D3 ${coins(entry.chain.goldPerDay)}/day making the materials yourself</span>` : !upcoming && entry.decomposeCraft ? `<span class="mwia-skill-hint">\u{1F9EA} decompose them: ${esc(names(entry.decomposeCraft.reused.map((x) => x.itemHrid).filter((h4) => h4 !== COIN4)) || "materials")} back</span>` : !upcoming && entry.alchemyChain ? `<span class="mwia-skill-hint">\u26D3 then ${esc(entry.alchemyChain.further.slice(0, 2).map((f) => f.name).join(", "))}${entry.alchemyChain.further.length > 2 ? ` +${entry.alchemyChain.further.length - 2} more` : ""}</span>` : "";
     const waiting = !upcoming ? decomposeHeld(entry) : null;
     const heldHint = waiting?.held ? `<span class="mwia-skill-hint">\u{1F9EA} ${waiting.held.toLocaleString("en-US")}${waiting.level ? ` \xD7 +${waiting.level}` : ""} in your inventory to decompose</span>` : "";
@@ -7760,7 +7761,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.181.3" : "dev";
+  var VERSION = true ? "0.181.4" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -26851,7 +26852,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.181.3" : "dev";
+  var VERSION4 = true ? "0.181.4" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
