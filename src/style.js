@@ -512,7 +512,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 [data-mwia-slot="advised"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; animation: mwia-tea-right 1.2s ease-in-out infinite; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-gear-box li { display: block; }
-.mwia-gear-box li .mwia-guide-cart { margin: 0 0 0 4px; padding: 1px 8px; }
+.mwia-gear-box li.mwia-gear-buy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mwia-gear-box li .mwia-guide-cart { flex: 0 0 auto; margin: 2px 0; padding: 3px 10px; }
 .mwia-guide-cart.mwia-gear-open { display: block; margin: 4px 0 0; border-color: #ff7a7a; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
 .mwia-loadout-purpose .mwia-guide-cart { margin-top: 0; }

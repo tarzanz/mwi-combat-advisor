@@ -76,7 +76,7 @@ export function gearBoxHtml(name, advice, { running = false, missing = "", statu
         .sort((a, b) => a[1].buy.days - b[1].buy.days)
         .map(([slot, { buy }]) => {
             const item = JSON.stringify([{ hrid: buy.itemHrid, quantity: 1, enhancementLevel: buy.enhancementLevel }]);
-            return `<li class="mwia-gear-buy" title="${why(buy)}">🟡 ${esc(slotName(slot))}: <b>${esc(plus(buy))}</b> <span>${shortCoins(buy.price)} · back in ${hoursText(buy.days * 24)}${who(buy)}</span> <button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the 🛒 cart">🛒</button></li>`;
+            return `<li class="mwia-gear-buy" title="${why(buy)}"><div>🟡 ${esc(slotName(slot))}: <b>${esc(plus(buy))}</b> <span>${shortCoins(buy.price)} · back in ${hoursText(buy.days * 24)}${who(buy)}</span></div><button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the 🛒 cart">🛒</button></li>`;
         });
     const what = [swaps.length ? `${swaps.length} to swap` : "", buys.length ? `${buys.length} worth buying` : ""].filter(Boolean).join(" · ");
     if (!what) return head(`✓ ${esc(name)}: best gear`) + say;

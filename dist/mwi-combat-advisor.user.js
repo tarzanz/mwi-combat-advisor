@@ -5545,7 +5545,8 @@ i.mwia-history-bid { background: #7ee2b0; }
 [data-mwia-slot="advised"] { outline: 3px solid #3ddc84 !important; outline-offset: -3px; border-radius: 4px; animation: mwia-tea-right 1.2s ease-in-out infinite; }
 .mwia-loadout-box .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-gear-box li { display: block; }
-.mwia-gear-box li .mwia-guide-cart { margin: 0 0 0 4px; padding: 1px 8px; }
+.mwia-gear-box li.mwia-gear-buy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mwia-gear-box li .mwia-guide-cart { flex: 0 0 auto; margin: 2px 0; padding: 3px 10px; }
 .mwia-guide-cart.mwia-gear-open { display: block; margin: 4px 0 0; border-color: #ff7a7a; }
 .mwia-loadout-purpose { align-items: center; margin-bottom: 6px; }
 .mwia-loadout-purpose .mwia-guide-cart { margin-top: 0; }
@@ -12583,7 +12584,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const swaps = slots.filter(([, s4]) => s4.swap).map(([slot, { swap }]) => `<li class="mwia-gear-swap" title="${why(swap)}">\u{1F534} ${esc(slotName(slot))}: <b>${esc(plus2(swap))}</b> <span>yours \xB7 ${gainOf(swap)}${who(swap)}</span></li>`);
     const buys = slots.filter(([, s4]) => s4.buy).sort((a, b) => a[1].buy.days - b[1].buy.days).map(([slot, { buy }]) => {
       const item = JSON.stringify([{ hrid: buy.itemHrid, quantity: 1, enhancementLevel: buy.enhancementLevel }]);
-      return `<li class="mwia-gear-buy" title="${why(buy)}">\u{1F7E1} ${esc(slotName(slot))}: <b>${esc(plus2(buy))}</b> <span>${shortCoins(buy.price)} \xB7 back in ${hoursText(buy.days * 24)}${who(buy)}</span> <button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the \u{1F6D2} cart">\u{1F6D2}</button></li>`;
+      return `<li class="mwia-gear-buy" title="${why(buy)}"><div>\u{1F7E1} ${esc(slotName(slot))}: <b>${esc(plus2(buy))}</b> <span>${shortCoins(buy.price)} \xB7 back in ${hoursText(buy.days * 24)}${who(buy)}</span></div><button class="mwia-guide-cart" data-gear-cart="${esc(item)}" title="Adds it to the \u{1F6D2} cart">\u{1F6D2}</button></li>`;
     });
     const what = [swaps.length ? `${swaps.length} to swap` : "", buys.length ? `${buys.length} worth buying` : ""].filter(Boolean).join(" \xB7 ");
     if (!what) return head3(`\u2713 ${esc(name)}: best gear`) + say;
