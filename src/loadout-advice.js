@@ -11,7 +11,7 @@
 // build for it instead – abilities, their order and triggers, and gear for 2-minute duels from
 // full HP and mana – and the Pi builds for it every night whatever the room check picks.
 
-import { abilityName, actionName, getClientData, itemName, monsterName } from "./game-data.js";
+import { abilityName, actionName, getClientData, itemName, monsterName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
@@ -21,6 +21,8 @@ import { labyrinthBuildFor, labyrinthLoadoutIdsOf } from "./labyrinth.js";
 import { abilityTriggers, cleanTriggers } from "./triggers.js";
 import { heldStock } from "./skilling.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
+import { enableTapTips } from "./touch.js";
+import { gearBoxHtml, gearCells, gearMarks, pickerOption } from "./loadout-gear.js";
 
 const SCAN_MS = 400;
 const STORE_KEY = "mwia-loadout-advice";
@@ -35,7 +37,7 @@ const COMBAT_ACTIONS = "/actions/combat/";
 // laby: { loadoutId, setup } while the box shows a Labyrinth build (for the trigger window's ▶ Fill in).
 // pick: { want (hrids), label } – what the box shown puts in, for the game's picker; panel: the
 // Loadouts panel last seen; tapped: { at, state } – the panel's slot last tapped ("right", "wrong", "empty").
-const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, slotWant: new Map(), panel: null, tapped: null };
+const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, slotWant: new Map(), panel: null, tapped: null, gearStatus: "", gearFor: null };
 
 const ours = (el) => el.closest('[class*="mwia"]');
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
@@ -46,12 +48,13 @@ const n = (v) => Math.round(v).toLocaleString("en-US");
 // profileOf(loadout) -> the profile that fights with it (null before the game data is in),
 // analyze(loadout, zone, onProgress) -> analyzeLoadout's result, addToCart(items) -> the cart outcome,
 // plan() -> the ⚔ plan's loadout and phase, labyrinth() -> the Pi's Labyrinth state (combatState()),
+// gear() -> what the skills' loadouts should change (gearNow), gearRunning() -> true while that is worked out,
 // labyrinthNow() -> asks the Pi to work the Labyrinth out now, onPurpose() -> a loadout's mark changed.
 export function startLoadoutAdvice(deps) {
     g.deps = deps;
     onStateChange(() => scheduleScan());
     new MutationObserver((records) => {
-        if (records.every((r) => r.target.closest?.(".mwia-loadout-box"))) return; // our own re-render
+        if (records.every((r) => r.target.closest?.(".mwia-loadout-box, .mwia-gear-box"))) return; // our own re-render
         scheduleScan();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("click", onClick, true);
@@ -104,12 +107,13 @@ const iconId = (el) => {
 // The name the panel shows for the open loadout: the text after its "Name" label (or the
 // box it is edited in), up to the Edit button. null when there is no such label.
 export function shownName(root) {
-    const label = [...root.querySelectorAll("*")].find((el) => el.children.length === 0 && /^name:?$/i.test(el.textContent.trim()) && !ours(el));
-    if (!label) return null;
     const walker = root.ownerDocument.createTreeWalker(root, 1 | 4); // elements and text
-    walker.currentNode = label;
+    // The label may be a text of its own beside the name: "Name", the skill's icon, "Cooking", Edit in one box.
+    const isLabel = (node) => node.nodeType === 3 && /^name:?$/i.test(node.textContent.trim()) && !ours(node.parentElement);
+    let label = walker.nextNode();
+    while (label && !isLabel(label)) label = walker.nextNode();
+    if (!label) return null;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (label.contains(node)) continue;
         if (node.nodeType === 1) {
             if (ours(node)) return null;
             if (node.tagName === "BUTTON") return null;
@@ -366,6 +370,7 @@ function scan() {
         html = purposeHtml(switchable);
     }
     if (found?.combat && html) markPicker(found, marked);
+    gearPart(found, shown, marked);
     document.querySelectorAll("[data-mwia-slot]").forEach((el) => marked.has(el) || unmark(el));
     document.querySelectorAll(".mwia-loadout-box").forEach((box) => (html && at && found.panel.contains(box)) || box.remove());
     if (!html || !at) return;
@@ -381,6 +386,54 @@ function scan() {
         box.dataset.html = html;
         box.innerHTML = html;
     }
+}
+
+// 👕 A skill's loadout (or the one for all skills): its gear slots marked, and the box under them.
+function gearPart(found, loadout, marked) {
+    const type = loadout?.actionTypeHrid || "";
+    const mine = loadout?.wearableMap && type !== "/action_types/combat" && type !== LABYRINTH_TYPE && g.deps.gear;
+    const old = [...document.querySelectorAll(".mwia-gear-box")];
+    if (!mine) return old.forEach((box) => box.remove());
+    if (g.gearFor !== loadout.id) Object.assign(g, { gearFor: loadout.id, gearStatus: "" });
+    const data = getClientData();
+    if (!data || !pricesStamp()) {
+        g.loading ||= g.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] loadout gear", error)).finally(() => (g.loading = null));
+    }
+    const all = data ? g.deps.gear() : null;
+    const advice = all?.get(loadout.id) || null;
+    if (advice) {
+        for (const mark of gearMarks(gearCells(found.panel, data), advice)) {
+            setMark(mark.el, mark.value, mark.title, marked);
+            if (mark.want) g.slotWant.set(mark.el, mark.want);
+        }
+        const tap = g.tapped && Date.now() - g.tapped.at < TAP_KEPT_MS ? g.tapped : null;
+        const option = tap?.want?.itemHrid ? pickerOption(tap.want) : null;
+        if (option) setMark(option.el, "advised", option.title, marked);
+    }
+    const running = !!g.deps.gearRunning?.();
+    const name = loadout.name || "Loadout";
+    const missing = running || !pricesStamp() ? "" : !all ? "The gear couldn't be checked" : !loadout.isDefault ? `${name} isn't a default loadout, so its gear isn't checked` : type ? "Gear not checked: only for skills that earn, Enhancing and Alchemy when trained in the last week" : "Every skill has a loadout of its own";
+    const html = gearBoxHtml(name, advice, { running, missing, status: g.gearStatus });
+    const under = found.panel.querySelector('[class*="LoadoutsPanel_equipment"]');
+    let box = old.find((b) => found.panel.contains(b));
+    for (const b of old) if (b !== box) b.remove();
+    if (!box) {
+        box = document.createElement("div");
+        box.className = "mwia-gear-box";
+        enableTapTips(box); // each skill's part, on a tap
+        if (under) under.insertAdjacentElement("afterend", box);
+        else found.panel.appendChild(box);
+    }
+    if (box.dataset.html !== html) {
+        box.dataset.html = html;
+        box.innerHTML = html;
+    }
+}
+
+function setMark(el, value, title, marked) {
+    if (el.dataset.mwiaSlot !== value) el.dataset.mwiaSlot = value;
+    if (el.title !== title) el.title = title;
+    marked.add(el);
 }
 
 // The panel's abilities against the slots advised, slot by slot: the special slot, then the normal
@@ -828,21 +881,23 @@ async function onClick(event) {
         scheduleScan();
         return;
     }
-    const button = event.target.closest?.(".mwia-loadout-box [data-loadout-cart]");
+    const gear = event.target.closest?.(".mwia-gear-box [data-gear-cart]");
+    const button = gear || event.target.closest?.(".mwia-loadout-box [data-loadout-cart]");
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
+    const say = (text) => (gear ? (g.gearStatus = text) : (g.status = text));
     const names = (list) => list.map((i) => itemName(i.hrid)).join(", ");
     try {
-        const outcome = await g.deps.addToCart(JSON.parse(button.dataset.loadoutCart));
+        const outcome = await g.deps.addToCart(JSON.parse(gear ? gear.dataset.gearCart : button.dataset.loadoutCart));
         const parts = [];
         if (outcome.added.length) parts.push(`added ${names(outcome.added)}`);
         if (outcome.updated.length) parts.push(`topped up ${names(outcome.updated)}`);
         if (outcome.present.length) parts.push(`${names(outcome.present)} already in the cart`);
         if (outcome.failed.length) parts.push(`could not add ${names(outcome.failed)}`);
-        g.status = "Cart: " + parts.join("; ") + ".";
+        say("Cart: " + parts.join("; ") + ".");
     } catch (error) {
-        g.status = error.message;
+        say(error.message);
     }
     scheduleScan();
 }

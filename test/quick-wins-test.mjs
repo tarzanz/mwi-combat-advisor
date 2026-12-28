@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer } from "../src/skilling.js";
-import { prepareSkill, quickWins, skillLoadout, skillUpgrades } from "../src/quick-wins.js";
+import { gearAdvice, prepareSkill, quickWins, skillLoadout, skillUpgrades } from "../src/quick-wins.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const data = {};
@@ -40,6 +40,19 @@ r = quickWins([skill("cooking", chef, {}, { key: "2", name: "Cooking", shared: f
 check("…and in a loadout of its own it costs nobody", ids(r.wins) === "chefs_top+0" && !r.wins[0].hurts.length && !r.loadouts.length, JSON.stringify(r));
 r = quickWins([skill("cooking", [u("/items/basic_cooking_charm", 0, 5000, 5000, 60000)]), skill("brewing", [u("/items/basic_brewing_charm", 0, 5000, 5000, 40000)])], { data });
 check("one charm on the shared loadout, the other skill's for its own", ids(r.wins) === "basic_cooking_charm+0" && r.loadouts.length === 1 && r.loadouts[0].skill === "brewing", JSON.stringify(r));
+// 👕 What a loadout should change: red (yours) and yellow (for sale), the same choices as the list.
+const cookSetup = { key: "2", name: "Cooking", shared: false, gear: gearOf };
+const free = (hrid, level, gain) => u(hrid, level, 0, 0, gain, { owned: true });
+let gear = gearAdvice([skill("cooking", [free("/items/chefs_top", 0, 30000), free("/items/chefs_top", 3, 40000), u("/items/chefs_top", 5, 20000, 10000, 60000), u("/items/necklace_of_speed", 0, 9000, 9000, 9000)], {}, cookSetup)], { data }).get("2");
+check("👕 the best piece you own to swap in, and the one for sale that still pays over it", gear?.slots["/item_locations/body"]?.swap?.enhancementLevel === 3 && gear.slots["/item_locations/body"].buy?.enhancementLevel === 5 && gear.skills.join() === "cooking", JSON.stringify(gear));
+check("…a slot with nothing of yours only a buy", gear.slots["/item_locations/neck"]?.buy && !gear.slots["/item_locations/neck"].swap);
+gear = gearAdvice([skill("cooking", [free("/items/chefs_top", 0, 30000), u("/items/chefs_top", 5, 2e6, 1e6, 31000)], {}, cookSetup)], { data }).get("2");
+check("…no buy when the step over your own doesn't pay", gear.slots["/item_locations/body"].swap && !gear.slots["/item_locations/body"].buy);
+gear = gearAdvice([skill("cooking", [free("/items/chefs_top", 0, 900)], {}, cookSetup)], { data }).get("2");
+check("…nothing for under a thousandth of your time", !Object.keys(gear.slots).length);
+gear = gearAdvice([skill("cooking", [free("/items/chefs_top", 0, 50000)]), skill("foraging", [], { "/items/chefs_top": -80000 })], { data }).get("1");
+check("…and on a shared loadout nothing that costs another skill more", !Object.keys(gear.slots).length && gear.shared && gear.skills.length === 2);
+check("…no loadouts, no advice", !gearAdvice([skill("cooking", [free("/items/chefs_top", 0, 50000)], {}, { key: "worn", name: "what you wear", shared: true, gear: gearOf })], { data }).size);
 const kitchen = (gainPerDay) => ({ kind: "house", roomHrid: "/house_rooms/kitchen", name: "Kitchen", level: 3, price: 10000, materials: [], gainPerDay, paybackDays: 10000 / gainPerDay });
 r = quickWins([skill("cooking", [kitchen(20000)]), skill("foraging", [kitchen(5000)]), skill("milking", [kitchen(10)])], { data });
 check("a house room is one row over the skills it pays back in", ids(r.wins) === "kitchen+3" && r.wins[0].days === 0.5 && r.wins[0].helps.map((h) => h.skill).join() === "cooking,foraging", JSON.stringify(r.wins));

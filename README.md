@@ -226,6 +226,13 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   **👕 Own loadout** – the skills sharing a loadout that would gain at least 2% of your time's worth from gear the others
   lose by (another top, their own charm): what to wear, what it costs, and the most cowbells a loadout slot may cost
   to pay back within five days of that skill.
+  **👕 The loadout's gear in the game** (since v0.178.0) – a skill's loadout (or *All Skills*) open in the game's Loadouts
+  panel has its gear slots marked by the same sums: **red** where you own something better, **yellow** where something for
+  sale pays back within five days of use, no mark where nothing beats it. A box under the gear names the pieces (tap a row
+  for what each skill gains), with 🛒 for the ones to buy; tap a red slot and the piece glows green in the game's picker.
+  On a shared loadout a piece that costs another skill more than half of what it gives is left out. When you own better
+  than a loadout holds, a small button – *👕 Cooking: 2 to swap ›* – shows in that skill's action window and on 🏠 Home and
+  opens the loadout. Things to buy never bring up the button. Only default loadouts are checked.
 - **Levelling Enhancing and Alchemy** – two more choices in the Skilling tab's *Skill* list (not part of *All
   skills*). These skills mostly cost gold, so the **Focus** slider weighs time against money there: *Gold only* ranks
   the cheapest coins per XP first, *XP only* the most XP a day whatever it costs, and in between each counts as a
@@ -1388,6 +1395,7 @@ node test/horizon-browser-test.mjs /tmp                   # the 📈 plan end to
 node test/version-tag-browser-test.mjs /tmp                # the version next to the name, red when a newer one is out
 node test/export-browser-test.mjs /tmp                    # Export for chat: under the inventory, share sheet or download
 node test/labyrinth-browser-test.mjs /tmp                 # Labyrinth tab: loadouts per room type, floors, improvements, builder
+node test/loadout-gear-browser-test.mjs /tmp              # Loadouts panel: a skill's gear red and yellow, the picker, the 👕 button
 node test/loadout-advice-browser-test.mjs /tmp            # Loadouts panel: the next fight's loadout simulated, marks, 🛒 8 h / 24 h
 node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling rooms: exact clear chance against a simulation
 node test/labyrinth-run-test.mjs                           # whole Labyrinth runs: floors learned from recorded states, a run's rules, what takes you further

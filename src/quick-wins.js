@@ -26,7 +26,7 @@ const NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
 // A shared piece may cost another skill this share of what it gives the best one.
 const MAX_LOSS = 0.5;
 
-const slotOf = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
+export const slotOf = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
 const same = (a, b) => a && b && a.itemHrid === b.itemHrid && a.enhancementLevel === b.enhancementLevel;
 
 function hashItem(hash) {
@@ -36,7 +36,7 @@ function hashItem(hash) {
 }
 
 // Every piece you own: itemHrid -> [+levels], highest first.
-function ownedLevels(items, data) {
+export function ownedLevels(items, data) {
     const out = {};
     for (const item of items.values()) {
         if (!item.itemHrid || !data.itemDetailMap[item.itemHrid]?.equipmentDetail || item.count === 0) continue;
@@ -117,6 +117,89 @@ function bestStep(choices, limit) {
     return at;
 }
 
+function groupByLoadout(skills) {
+    const byLoadout = new Map();
+    for (const s of skills) {
+        if (!byLoadout.has(s.setup.key)) byLoadout.set(s.setup.key, []);
+        byLoadout.get(s.setup.key).push(s);
+    }
+    return byLoadout;
+}
+
+// The pieces for one loadout, one a slot. group: the skills worked in it; dear (a Set) gets what costs
+// more than your coins, clash(skill, "item+level") what suits one skill but costs the others too much.
+function loadoutPicks(group, { data, coins, limitDays, dear = new Set(), clash = () => {} }) {
+    const wins = [];
+    const gear = group[0].setup.gear;
+    const slots = new Map(); // slot -> "item+level" -> choice
+    for (const s of group) {
+        for (const u of s.upgrades) {
+            if (u.kind !== "item") continue;
+            const id = `${u.itemHrid}+${u.enhancementLevel}`;
+            if (u.price > coins) {
+                if (u.paybackDays <= limitDays) dear.add(id);
+                continue;
+            }
+            const slot = slotOf(u.itemHrid, data);
+            if (!slots.has(slot)) slots.set(slot, new Map());
+            const choices = slots.get(slot);
+            if (!choices.has(id)) choices.set(id, { id, kind: "item", itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, extraSlots: u.extraSlots, replaces: gear[slot] || null, by: [] });
+            choices.get(id).by.push({ skill: s.skill, gain: u.gainPerDay, days: u.paybackDays });
+        }
+    }
+    for (const [slot, choices] of slots) {
+        const fits = [];
+        for (const c of choices.values()) {
+            c.by.sort((a, b) => b.gain - a.gain);
+            c.gain = c.by[0].gain;
+            if (days(c.cost, c.gain) > limitDays) continue;
+            c.hurts = [];
+            if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot)) {
+                for (const s of group) {
+                    if (c.by.some((b) => b.skill === s.skill)) continue;
+                    const gain = s.meter?.gain([{ from: gear[slot] || null, to: c }]) ?? 0;
+                    // Under a thousandth of your time isn't worth a word.
+                    if (gain < -s.perDay / 1000) c.hurts.push({ skill: s.skill, gain });
+                }
+                c.hurts.sort((a, b) => a.gain - b.gain);
+            }
+            if (c.hurts.length && -c.hurts[0].gain > MAX_LOSS * c.gain) {
+                for (const b of c.by) clash(b.skill, c.id);
+            } else fits.push(c);
+        }
+        // One piece a slot: the best for each skill, and of those the one that gives all of them the most.
+        const total = (c) => c.by.reduce((sum, b) => sum + b.gain, 0);
+        const gainFor = (c, skill) => c.by.find((b) => b.skill === skill)?.gain || 0;
+        const picks = [...new Set(group.map((s) => bestStep(fits.map((c) => ({ c, cost: c.cost, gain: gainFor(c, s.skill) })), limitDays)?.c).filter(Boolean))];
+        const pick = picks.sort((a, b) => total(b) - total(a) || a.cost - b.cost)[0];
+        if (!pick) continue;
+        // The rest suit other skills (their charms): for a loadout of their own.
+        for (const c of picks) for (const b of c.by) if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot) && gainFor(pick, b.skill) < b.gain * MAX_LOSS) clash(b.skill, c.id);
+        const quicker = fits.filter((c) => !c.owned && c.itemHrid === pick.itemHrid && c.cost < pick.cost && days(c.cost, c.gain) < days(pick.cost, pick.gain) / 2).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))[0];
+        wins.push({ ...pick, slot, skill: pick.by[0].skill, days: days(pick.cost, pick.gain), helps: pick.by.filter((b) => b.days <= limitDays), loadout: group[0].setup.name, first: quicker ? { itemHrid: quicker.itemHrid, enhancementLevel: quicker.enhancementLevel, price: quicker.price, days: days(quicker.cost, quicker.gain) } : null });
+    }
+    return wins;
+}
+
+// What each loadout your skills are worked in should change, slot by slot, from the same sums as the
+// list: { swap (the best piece you own, when better than the one in it), buy (one for sale that pays
+// back within the limit, over the piece you own too) }, each a win as quickWins gives them.
+// -> Map loadout id -> { id, name, shared, skills, slots: { slot: { swap, buy } } }
+export function gearAdvice(skills, { data, coins = Infinity, limitDays = QUICK.limitDays } = {}) {
+    const out = new Map();
+    for (const [id, group] of groupByLoadout(skills)) {
+        if (id === "worn") continue; // no loadout to change
+        const { name, shared } = group[0].setup;
+        const slots = {};
+        const least = Math.max(...group.map((s) => s.perDay)) / 1000; // of your time, not worth a tap
+        const own = group.map((s) => ({ ...s, upgrades: s.upgrades.filter((u) => u.owned) }));
+        for (const w of loadoutPicks(own, { data, coins, limitDays })) if (w.gain > least) (slots[w.slot] ||= {}).swap = w;
+        for (const w of loadoutPicks(group, { data, coins, limitDays })) if (!w.owned) (slots[w.slot] ||= {}).buy = w;
+        out.set(id, { id, name, shared, skills: group.map((s) => s.skill), slots });
+    }
+    return out;
+}
+
 // Step 3: the list. skills: what skillUpgrades gave; coins: what you can spend.
 // -> { wins: [{ kind, itemHrid, enhancementLevel, price, cost, owned, days, skill, gain, helps: [{ skill, days, gain }],
 //      hurts: [{ skill, gain }], loadout, first (a cheaper one that pays back much sooner) }] by payback,
@@ -129,61 +212,8 @@ export function quickWins(skills, { data, coins = Infinity, limitDays = QUICK.li
         if (!conflicts.has(skill)) conflicts.set(skill, new Set());
         conflicts.get(skill).add(id);
     };
-    const byLoadout = new Map();
-    for (const s of skills) {
-        if (!byLoadout.has(s.setup.key)) byLoadout.set(s.setup.key, []);
-        byLoadout.get(s.setup.key).push(s);
-    }
-    for (const group of byLoadout.values()) {
-        const gear = group[0].setup.gear;
-        const slots = new Map(); // slot -> "item+level" -> choice
-        for (const s of group) {
-            for (const u of s.upgrades) {
-                if (u.kind !== "item") continue;
-                const id = `${u.itemHrid}+${u.enhancementLevel}`;
-                if (u.price > coins) {
-                    if (u.paybackDays <= limitDays) dear.add(id);
-                    continue;
-                }
-                const slot = slotOf(u.itemHrid, data);
-                if (!slots.has(slot)) slots.set(slot, new Map());
-                const choices = slots.get(slot);
-                if (!choices.has(id)) choices.set(id, { id, kind: "item", itemHrid: u.itemHrid, enhancementLevel: u.enhancementLevel, price: u.price, cost: u.cost, owned: u.owned, extraSlots: u.extraSlots, replaces: gear[slot] || null, by: [] });
-                choices.get(id).by.push({ skill: s.skill, gain: u.gainPerDay, days: u.paybackDays });
-            }
-        }
-        for (const [slot, choices] of slots) {
-            const fits = [];
-            for (const c of choices.values()) {
-                c.by.sort((a, b) => b.gain - a.gain);
-                c.gain = c.by[0].gain;
-                if (days(c.cost, c.gain) > limitDays) continue;
-                c.hurts = [];
-                if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot)) {
-                    for (const s of group) {
-                        if (c.by.some((b) => b.skill === s.skill)) continue;
-                        const gain = s.meter?.gain([{ from: gear[slot] || null, to: c }]) ?? 0;
-                        // Under a thousandth of your time isn't worth a word.
-                        if (gain < -s.perDay / 1000) c.hurts.push({ skill: s.skill, gain });
-                    }
-                    c.hurts.sort((a, b) => a.gain - b.gain);
-                }
-                if (c.hurts.length && -c.hurts[0].gain > MAX_LOSS * c.gain) {
-                    for (const b of c.by) clash(b.skill, c.id);
-                } else fits.push(c);
-            }
-            // One piece a slot: the best for each skill, and of those the one that gives all of them the most.
-            const total = (c) => c.by.reduce((sum, b) => sum + b.gain, 0);
-            const gainFor = (c, skill) => c.by.find((b) => b.skill === skill)?.gain || 0;
-            const picks = [...new Set(group.map((s) => bestStep(fits.map((c) => ({ c, cost: c.cost, gain: gainFor(c, s.skill) })), limitDays)?.c).filter(Boolean))];
-            const pick = picks.sort((a, b) => total(b) - total(a) || a.cost - b.cost)[0];
-            if (!pick) continue;
-            // The rest suit other skills (their charms): for a loadout of their own.
-            for (const c of picks) for (const b of c.by) if (group.length > 1 && !NO_LOADOUT_SLOT.test(slot) && gainFor(pick, b.skill) < b.gain * MAX_LOSS) clash(b.skill, c.id);
-            const quicker = fits.filter((c) => !c.owned && c.itemHrid === pick.itemHrid && c.cost < pick.cost && days(c.cost, c.gain) < days(pick.cost, pick.gain) / 2).sort((a, b) => days(a.cost, a.gain) - days(b.cost, b.gain))[0];
-            wins.push({ ...pick, slot, skill: pick.by[0].skill, days: days(pick.cost, pick.gain), helps: pick.by.filter((b) => b.days <= limitDays), loadout: group[0].setup.name, first: quicker ? { itemHrid: quicker.itemHrid, enhancementLevel: quicker.enhancementLevel, price: quicker.price, days: days(quicker.cost, quicker.gain) } : null });
-        }
-    }
+    const byLoadout = groupByLoadout(skills);
+    for (const group of byLoadout.values()) wins.push(...loadoutPicks(group, { data, coins, limitDays, dear, clash }));
     // The same piece for two loadouts is bought once.
     for (let i = 0; i < wins.length; i++) {
         for (let j = wins.length - 1; j > i; j--) {

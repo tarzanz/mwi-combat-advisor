@@ -68,7 +68,7 @@ export function homeHtml(status, now) {
     if (now.length) {
         html += `<div class="mwia-home-now">${now
             .slice(0, 3)
-            .map((n) => `<button class="mwia-home-line mwia-home-${n.kind}" ${n.tab ? `data-tab="${n.tab}"` : ""}><span>${n.icon}</span><span class="mwia-home-t">${esc(n.text)}</span>${n.tab ? `<span class="mwia-dim">${panelOf(n.tab)?.icon || ""} ›</span>` : ""}</button>`)
+            .map((n) => `<button class="mwia-home-line mwia-home-${n.kind}" ${n.tab ? `data-tab="${n.tab}"` : n.loadout ? `data-open-loadout="${esc(n.loadout)}"` : ""}><span>${n.icon}</span><span class="mwia-home-t">${esc(n.text)}</span>${n.tab ? `<span class="mwia-dim">${panelOf(n.tab)?.icon || ""} ›</span>` : ""}</button>`)
             .join("")}</div>`;
     }
     const groups = [...new Set(PANELS.filter((p) => p.group).map((p) => p.group))];

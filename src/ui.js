@@ -56,11 +56,12 @@ import { CSS } from "./style.js";
 import { coinsInput, esc, parseCoins, shortCoins } from "./format.js";
 import { piConfig, piStatus } from "./pi-sync.js";
 import { addToCart } from "./mwitools-cart.js";
-import { quickWinStatus, quickWinsHtml, startQuickWins } from "./quick-wins-ui.js";
+import { gearNow, gearRunning, gearSwaps, quickWinStatus, quickWinsHtml, startQuickWins } from "./quick-wins-ui.js";
+import { gearButton, startGearButtons, swapText } from "./loadout-gear.js";
 import { advisedTeas, bestSkillingGold, rememberToggle, renderSkilling, skillingExportLines, skillingMarket, toggleShowAll } from "./skilling-ui.js";
 import { exportClicked, setExportContext } from "./export.js";
 import { onHistoryChange } from "./price-history-ui.js";
-import { rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
+import { refreshGuide, rememberCombatSetup, startConsumableGuide } from "./consumable-guide.js";
 import { startToolNotice } from "./tool-notice.js";
 import { startTaskBoard } from "./task-board-ui.js";
 import { fightOption, judgeMonsterTask, monsterZones, taskBadge, taskRewards } from "./task-board.js";
@@ -755,6 +756,9 @@ function renderHome() {
         if (fresh) st.oneoffs.badge = "new";
         now.push({ kind: fresh ? "new" : "ok", icon: "💎", text: `One-off: ${oneOffText(oneOff)}`, tab: "oneoffs" });
     }
+    // 👕 Better gear of yours than a loadout holds: straight to it.
+    const swaps = skill ? quiet(() => gearSwaps(ui.settings)) || [] : [];
+    if (swaps.length) now.push({ kind: "red", icon: "👕", text: `${swaps.map(swapText).join(" · ")} ›`, loadout: swaps[0].id });
     // Plan
     const hz = quiet(() => horizonState()) || {};
     const best = hz.plan ? (typeof hz.plan.best === "number" ? hz.plan.plans?.[hz.plan.best] : hz.plan.best) : null;
@@ -2457,8 +2461,15 @@ export function mountUI(win, workerSource) {
         addToCart: (items) => addToCart(ui.win, items),
     };
     startProgress({ win, rerender: () => ui.tab === "progress" && !ui.root.classList.contains("mwia-hidden") && render() });
-    startQuickWins({ rerender: () => (ui.tab === "skilling" || ui.tab === "home") && !ui.busy && !ui.root.classList.contains("mwia-hidden") && render() });
-    startConsumableGuide(gameDeps);
+    startQuickWins({
+        rerender: () => {
+            if ((ui.tab === "skilling" || ui.tab === "home") && !ui.busy && !ui.root.classList.contains("mwia-hidden")) render();
+            refreshLoadoutBox();
+            refreshGuide();
+        },
+    });
+    startGearButtons({ before: () => ui.root.classList.add("mwia-hidden") });
+    startConsumableGuide({ ...gameDeps, gearButtons: (skill) => gearSwaps(ui.settings, skill).map(gearButton).join("") });
     startJobLog(gameDeps);
     startToolNotice(gameDeps);
     startTaskBoard({ ...gameDeps, checkMonster: checkMonsterTask, busy: () => ui.busy });
@@ -2472,6 +2483,8 @@ export function mountUI(win, workerSource) {
         addToCart: gameDeps.addToCart,
         plan: plannedLoadout,
         labyrinth: combatState,
+        gear: () => gearNow(ui.settings),
+        gearRunning,
         labyrinthNow: askCombatNow,
         // A loadout marked for the Labyrinth: the Pi builds for it, so the request goes again (not run now).
         onPurpose: () => sendLabyrinthRequest(false, true),

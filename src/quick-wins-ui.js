@@ -8,7 +8,7 @@ import { state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
 import { LEVELING_SKILLS, SKILLING_SKILLS, heldStock } from "./skilling.js";
 import { hoursText, isOpen, payBackRate, quickWinJob, skillLabel, skillingMarket, topActionKey } from "./skilling-ui.js";
-import { QUICK, WORN, prepareSkill, quickWins, skillUpgrades } from "./quick-wins.js";
+import { QUICK, WORN, gearAdvice, ownedLevels, prepareSkill, quickWins, skillLoadout, skillUpgrades } from "./quick-wins.js";
 import { levelsGained } from "./progress-ui.js";
 
 const COIN = "/items/coin";
@@ -19,7 +19,8 @@ const WEEK = 7 * 24 * 3600 * 1000;
 const TRAINED = 0.1;
 const STEP_MS = 30;
 
-const Q = { key: "", skills: null, perDay: 0, error: "", running: null, rerender: () => {}, listKey: "", list: null };
+const Q = { key: "", skills: null, perDay: 0, error: "", running: null, rerender: () => {}, listKey: "", list: null, gear: null, at: 0 };
+const GEAR_KEPT_MS = 5 * 60 * 1000; // a skill window is content with sums this old
 
 export function startQuickWins({ rerender }) {
     Q.rerender = rerender;
@@ -60,7 +61,7 @@ function work(settings, key, skills) {
     ];
     const finish = (error = "") => {
         Object.assign(Q, { key, running: null, error, listKey: "" });
-        if (!error) Object.assign(Q, { skills: done, perDay });
+        if (!error) Object.assign(Q, { skills: done, perDay, at: Date.now() });
         Q.rerender();
     };
     const next = () => {
@@ -88,9 +89,45 @@ function listNow(settings) {
     if (Q.listKey !== listKey) {
         const bag = marketEntry(BAG)?.a;
         Q.list = quickWins(Q.skills, { data: getClientData(), coins, cowbell: bag > 0 ? bag / 10 : null });
+        Q.gear = gearAdvice(Q.skills, { data: getClientData(), coins });
         Q.listKey = listKey;
     }
     return Q.list;
+}
+
+// 👕 What your skills' loadouts should change (gearAdvice's Map), or null while nothing is worked out.
+// Slots changed since then, and pieces you no longer have, are left out until the new sums are in.
+// relaxed: sums a few minutes old will do, no new ones for them.
+export function gearNow(settings, { relaxed = false } = {}) {
+    if (relaxed && Q.gear && Q.listKey && Date.now() - Q.at < GEAR_KEPT_MS) return currentGear();
+    return listNow(settings) && currentGear();
+}
+
+export const gearRunning = () => !!Q.running;
+
+function currentGear() {
+    if (!Q.gear || !state.character || !getClientData()) return null;
+    const data = getClientData();
+    const owned = ownedLevels(state.items, data);
+    const out = new Map();
+    for (const [id, advice] of Q.gear) {
+        const setup = skillLoadout(advice.skills[0], state.character, state.items, data, owned);
+        if (setup.key !== id) continue; // another loadout for it since
+        const slots = {};
+        for (const [slot, { swap, buy }] of Object.entries(advice.slots)) {
+            const now = setup.gear[slot] || null;
+            const fits = (w) => w && now?.itemHrid === w.replaces?.itemHrid && now?.enhancementLevel === w.replaces?.enhancementLevel;
+            const kept = { swap: fits(swap) && owned[swap.itemHrid]?.includes(swap.enhancementLevel) ? swap : null, buy: fits(buy) ? buy : null };
+            if (kept.swap || kept.buy) slots[slot] = kept;
+        }
+        out.set(id, { ...advice, name: setup.name, slots, swaps: Object.values(slots).filter((s) => s.swap).length });
+    }
+    return out;
+}
+
+// The loadouts with something of yours to swap in: [{ id, name, swaps }]; skill: only the one it is worked in.
+export function gearSwaps(settings, skill = null) {
+    return [...(gearNow(settings, { relaxed: true })?.values() || [])].filter((l) => l.swaps && (!skill || l.skills.includes(skill)));
 }
 
 // For the 🏠 Home tile: { count, first } or null.

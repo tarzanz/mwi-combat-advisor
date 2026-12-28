@@ -62,7 +62,7 @@ function combatSetups() {
 }
 
 // deps: settings() -> the advisor's settings, prepare() -> loads the game data and
-// prices, addToCart(items) -> the cart outcome.
+// prices, addToCart(items) -> the cart outcome, gearButtons(skill) -> the 👕 button for its loadout, or "".
 export function startConsumableGuide(deps) {
     g.deps = deps;
     onStateChange(() => scheduleScan());
@@ -81,6 +81,9 @@ export function openedAction(type) {
     const opened = g.opened.get(type);
     return opened && Date.now() - opened.at < OPENED_MS ? { actionHrid: opened.actionHrid } : null;
 }
+
+// Shows the boxes again (the loadouts' gear was worked out, say).
+export const refreshGuide = () => g.deps && scheduleScan();
 
 function scheduleScan() {
     if (g.scanTimer) return;
@@ -113,7 +116,7 @@ function scan() {
         const action = actionByName(name);
         if (!action) continue;
         if (action.type !== COMBAT) g.opened.set(action.type, { actionHrid: action.hrid, at: Date.now() });
-        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel));
+        const html = action.type === COMBAT ? combatHtml(action, panelTier(panel), panelLoadout(panel)) : skillingHtml(state.character ? skillingAdvice(action.hrid, g.deps.settings()) : null, panelCount(panel)) + gearHtml(action.type);
         if (html) shown.add(placeBox(panel, buttons, action.hrid, html));
     }
     // Enhancing and Alchemy: the teas for the item in the slot (and the target set).
@@ -121,11 +124,14 @@ function scan() {
         const itemHrid = itemOfHash(itemHash);
         if (!itemHrid || !state.character || (kind === "alchemy" && !tab)) continue;
         const actionHrid = kind === "enhancing" ? "/actions/enhancing/enhance" : `/actions/alchemy/${tab.toLowerCase()}`;
-        const html = skillingHtml(skillingAdvice(actionHrid, g.deps.settings(), { itemHrid, target, level: levelOfHash(itemHash) }));
+        const html = gearHtml(`/action_types/${kind}`) + skillingHtml(skillingAdvice(actionHrid, g.deps.settings(), { itemHrid, target, level: levelOfHash(itemHash) }));
         if (html) shown.add(placeBox(panel, buttons, `${actionHrid}#${itemHrid}+${target ?? ""}`, html));
     }
     document.querySelectorAll(".mwia-guide-box").forEach((box) => shown.has(box) || box.remove());
 }
+
+// 👕 Only when you own better than the skill's loadout holds: the way to it.
+const gearHtml = (type) => (type !== COMBAT && state.character && g.deps.gearButtons?.(type.split("/").pop())) || "";
 
 // The box above the window's buttons, kept as it is while nothing changes.
 function placeBox(panel, buttons, key, html) {

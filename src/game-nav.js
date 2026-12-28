@@ -524,6 +524,34 @@ export function openFindParty(zoneHrid, tier) {
     return /called/.test(result);
 }
 
+// Shows a saved loadout in the game's Loadouts tab (on the page only: nothing is sent or put on):
+// My Stuff when it isn't on screen, its Loadouts tab, then the loadout. Whether it got there.
+export async function openLoadout(id, timeoutMs = 3000) {
+    const on = (is, call) => {
+        let done = false;
+        walkFibers((f) => {
+            const c = f.stateNode;
+            if (!c || !attempt(() => is(c), false)) return false;
+            done = attempt(() => (call(c), true), false);
+            return done;
+        });
+        return done;
+    };
+    const until = async (step) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!step()) {
+            if (Date.now() > deadline) return false;
+            await sleep(100);
+        }
+        return true;
+    };
+    const show = () => on((c) => typeof c.characterLoadoutSelected === "function", (c) => c.characterLoadoutSelected(Number(id)));
+    const mine = () => [...document.querySelectorAll('[class*="CharacterManagement_characterManagement"]')].some(visible);
+    if (!mine()) callReactHandler(["handleGoToNavTarget"], ["my stuff"]);
+    const tab = () => on((c) => typeof c.handleTabChanged === "function" && typeof c.props?.createLoadoutHandler === "function", (c) => c.handleTabChanged("loadouts"));
+    return (await until(tab)) && until(show);
+}
+
 // Opens the marketplace on an item: the game's own "go to marketplace"
 // handler, else MWITools' public API when it is installed.
 export function openMarketplace(win, itemHrid, level = 0) {
