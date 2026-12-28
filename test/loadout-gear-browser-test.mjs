@@ -82,7 +82,14 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   const fiber = (stateNode, child = null) => ({ stateNode, child, sibling: null, return: null });
   const panel = { characterLoadoutSelected: (id) => { calls.push(["loadout", id]); showLoadout(id); } };
   const stuff = fiber({ props: { createLoadoutHandler() {} }, handleTabChanged: (key) => { calls.push(["tab", key]); setTimeout(() => (stuff.child = fiber(panel)), 150); } });
+  // …and once more, in the column a phone hides: telling that one shows nothing.
+  const hidden = document.createElement("div");
+  hidden.style.display = "none";
+  document.body.appendChild(hidden);
+  const twin = fiber({ props: { createLoadoutHandler() {} }, handleTabChanged: (key) => calls.push(["hidden tab", key]) }, { ...fiber(hidden), type: "div" });
+  twin.sibling = fiber({ characterLoadoutSelected: (id) => calls.push(["hidden loadout", id]) }, { ...fiber(hidden), type: "div" });
   const other = fiber({ props: {}, handleTabChanged: (key) => calls.push(["wrong tabs", key]) });
+  other.child = twin; // met before the one on screen
   const app = fiber({ handleGoToNavTarget: (where) => { calls.push(["nav", where]); setTimeout(() => (other.sibling = stuff), 150); } }, other);
   document.getElementById("root")._reactRootContainer = { current: app };
   window.ws = new WebSocket("ws://" + location.host + "/fake/api.milkywayidle.com/ws");

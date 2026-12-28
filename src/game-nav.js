@@ -529,12 +529,19 @@ export function openFindParty(zoneHrid, tier) {
 
 // Shows a saved loadout in the game's Loadouts tab (on the page only: nothing is sent or put on):
 // My Stuff when it isn't on screen, its Loadouts tab, then the loadout. Whether it got there.
+// The game draws that panel twice, in the main view and in a column of its own that a phone hides:
+// only what is on screen is told.
 export async function openLoadout(id, timeoutMs = 3000) {
+    const shown = (f) => {
+        let node = f.child;
+        while (node && !(typeof node.type === "string" && node.stateNode?.nodeType === 1)) node = node.child;
+        return !node || attempt(() => visible(node.stateNode), false);
+    };
     const on = (is, call) => {
         let done = false;
         walkFibers((f) => {
             const c = f.stateNode;
-            if (!c || !attempt(() => is(c), false)) return false;
+            if (!c || !attempt(() => is(c), false) || !shown(f)) return false;
             done = attempt(() => (call(c), true), false);
             return done;
         });
@@ -552,7 +559,8 @@ export async function openLoadout(id, timeoutMs = 3000) {
     const mine = () => [...document.querySelectorAll('[class*="CharacterManagement_characterManagement"]')].some(visible);
     if (!mine()) callReactHandler(["handleGoToNavTarget"], ["my stuff"]);
     const tab = () => on((c) => typeof c.handleTabChanged === "function" && typeof c.props?.createLoadoutHandler === "function", (c) => c.handleTabChanged("loadouts"));
-    return (await until(tab)) && until(show);
+    const open = () => [...document.querySelectorAll('[class*="LoadoutsPanel_details"]')].some(visible);
+    return (await until(tab)) && (await until(show)) && until(open);
 }
 
 // Opens the marketplace on an item: the game's own "go to marketplace"
