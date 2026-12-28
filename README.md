@@ -167,7 +167,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   (*Tradable range*) the order book doesn't include, so listings near the top of it may not be buyable. The list is ranked by what the planned hours
   give, so a job your coins or your stock keep short ranks lower, and an item you already hold a whole job of goes
   last. Such a row (Alchemy's too) shows the gold and XP a day for the planned hours (what it is ranked by), with *full 8 h: …/day*
-  (or *at the lowest ask: …/day*) under it; a job under 95% of the planned hours has its time in yellow with what cut it (*5.8 h of 8 h – coins*,
+  (or *at the lowest ask: …/day*) under it – when materials you already hold make the difference, *with what you have* and *…/day buying*; a job under 95% of the planned hours has its time in yellow with what cut it (*5.8 h of 8 h – coins*,
   *– 268 in stock*, *– a day of sales*, *– price swings*, *– few Cocoon listed*). The row and *📦 How many* show the rating, what the batch's materials cost (and how much of it you still have
   to buy) and its profit once it sells, and each material to buy with its rating; the product's order book, if you
   saw it on the market, is shown there too, but doesn't set the count. *▶ Make N* opens the action in the game with the count filled in; you click the game's button. **🍵 Buy teas** puts the best teas for the job in the MWITools

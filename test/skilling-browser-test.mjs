@@ -362,6 +362,20 @@ try {
     check("with coins to spare: the planned 8 h less your stock", !richPlan.limitedByCoins && richPlan.count === Math.ceil((Math.floor(8 * topTailoring.actionsPerHour) * topTailoring.mainCount - 8) / topTailoring.mainCount - 1e-9) && richPlan.hours <= 8 + 1e-9,
         JSON.stringify({ count: richPlan.count, hours: richPlan.hours }));
 
+    // Materials in the bag make it dearer or cheaper: the row says which figure is with them and which when buying.
+    const bagOf = (count) => ({ hash: "heldmat", itemHrid: topTailoring.action.inputItems[0].itemHrid, itemLocationHrid: "/item_locations/inventory", enhancementLevel: 0, count });
+    const setBag = async (count) => {
+        for (const socket of sockets) socket.send(JSON.stringify({ type: "items_updated", endCharacterItems: [bagOf(count)] }));
+        await new Promise((r) => setTimeout(r, 400));
+        await select(page, "skillingSkill", "all");
+        await select(page, "skillingSkill", "tailoring");
+    };
+    await setBag(100000);
+    const heldNums = await page.$$eval(`.mwia-skill-row[data-hrid="${topTailoring.hrid}"] .mwia-skill-full`, (list) => list.map((n) => n.textContent));
+    check("with the materials in the bag: 'with what you have', and what buying them gives", heldNums[0] === "with what you have" && heldNums[1] === `${coinText(planEntry.goldPerDay)}/day buying`, JSON.stringify(heldNums));
+    await page.screenshot({ path: path.join(shotDir, "skilling-2b-held.png") });
+    await setBag(0);
+
     // An order book seen on the market is shown, but doesn't change the count.
     books.set(PRODUCT, { at: Date.now(), asks: orderBook.marketItemOrderBooks.orderBooks[0].asks, bids: orderBook.marketItemOrderBooks.orderBooks[0].bids });
     for (const socket of sockets) socket.send(JSON.stringify(orderBook));

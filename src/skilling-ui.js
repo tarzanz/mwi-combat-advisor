@@ -453,7 +453,10 @@ function rowHtml(entry, best, upcoming = false, first = false) {
     const shownDay = planned ? entry.plannedGoldPerDay : day;
     const cut = planned && coins(shownDay) !== coins(day);
     const gold = entry.valid ? `<span class="${shownDay < 0 && !leveling ? "mwia-bad" : shownDay > 0 && (best || leveling) ? "mwia-ok" : ""}">${coins(shownDay)}/day</span>` : `<span class="mwia-dim">–</span>`;
-    const full = cut ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day)}/day</span>` : "";
+    // Materials you hold count at what they'd sell for: when that is what sets the two apart, the row says so.
+    const batch = entry.suggestion?.batch;
+    const held = cut && batch?.heldSaving > 0.05 * Math.abs(batch.profit);
+    const full = held ? `<span class="mwia-skill-full" title="Counted with the materials you hold, at what they would sell for now">with what you have</span><span class="mwia-skill-full" title="When every material is bought at the lowest ask: the rate once yours are used up">${coins(day)}/day buying</span>` : cut ? `<span class="mwia-skill-full${fill < SHORT_FILL ? " mwia-warn" : ""}" title="The rate while it runs, with the materials at their lowest ask">${fill < 1 ? `full ${hoursText(entry.suggestion.plannedHours)}` : "at the lowest ask"}: ${coins(day)}/day</span>` : "";
     const chainHint = !upcoming && entry.chain && entry.chain.goldPerDay > entry.goldPerDay + 1
         ? `<span class="mwia-skill-hint">⛓ ${coins(entry.chain.goldPerDay)}/day making the materials yourself</span>`
         : !upcoming && entry.decomposeCraft
