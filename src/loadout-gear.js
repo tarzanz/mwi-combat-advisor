@@ -19,8 +19,10 @@ const slotName = (slot) => {
     const text = slot.slice(LOCATION.length).replaceAll("_", " ");
     return text[0].toUpperCase() + text.slice(1);
 };
+// The item an element shows; for a slot's cell, not one in a picker open inside it.
 const iconItem = (el) => {
-    const use = [...el.querySelectorAll("svg use")].find((u) => !u.closest(MENU));
+    const menu = el.closest(MENU);
+    const use = [...el.querySelectorAll("svg use")].find((u) => u.closest(MENU) === menu);
     const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
     return id ? `/items/${id}` : null;
 };

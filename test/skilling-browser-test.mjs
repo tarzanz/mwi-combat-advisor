@@ -618,9 +618,10 @@ try {
     const quick = await page.waitForSelector(".mwia-quick", { timeout: 60000 }).catch(() => null);
     check("⚡ quick wins on top of All skills", !!quick && /^⚡ \d+ quick wins? · the first/.test(await quick.evaluate((n) => n.querySelector("summary").textContent)), quick ? await quick.evaluate((n) => n.textContent.slice(0, 200)) : "none");
     if (quick) {
-        await page.$eval(".mwia-quick", (n) => { n.open = true; });
-        // The settings changed above: worked out again (⏳), then left alone.
+        // The settings changed above: worked out again (⏳), then left alone. Opened after that: a
+        // redraw in the same moment as the tap would close it before the page had noted it.
         await page.waitForFunction(() => !document.querySelector(".mwia-quick summary")?.textContent.includes("⏳"), { timeout: 30000 }).catch(() => {});
+        await page.$eval(".mwia-quick", (n) => { n.open = true; });
         await new Promise((r) => setTimeout(r, 1500));
         const wins = await page.$$eval(".mwia-quick .mwia-quick-win", (list) => list.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
         check("⚡ …open, with their payback and what they are worth, and not worked out over and over", wins.length > 0 && wins.every((t) => /worth \+/.test(t)) && !(await page.$eval(".mwia-quick summary", (n) => n.textContent.includes("⏳"))) && (await page.$eval(".mwia-quick", (n) => n.open)), JSON.stringify(wins.slice(0, 5)));

@@ -12539,7 +12539,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     return text[0].toUpperCase() + text.slice(1);
   };
   var iconItem2 = (el) => {
-    const use = [...el.querySelectorAll("svg use")].find((u) => !u.closest(MENU));
+    const menu = el.closest(MENU);
+    const use = [...el.querySelectorAll("svg use")].find((u) => u.closest(MENU) === menu);
     const id = (use?.getAttribute("href") || use?.getAttribute("xlink:href") || "").split("#")[1];
     return id ? `/items/${id}` : null;
   };
