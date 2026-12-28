@@ -8,7 +8,7 @@ import { state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
 import { LEVELING_SKILLS, SKILLING_SKILLS, heldStock } from "./skilling.js";
 import { hoursText, isOpen, payBackRate, quickWinJob, skillLabel, skillingMarket, topActionKey } from "./skilling-ui.js";
-import { QUICK, prepareSkill, quickWins, skillUpgrades } from "./quick-wins.js";
+import { QUICK, WORN, prepareSkill, quickWins, skillUpgrades } from "./quick-wins.js";
 import { levelsGained } from "./progress-ui.js";
 
 const COIN = "/items/coin";
@@ -110,7 +110,7 @@ function winRow(w) {
     const skills = w.helps.map((h) => skillLabel(h.skill));
     const where = skills.length > 3 ? `${skills.slice(0, 2).join(", ")} +${skills.length - 2} skills` : skills.join(", ") || skillLabel(w.skill);
     const each = w.helps.map((h) => `${skillLabel(h.skill)}: ${w.owned ? "" : `${hoursText(h.days * 24)}, `}worth +${coins(h.gain)}/day`).join("\n");
-    const price = w.owned ? `you own it – put it in ${esc(w.loadout)}` : `<b>${coins(w.price)}</b>${w.kind === "item" && w.price - w.cost > w.price * 0.05 ? ` (${coins(w.cost)} after resale)` : ""}`;
+    const price = w.owned ? `you own it – ${w.loadout === WORN ? "equip it" : `put it in ${esc(w.loadout)}`}` : `<b>${coins(w.price)}</b>${w.kind === "item" && w.price - w.cost > w.price * 0.05 ? ` (${coins(w.cost)} after resale)` : ""}`;
     const lines = [`${price} · <span title="${esc(each)}">${esc(where)}</span> <span class="mwia-dim">· worth +${coins(w.gain)}/day</span>`];
     if (w.first) lines.push(`<span class="mwia-dim">Or +${w.first.enhancementLevel} for ${coins(w.first.price)}: ${hoursText(w.first.days * 24)}</span>`);
     if (w.hurts.length) lines.push(`<span class="mwia-dim">Costs ${w.hurts.map((h) => `${esc(skillLabel(h.skill))} ${coins(-h.gain)}/day`).join(", ")}</span>`);

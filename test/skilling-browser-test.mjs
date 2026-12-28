@@ -625,6 +625,15 @@ try {
         check("⚡ …within the panel's width", await page.$eval(".mwia-quick", (n) => n.scrollWidth <= n.clientWidth + 1));
         await page.$eval(".mwia-quick", (n) => n.scrollIntoView());
         await page.screenshot({ path: path.join(shotDir, "skilling-6b-quick-wins.png") });
+        // …and on an iPhone.
+        const size = page.viewport();
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+        await new Promise((r) => setTimeout(r, 300));
+        await page.$eval(".mwia-quick", (n) => n.scrollIntoView());
+        const over = await page.$$eval(".mwia-quick .mwia-row", (rows) => rows.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth).length);
+        check("⚡ …and on an iPhone's", over === 0, `${over} rows too wide`);
+        await page.screenshot({ path: path.join(shotDir, "skilling-6c-quick-wins-iphone.png") });
+        await page.setViewport(size);
         await page.$eval(".mwia-quick", (n) => { n.open = false; });
     }
 

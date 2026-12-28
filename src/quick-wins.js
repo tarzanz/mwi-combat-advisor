@@ -19,6 +19,7 @@ import { gearMeter, rankUpgrades } from "./skilling-upgrades.js";
 import { loadoutSkillBuffs } from "./labyrinth-skill-loadouts.js";
 
 export const QUICK = { limitDays: 5, minShare: 0.02 };
+export const WORN = "what you wear"; // the "loadout" without loadouts
 const INVENTORY = "/item_locations/inventory";
 // Slots that never call for a loadout of their own: a tool serves one skill, the pouch and badge all of them.
 const NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
@@ -53,7 +54,7 @@ export function skillLoadout(skill, character, items, data, owned = ownedLevels(
     const gear = {};
     if (!loadout) {
         for (const item of items.values()) if (item.itemHrid && item.itemLocationHrid !== INVENTORY) gear[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-        return { key: "worn", name: "what you wear", shared: true, loadout: null, gear };
+        return { key: "worn", name: WORN, shared: true, loadout: null, gear };
     }
     for (const [slot, hash] of Object.entries(loadout.wearableMap)) {
         const item = hashItem(hash);

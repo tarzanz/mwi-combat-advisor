@@ -12126,6 +12126,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 
   // src/quick-wins.js
   var QUICK = { limitDays: 5, minShare: 0.02 };
+  var WORN = "what you wear";
   var INVENTORY5 = "/item_locations/inventory";
   var NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
   var MAX_LOSS = 0.5;
@@ -12153,7 +12154,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const gear = {};
     if (!loadout) {
       for (const item of items.values()) if (item.itemHrid && item.itemLocationHrid !== INVENTORY5) gear[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-      return { key: "worn", name: "what you wear", shared: true, loadout: null, gear };
+      return { key: "worn", name: WORN, shared: true, loadout: null, gear };
     }
     for (const [slot, hash4] of Object.entries(loadout.wearableMap)) {
       const item = hashItem3(hash4);
@@ -12406,7 +12407,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const skills = w.helps.map((h4) => skillLabel(h4.skill));
     const where2 = skills.length > 3 ? `${skills.slice(0, 2).join(", ")} +${skills.length - 2} skills` : skills.join(", ") || skillLabel(w.skill);
     const each = w.helps.map((h4) => `${skillLabel(h4.skill)}: ${w.owned ? "" : `${hoursText(h4.days * 24)}, `}worth +${coins4(h4.gain)}/day`).join("\n");
-    const price = w.owned ? `you own it \u2013 put it in ${esc(w.loadout)}` : `<b>${coins4(w.price)}</b>${w.kind === "item" && w.price - w.cost > w.price * 0.05 ? ` (${coins4(w.cost)} after resale)` : ""}`;
+    const price = w.owned ? `you own it \u2013 ${w.loadout === WORN ? "equip it" : `put it in ${esc(w.loadout)}`}` : `<b>${coins4(w.price)}</b>${w.kind === "item" && w.price - w.cost > w.price * 0.05 ? ` (${coins4(w.cost)} after resale)` : ""}`;
     const lines = [`${price} \xB7 <span title="${esc(each)}">${esc(where2)}</span> <span class="mwia-dim">\xB7 worth +${coins4(w.gain)}/day</span>`];
     if (w.first) lines.push(`<span class="mwia-dim">Or +${w.first.enhancementLevel} for ${coins4(w.first.price)}: ${hoursText(w.first.days * 24)}</span>`);
     if (w.hurts.length) lines.push(`<span class="mwia-dim">Costs ${w.hurts.map((h4) => `${esc(skillLabel(h4.skill))} ${coins4(-h4.gain)}/day`).join(", ")}</span>`);
