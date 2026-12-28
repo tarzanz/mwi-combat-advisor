@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.175.1
+// @version      0.176.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1967,12 +1967,12 @@
     const held2 = stock.inventory + stock.listed;
     const units = unitsToMake(planned * entry.mainCount, salesDay(product), held2);
     let count4 = Math.max(0, Math.ceil(units / entry.mainCount - 1e-9));
-    let short5 = units < planned * entry.mainCount ? units < plannedUnits ? "held" : "sales" : null;
+    let short6 = units < planned * entry.mainCount ? units < plannedUnits ? "held" : "sales" : null;
     const swing = swingShare(price);
     if (swing && swing.share < 1) {
       const before = count4;
       count4 = Math.ceil(count4 * swing.share);
-      if (count4 < before) short5 = "swing";
+      if (count4 < before) short6 = "swing";
     }
     const haveOf = (input) => have6(input.itemHrid, input.enhancementLevel || 0);
     const toBuy2 = (input, n10) => input.itemHrid === COIN3 ? input.count * n10 : Math.max(0, input.count * n10 - haveOf(input));
@@ -1983,7 +1983,7 @@
       const most = Math.floor(haveOf(input) / input.count + 1e-9);
       if (most < count4) {
         count4 = most;
-        short5 = "owned";
+        short6 = "owned";
       }
     }
     const bought = entry.inputs.filter((input) => input.itemHrid !== COIN3 && input.forSale !== false && input.count > 0 && input.price > 0 && toBuy2(input, count4) > 0);
@@ -2026,7 +2026,7 @@
       if (most < count4) {
         count4 = most;
         limitedByListing = input.itemHrid;
-        short5 = "onelisted";
+        short6 = "onelisted";
       }
     }
     const booked = new Map(inputs.filter((i) => i.asks).map((i) => [i.itemHrid, i.asks]));
@@ -2049,7 +2049,7 @@
       if (input.maxCount < count4) {
         count4 = input.maxCount;
         limitedByBook = input.itemHrid;
-        short5 = "book";
+        short6 = "book";
       }
     }
     let rating = product;
@@ -2073,7 +2073,7 @@
       }
       count4 = low;
       limitedByCoins = true;
-      short5 = "coins";
+      short6 = "coins";
     }
     const jobHours = count4 / entry.actionsPerHour;
     const aboveAsk = spend(count4) - entry.inputs.reduce((sum, input) => sum + (input.forSale === false ? 0 : toBuy2(input, count4) * (input.price || 0)), 0);
@@ -2100,7 +2100,7 @@
       heldOff: Math.max(0, plannedUnits - units),
       plannedHours: hours3,
       plannedUnits,
-      short: short5,
+      short: short6,
       cappedBySales: plannedUnits < planned * entry.mainCount,
       liquidity: rating,
       productLiquidity: product,
@@ -2176,9 +2176,9 @@
     const share2 = coinShare[rating.rating] ?? coinShare.thin;
     const budget = coins15 * share2;
     const item = entry.base.owned ? 0 : entry.base.price;
-    const perHour2 = (entry.costPerAttempt * entry.actionsPerHour + entry.teaPerHour) * (entry.enhanceShare ?? 1);
-    const fill = item > budget ? 0 : perHour2 > 0 ? Math.min(1, (budget - item) / (perHour2 * hours3)) : 1;
-    return { rating, share: share2, budget, item, perHour: perHour2, need: item + perHour2 * hours3, fill, hours: fill * hours3, plannedHours: hours3 };
+    const perHour = (entry.costPerAttempt * entry.actionsPerHour + entry.teaPerHour) * (entry.enhanceShare ?? 1);
+    const fill = item > budget ? 0 : perHour > 0 ? Math.min(1, (budget - item) / (perHour * hours3)) : 1;
+    return { rating, share: share2, budget, item, perHour, need: item + perHour * hours3, fill, hours: fill * hours3, plannedHours: hours3 };
   }
   function suggestChainCount(entry, chain, { stock, hours: hours3 = PLAN_MODES.away.hours, coinShare = PLAN_MODES.away.coinShare, coins: coins15 = Infinity, price = null, liquidity: liquidity2 = null, inputMarket = null }) {
     if (!chain || !entry.mainCount || chain.profitPerHour <= 0) return null;
@@ -3513,7 +3513,7 @@
   }
   function payBackHtml(s4) {
     const p2 = payBackOn(s4) ? payBackRate(s4) : null;
-    const rate3 = p2 ? `${shortCoins(p2.perDay / 24)}/h \u2013 ${esc(payBackName(p2))}${p2.name ? ` (${esc(p2.name)})` : ""}` : payBackOn(s4) ? "your time isn't known yet: ranked by the Focus" : "off: ranked by the Focus";
+    const rate3 = p2 ? `${shortCoins(p2.perDay)}/day \u2013 ${esc(payBackName(p2))}${p2.name ? ` (${esc(p2.name)})` : ""}` : payBackOn(s4) ? "your time isn't known yet: ranked by the Focus" : "off: ranked by the Focus";
     return `<label title="Levelling for XP, not at any cost: what a job costs is earned back with your best gold job (the top of All skills, or the time value set in \u{1F528} Make), and the list ranks by XP over all that time \u2013 the job's hours plus the hours of earning it back. A job that earns gives back time instead. Off: the Focus slider weighs XP against gold.">
         Pay back <span class="mwia-focus-row"><input type="checkbox" data-setting="skillingPayBack" ${payBackOn(s4) ? "checked" : ""}> \u23F1 Earn the cost back</span><span class="mwia-dim">${rate3}</span></label>`;
   }
@@ -3703,7 +3703,7 @@
     const shown2 = view.showAll ? available : listed2.slice(0, SHORT_LIST);
     const mode2 = PLAN_MODES[planMode(settings2)];
     const paid = leveling2 ? ranking(settings2).payBack : null;
-    html += `<section><h3>Best now</h3><p class="mwia-dim">${paid ? `\u23F1 Ranked by XP over all your time: a job's cost earned back with ${esc(payBackName(paid))} at ${shortCoins(paid.perDay / 24)}/h.` : settings2.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode2.hours)} job gives: the amount is what your coins, your stock and the market allow \u2013 no need to open the market.`}</p>`;
+    html += `<section><h3>Best now</h3><p class="mwia-dim">${paid ? `\u23F1 Ranked by XP over all your time: a job's cost earned back with ${esc(payBackName(paid))} at ${shortCoins(paid.perDay)}/day.` : settings2.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode2.hours)} job gives: the amount is what your coins, your stock and the market allow \u2013 no need to open the market.`}</p>`;
     html += bookCheckHtml(shown2);
     if (!available.length) html += `<p class="mwia-dim">Nothing to do in this skill at your level.</p>`;
     html += `<div class="mwia-skill-list">${shown2.map((entry, i) => rowHtml(entry, i === 0 && entry.valid && entry.profitPerHour > 0 && !entry.thinMargin, false, i === 0)).join("")}</div>`;
@@ -3832,17 +3832,16 @@
       gold.push(`<b>Each action uses</b>${e2.artisan ? ` (artisan ${pct(-e2.artisan)})` : ""}: ${inputs.join(" \xB7 ")} = ${coins(e2.costPerAction)}`);
     }
     if (e2.teas.length) {
-      gold.push(`<b>Teas:</b> ${e2.teaCosts.map((t6) => `${esc(itemName(t6.itemHrid))} @ ${coins(t6.price)}`).join(" \xB7 ")}, ${dec(e2.drinksPerHour, 1)} of each per hour = ${coins(e2.teaPerHour)}/h`);
+      gold.push(`<b>Teas:</b> ${e2.teaCosts.map((t6) => `${esc(itemName(t6.itemHrid))} @ ${coins(t6.price)}`).join(" \xB7 ")}, ${dec(e2.drinksPerHour, 1)} of each per hour = ${coins(e2.teaPerHour * 24)}/day`);
     }
-    const hours3 = " \xD7 24";
-    gold.push(`(${coins(e2.revenuePerAction)} \u2212 ${coins(e2.costPerAction)}) \xD7 ${dec(e2.actionsPerHour, 0)}${e2.teas.length ? ` \u2212 ${coins(e2.teaPerHour)}` : ""} = ${coins(e2.profitPerHour)}/h${hours3} = <b>${coins(e2.goldPerDay)}/day</b>`);
+    gold.push(`(${coins(e2.revenuePerAction)} \u2212 ${coins(e2.costPerAction)}) \xD7 ${dec(e2.actionsPerHour, 0)} \xD7 24 h${e2.teas.length ? ` \u2212 ${coins(e2.teaPerHour * 24)}` : ""} = <b>${coins(e2.goldPerDay)}/day</b>`);
     const capped = e2.salesCap && e2.outputs.find((o2) => o2.salesCap === e2.salesCap);
     if (capped) gold.push(salesCapText(e2.salesCap, esc(itemName(capped.itemHrid)), capped.price));
-    sections.push(section("\u{1F4B0} Gold", `${coins(e2.profitPerHour)}/h${e2.margin !== null ? ` \xB7 margin ${dec(e2.margin * 100, 1)}%` : ""}`, gold));
-    if (e2.chain) sections.push(section("\u26D3 Yourself", `${coins(e2.chain.profitPerHour)}/h making the materials`, [chainHtml(e2)]));
+    sections.push(section("\u{1F4B0} Gold", `${coins(e2.goldPerDay)}/day${e2.margin !== null ? ` \xB7 margin ${dec(e2.margin * 100, 1)}%` : ""}`, gold));
+    if (e2.chain) sections.push(section("\u26D3 Yourself", `${coins(e2.chain.goldPerDay)}/day making the materials`, [chainHtml(e2)]));
     if (ac) sections.push(section("\u26D3 Further", `+${coins(e2.goldPerDay - ac.singleGoldPerDay)}/day over selling it all`, [alchemyChainHtml(e2)]));
     if (dc) sections.push(section("\u{1F9EA} Decompose", `+${coins(e2.goldPerDay - dc.singleGoldPerDay)}/day over selling ${esc(itemName(e2.action.outputItems[0].itemHrid))}`, [decomposeCraftHtml(e2)]));
-    sections.push(section("\u2728 XP", `${coins(e2.xpPerHour)}/h`, [`${dec(e2.xpPerAction, 1)} per action \xD7 ${dec(e2.actionsPerHour, 0)} = ${coins(e2.xpPerHour)}/h${hours3} = <b>${coins(e2.xpPerDay)}/day</b>`]));
+    sections.push(section("\u2728 XP", `${coins(e2.xpPerDay)}/day`, [`${dec(e2.xpPerAction, 1)} per action \xD7 ${dec(e2.actionsPerHour, 0)} \xD7 24 h = <b>${coins(e2.xpPerDay)}/day</b>`]));
     if (!upcoming && e2.suggestion) sections.push(section("\u{1F4E6} How many", suggestionSummary(e2.suggestion), [suggestionHtml(e2)]));
     if (!upcoming) sections.push(section("\u{1F375} Teas", teaSummary(e2), [teaHtml(e2)]));
     return buttons2 + warnings + sections.join("");
@@ -3868,24 +3867,24 @@
     ]));
     const levelSpeed = e2.levelSpeed ? ` (levels ${pct(e2.levelSpeed)})` : "";
     const fin = e2.finish;
-    const split = fin ? ` Decomposing each takes ${dec(fin.hours * 3600, 1)} s of Alchemy, so of each hour ${dec(e2.enhanceShare * 100, 0)}% is enhancing and ${dec((1 - e2.enhanceShare) * 100, 0)}% decomposing; the gold and XP are per hour of both.` : "";
+    const split = fin ? ` Decomposing each takes ${dec(fin.hours * 3600, 1)} s of Alchemy, so of each hour ${dec(e2.enhanceShare * 100, 0)}% is enhancing and ${dec((1 - e2.enhanceShare) * 100, 0)}% decomposing; the gold and XP are per day of both.` : "";
     sections.push(section("\u23F1 Speed", `${dec(e2.actionsPerHour, 0)} attempts/h`, [`12 s / (1 + ${pct(e2.speed).replace("+", "")} speed${levelSpeed}) = ${dec(e2.cycleSeconds, 2)} s \u2192 <b>${dec(e2.actionsPerHour, 0)} attempts/h</b>, ${count(e2.itemsPerHour)} items reach +${e2.target} an hour.${split}`]));
     const sell = fin ? e2.sold : e2.outputs[0].sell;
     const sold = sell.source === "vendor" ? "the shop price" : sell.source === "lower" ? `the +${sell.level} bid (nobody bids for +${e2.target})` : sell.source === "usualbid" ? "the usual bid (nobody bids now)" : sell.source === "usual" ? `the usual ask (${coins(sell.ask)} now)` : sell.source === "spread" ? `${dec(WIDE_SPREAD, 1)}\xD7 the bid (ask ${coins(sell.ask)})` : `the ${sell.source}`;
     const mats = e2.inputs.filter((i) => !i.upgrade).map((i) => `${count(i.count)} \xD7 ${esc(itemName(i.itemHrid))}${i.protection ? " (protection)" : ""} @ ${coins(i.price)}`).join(" \xB7 ");
     const base = e2.base.owned ? `one you have (worth ${coins(e2.base.price)} at the bid)` : `bought at ${coins(e2.base.price)}`;
-    sections.push(section("\u{1F4B0} Gold", `${coins(e2.profitPerHour)}/h`, [
+    sections.push(section("\u{1F4B0} Gold", `${coins(e2.goldPerDay)}/day`, [
       `<b>Each attempt uses</b> ${mats} = ${coins(e2.costPerAttempt)}.`,
       `<b>Each attempt may drop</b> ${e2.outputs.slice(1).map((o2) => `${count(o2.count)} \xD7 ${esc(itemName(o2.itemHrid))} @ ${coins(o2.price)}`).join(" \xB7 ")} = ${coins(e2.dropsPerAttempt)}.`,
       fin ? `<b>Each +${e2.target}</b> (one per ${count(e2.attempts)} attempts): the item ${base}${fin.itemFloor > e2.base.price ? ` \u2013 counted at ${coins(fin.itemFloor)}, what decomposing it as it is gives (that gain is the Alchemy list's)` : ""}, then <b>decomposed</b> instead of sold: ${decomposeText(fin)} = <b>${coins(fin.value)}</b> each, against ${coins(sell.price)} selling it at ${sold}.` : `<b>Each +${e2.target}</b> (one per ${count(e2.attempts)} attempts): the item ${base}, sold at ${sold} for ${coins(sell.price)} after tax.${sell.sold !== null && sell.sold !== void 0 ? ` About ${soldText(sell.sold)} +${e2.target} sell a day; you'd make ${count(e2.itemsPerHour * 24)}.` : ""}`,
       e2.salesCap ? `<span class="mwia-warn">The market takes about ${soldText(e2.salesCap.perDay)} a day; the rest of the ${count(e2.salesCap.made)} you'd make go for ${coins(e2.salesCap.floor)} (the ${sell.floorLevel === null ? "shop" : `+${sell.floorLevel} bid`}): ${coins(e2.outputs[0].price)} each on average.</span>` : "",
       budgetText(e2.budget),
-      e2.teas.length ? `<b>Teas:</b> ${e2.teaCosts.map((t6) => `${esc(itemName(t6.itemHrid))} @ ${coins(t6.price)}`).join(" \xB7 ")}, ${dec(e2.drinksPerHour, 1)} of each per hour = ${coins(e2.teaPerHour)}/h.` : "",
-      `${fin ? "(" : ""}(${coins(e2.revenuePerAction)} \u2212 ${coins(e2.costPerAction)}) \xD7 ${dec(e2.actionsPerHour, 0)}${e2.teas.length ? ` \u2212 ${coins(e2.teaPerHour)}` : ""}${fin ? `) \xD7 ${dec(e2.enhanceShare * 100, 1)}% enhancing` : ""} = ${coins(e2.profitPerHour)}/h \xD7 24 = <b>${coins(e2.goldPerDay)}/day</b>.`
+      e2.teas.length ? `<b>Teas:</b> ${e2.teaCosts.map((t6) => `${esc(itemName(t6.itemHrid))} @ ${coins(t6.price)}`).join(" \xB7 ")}, ${dec(e2.drinksPerHour, 1)} of each per hour = ${coins(e2.teaPerHour * 24)}/day.` : "",
+      `${fin ? "(" : ""}(${coins(e2.revenuePerAction)} \u2212 ${coins(e2.costPerAction)}) \xD7 ${dec(e2.actionsPerHour, 0)} \xD7 24 h${e2.teas.length ? ` \u2212 ${coins(e2.teaPerHour * 24)}` : ""}${fin ? `) \xD7 ${dec(e2.enhanceShare * 100, 1)}% enhancing` : ""} = <b>${coins(e2.goldPerDay)}/day</b>.`
     ].filter(Boolean)));
     const finXp = fin ? ` \xD7 ${dec(e2.enhanceShare * 100, 1)}% enhancing` : "";
     const alchemyXp = fin ? ` Decomposing adds ${dec(fin.xp, 1)} Alchemy XP per item (${coins(fin.xp * e2.itemsPerHour * 24)}/day), not counted here.` : "";
-    sections.push(section("\u2728 XP", `${coins(e2.xpPerHour)}/h`, [`1.4 \xD7 (1 + the +level) \xD7 (10 + ${e2.requiredLevel})${e2.wisdom ? ` \xD7 ${dec(1 + e2.wisdom, 3)} XP bonuses` : ""} on a success, a tenth on a failure: ${dec(e2.xpPerAction, 1)} per attempt on average \xD7 ${dec(e2.actionsPerHour, 0)}${finXp} = ${coins(e2.xpPerHour)}/h = <b>${coins(e2.xpPerDay)}/day</b>.${alchemyXp}`]));
+    sections.push(section("\u2728 XP", `${coins(e2.xpPerDay)}/day`, [`1.4 \xD7 (1 + the +level) \xD7 (10 + ${e2.requiredLevel})${e2.wisdom ? ` \xD7 ${dec(1 + e2.wisdom, 3)} XP bonuses` : ""} on a success, a tenth on a failure: ${dec(e2.xpPerAction, 1)} per attempt on average \xD7 ${dec(e2.actionsPerHour, 0)} \xD7 24 h${finXp} = <b>${coins(e2.xpPerDay)}/day</b>.${alchemyXp}`]));
     const rows = e2.targets.filter((t6) => t6.target <= 12 || t6.target === e2.target || t6.target % 5 === 0).map((t6) => {
       const perXp = t6.coinsPerXp === null ? "\u2013" : t6.coinsPerXp >= 0 ? `${dec(t6.coinsPerXp, 1)} c/XP` : `earns ${dec(-t6.coinsPerXp, 1)}/XP`;
       const text = `+${t6.target}: ${count(t6.attempts)} attempts${t6.protect ? ` (protect from +${t6.protect.from})` : ""}${t6.finish ? " \xB7 \u{1F9EA} decompose" : ""} \xB7 ${coins(t6.goldPerDay)}/day \xB7 ${coins(t6.xpPerDay)} XP/day \xB7 ${perXp}`;
@@ -3908,14 +3907,14 @@
   }
   function alchemyChainHtml(e2) {
     const ac = e2.alchemyChain;
-    const perHour2 = (f) => f.count * e2.actionsPerHour;
+    const perHour = (f) => f.count * e2.actionsPerHour;
     const perXp = (c4) => c4 === null || c4 === void 0 ? "" : c4 >= 0 ? `, ${dec(c4, 1)} c/XP` : `, earns ${dec(-c4, 1)}/XP`;
-    const steps = ac.further.map((f) => `${esc(f.name)}: ${count(perHour2(f))} an hour <span class="mwia-dim">(${dec(f.hours * e2.actionsPerHour * 100, 0)}% of the time, ${dec(f.successRate * 100, 0)}% success${f.catalyst ? `, ${esc(itemName(f.catalyst))}` : ""}${perXp(f.costPerXp)})</span>`);
+    const steps = ac.further.map((f) => `${esc(f.name)}: ${count(perHour(f))} an hour <span class="mwia-dim">(${dec(f.hours * e2.actionsPerHour * 100, 0)}% of the time, ${dec(f.successRate * 100, 0)}% success${f.catalyst ? `, ${esc(itemName(f.catalyst))}` : ""}${perXp(f.costPerXp)})</span>`);
     const sold = ac.sold.map((x) => `${count(x.count * e2.actionsPerHour)} ${esc(itemName(x.itemHrid))}`);
     const xpWorth = ac.xpValue > 0 ? ` With your Alchemy focus an XP counts as ${coins(ac.xpValue)} coins here, so a step that loses a little gold but gives XP is kept (c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted).` : " c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted.";
     return `What this action gives is worth more processed further than sold. Of each hour ${dec(ac.share * 100, 0)}% is ${esc(e2.action.name)}; then:<br>${steps.join("<br>")}
         ${sold.length ? `<br>Sold, an hour: ${sold.join(" \xB7 ")}.` : ""}
-        <br>Gold an hour of the whole chain: <b>${coins(e2.profitPerHour)}/h = ${coins(e2.goldPerDay)}/day</b> and ${coins(e2.xpPerDay)} XP/day, against ${coins(ac.singleGoldPerDay)}/day and ${coins(ac.singleXpPerDay)} XP/day selling all it gives.
+        <br>Gold of the whole chain: <b>${coins(e2.goldPerDay)}/day</b> and ${coins(e2.xpPerDay)} XP/day, against ${coins(ac.singleGoldPerDay)}/day and ${coins(ac.singleXpPerDay)} XP/day selling all it gives.
         <span class="mwia-dim">Each further step is chosen when it gives more than selling, counting its hours at the chain's own rate; all with this row's teas.${xpWorth} The coins and catalysts of the further steps are in <i>Each action uses</i> (\u26D3), so How many and \u{1F6D2} Materials buy them too. \u26D3 Run chain keeps your queue filled: every item of the chain as a job without a count, your endless job last.</span>`;
   }
   function decomposeText(fin) {
@@ -3929,10 +3928,10 @@
     const c4 = e2.chain;
     const shares = [`${dec(c4.craftShare * 100, 0)}% ${esc(e2.action.name)}`, ...[...c4.shares].sort((a, b) => b.share - a.share).map((s4) => `${dec(s4.share * 100, 0)}% ${esc(itemName(s4.itemHrid))} <span class="mwia-dim">(${skillLabel(s4.action.type.split("/").pop())}, ${count(s4.count)} each)</span>`)];
     const better2 = c4.profitPerHour > e2.profitPerHour;
-    return `Make every material your levels allow, buy the rest: <b>${coins(c4.profitPerHour)}/h = ${coins(c4.goldPerDay)}/day</b>
+    return `Make every material your levels allow, buy the rest: <b>${coins(c4.goldPerDay)}/day</b>
         <span class="${better2 ? "mwia-ok" : "mwia-dim"}">(${better2 ? "+" : "\u2212"}${coins(Math.abs(c4.goldPerDay - e2.goldPerDay))}/day vs buying)</span>.
         <br>Of each hour: ${shares.join(" \xB7 ")}.${c4.bought.length ? `<br>Still bought: ${esc(names(c4.bought))}.` : ""}
-        <br><span class="mwia-dim">Each step uses that skill's teas; the gold is per hour of the whole chain.</span>${chainTrainText(e2)}`;
+        <br><span class="mwia-dim">Each step uses that skill's teas; the gold is per day of the whole chain.</span>${chainTrainText(e2)}`;
   }
   function chainTrainText(e2) {
     const t6 = e2.chainSuggestion;
@@ -4102,7 +4101,7 @@
   function budgetText(b) {
     if (!b) return "";
     const rating = `${RATING[b.rating.rating]}${b.rating.known ? "" : " (too little history)"}`;
-    const what = `${b.item ? `the item (${coins(b.item)}) and ` : ""}${hoursText(b.plannedHours)} of materials and teas (${coins(b.perHour)}/h) need ${coins(b.need)}; the item's market is a ${rating}, so up to ${Math.round(b.share * 100)}% of your coins (${coins(b.budget)}) may go into it`;
+    const what = `${b.item ? `the item (${coins(b.item)}) and ` : ""}${hoursText(b.plannedHours)} of materials and teas (${coins(b.perHour * 24)}/day) need ${coins(b.need)}; the item's market is a ${rating}, so up to ${Math.round(b.share * 100)}% of your coins (${coins(b.budget)}) may go into it`;
     if (b.fill === 0) return `<span class="mwia-warn">${what} \u2013 not enough for the item itself.</span>`;
     if (b.fill < 1) return `<span class="mwia-warn">${what} \u2013 enough for ${hoursText(b.hours)}.</span>`;
     return `<span class="mwia-dim">${what}.</span>`;
@@ -4299,7 +4298,7 @@
     if (isLeveling) {
       const repicked = settings2.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
       const paid = ranking(settings2).payBack;
-      const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay / 24)}/h` : "what that XP would cost you otherwise"} \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
+      const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there \u2013 ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} \u2013 so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
       html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on the top of the list above (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, \xF7 what it adds a day.</p>`;
     } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, \xF7 extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check2 && !check2.matches) {
@@ -4365,7 +4364,7 @@
     available.filter((e2) => e2.valid).slice(0, count4).forEach((e2, i) => {
       const fill = e2.fill ?? 1;
       const head3 = `${i + 1}. ${adviceName(e2)} \u2013 ${skillLabel(skillOf(e2))} ${e2.action.levelRequirement.level} \xB7 ranked on ${coins(e2.goldPerDay * fill)}/day${fill < 1 ? ` (${coins(e2.goldPerDay)}/day running all ${hoursText(mode2.hours)}, the job fills ${Math.round(fill * 100)}%)` : ""} \xB7 ${coins(e2.xpPerDay * fill)} XP/day \xB7 score ${dec(e2.score, 3)}`;
-      const parts = [`${dec(e2.actionsPerHour, 0)} actions/h`, `profit ${coins(e2.profitPerHour)}/h`, `margin ${dec((e2.margin || 0) * 100, 1)}%`];
+      const parts = [`${dec(e2.actionsPerHour, 0)} actions/h`, `margin ${dec((e2.margin || 0) * 100, 1)}%`];
       if (e2.teas?.length) parts.push(`teas ${e2.teas.map(itemName).join(", ")}`);
       if (e2.inputs?.length) parts.push(`buys ${e2.inputs.map((input) => `${dec(input.count, 2)} ${itemName(input.itemHrid)} @ ${coins(input.price || 0)}`).join(" + ")} per action`);
       const out = e2.outputs?.find((o2) => o2.kind === "product");
@@ -4874,7 +4873,7 @@
     const [hrid, level] = String(key3).split("::");
     return { itemHrid: hrid, level: Number(level) || 0 };
   }
-  function combatResult(e2, hours3, prices3, perHour2 = null) {
+  function combatResult(e2, hours3, prices3, perHour = null) {
     const loot = [];
     for (const [key3, n10] of Object.entries(e2.drops || {})) {
       const qty3 = Number(n10) || 0;
@@ -4884,7 +4883,7 @@
       loot.push({ itemHrid, level, qty: qty3, unit: unit2, total: qty3 * unit2 });
     }
     loot.sort((a, b) => b.total - a.total);
-    const used = perHour2 ? Object.entries(perHour2).filter(([, n10]) => n10 > 0).map(([itemHrid, n10]) => {
+    const used = perHour ? Object.entries(perHour).filter(([, n10]) => n10 > 0).map(([itemHrid, n10]) => {
       const qty3 = n10 * hours3;
       const unit2 = prices3.cost(itemHrid) || 0;
       return { itemHrid, qty: qty3, unit: unit2, total: qty3 * unit2 };
@@ -6348,8 +6347,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     };
     const n10 = (x) => x.toLocaleString("en-US");
     const low = (hrid) => have2(hrid) < perDay3;
-    const short5 = (hrid) => itemName(hrid).replace(/ Tea$/, "");
-    const kept4 = best.filter((hrid) => current.includes(hrid)).map((hrid) => `<span class="${low(hrid) ? "mwia-guide-low" : ""}">${esc(short5(hrid))} ${n10(have2(hrid))}</span>`);
+    const short6 = (hrid) => itemName(hrid).replace(/ Tea$/, "");
+    const kept4 = best.filter((hrid) => current.includes(hrid)).map((hrid) => `<span class="${low(hrid) ? "mwia-guide-low" : ""}">${esc(short6(hrid))} ${n10(have2(hrid))}</span>`);
     const lines = [
       ...best.filter((hrid) => !current.includes(hrid)).map((hrid) => itemLine("add", hrid, `have ${n10(have2(hrid))}${gain(hrid)}`)),
       ...current.filter((hrid) => !best.includes(hrid)).map((hrid) => itemLine("remove", hrid))
@@ -7071,10 +7070,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function lineHtml(r2, state2 = null) {
     const f = r2.forecast;
-    const head3 = `\u{1F9ED} ${state2 ? `<span class="mwia-dim">${state2 === "running" ? "so far" : "ended \u2013 tap Refresh"}:</span> ` : ""}<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r2.profit)}</b>${r2.perHour !== null ? ` \xB7 ${coins3(r2.perHour)}/h` : ""} \xB7 margin ${pct2(r2.margin)}${f ? ` <span class="mwia-dim">(${pct2(f.margin)} expected)</span>` : ""}`;
+    const head3 = `\u{1F9ED} ${state2 ? `<span class="mwia-dim">${state2 === "running" ? "so far" : "ended \u2013 tap Refresh"}:</span> ` : ""}<b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r2.profit)}</b>${r2.perHour !== null ? perDay(r2.perHour * 24) : ""} \xB7 margin ${pct2(r2.margin)}${f ? ` <span class="mwia-dim">(${pct2(f.margin)} expected)</span>` : ""}`;
     const lines = [];
     if (f) {
-      lines.push(`Expected for these ${qty(f.actions)} actions${f.now ? " (advice worked out now \u2013 the job began before the advisor saw it)" : ""}: <b>${signed(f.profit)}</b> at a ${pct2(f.margin)} margin, ${coins3(f.perHour)}/h.`);
+      lines.push(`Expected for these ${qty(f.actions)} actions${f.now ? " (advice worked out now \u2013 the job began before the advisor saw it)" : ""}: <b>${signed(f.profit)}</b> at a ${pct2(f.margin)} margin, ${coins3(f.perHour * 24)}/day.`);
       const names2 = { yield: "what came out", prices: "what it sells for now", usage: "what it used", bought: "what the materials cost", teas: "teas" };
       const parts = Object.entries(f.parts).filter(([, v]) => Math.abs(v) >= Math.max(1, Math.abs(r2.revenue) * 2e-3)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
       if (parts.length) lines.push(`Where the difference came from: ${parts.map(([k, v]) => `${names2[k]} <span class="${v >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(v)}</span>`).join(" \xB7 ")}.`);
@@ -7085,7 +7084,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (r2.made.length) lines.push(`Made: ${r2.made.map((m2) => `${qty(m2.qty)} ${esc(itemName(m2.itemHrid))}${levelText(m2.level)} \xD7 ${coins3(m2.unit)} = ${coins3(m2.total)}`).join(" \xB7 ")}.`);
     if (r2.used.length) lines.push(`Used: ${r2.used.map((u) => `${qty(u.qty)} ${esc(itemName(u.itemHrid))}${levelText(u.level)} \xD7 ${coins3(u.unit)} = ${coins3(u.total)}${u.bought > 0 ? ` <span class="mwia-dim">(${u.bought >= u.qty - 1e-6 ? "all" : qty(u.bought)} at what you paid${u.boughtEstimate ? ", bought at once: priced up the order book seen" : ""})</span>` : ""}`).join(" \xB7 ")}${r2.teas >= 1 ? ` \xB7 teas \u2248 ${coins3(r2.teas)}` : ""}.`);
     const earlier = groupHistory(j.ledger, jobGroup(r2.actionHrid, r2.item), r2.key);
-    if (earlier) lines.push(`Earlier jobs like this: ${earlier.jobs}${earlier.days >= 1 ? ` over ${Math.round(earlier.days)} day${Math.round(earlier.days) === 1 ? "" : "s"}` : ""} \u2013 margin ${pct2(earlier.margin)}${earlier.expectedMargin !== null ? ` (${pct2(earlier.expectedMargin)} expected)` : ""}${earlier.perHour !== null ? `, ${coins3(earlier.perHour)}/h` : ""}, <span class="${earlier.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(earlier.profit)}</span> in all.`);
+    if (earlier) lines.push(`Earlier jobs like this: ${earlier.jobs}${earlier.days >= 1 ? ` over ${Math.round(earlier.days)} day${Math.round(earlier.days) === 1 ? "" : "s"}` : ""} \u2013 margin ${pct2(earlier.margin)}${earlier.expectedMargin !== null ? ` (${pct2(earlier.expectedMargin)} expected)` : ""}${earlier.perHour !== null ? `, ${coins3(earlier.perHour * 24)}/day` : ""}, <span class="${earlier.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(earlier.profit)}</span> in all.`);
     if (state2 === "running") lines.push(`<span class="mwia-dim">Still running: what the log said when it was last fetched (tap Refresh for now); your purchases aren't used up until it ends.</span>`);
     if (state2 === "ended") lines.push(`<span class="mwia-dim">It has ended since the log was fetched: tap Refresh for the whole job.</span>`);
     const age = Math.max(0, Math.round((r2.pricedAt - r2.endedAt) / 6e4));
@@ -7226,7 +7225,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.175.1" : "dev";
+  var VERSION = true ? "0.176.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -7653,15 +7652,15 @@ i.mwia-history-bid { background: #7ee2b0; }
       const used = telemetry.consumables[hrid]?.uses || 0;
       if (!detail || !used) continue;
       const was = consumableTriggers(profile, hrid, data);
-      for (const [condition, restore5, short5] of [
+      for (const [condition, restore5, short6] of [
         [C("missing_hp"), detail.hitpointRestore, telemetry.deaths > 0],
         [C("missing_mp"), detail.manapointRestore, blockedTotal >= SHARE * Math.max(1, castsTotal)]
       ]) {
         if (!(restore5 > 0)) continue;
         const now2 = valueOf(was, SELF, condition, GTE);
         if (now2 === null) continue;
-        const value = short5 ? whole(now2 / 2) : whole(now2 * 1.5);
-        if (value !== now2) add2("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short5, deaths: telemetry.deaths, blocked: blockedTotal });
+        const value = short6 ? whole(now2 / 2) : whole(now2 * 1.5);
+        if (value !== now2) add2("food", hrid, was, setCondition(was, SELF, condition, GTE, value), "food", { earlier: short6, deaths: telemetry.deaths, blocked: blockedTotal });
       }
     }
     return out;
@@ -7747,12 +7746,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function consumableCost(result) {
     let cost = 0;
-    for (const [hrid, perHour2] of Object.entries(result.consumables)) cost += perHour2 * (askPrice(hrid) ?? sellValue(hrid));
+    for (const [hrid, perHour] of Object.entries(result.consumables)) cost += perHour * (askPrice(hrid) ?? sellValue(hrid));
     return cost;
   }
   function lootValue(result, tier2) {
     let value = 0;
-    for (const [monster, perHour2] of Object.entries(result.kills)) value += perHour2 * expectedLootPerKill(monster, tier2, result);
+    for (const [monster, perHour] of Object.entries(result.kills)) value += perHour * expectedLootPerKill(monster, tier2, result);
     return value;
   }
   function average(results) {
@@ -8437,12 +8436,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     return { kind: "trigger", slot: "trigger:" + change.hrid, hrid: change.hrid, target: change.target, triggers: change.triggers, was: change.was, rule: change.rule, why: change.why, cost: 0, owned: true, replaces: null, profile };
   }
   function summaryOfTelemetry(t6) {
-    const perHour2 = (n10) => t6.hours ? n10 / t6.hours : 0;
+    const perHour = (n10) => t6.hours ? n10 / t6.hours : 0;
     const abilities = {};
     for (const [hrid, s4] of Object.entries(t6.abilities)) {
-      abilities[hrid] = { castsPerHour: perHour2(s4.casts), waitingPerHour: perHour2(s4.blocked), healed: s4.heals ? s4.healed / s4.heals : null };
+      abilities[hrid] = { castsPerHour: perHour(s4.casts), waitingPerHour: perHour(s4.blocked), healed: s4.heals ? s4.healed / s4.heals : null };
     }
-    return { abilities, maxEnemies: t6.maxEnemies, deathsFoodWaiting: perHour2(t6.deathsFoodWaiting) };
+    return { abilities, maxEnemies: t6.maxEnemies, deathsFoodWaiting: perHour(t6.deathsFoodWaiting) };
   }
   async function tuneNewAbilities(pool, raw, settings2, onProgress) {
     const rated = rateUpgrades(raw, settings2);
@@ -9140,19 +9139,19 @@ i.mwia-history-bid { background: #7ee2b0; }
       weighted += w * t6;
       weights += w;
     }
-    const perHour2 = taken / sold.length;
+    const perHour = taken / sold.length;
     const recent = weighted / weights;
-    const scale = perHour2 > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour2)) : 1;
-    return { hours: sold.length, perHour: perHour2, recent, scale };
+    const scale = perHour > 0 ? Math.min(VOLUME_SCALE, Math.max(1 / VOLUME_SCALE, recent / perHour)) : 1;
+    return { hours: sold.length, perHour, recent, scale };
   }
   function horizonPrice({ side, hours: hours3, horizon, quantity = 1, best = null, levels: levels3 = [], range = null, taken = null, cross = null, crossLevels = [] }) {
     const sell = side === "sell";
     const key3 = sell ? "a" : "b";
     const better2 = (x, y) => sell ? x < y : x > y;
     const need = FILLED * quantity;
-    const perHour2 = taken?.perHour > 0 ? taken.perHour : 0;
+    const perHour = taken?.perHour > 0 ? taken.perHour : 0;
     const scale = taken?.scale || 1;
-    const hoursNeed = perHour2 ? need / (perHour2 * scale) : 0;
+    const hoursNeed = perHour ? need / (perHour * scale) : 0;
     if (!hours3.length) return { price: null, why: "history", windows: 0 };
     const byHour = new Map(hours3.map((r2) => [r2.hour, r2]));
     const newest = hours3[hours3.length - 1].hour;
@@ -9228,7 +9227,7 @@ i.mwia-history-bid { background: #7ee2b0; }
           gone += t6;
           sold += front * free;
         }
-        const goes = perHour2 ? instant2 + sold * x.stretch >= need : instant2 >= need || sold > 0 || firstNow && x.path.length > 0;
+        const goes = perHour ? instant2 + sold * x.stretch >= need : instant2 >= need || sold > 0 || firstNow && x.path.length > 0;
         if (goes) ok2 += x.w;
       }
       return { chance: ok2 / total, instant: instant2 };
@@ -9246,7 +9245,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (bid && (!first || crossing(value(first)))) return { price: bid.price, under: false, chance: chanceOf({ price: bid.price }).chance, windows: windows.length, need: hoursNeed, instant: bid.instant };
     if (!first) return { price: null, why: "none", windows: windows.length, need: hoursNeed };
     const { chance, instant } = chanceOf(first);
-    const hoursAll = perHour2 ? Math.max(0, quantity - instant) / (perHour2 * scale) : null;
+    const hoursAll = perHour ? Math.max(0, quantity - instant) / (perHour * scale) : null;
     return { price: first.price, under: first.under, chance, windows: windows.length, need: hoursNeed, instant, slow: true, hoursAll, why: bid ? "bid" : hoursNeed > horizon ? "quantity" : "none", ...bid && { bid } };
   }
   function dayMove(hours3, side = "sell") {
@@ -10853,9 +10852,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     let i = from.length - 1;
     while (from[i].perHour < floor) i--;
     const at2 = from[i].at;
-    let perHour2 = 0;
-    for (; i >= 0 && from[i].perHour >= floor; i--) perHour2 = Math.max(perHour2, from[i].perHour);
-    return { perHour: perHour2, at: at2 };
+    let perHour = 0;
+    for (; i >= 0 && from[i].perHour >= floor; i--) perHour = Math.max(perHour, from[i].perHour);
+    return { perHour, at: at2 };
   }
   function skillProgress(points, table, all = points) {
     if (!points?.length) return [];
@@ -11252,8 +11251,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       const color = colorOf(k.skill);
       const moved = k.xp > 0;
       const bar = k.frac === null ? "" : `<span class="mwia-pbar"><i style="width:${Math.round(k.frac * 100)}%"></i></span>${Math.floor(k.frac * 100)}% \xB7 `;
-      const next = k.nextIn === null ? "" : `<span title="${esc(`${k.level + 1} after ${durationText(k.nextIn / 1e3)} of training at ${shortCoins(k.pace.perHour)} XP an hour, the pace of its last job (${when(k.pace.at)})`)}">${k.level + 1} in ${durationText(k.nextIn / 1e3)} at ${shortCoins(k.pace.perHour)} XP/h</span>`;
-      const line2 = bar + [next, moved ? `${shortCoins(k.perDay)} XP a day` : `no XP in ${span}`].filter(Boolean).join(" \xB7 ");
+      const next = k.nextIn === null ? "" : `<span title="${esc(`${k.level + 1} after ${durationText(k.nextIn / 1e3)} of training at ${shortCoins(k.pace.perHour * 24)} XP a day, the pace of its last job (${when(k.pace.at)})`)}">${k.level + 1} in ${durationText(k.nextIn / 1e3)} at ${shortCoins(k.pace.perHour * 24)} XP/day</span>`;
+      const line2 = bar + [next, moved ? `avg ${shortCoins(k.perDay)} XP/day` : `no XP in ${span}`].filter(Boolean).join(" \xB7 ");
       return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"${color ? ` style="color:${color}"` : ""}><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName2(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed2(k.gain, (x) => x.toFixed(1))} lv` : "\u2013"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
     }).join("")}</div>`;
     if (listed2.length > LIST_SKILLS) html += `<button class="mwia-link" data-progress-more="skills">${P.more.skills ? "Fewer" : `All ${listed2.length} skills`}</button>`;
@@ -12433,7 +12432,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (!list) return Q.error ? `<p class="mwia-dim">\u26A1 Quick wins: ${esc(Q.error)}</p>` : `<p class="mwia-dim mwia-quick-wait">\u26A1 Looking for quick wins in every skill\u2026</p>`;
     const { wins, loadouts, dear } = list;
     const wait = Q.running ? ` <span class="mwia-dim" title="Being worked out again">\u23F3</span>` : "";
-    const how = fold("quick-how", "mwia-quick-more", `<span class="mwia-dim">How it is counted</span>`, `<p class="mwia-dim">The time is hours spent on that skill, whatever you train now: what it costs, less what it sells for again at the bid, \xF7 what it adds. An XP is worth the gold you give up to get it: what your best gold job (${coins4(Q.perDay / 24)}/h) makes more than the skill, per XP \u2013 in the skill that earns the most only gold counts. Each skill is measured on the top of its list, in the loadout the game puts on for it. The +level is the highest whose last step still pays back in ${QUICK.limitDays} days. A piece for several skills shows the quickest; house rooms also give every skill a little XP and rare finds. Enhancing and Alchemy are in when you trained them in the last week. Pick a skill above for all its upgrades.</p>`);
+    const how = fold("quick-how", "mwia-quick-more", `<span class="mwia-dim">How it is counted</span>`, `<p class="mwia-dim">The time is hours spent on that skill, whatever you train now: what it costs, less what it sells for again at the bid, \xF7 what it adds. An XP is worth the gold you give up to get it: what your best gold job (${coins4(Q.perDay)}/day) makes more than the skill, per XP \u2013 in the skill that earns the most only gold counts. Each skill is measured on the top of its list, in the loadout the game puts on for it. The +level is the highest whose last step still pays back in ${QUICK.limitDays} days. A piece for several skills shows the quickest; house rooms also give every skill a little XP and rare finds. Enhancing and Alchemy are in when you trained them in the last week. Pick a skill above for all its upgrades.</p>`);
     const foot = `${dear ? `<p class="mwia-dim">${dear} more cost${dear === 1 ? "s" : ""} more than your coins.</p>` : ""}${how}`;
     const rows = wins.slice(0, SHOWN).map(winRow).join("");
     const rest = wins.length > SHOWN ? fold("quick-rest", "mwia-quick-more", `Show ${wins.length - SHOWN} more`, `<div class="mwia-rows">${wins.slice(SHOWN).map(winRow).join("")}</div>`) : "";
@@ -13508,11 +13507,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       const c4 = costs(hrid);
       const need = needOf(wanted.get(hrid));
       const held2 = hrid === COIN13 ? 0 : Math.max(0, have6(hrid) || 0);
-      const short5 = Math.max(0, need - held2);
-      const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short5, choice: c4.choice, cost: c4 };
+      const short6 = Math.max(0, need - held2);
+      const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short6, choice: c4.choice, cost: c4 };
       if (c4.choice === "make") {
         const m2 = c4.make;
-        row2.actions = Math.max(0, Math.ceil(short5 / m2.perAction - 1e-9));
+        row2.actions = Math.max(0, Math.ceil(short6 / m2.perAction - 1e-9));
         const units = row2.actions * m2.perAction;
         if (margin && m2.action) for (const use of inputUse(m2.action, m2.artisan)) add2(use.hrid, use.mean * row2.actions, use.variance * row2.actions, use.most * row2.actions);
         else for (const input of m2.inputs) add2(input.itemHrid, input.count * units);
@@ -13522,10 +13521,10 @@ i.mwia-history-bid { background: #7ee2b0; }
         const skill = m2.action.levelRequirement.skillHrid;
         xp[skill] = (xp[skill] || 0) + m2.actionXp * row2.actions;
         cash += m2.ownCashPerAction * row2.actions;
-      } else if (short5 > 0) {
+      } else if (short6 > 0) {
         if (c4.ask === null && hrid !== COIN13) unpriced.push(hrid);
-        buy.set(hrid, short5);
-        cash += short5 * (c4.ask || 0);
+        buy.set(hrid, short6);
+        cash += short6 * (c4.ask || 0);
       }
       rows.set(hrid, row2);
     }
@@ -13816,7 +13815,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     deps: null,
     // { settings, prepare, addToCart, show, startTrain, rerender }
     plan: null,
-    // { targets: [{ kind: "item"|"house", hrid, target }], overrides: { hrid: "make"|"buy" }, time: null | coins an hour }
+    // { targets: [{ kind: "item"|"house", hrid, target }], overrides: { hrid: "make"|"buy" }, time: null | coins an hour (shown and typed per day) }
     owner: null,
     search: "",
     auto: { key: "", costs: null },
@@ -13987,7 +13986,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     return { text, yours, badge: best.key === "make" ? "\u2713 make & enhance" : "\u2713 enhance" };
   }
   var plusHtml = (line) => `\u{1F528} ${esc(line.text)}${line.yours ? ` <span class="mwia-make-yes">${line.badge}</span>` : ""}`;
-  var PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold an hour: bought ready, bought lower (or at +0, or made) and enhanced yourself \u2013 your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
+  var PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold: bought ready, bought lower (or at +0, or made) and enhanced yourself \u2013 your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
   var dur = (hours3) => {
     const s4 = Math.round(hours3 * 3600);
     if (s4 < 60) return `${s4} s`;
@@ -14028,11 +14027,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       const reach = `Needs ${name} ${l2.level}; ${teas.length ? `with ${teas.map(itemName).join(", ")} it unlocks at ${name} ${l2.at}` : `it unlocks at ${name} ${l2.at}`} \u2013 ${levelsShort(l2.short)}.`;
       if (!l2.option) return `${reach} Some of its materials can't be priced, so there is no cost to show.`;
       const time3 = l2.option.hours * t6.perHour;
-      return `${reach} Made at ${name} ${l2.at} (the lowest level that unlocks it, so the slowest): ${coins7(l2.option.cash)} a unit in materials and teas and ${dur(l2.option.hours)} of your time \u2013 ${coins7(time3)} at ${coins7(t6.perHour)}/h: ${coins7(l2.option.unitCost)} in all, against ${coins7(q2.ask)} to buy. ` + (wouldPay(q2) ? "Making it would pay once you get there." : "Buying it would still be cheaper.");
+      return `${reach} Made at ${name} ${l2.at} (the lowest level that unlocks it, so the slowest): ${coins7(l2.option.cash)} a unit in materials and teas and ${dur(l2.option.hours)} of your time \u2013 ${coins7(time3)} at ${coins7(t6.perHour * 24)}/day: ${coins7(l2.option.unitCost)} in all, against ${coins7(q2.ask)} to buy. ` + (wouldPay(q2) ? "Making it would pay once you get there." : "Buying it would still be cheaper.");
     }
     const unlock = q2.make.teaUnlock ? ` Your level is below the recipe's ${q2.make.action.levelRequirement.level}: made with ${levelTeas(q2.make.teas).map(itemName).join(", ") || "a level tea"} in your slots, which lifts it there.` : "";
     const time2 = q2.make.hours * t6.perHour;
-    return `Made by you: ${coins7(q2.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) and ${dur(q2.make.hours)} of your time \u2013 ${coins7(time2)} at your best skilling's ${coins7(t6.perHour)}/h${t6.name ? ` (${t6.name})` : ""}: ${coins7(q2.make.unitCost)} in all, against ${coins7(q2.ask)} to buy. ` + (q2.worth ? "Making it pays." : "Buying it is cheaper.") + unlock;
+    return `Made by you: ${coins7(q2.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) and ${dur(q2.make.hours)} of your time \u2013 ${coins7(time2)} at your best skilling's ${coins7(t6.perHour * 24)}/day${t6.name ? ` (${t6.name})` : ""}: ${coins7(q2.make.unitCost)} in all, against ${coins7(q2.ask)} to buy. ` + (q2.worth ? "Making it pays." : "Buying it is cheaper.") + unlock;
   }
   function nameMap() {
     const data = getClientData();
@@ -14339,8 +14338,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const p2 = plan();
     const time2 = timeValue();
     let html = `<div class="mwia-make">
-      <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold an hour; the rest goes in \u{1F6D2}. Tap a part's make/buy to choose yourself.</p>
-      <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value (e.g. 500k) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins7(time2.perHour))}/h" value="${time2.manual ? esc(coins7(time2.perHour)) : ""}"> <span class="mwia-dim">${time2.manual ? "set by you" : `${coins7(time2.perHour)}/h${time2.name ? ` \u2013 ${esc(time2.name)}` : ""}`}</span></label>
+      <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold a day; the rest goes in \u{1F6D2}. Tap a part's make/buy to choose yourself.</p>
+      <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value per day (e.g. 12M) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins7(time2.perHour * 24))}/day" value="${time2.manual ? esc(coins7(time2.perHour * 24)) : ""}"> <span class="mwia-dim">${time2.manual ? "a day, set by you" : `${coins7(time2.perHour * 24)}/day${time2.name ? ` \u2013 ${esc(time2.name)}` : ""}`}</span></label>
       <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with \u2013 in the game's action window (\u{1F375}), the tea icons, \u{1F682} and the costs here. For gold, each job: the most gold for each job, whatever the Skilling tab's XP\u2013gold focus. One setup: the same teas for all the plan's jobs of a skill \u2013 the setup that makes the whole plan cheapest \u2013 so a long queue runs without swapping teas between its jobs. As Skilling: the tab's focus.">\u{1F375} Teas: <select data-make-teas><option value="gold" ${teasMode(p2) === "gold" ? "selected" : ""}>for gold, each job</option><option value="one" ${teasMode(p2) === "one" ? "selected" : ""}>one setup for the plan</option><option value="tab" ${teasMode(p2) === "tab" ? "selected" : ""}>as the Skilling tab</option></select></label>${oneSetupHtml(p2)}
       <input type="search" class="mwia-make-search" placeholder="\u{1F50D} Find an item or a house room" value="${esc(M.search)}">
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
@@ -14471,9 +14470,9 @@ i.mwia-history-bid { background: #7ee2b0; }
       M.deps.rerender();
     } else if (el.dataset.makeTime !== void 0) {
       const text = el.value.trim();
-      const value = text === "" ? null : parseCoins(text.replace(/\/h$/i, ""));
+      const value = text === "" ? null : parseCoins(text.replace(/\/(h|d|day)$/i, ""));
       if (text !== "" && value === null) return el.classList.add("mwia-invalid");
-      p2.time = value;
+      p2.time = value === null || /\/h$/i.test(text) ? value : value / 24;
       save5();
       M.deps.rerender();
     }
@@ -14956,9 +14955,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const rows = e2.materials.map((m2) => `<li>${count2(m2.count)} ${esc(itemName(m2.itemHrid))} ${coins8(m2.value)}${buyNote(m2.itemHrid)}</li>`);
     for (const d of e2.drinks) rows.push(`<li>${count2(d.count)} ${esc(itemName(d.itemHrid))} ${coins8(d.count * d.price)}${buyNote(d.itemHrid)}</li>`);
     const made = e2.products.map((p2) => `<li>${count2(p2.count)} ${esc(itemName(p2.itemHrid))} ${coins8(p2.value)}</li>`).join("");
-    const perHour2 = Number.isFinite(e2.hours) && e2.hours > 0 ? ` \xB7 ${signed3(e2.net / e2.hours)}/h` : "";
+    const perDay3 = Number.isFinite(e2.hours) && e2.hours > 0 ? ` \xB7 ${signed3(e2.net / e2.hours * 24)}/day` : "";
     const endless = shopping.endless.length ? `<div class="mwia-guide-status">Not held back: ${esc(shopping.endless.map((h4) => data.actionDetailMap?.[h4]?.name || h4).join(", "))} in the queue has no count.</div>` : "";
-    const body = `<div>${count2(e2.actions)} actions \xB7 Sell ${coins8(e2.sales)} \xB7 Reward ${rewardText(e2.rewards)}${perHour2}</div>
+    const body = `<div>${count2(e2.actions)} actions \xB7 Sell ${coins8(e2.sales)} \xB7 Reward ${rewardText(e2.rewards)}${perDay3}</div>
         ${rows.length ? `<div class="mwia-dim">Buy (ask) \xB7 the \u{1F6D2} adds a margin for Artisan's luck and holds back what the queue needs</div><ul class="mwia-task-list">${rows.join("")}</ul>${endless}` : ""}
         <div class="mwia-dim">Sell (${settings2.skillingSellAt === "bid" ? "bid" : "ask"} \u22124%)</div><ul class="mwia-task-list">${made}</ul>
         <div class="mwia-guide-status">${esc(e2.teas.length ? e2.teas.map(itemName).join(", ") : "No teas")} \xB7 ${count2(e2.actionsPerHour)}/h${e2.taskSpeed > 0 ? ` with the task badge's +${pct4(e2.taskSpeed)} speed` : ""}. ${tokenNote(token)}</div>`;
@@ -14998,7 +14997,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     else summary2 = `\u2694 <b>${esc(best.setupName)}</b> \xB7 ${hoursText3(best.hours)}${wonText(best)} \xB7 <b class="${tone(best.net)}">${signed3(best.net)}</b>`;
     const checked = new Date(check2.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const body = `<ul class="mwia-task-list">${setups.map((o2) => `<li>${optionText(o2)}</li>`).join("")}</ul>
-        <div class="mwia-guide-status">Best zone and tier (\u2264 Max tier) per loadout, 3 \xD7 1 h simulated. Coins: loot \u2212 food and drinks + the reward's coins. Best first by ${time2 > 0 ? `coins and time, an hour worth ${coins8(time2)} (your skilling)` : "time"}. ${checked}</div>${button3}`;
+        <div class="mwia-guide-status">Best zone and tier (\u2264 Max tier) per loadout, 3 \xD7 1 h simulated. Coins: loot \u2212 food and drinks + the reward's coins. Best first by ${time2 > 0 ? `coins and time, a day worth ${coins8(time2 * 24)} (your skilling)` : "time"}. ${checked}</div>${button3}`;
     return details(id, summary2, body) + statusHtml(id);
   }
   function onToggle(event) {
@@ -15226,15 +15225,15 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function noteHtml2(advice) {
     if (!advice.teas.length) return "";
-    const perHour2 = (hrid) => (advice.combat ? advice.perHour[hrid] : advice.entry.current.drinksPerHour) || 0;
+    const perHour = (hrid) => (advice.combat ? advice.perHour[hrid] : advice.entry.current.drinksPerHour) || 0;
     const what = advice.combat ? "drinks and food" : "teas";
     const lacking = advice.teas.filter((hrid) => have3(hrid) <= 0);
-    const short5 = advice.teas.filter((hrid) => have3(hrid) > 0 && have3(hrid) < Math.ceil(TEA_HOURS * perHour2(hrid)));
-    const topUp = advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(TEA_HOURS * perHour2(hrid)) - have3(hrid) })).filter((i) => i.quantity > 0);
-    const more = (hours3) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours3 * perHour2(hrid)) })).filter((i) => i.quantity > 0);
+    const short6 = advice.teas.filter((hrid) => have3(hrid) > 0 && have3(hrid) < Math.ceil(TEA_HOURS * perHour(hrid)));
+    const topUp = advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(TEA_HOURS * perHour(hrid)) - have3(hrid) })).filter((i) => i.quantity > 0);
+    const more = (hours3) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours3 * perHour(hrid)) })).filter((i) => i.quantity > 0);
     const lines = [
       lacking.length ? `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>` : "",
-      short5.length ? `<div class="mwia-dim">Left: ${esc(short5.map((hrid) => `${itemName(hrid)} ${durationText(have3(hrid) / perHour2(hrid) * 3600)}`).join(", "))}</div>` : ""
+      short6.length ? `<div class="mwia-dim">Left: ${esc(short6.map((hrid) => `${itemName(hrid)} ${durationText(have3(hrid) / perHour(hrid) * 3600)}`).join(", "))}</div>` : ""
     ].join("");
     const buttons2 = [
       topUp.length ? cartButton3(topUp, `\u{1F6D2} 1 d of ${what}`) : "",
@@ -16400,17 +16399,17 @@ i.mwia-history-bid { background: #7ee2b0; }
     const profit = after.profit - before.profit;
     const sign = (v) => v > 0 ? "+" : v < 0 ? "\u2212" : "\xB1";
     const deaths = after.deaths > 0.05 ? `, ${after.deaths.toFixed(1)} deaths/h` : "";
-    return `<b class="${xp >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(xp)}${Math.abs(xp)}% XP/h</b>, <b class="${profit >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(profit)}${shortCoins(Math.abs(profit))}/h profit</b>${deaths} over the loadout as it is`;
+    return `<b class="${xp >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(xp)}${Math.abs(xp)}% XP</b>, <b class="${profit >= 0 ? "mwia-ok" : "mwia-guide-low"}">${sign(profit)}${shortCoins(Math.abs(profit) * 24)}/day profit</b>${deaths} over the loadout as it is`;
   }
   function adviceHtml(known, found, marked) {
     const { entry, done: done2 } = known;
     const { start: start2, final } = entry;
     const same4 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const unchanged = done2 || same4(start2.abilities.filter(Boolean), final.abilities.filter(Boolean)) && same4(start2.special, final.special) && same4(start2.drinks.filter(Boolean).sort(), final.drinks.filter(Boolean).sort()) && same4(start2.food.filter(Boolean).sort(), final.food.filter(Boolean).sort());
-    const perHour2 = (h4) => entry.after.consumables[h4] || 0;
+    const perHour = (h4) => entry.after.consumables[h4] || 0;
     const stock = (h4) => {
-      const need = Math.ceil(perHour2(h4) * 8);
-      const text = `${n4(have4(h4))} in inventory${perHour2(h4) ? `, ${n4(perHour2(h4))}/h` : ""}`;
+      const need = Math.ceil(perHour(h4) * 8);
+      const text = `${n4(have4(h4))} in inventory${perHour(h4) ? `, ${n4(perHour(h4))}/h` : ""}`;
       return have4(h4) < need ? `<b class="mwia-guide-low">${text}</b>` : text;
     };
     const from = done2 ? final : start2;
@@ -18671,8 +18670,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const step2 = (hrid, d, on) => `<button class="mwia-gp-step" data-hrid="${esc(hrid)}" data-d="${d}" ${on ? "" : "disabled"} style="${LINK};text-decoration:none;font-weight:bold;opacity:${on ? 1 : 0.3}">${d > 0 ? "+" : "\u2212"}</button>`;
     const levels3 = rows.map((r2) => `<div>${step2(r2.buff.hrid, -1, targets2[r2.buff.hrid] > r2.now)} <b>${esc(name(r2.buff))}</b> Lv.${r2.now} \u2192 <b>${targets2[r2.buff.hrid]}</b> <span style="opacity:.6">/ ${r2.cap}</span> ${step2(r2.buff.hrid, 1, targets2[r2.buff.hrid] < r2.cap)}</div>`).join("");
     if (!plan2.levels.length) return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX}"><summary style="cursor:pointer">\u{1F3DB} <b>Shrine buff planner</b></summary>${levels3}<div style="opacity:.7;margin-top:4px">Tap + to plan a level.</div></details>`;
-    const short5 = plan2.tokens > plan2.tokensHeld;
-    const tokens = `<div style="margin-top:6px">${short5 ? "\u26A0" : "\u2713"} <b>${plan2.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span>${short5 ? ` <span style="color:#e66">${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} short \u2013 not all of this can be bought yet</span>` : ""}</div>`;
+    const short6 = plan2.tokens > plan2.tokensHeld;
+    const tokens = `<div style="margin-top:6px">${short6 ? "\u26A0" : "\u2713"} <b>${plan2.tokens.toLocaleString("en-US")} guild tokens</b> <span style="opacity:.7">(you have ${plan2.tokensHeld.toLocaleString("en-US")})</span>${short6 ? ` <span style="color:#e66">${(plan2.tokens - plan2.tokensHeld).toLocaleString("en-US")} short \u2013 not all of this can be bought yet</span>` : ""}</div>`;
     const colourRows = plan2.colours.map((x) => {
       const head3 = `<b>${shortName(x.hrid)}</b> ${x.have.toLocaleString("en-US")} / ${x.need.toLocaleString("en-US")}`;
       if (!x.missing) return `<div>\u2713 ${head3}</div>`;
@@ -18691,9 +18690,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const creditsReady = plan2.colours.every((x) => !x.missing);
     const upgrades = plan2.levels.map((l2) => {
       const buff = c4.data.guildBuffDetailMap[l2.hrid];
-      return `<div>${creditsReady && !short5 ? "\u25B8" : "\xB7"} <b>${esc(name(buff))}</b> Lv.${l2.from} \u2192 ${l2.to}<button class="mwia-gp-open" data-buff="${esc(l2.hrid)}" style="${OPEN}">Open \u25B8</button></div>`;
+      return `<div>${creditsReady && !short6 ? "\u25B8" : "\xB7"} <b>${esc(name(buff))}</b> Lv.${l2.from} \u2192 ${l2.to}<button class="mwia-gp-open" data-buff="${esc(l2.hrid)}" style="${OPEN}">Open \u25B8</button></div>`;
     }).join("");
-    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">\u{1F3DB} <b>Shrine buff planner</b> \u2013 ${missing ? `\u2248${shortCoins(plan2.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short5 ? " \u26A0" : ""}</summary>
+    return `<details class="mwia-guild-box mwia-guild-planner" style="${BOX};text-align:left"><summary style="cursor:pointer;text-align:center">\u{1F3DB} <b>Shrine buff planner</b> \u2013 ${missing ? `\u2248${shortCoins(plan2.coins)} to get` : creditsReady ? "ready to buy" : "ready to exchange"}${short6 ? " \u26A0" : ""}</summary>
       ${levels3}${tokens}
       <div style="margin-top:6px"><b>1. Credits</b></div>${colourRows}
       ${missing ? `<div style="text-align:center">${buttons2}</div>` : ""}
@@ -19695,8 +19694,8 @@ ${teasText(c4)}`;
     return levels3;
   }
   function lockText(item, levels3) {
-    const short5 = (item.equipmentDetail?.levelRequirements || []).filter((r2) => (levels3[r2.skillHrid] || 0) < r2.level);
-    return short5.map((r2) => `\u{1F512} ${statLabel(r2.skillHrid.split("/").pop())} ${r2.level}`).join(" ");
+    const short6 = (item.equipmentDetail?.levelRequirements || []).filter((r2) => (levels3[r2.skillHrid] || 0) < r2.level);
+    return short6.map((r2) => `\u{1F512} ${statLabel(r2.skillHrid.split("/").pop())} ${r2.level}`).join(" ");
   }
   function matrixFor(family, stat) {
     const data = getClientData();
@@ -20494,7 +20493,7 @@ ${teasText(c4)}`;
         lines.push(`\u{1F375} One setup (the \u{1F528} Make tab's setting): ${setups.map(([type, teas]) => `${esc(typeLabel(type))}: ${esc(teas.map(itemName).join(" + ") || "no tea")}`).join(" \xB7 ")} \u2013 ${cost}.`);
       }
     }
-    lines.push(`+${coins10(j2.gain)} a unit after tax, ${coins10(j2.profit)} more than ${r2.time.name ? esc(r2.time.name) : "your skilling"} (${coins10(r2.time.perHour)}/h) in the same time.${j2.limit ? ` How many: ${LIMIT[j2.limit]}.` : ""}`);
+    lines.push(`+${coins10(j2.gain)} a unit after tax, ${coins10(j2.profit)} more than ${r2.time.name ? esc(r2.time.name) : "your skilling"} (${coins10(r2.time.perHour * 24)}/day) in the same time.${j2.limit ? ` How many: ${LIMIT[j2.limit]}.` : ""}`);
     return lines;
   }
   function rowHtml5(j2, r2) {
@@ -20518,7 +20517,7 @@ ${teasText(c4)}`;
     let html = `<section class="mwia-oneoffs" data-ms="${r2.ms ?? ""}"><h3>\u{1F48E} Worth making now</h3>`;
     if (r2.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r2.error)}</p></section>`;
     const shown2 = r2.jobs.slice(0, ONE_OFF.shown);
-    if (!shown2.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins10(r2.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins10(r2.time.perHour)}/h) right now.</p>`;
+    if (!shown2.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins10(r2.time.perHour * 24)}/day) over its hours.">Nothing made one at a time beats your skilling (${coins10(r2.time.perHour * 24)}/day) right now.</p>`;
     else html += `<div class="mwia-rows">${shown2.map((j2) => rowHtml5(j2, r2)).join("")}</div>`;
     const gone = r2.droppedByOneSetup || [];
     if (gone.length) html += `<p class="mwia-dim" title="The \u{1F528} Make tab is set to one tea setup for the plan: with one setup a skill for its whole chain, these no longer beat your skilling.">\u{1F375} Not with one tea setup: ${gone.map((j2) => `${nameOf2(j2)}`).join(", ")}</p>`;
@@ -20656,7 +20655,7 @@ ${teasText(c4)}`;
     const tv = u.tv || 0;
     const lines = [];
     const said = job.suggested && job.suggested !== job.count ? ` \u{1F48E} said \xD7${job.suggested}; the plan makes ${job.count}.` : "";
-    const time2 = `${dur2(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins10(u.hours * tv)} of your time at ${coins10(tv)}/h)` : ""}`;
+    const time2 = `${dur2(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins10(u.hours * tv)} of your time at ${coins10(tv * 24)}/day)` : ""}`;
     lines.push(`Expected ${dateOf(job.at)}: ${coins10(u.cash)} a unit in, ${time2}, sells for ${coins10(u.price)} \u2192 <b>${signed4(u.net - u.cash - u.hours * tv)}</b> a unit after tax${tv > 0 ? " over your skilling" : ""}.${said}`);
     if (r2.kinds) {
       const list = (bought || []).map((b) => `${qty2(b.qty)} ${esc(itemName(b.hrid))}${b.made ? " (\u{1F48E} had you make it)" : ""}`).join(", ");
@@ -20666,7 +20665,7 @@ ${teasText(c4)}`;
     if (r2.sold) lines.push(`\u{1F4B0} Sold ${r2.sold} for ${coins10(r2.soldNet)} after tax (expected ${coins10(u.net * r2.sold)}).`);
     if (r2.sold) {
       const why = [Math.abs(r2.diff.sale) >= 1 && `sale ${signed4(r2.diff.sale)}`, Math.abs(r2.diff.parts) >= 1 && `parts ${signed4(r2.diff.parts)}`].filter(Boolean).join(", ");
-      if (tv > 0 && r2.unitHours * r2.sold >= 0.05) lines.push(`\u23F1 ${dur2(r2.unitHours * r2.sold)} of your time counted, at ${coins10(tv)}/h.`);
+      if (tv > 0 && r2.unitHours * r2.sold >= 0.05) lines.push(`\u23F1 ${dur2(r2.unitHours * r2.sold)} of your time counted, at ${coins10(tv * 24)}/day.`);
       lines.push(`= <b class="${r2.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(r2.profit)}</b> on ${r2.sold} sold, expected ${signed4(r2.planned)}${why ? ` (${why})` : ""}.`);
     }
     return lines;
@@ -20744,7 +20743,7 @@ ${teasText(c4)}`;
       const t6 = totals2(list, results);
       if (t6.jobs) {
         const share2 = t6.planned > 0 ? ` \u2013 ${Math.round(100 * t6.profit / t6.planned)} % of it` : "";
-        head3 = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold an hour then)">${t6.jobs} sold: <b class="${t6.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(t6.profit)}</b> real against ${signed4(t6.planned)} expected${share2}.</p>`;
+        head3 = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold a day then)">${t6.jobs} sold: <b class="${t6.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed4(t6.profit)}</b> real against ${signed4(t6.planned)} expected${share2}.</p>`;
       }
     }
     return `<section class="mwia-oneoff-log${done2 ? " mwia-oneoff-done" : ""}"><h3>\u{1F4D2} ${done2 ? "How they went" : "On the go"}</h3>${head3}<div class="mwia-rows">${list.map((j2) => followRow(j2, results.get(j2.id), bought.get(j2.id))).join("")}</div></section>`;
@@ -23950,7 +23949,7 @@ ${triggerWindowReport()}`, false);
     const first = best.first;
     if (!first?.jobs?.length) return `<p>Nothing pays right now \u2013 the plan has no job for the next ${plan2.options.blockHours} hours.</p>`;
     const jobs2 = first.jobs.slice().sort((x, y) => y.hours - x.hours);
-    const rows = jobs2.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel4(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins12(j2.goldPerHour)}/h, ${j2.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j2.gear, "<br>")}</li>`).join("");
+    const rows = jobs2.map((j2) => `<li><b>${esc(j2.name)}</b> (${skillLabel4(j2.skill)}) \u2013 ${Math.round(j2.hours * 10) / 10} h, about ${j2.actions.toLocaleString("en-US")} actions, ${teaText(j2.teas)}; ${coins12(j2.goldPerHour * 24)}/day, ${coins12(j2.xpPerHour * 24)} XP/day${gearText(j2.gear, "<br>")}</li>`).join("");
     const buys = best.purchases.filter((x) => x.day === 0).map((x) => `<li>${purchaseText2(x, null)}</li>`).join("");
     const idle = first.idle > 0.1 ? `<li class="mwia-dim">${Math.round(first.idle * 10) / 10} h left: your coins or the market don't carry more.</li>` : "";
     return `<p><b>The next ${plan2.options.blockHours} hours:</b></p><ul>${buys}${rows}${idle}</ul>`;
@@ -24389,7 +24388,7 @@ ${triggerWindowReport()}`, false);
     const head3 = (n10, title, rows) => `<h4 class="${done2(rows) ? "mwia-cp-head-ok" : "mwia-cp-head-no"}">${done2(rows) ? "\u2713" : n10} ${title}</h4>`;
     const cart2 = missingForCart(fight, have6);
     parts.push(`<div class="mwia-cp-next">`);
-    parts.push(`<p><b>Then fight in ${zoneText(fight.zone)}</b> for ${dayText2(fight.to - fight.from)} days \u2013 ${fight.rates.levelsPerDay.toFixed(2)} levels a day, ${coins13(fight.rates.profitPerHour)}/h.</p>`);
+    parts.push(`<p><b>Then fight in ${zoneText(fight.zone)}</b> for ${dayText2(fight.to - fight.from)} days \u2013 ${fight.rates.levelsPerDay.toFixed(2)} levels a day, ${coins13(fight.rates.profitPerHour * 24)}/day.</p>`);
     parts.push(head3(1, "Buy", buys) + (buys.length ? `<ul class="mwia-cp-list">${buys.join("")}</ul>` : `<p class="mwia-dim">Nothing to buy.</p>`));
     if (cart2.length) parts.push(`<button class="mwia-btn" data-action="cplan-cart" title="${esc(cart2.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", "))}">\u{1F6D2} Add the ${cart2.length} missing to the \u{1F6D2} cart</button>`);
     parts.push(head3(2, `Loadout ${game ? `\u201C${esc(game.name)}\u201D` : ""}`, loadout) + (game ? `<ul class="mwia-cp-list">${loadout.join("")}</ul>` : `<p class="mwia-warn">The loadout the plan was made for isn't among yours any more \u2013 pick one under Loadout.</p>`));
@@ -24586,7 +24585,7 @@ ${triggerWindowReport()}`, false);
   var dec3 = (n10, d = 1) => n10.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   var pct9 = (n10) => (n10 >= 0 ? "+" : "") + dec3(n10 * 100, 1) + "%";
   var HOURS_PER_DAY4 = 24;
-  var perDay2 = (perHour2) => perHour2 * HOURS_PER_DAY4;
+  var perDay2 = (perHour) => perHour * HOURS_PER_DAY4;
   function coins14(n10) {
     if (n10 === null || n10 === void 0) return "\u2013";
     const abs = Math.abs(n10);
@@ -24604,13 +24603,13 @@ ${triggerWindowReport()}`, false);
   }
   function deathBadge(deaths) {
     if (deaths === 0) return '<span class="mwia-ok" title="Never died in the simulation">\u2714 safe</span>';
-    return `<span class="mwia-warn" title="Deaths per hour \u2013 each costs 150 s of waiting, already counted in XP/h and profit">\u2620 ${dec3(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
+    return `<span class="mwia-warn" title="Deaths per hour \u2013 each costs 150 s of waiting, already counted in XP and profit">\u2620 ${dec3(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
   }
   var signed7 = (text, n10) => (n10 >= 0 ? "+" : "\u2212") + text(Math.abs(n10));
   var focusText = (gold) => gold === 0 ? "XP only" : gold === 100 ? "Gold only" : `${100 - gold}% XP \xB7 ${gold}% gold`;
   var countingLevels = () => !!ui.settings.countLevels && Array.isArray(getClientData()?.levelExperienceTable);
-  var xpLabel = () => countingLevels() ? "Levels/day" : "Combat XP/h";
-  var xpNum = (v) => countingLevels() ? dec3(perDay2(v), 2) : int(v);
+  var xpLabel = () => countingLevels() ? "Levels/day" : "Combat XP/day";
+  var xpNum = (v) => countingLevels() ? dec3(perDay2(v), 2) : coins14(perDay2(v));
   function currentProfile() {
     const data = getClientData();
     if (!state.character || !data) return null;
@@ -24922,8 +24921,8 @@ ${triggerWindowReport()}`, false);
     if (!raw || !plan2) return;
     const target = applyPlan(raw.baseProfile, { picks: [], drink: plan2.drink, food: plan2.food });
     const slots = slotCounts(raw.baseProfile, getClientData());
-    const perHour2 = { ...raw.base.consumables, ...plan2.drink?.result?.consumables || {}, ...plan2.food?.result?.consumables || {}, ...ui.verified?.planned?.consumables || {} };
-    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour: perHour2, encountersPerHour: raw.base.encounters, source: "upgrades" });
+    const perHour = { ...raw.base.consumables, ...plan2.drink?.result?.consumables || {}, ...plan2.food?.result?.consumables || {}, ...ui.verified?.planned?.consumables || {} };
+    rememberCombatSetup(raw.zone, { drinks: target.drinks.slice(0, slots.drinks), food: target.food.slice(0, slots.food), perHour, encountersPerHour: raw.base.encounters, source: "upgrades" });
   }
   function enhanceCostFor() {
     const data = getClientData();
@@ -25054,7 +25053,7 @@ ${triggerWindowReport()}`, false);
     if (cp.status?.running) pi.push("\u2694\uFE0F");
     const bz = ui.zoneResults ? quiet(() => pickBestZone(ui.zoneResults, ui.settings)) : null;
     st.tiers = { text: quiet(() => tiersStatus()) || "" };
-    st.zones = { text: bz ? `${zoneShort(bz.zone)} \xB7 ${shortCoins(xpValue(bz.result, ui.settings))}/h` : "" };
+    st.zones = { text: bz ? `${zoneShort(bz.zone)} \xB7 ${xpNum(xpValue(bz.result, ui.settings))}/d` : "" };
     const up = ui.upgradeResult && ui.upgradeResult.role !== "trial" ? ui.plan : null;
     st.upgrades = { text: up ? up.picks?.length ? `${up.picks.length} to buy` : "nothing to buy" : "", badge: ui.busy && ui.tab === "upgrades" ? "run" : "" };
     const lab = quiet(() => combatState()) || {};
@@ -25140,7 +25139,7 @@ ${triggerWindowReport()}`, false);
     const parts = [];
     if (fields.includes("focus")) {
       const gold = Math.round((Number(s4.goldWeight) || 0) * 100);
-      parts.push(`<label class="mwia-focus" title="What to optimise for: XP per hour, gold (loot minus food/drink cost) per hour, or a mix. Changing it re-ranks instantly \u2013 no new simulation needed.">
+      parts.push(`<label class="mwia-focus" title="What to optimise for: XP per day, gold (loot minus food/drink cost) per day, or a mix. Changing it re-ranks instantly \u2013 no new simulation needed.">
             Focus: <span class="mwia-focus-text">${focusText(gold)}</span>
             <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${gold}" data-setting="goldWeight"> Gold</span></label>`);
     }
@@ -25162,7 +25161,7 @@ ${triggerWindowReport()}`, false);
       }
     }
     if (fields.includes("role")) {
-      parts.push(`<label title="Damage: upgrades for your own XP or gold an hour. Healer: you in a group with teammates (copies of you in the loadout below), and upgrades ranked by how much HP your heals put back into the party an hour \u2013 what is bought, the abilities and their triggers.">
+      parts.push(`<label title="Damage: upgrades for your own XP or gold a day. Healer: you in a group with teammates (copies of you in the loadout below), and upgrades ranked by how much HP your heals put back into the party an hour \u2013 what is bought, the abilities and their triggers.">
             Role <select data-setting="role">${[["damage", "Damage (XP/gold)"], ["healer", "Healer (heal your party)"]].map(([k, v]) => `<option value="${k}" ${(s4.role || "damage") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`);
       if (s4.role === "healer") {
         const loadouts = combatLoadouts(state.character);
@@ -25191,7 +25190,7 @@ ${triggerWindowReport()}`, false);
       parts.push(`<label title="E.g. 500k, 2M, 1.5M">Budget (coins) <input data-setting="budget" type="text" inputmode="decimal" size="8" value="${coinsInput(Number(s4.budget) || 0)}"></label>`);
     }
     if (fields.includes("spending")) {
-      parts.push(`<label title="How much a purchase must give back. Frugal: at least +10% XP/h per 1M coins, Balanced: +3%, All in: anything within budget.">Spending <select data-setting="spending">${Object.entries(SPENDING).map(([k, v]) => `<option value="${k}" ${s4.spending === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></label>`);
+      parts.push(`<label title="How much a purchase must give back. Frugal: at least +10% XP per 1M coins, Balanced: +3%, All in: anything within budget.">Spending <select data-setting="spending">${Object.entries(SPENDING).map(([k, v]) => `<option value="${k}" ${s4.spending === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></label>`);
     }
     if (fields.includes("zone")) {
       const options = [`<option value="auto">${s4.role === "healer" && fields.includes("role") ? "Automatic (where your party gets the most XP)" : "Automatic (best safe zone)"}</option>`];
@@ -25352,7 +25351,7 @@ ${triggerWindowReport()}`, false);
   var CAPPED_TITLE = "You kill faster than new monsters appear (one encounter per 3 s at most), so more damage barely helps here";
   var cappedBadge = (r2) => isSpawnCapped(r2) ? ` <span class="mwia-warn" title="${CAPPED_TITLE}">\u23F1</span>` : "";
   function renderZones() {
-    let html = `<p>Simulates your current setup against every combat zone and shows where you get the most XP or gold per hour
+    let html = `<p>Simulates your current setup against every combat zone and shows where you get the most XP or gold per day
       \u2013 a death only costs waiting, which is counted.</p>
       ${settingsHtml3(["focus", "levels", "gear", "style", "accuracy", "maxTier"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="zones" ${ui.busy ? "disabled" : ""}>Run zone analysis</button>`;
@@ -25479,7 +25478,7 @@ ${triggerWindowReport()}`, false);
   function renderUpgrades() {
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies \u2013 bought or enhanced yourself \u2013, new abilities, levelling abilities with extra books,
       the order of your abilities and their triggers, combat house rooms, drinks, food and their triggers, and a few more levels in each skill) in the chosen zone
-      and measures how much it improves your focus \u2013 XP per hour, gold per hour, or a mix. Buy the things that give the most per coin first.</p>
+      and measures how much it improves your focus \u2013 XP per day, gold per day, or a mix. Buy the things that give the most per coin first.</p>
       ${ui.settings.role === "healer" ? `<p>\u{1FA79} <b>Healer</b>: you fight with ${Number(ui.settings.healerMates) || 2} teammate${Number(ui.settings.healerMates) === 1 ? "" : "s"} (copies of you in the loadout chosen), and every change is ranked by the HP your heals and revives put back into your teammates an hour \u2013 HP that went in, not past full; heals on yourself don't count (food covers those). Let the teammates fight with a damage loadout, not this one. Pick your healer loadout under <i>Gear from</i>.</p>` : ""}
       ${settingsHtml3(ui.settings.role === "healer" ? ["role", "gear", "zone", "maxTier", "budget", "spending", "accuracy"] : ["role", "focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
@@ -25735,7 +25734,7 @@ ${triggerWindowReport()}`, false);
     } else if (result.role === "healer") {
       const mates = result.zone.mates?.length || 0;
       html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
-          the party gets ${xpNum(base.partyXp || 0)} XP/h in all, with ${dec3(base.partyDeaths || 0, 2)} deaths/h (you ${dec3(base.deaths, 2)}).</p>`;
+          the party gets ${coins14(perDay2(base.partyXp || 0))} XP/day in all, with ${dec3(base.partyDeaths || 0, 2)} deaths/h (you ${dec3(base.deaths, 2)}).</p>`;
       if (!(base.healing > 0)) html += `<p class="mwia-reco">Your loadout heals nothing yet: give it a heal (Quick Aid, Rejuvenate, Heal\u2026) \u2013 the Abilities table below shows which ones you can buy.</p>`;
     } else {
       html += `<p>Zone: ${zoneLabel(result.zone)}. Now: <b>${xpNum(xpValue(base, ui.settings))} ${label4}</b>, profit <b>${coins14(perDay2(base.profit))}/day</b>
@@ -25824,7 +25823,7 @@ ${triggerWindowReport()}`, false);
         const v = ui.verified;
         html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} \u2192 ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
               ${(v.base.healing || 0) > 0 ? `(${pct9((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec3(v.base.partyDeaths || 0, 2)} \u2192 ${dec3(v.planned.partyDeaths || 0, 2)} per hour,
-              party XP ${xpNum(v.base.partyXp || 0)} \u2192 ${xpNum(v.planned.partyXp || 0)}/h.</div>`;
+              party XP ${coins14(perDay2(v.base.partyXp || 0))} \u2192 ${coins14(perDay2(v.planned.partyXp || 0))}/day.</div>`;
       } else if (ui.verified) {
         const v = ui.verified;
         const before = xpValue(v.base, ui.settings);
@@ -25867,7 +25866,7 @@ ${triggerWindowReport()}`, false);
       your Enhancing level, tool and Observatory, the cheapest teas and protection; from the copy you wear or own, or a +0 bought for it). Gear you take off is
       kept, not sold (it takes time to sell at a fair price, and it may be worn in another loadout), so a piece costs its whole price; that is what the budget counts.
       House rooms cost their coins and materials at the lowest sell order. "Gain" = improvement of your focus as a share of
-      what you have now (XP/h and/or profit/h, weighted by the slider); "Gain per 1M" = gain per million coins spent. Profit counts loot minus food/drink cost,
+      what you have now (XP and/or profit, weighted by the slider); "Gain per 1M" = gain per million coins spent. Profit counts loot minus food/drink cost,
       so with a gold focus expensive drinks drop out by themselves.
       Items you already own cost 0. "Sure" = how certain it is that a suggestion is a real improvement and not luck; faded rows are below ${Math.round(CONFIDENCE_LEVEL * 100)}%
       and never go on the shopping list. Changes that make you die more often than you accept
@@ -25906,7 +25905,7 @@ ${triggerWindowReport()}`, false);
     return `<span class="${cls}" title="${title}">${value}%${c4.screened ? " \u2717" : ""}</span>`;
   }
   var CONF_TITLE = "How sure we are that this is an improvement and not luck (paired t-test over several simulations with different random seeds). Only \u2265 90% goes on the shopping list.";
-  var GAIN_TITLE = "Improvement of your focus as a share of what you have now: XP/h and profit/h, weighted by the XP\u2013Gold slider";
+  var GAIN_TITLE = "Improvement of your focus as a share of what you have now: XP and profit, weighted by the XP\u2013Gold slider";
   function upgradeTable(title, list, base, slotText, nameHtml, replacesHtml, nameHeader) {
     const shown2 = list.filter((c4) => c4.delta > 0).slice(0, 20);
     let html = `<h3>${title}</h3>`;
@@ -25964,9 +25963,9 @@ ${triggerWindowReport()}`, false);
   function levelTable(list, base) {
     if (!list.length) return "";
     let html = `<h3>More levels (not for sale)</h3><p class="mwia-dim">What a few more levels in a skill would give, to weigh against what you can buy.
-      The time is at the XP an hour that skill gets now, in this zone.</p>`;
+      The time is at the XP that skill gets now, in this zone.</p>`;
     html += `<table class="mwia-table mwia-wide"><thead><tr><th>Skill</th><th>Levels</th><th class="mwia-num">+${xpLabel()}</th><th class="mwia-num">+Profit/day</th>
-      <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP an hour the skill gets now">Time</th><th></th></tr></thead><tbody>`;
+      <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP the skill gets now">Time</th><th></th></tr></thead><tbody>`;
     for (const c4 of list) {
       html += `<tr class="${c4.significant ? "" : "mwia-faded"}"><td>${SKILL_NAMES[c4.hrid] || esc(c4.hrid)}</td><td>${c4.fromLevel} \u2192 ${c4.level}</td>
           <td class="mwia-num">${signed7(xpNum, c4.xpDelta)}</td><td class="mwia-num">${signed7(coins14, perDay2(c4.profitDelta))}</td><td class="mwia-num">${pct9(c4.deltaPct)}</td>
@@ -26146,7 +26145,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.175.1" : "dev";
+  var VERSION4 = true ? "0.176.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -27111,8 +27110,8 @@ ${triggerWindowReport()}`, false);
     for (const menu of document.querySelectorAll(MENU6)) {
       const item = menuItem(menu);
       const needs = item ? needsOf(item.hrid) : null;
-      const short5 = needs && lv ? needs.filter((r2) => (lv[r2.skillHrid] ?? 0) < r2.level) : [];
-      const text = short5.length ? `\u{1F512} Needs ${short5.map((r2) => `${skillName5(r2.skillHrid)} ${r2.level} \u2013 you have ${lv[r2.skillHrid] ?? 0}`).join(", ")}` : "";
+      const short6 = needs && lv ? needs.filter((r2) => (lv[r2.skillHrid] ?? 0) < r2.level) : [];
+      const text = short6.length ? `\u{1F512} Needs ${short6.map((r2) => `${skillName5(r2.skillHrid)} ${r2.level} \u2013 you have ${lv[r2.skillHrid] ?? 0}`).join(", ")}` : "";
       let line = menu.querySelector(":scope > .mwia-lvl-why");
       if (!text) {
         line?.remove();
@@ -27559,7 +27558,7 @@ ${triggerWindowReport()}`, false);
       }
     })();
   }
-  var perHour = (n10) => n10 >= 1e6 ? (n10 / 1e6).toFixed(n10 >= 1e7 ? 0 : 1) + "M" : n10 >= 1e3 ? Math.round(n10 / 1e3) + "k" : String(Math.round(n10));
+  var short5 = (n10) => n10 >= 1e6 ? (n10 / 1e6).toFixed(n10 >= 1e7 ? 0 : 1) + "M" : n10 >= 1e3 ? Math.round(n10 / 1e3) + "k" : String(Math.round(n10));
   var duration3 = (h4) => h4 >= 1 ? `${Math.floor(h4)}h${String(Math.round(h4 % 1 * 60)).padStart(2, "0")}` : `${Math.max(1, Math.round(h4 * 60))}m`;
   function fightsHtml2(plan2) {
     const fights = fightsKept().fights.slice(0, FIGHTS_SHOWN);
@@ -27572,13 +27571,13 @@ ${triggerWindowReport()}`, false);
     }
     const rows = fights.map((f) => {
       const r2 = prices3 ? combatResult({ drops: f.drops, xpGains: f.xp }, f.hours, prices3) : null;
-      const xpH = r2 ? r2.xpTotal / f.hours : null;
-      const lootH = r2 ? r2.lootValue / f.hours : null;
+      const xpDay = r2 ? r2.xpTotal / f.hours * 24 : null;
+      const lootDay = r2 ? r2.lootValue / f.hours * 24 : null;
       const sim = simulatedFor(f, plan2?.zonesNow, plan2?.partyNow);
-      const vs = (real, simulated) => simulated ? ` <span class="mwia-pf-dimtext">(sim ${perHour(simulated)})</span>` : "";
-      return `<tr><td>${esc(zoneName(f.zoneHrid))}${f.tier !== null ? ` T${f.tier}` : ""}</td><td>${sizeName(f.size)}</td><td>${duration3(f.hours)}</td><td>${xpH !== null ? perHour(xpH) + vs(xpH, sim?.xpPerHour) : "\u2013"}</td><td>${lootH !== null ? shortCoins(lootH) + vs(lootH, sim?.lootPerHour) : "\u2013"}</td></tr>`;
+      const vs = (perHour) => perHour ? ` <span class="mwia-pf-dimtext">(sim ${short5(perHour * 24)})</span>` : "";
+      return `<tr><td>${esc(zoneName(f.zoneHrid))}${f.tier !== null ? ` T${f.tier}` : ""}</td><td>${sizeName(f.size)}</td><td>${duration3(f.hours)}</td><td>${xpDay !== null ? short5(xpDay) + vs(sim?.xpPerHour) : "\u2013"}</td><td>${lootDay !== null ? shortCoins(lootDay) + vs(sim?.lootPerHour) : "\u2013"}</td></tr>`;
     });
-    return `<details class="mwia-pf-fights"><summary>Your fights (the game's log, kept on the Pi): XP and loot an hour against the simulation</summary><table class="mwia-pf-table"><tr><th>Zone</th><th>Party</th><th>Time</th><th>XP/h</th><th>Loot/h</th></tr>${rows.join("")}</table></details>`;
+    return `<details class="mwia-pf-fights"><summary>Your fights (the game's log, kept on the Pi): XP and loot a day against the simulation</summary><table class="mwia-pf-table"><tr><th>Zone</th><th>Party</th><th>Time</th><th>XP/day</th><th>Loot/day</th></tr>${rows.join("")}</table></details>`;
   }
   function loadSeen() {
     try {
@@ -27629,7 +27628,7 @@ ${triggerWindowReport()}`, false);
       const best = grouped.soloBest;
       html += `<div class="mwia-pf-label">Where a party gives <b>you</b> the most \u2013 your share in a duo or trio of players like you${plan2?.settings?.style ? ` (${esc(plan2.settings.style)}, the \u2694 plan's loadout)` : ""}${best ? `; your best alone: ${esc(zoneName(best.zoneHrid))} T${best.tier}, <b>${best.levelsPerDay.toFixed(1)}</b> levels a day` : ""}. Green: more than that.</div><div class="mwia-pf-chips">`;
       for (const z of suggested) {
-        const line = (r2, name) => r2 ? `${name} ${r2.levelsPerDay.toFixed(2)} levels a day, ${perHour(r2.xpPerHour || 0)} XP and ${shortCoins(r2.lootPerHour || 0)} loot an hour, ${(r2.deathsPerHour || 0).toFixed(1)} deaths an hour` : "";
+        const line = (r2, name) => r2 ? `${name} ${r2.levelsPerDay.toFixed(2)} levels a day, ${short5((r2.xpPerHour || 0) * 24)} XP and ${shortCoins((r2.lootPerHour || 0) * 24)} loot a day, ${(r2.deathsPerHour || 0).toFixed(1)} deaths an hour` : "";
         const title = [line(z.duo, "Duo:"), line(z.trio, "Trio:"), z.solo ? line(z.solo, "Alone:") : "Alone: not simulated"].filter(Boolean).join(" \xB7 ");
         html += chip(z.zoneHrid, z.tier, `${zoneName(z.zoneHrid)} T${z.tier}`, seen, `<small${z.beats ? ' class="mwia-pf-better"' : ""}>${z.best.levelsPerDay.toFixed(1)}/d ${z.best.size === 2 ? "duo" : "trio"}</small>`, title);
       }

@@ -34,7 +34,7 @@ const SCAN_MS = 120;
 
 const M = {
     deps: null, // { settings, prepare, addToCart, show, startTrain, rerender }
-    plan: null, // { targets: [{ kind: "item"|"house", hrid, target }], overrides: { hrid: "make"|"buy" }, time: null | coins an hour }
+    plan: null, // { targets: [{ kind: "item"|"house", hrid, target }], overrides: { hrid: "make"|"buy" }, time: null | coins an hour (shown and typed per day) }
     owner: null,
     search: "",
     auto: { key: "", costs: null },
@@ -260,7 +260,7 @@ function plusLine(rt, level) {
     return { text, yours, badge: best.key === "make" ? "✓ make & enhance" : "✓ enhance" };
 }
 const plusHtml = (line) => `🔨 ${esc(line.text)}${line.yours ? ` <span class="mwia-make-yes">${line.badge}</span>` : ""}`;
-const PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold an hour: bought ready, bought lower (or at +0, or made) and enhanced yourself – your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
+const PLUS_TIP = "The cheapest way to it at this +level, counting your time at your best skilling's gold: bought ready, bought lower (or at +0, or made) and enhanced yourself – your Enhancing level, tool and house, the cheapest teas and protection, the expected attempts.";
 
 const dur = (hours) => {
     const s = Math.round(hours * 3600);
@@ -315,7 +315,7 @@ function quoteTip(q) {
         const time = l.option.hours * t.perHour;
         return (
             `${reach} Made at ${name} ${l.at} (the lowest level that unlocks it, so the slowest): ${coins(l.option.cash)} a unit in materials and teas and ${dur(l.option.hours)} of your time – ` +
-            `${coins(time)} at ${coins(t.perHour)}/h: ${coins(l.option.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
+            `${coins(time)} at ${coins(t.perHour * 24)}/day: ${coins(l.option.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
             (wouldPay(q) ? "Making it would pay once you get there." : "Buying it would still be cheaper.")
         );
     }
@@ -323,7 +323,7 @@ function quoteTip(q) {
     const time = q.make.hours * t.perHour;
     return (
         `Made by you: ${coins(q.make.cash)} a unit in materials and teas (the parts made where that pays, the rest at the lowest ask, less what else the actions give) ` +
-        `and ${dur(q.make.hours)} of your time – ${coins(time)} at your best skilling's ${coins(t.perHour)}/h${t.name ? ` (${t.name})` : ""}: ${coins(q.make.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
+        `and ${dur(q.make.hours)} of your time – ${coins(time)} at your best skilling's ${coins(t.perHour * 24)}/day${t.name ? ` (${t.name})` : ""}: ${coins(q.make.unitCost)} in all, against ${coins(q.ask)} to buy. ` +
         (q.worth ? "Making it pays." : "Buying it is cheaper.") +
         unlock
     );
@@ -686,8 +686,8 @@ export function renderMake() {
     const p = plan();
     const time = timeValue();
     let html = `<div class="mwia-make">
-      <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold an hour; the rest goes in 🛒. Tap a part's make/buy to choose yourself.</p>
-      <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value (e.g. 500k) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins(time.perHour))}/h" value="${time.manual ? esc(coins(time.perHour)) : ""}"> <span class="mwia-dim">${time.manual ? "set by you" : `${coins(time.perHour)}/h${time.name ? ` – ${esc(time.name)}` : ""}`}</span></label>
+      <p class="mwia-dim">Plan what to make: each part is made only where that costs less than its lowest ask when your time counts at your best skilling's gold a day; the rest goes in 🛒. Tap a part's make/buy to choose yourself.</p>
+      <label class="mwia-make-time" title="An hour spent making parts is an hour not spent on your best skilling. Leave empty for the top of the Skilling list (all skills); type a value per day (e.g. 12M) to set it yourself, 0 to count your time as free.">Your time: <input type="text" data-make-time placeholder="${esc(coins(time.perHour * 24))}/day" value="${time.manual ? esc(coins(time.perHour * 24)) : ""}"> <span class="mwia-dim">${time.manual ? "a day, set by you" : `${coins(time.perHour * 24)}/day${time.name ? ` – ${esc(time.name)}` : ""}`}</span></label>
       <label class="mwia-make-teas" title="Which teas the plan's jobs (its parts, their parts, what is gathered for them) are counted and advised with – in the game's action window (🍵), the tea icons, 🚂 and the costs here. For gold, each job: the most gold for each job, whatever the Skilling tab's XP–gold focus. One setup: the same teas for all the plan's jobs of a skill – the setup that makes the whole plan cheapest – so a long queue runs without swapping teas between its jobs. As Skilling: the tab's focus.">🍵 Teas: <select data-make-teas><option value="gold" ${teasMode(p) === "gold" ? "selected" : ""}>for gold, each job</option><option value="one" ${teasMode(p) === "one" ? "selected" : ""}>one setup for the plan</option><option value="tab" ${teasMode(p) === "tab" ? "selected" : ""}>as the Skilling tab</option></select></label>${oneSetupHtml(p)}
       <input type="search" class="mwia-make-search" placeholder="🔍 Find an item or a house room" value="${esc(M.search)}">
       <div class="mwia-make-results">${searchResults(M.search)}</div>`;
@@ -824,9 +824,10 @@ function onChange(event) {
         M.deps.rerender();
     } else if (el.dataset.makeTime !== undefined) {
         const text = el.value.trim();
-        const value = text === "" ? null : parseCoins(text.replace(/\/h$/i, ""));
+        // Per day, or per hour with "/h" after it.
+        const value = text === "" ? null : parseCoins(text.replace(/\/(h|d|day)$/i, ""));
         if (text !== "" && value === null) return el.classList.add("mwia-invalid");
-        p.time = value;
+        p.time = value === null || /\/h$/i.test(text) ? value : value / 24;
         save();
         M.deps.rerender();
     }

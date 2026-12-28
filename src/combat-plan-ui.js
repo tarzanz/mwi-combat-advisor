@@ -232,7 +232,7 @@ function nextHtml(result, setups) {
     const head = (n, title, rows) => `<h4 class="${done(rows) ? "mwia-cp-head-ok" : "mwia-cp-head-no"}">${done(rows) ? "✓" : n} ${title}</h4>`;
     const cart = missingForCart(fight, have);
     parts.push(`<div class="mwia-cp-next">`);
-    parts.push(`<p><b>Then fight in ${zoneText(fight.zone)}</b> for ${dayText(fight.to - fight.from)} days – ${fight.rates.levelsPerDay.toFixed(2)} levels a day, ${coins(fight.rates.profitPerHour)}/h.</p>`);
+    parts.push(`<p><b>Then fight in ${zoneText(fight.zone)}</b> for ${dayText(fight.to - fight.from)} days – ${fight.rates.levelsPerDay.toFixed(2)} levels a day, ${coins(fight.rates.profitPerHour * 24)}/day.</p>`);
     parts.push(head(1, "Buy", buys) + (buys.length ? `<ul class="mwia-cp-list">${buys.join("")}</ul>` : `<p class="mwia-dim">Nothing to buy.</p>`));
     if (cart.length) parts.push(`<button class="mwia-btn" data-action="cplan-cart" title="${esc(cart.map((i) => `${i.quantity} ${itemName(i.hrid)}${i.enhancementLevel ? ` +${i.enhancementLevel}` : ""}`).join(", "))}">🛒 Add the ${cart.length} missing to the 🛒 cart</button>`);
     parts.push(head(2, `Loadout ${game ? `“${esc(game.name)}”` : ""}`, loadout) + (game ? `<ul class="mwia-cp-list">${loadout.join("")}</ul>` : `<p class="mwia-warn">The loadout the plan was made for isn't among yours any more – pick one under Loadout.</p>`));

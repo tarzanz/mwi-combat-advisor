@@ -460,10 +460,10 @@ function duration(hours) {
 // state: "running" – a result so far; "ended" – so far, until the log is fetched again.
 export function lineHtml(r, state = null) {
     const f = r.forecast;
-    const head = `🧭 ${state ? `<span class="mwia-dim">${state === "running" ? "so far" : "ended – tap Refresh"}:</span> ` : ""}<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>${r.perHour !== null ? ` · ${coins(r.perHour)}/h` : ""} · margin ${pct(r.margin)}${f ? ` <span class="mwia-dim">(${pct(f.margin)} expected)</span>` : ""}`;
+    const head = `🧭 ${state ? `<span class="mwia-dim">${state === "running" ? "so far" : "ended – tap Refresh"}:</span> ` : ""}<b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b>${r.perHour !== null ? perDay(r.perHour * 24) : ""} · margin ${pct(r.margin)}${f ? ` <span class="mwia-dim">(${pct(f.margin)} expected)</span>` : ""}`;
     const lines = [];
     if (f) {
-        lines.push(`Expected for these ${qty(f.actions)} actions${f.now ? " (advice worked out now – the job began before the advisor saw it)" : ""}: <b>${signed(f.profit)}</b> at a ${pct(f.margin)} margin, ${coins(f.perHour)}/h.`);
+        lines.push(`Expected for these ${qty(f.actions)} actions${f.now ? " (advice worked out now – the job began before the advisor saw it)" : ""}: <b>${signed(f.profit)}</b> at a ${pct(f.margin)} margin, ${coins(f.perHour * 24)}/day.`);
         const names = { yield: "what came out", prices: "what it sells for now", usage: "what it used", bought: "what the materials cost", teas: "teas" };
         const parts = Object.entries(f.parts).filter(([, v]) => Math.abs(v) >= Math.max(1, Math.abs(r.revenue) * 0.002)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
         if (parts.length) lines.push(`Where the difference came from: ${parts.map(([k, v]) => `${names[k]} <span class="${v >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(v)}</span>`).join(" · ")}.`);
@@ -474,7 +474,7 @@ export function lineHtml(r, state = null) {
     if (r.made.length) lines.push(`Made: ${r.made.map((m) => `${qty(m.qty)} ${esc(itemName(m.itemHrid))}${levelText(m.level)} × ${coins(m.unit)} = ${coins(m.total)}`).join(" · ")}.`);
     if (r.used.length) lines.push(`Used: ${r.used.map((u) => `${qty(u.qty)} ${esc(itemName(u.itemHrid))}${levelText(u.level)} × ${coins(u.unit)} = ${coins(u.total)}${u.bought > 0 ? ` <span class="mwia-dim">(${u.bought >= u.qty - 1e-6 ? "all" : qty(u.bought)} at what you paid${u.boughtEstimate ? ", bought at once: priced up the order book seen" : ""})</span>` : ""}`).join(" · ")}${r.teas >= 1 ? ` · teas ≈ ${coins(r.teas)}` : ""}.`);
     const earlier = groupHistory(j.ledger, jobGroup(r.actionHrid, r.item), r.key);
-    if (earlier) lines.push(`Earlier jobs like this: ${earlier.jobs}${earlier.days >= 1 ? ` over ${Math.round(earlier.days)} day${Math.round(earlier.days) === 1 ? "" : "s"}` : ""} – margin ${pct(earlier.margin)}${earlier.expectedMargin !== null ? ` (${pct(earlier.expectedMargin)} expected)` : ""}${earlier.perHour !== null ? `, ${coins(earlier.perHour)}/h` : ""}, <span class="${earlier.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(earlier.profit)}</span> in all.`);
+    if (earlier) lines.push(`Earlier jobs like this: ${earlier.jobs}${earlier.days >= 1 ? ` over ${Math.round(earlier.days)} day${Math.round(earlier.days) === 1 ? "" : "s"}` : ""} – margin ${pct(earlier.margin)}${earlier.expectedMargin !== null ? ` (${pct(earlier.expectedMargin)} expected)` : ""}${earlier.perHour !== null ? `, ${coins(earlier.perHour * 24)}/day` : ""}, <span class="${earlier.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(earlier.profit)}</span> in all.`);
     if (state === "running") lines.push(`<span class="mwia-dim">Still running: what the log said when it was last fetched (tap Refresh for now); your purchases aren't used up until it ends.</span>`);
     if (state === "ended") lines.push(`<span class="mwia-dim">It has ended since the log was fetched: tap Refresh for the whole job.</span>`);
     const age = Math.max(0, Math.round((r.pricedAt - r.endedAt) / 60000));

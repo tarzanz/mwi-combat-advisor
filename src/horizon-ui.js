@@ -90,7 +90,7 @@ function firstHtml(plan, best) {
     const first = best.first;
     if (!first?.jobs?.length) return `<p>Nothing pays right now – the plan has no job for the next ${plan.options.blockHours} hours.</p>`;
     const jobs = first.jobs.slice().sort((x, y) => y.hours - x.hours);
-    const rows = jobs.map((j) => `<li><b>${esc(j.name)}</b> (${skillLabel(j.skill)}) – ${Math.round(j.hours * 10) / 10} h, about ${j.actions.toLocaleString("en-US")} actions, ${teaText(j.teas)}; ${coins(j.goldPerHour)}/h, ${j.xpPerHour.toLocaleString("en-US")} XP/h${gearText(j.gear, "<br>")}</li>`).join("");
+    const rows = jobs.map((j) => `<li><b>${esc(j.name)}</b> (${skillLabel(j.skill)}) – ${Math.round(j.hours * 10) / 10} h, about ${j.actions.toLocaleString("en-US")} actions, ${teaText(j.teas)}; ${coins(j.goldPerHour * 24)}/day, ${coins(j.xpPerHour * 24)} XP/day${gearText(j.gear, "<br>")}</li>`).join("");
     const buys = best.purchases.filter((x) => x.day === 0).map((x) => `<li>${purchaseText(x, null)}</li>`).join("");
     const idle = first.idle > 0.1 ? `<li class="mwia-dim">${Math.round(first.idle * 10) / 10} h left: your coins or the market don't carry more.</li>` : "";
     return `<p><b>The next ${plan.options.blockHours} hours:</b></p><ul>${buys}${rows}${idle}</ul>`;

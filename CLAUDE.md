@@ -47,7 +47,8 @@
   with the teas the 🍵 box advises for it (the player queues it and switches teas after); what is already running or
   queued, with the teas in the slots now.
 - **Same words and formats.** UI text in English and short; numbers `toLocaleString("en-US")`; times and clocks with
-  `durationText`/`clockText` (`⏱ 35m · 16:50`); each feature its emoji as its mark (⏱ times, 🎯 level, 🍵 teas,
+  `durationText`/`clockText` (`⏱ 35m · 16:50`); profit and XP rates always per day (`/day`), never per hour;
+  each feature its emoji as its mark (⏱ times, 🎯 level, 🍵 teas,
   🛒 cart, 🔨 Make).
 - **iPhone details.** A text input's font is at least 16 px (Safari zooms in on a smaller one); boxes added to the game
   set `text-size-adjust: 100%`; a `title` needs `enableTapTips` on its box, as a phone has no hover.

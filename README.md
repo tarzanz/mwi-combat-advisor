@@ -31,20 +31,22 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   style at level 1, a gathering skill at 45) buys far more levels than in a high one: the fastest way up in total
   level. Zones and upgrades show *Levels/day*, Skilling rows add *lvl/day*; the focus slider weighs levels against gold
   as it does XP. A focus charm on your lowest combat skill is measured the same way. Ticking it re-ranks instantly.
-- **Focus slider (XP ↔ Gold)** – rank zones and upgrades by XP/h, by profit/h (loot at bid price minus food and
+- **Profit and XP are per day** (since v0.176.0) – everywhere, a day being 24 h of the job or fight; only what isn't gold
+  or XP is counted per hour (actions, kills, deaths, healing).
+- **Focus slider (XP ↔ Gold)** – rank zones and upgrades by XP a day, by profit a day (loot at bid price minus food and
   drink cost), or a mix. Both are measured as a share of a reference (your current setup, or the best zone), so the
   slider simply weights them. Running costs are part of profit, so expensive drinks drop out under a gold focus by
   themselves. Moving the slider re-ranks instantly without simulating again.
-- **Deaths** – a death costs 150 s of waiting, which XP/h, levels and profit already count, so a zone or upgrade where
+- **Deaths** – a death costs 150 s of waiting, which XP, levels and profit already count, so a zone or upgrade where
   you die now and then is judged by what it gives like any other (the deaths an hour are shown, ☠). Zones where you
   kill faster than monsters spawn (max one encounter per 3 s) are marked ⏱ – upgrades hardly help there; a higher tier does.
 - **Where to fight** – simulates your current setup in every combat zone (tier 0 up to the chosen max tier) and
-  recommends the zone with the most XP/h where you never die. Also shows estimated profit/day.
+  recommends the zone with the most XP a day where you never die. Also shows estimated profit/day.
 - **Upgrades** – tries one change at a time (every magic weapon, armour piece, jewellery, pouch, charm – including
   enhanced +N copies for sale – new abilities (in the special slot too: auras, Revive, Invincible, Insanity – since
   v0.123.0, and its triggers since v0.129.0), each ability taken out (its slot left empty – a free swap in that slot
   must clearly beat that, so Revive, which does nothing alone, no longer stands in for a special that hurt), levelling
-  equipped abilities with extra books, drinks and food you can use and afford), ranks them by XP/h gained per coin, builds a shopping list within your budget (type e.g. `500k`
+  equipped abilities with extra books, drinks and food you can use and afford), ranks them by XP gained per coin, builds a shopping list within your budget (type e.g. `500k`
   or `2M`) and simulates the whole list together. *Spending* (Frugal / Balanced / All in) sets how much XP a purchase
   must give per coin; pricier +N versions are only bought when they are clearly better. Changes that make you die
   more often are never recommended. Food and drinks follow the game's rule of one of each kind – one food each for
@@ -100,7 +102,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     Upgrades, to paste into a chat. The bar's 📋 (and *📋 Read the game's trigger window* under Upgrades) reads how
     the window is built, also to paste into a chat; it changes nothing.
   - **More levels (not for sale)** – +1 and +5 levels in each combat skill your style uses (never the other two
-    styles' own skill), with how long they take at the XP an hour that skill gets in the zone now: to weigh a
+    styles' own skill), with how long they take at the XP that skill gets in the zone now: to weigh a
     purchase against simply levelling. They never go on the shopping list.
 - **🛒 Cart** – the advisor's own shopping cart; MWITools' cart isn't needed. Every suggestion gets a **🛒 Add**
   button (and the shopping list an "add all purchases" button) that puts it in the cart, at its +N enhancement level.
@@ -177,7 +179,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   the same whichever skill the list shows, so an XP focus picks Wisdom Tea. Setups within 1 % of the best count as
   equally good, and the one nearest the teas in your slots is advised among them – so the advice doesn't swap
   between near-equal setups with every price update or reload. **Focus per skill** (tick it) gives each skill a focus of its own – Alchemy for XP, Foraging for gold: pick the skill and set its slider; *All skills* sets the focus of the skills without one (the label says *the rest*) and ranks every action with its own skill's focus, and its teas are picked with it (the 🍵 window too). **⛓ Yourself** compares buying the materials with making every one your levels
-  allow (gathered or crafted, each step with that skill's teas): gold per hour of the whole chain and how the hour
+  allow (gathered or crafted, each step with that skill's teas): gold per day of the whole chain and how the hour
   splits between the steps; a row says when it beats buying. When the chain pays at least as well as buying, **🚂 Train
   N** starts an advisor train for it: the raw materials gathered, the crafted materials made, then the item – N sized
   so the whole chain takes about the planned hours (less what you hold), with what it still buys within the coin
@@ -199,7 +201,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   slots) than it sells for – the guide's Snake Fang Dirk, crafted for its Cheesesmithing XP and decomposed for its
   fangs and cheese – is ranked that way when it suits the focus: the materials that come back are used again (fewer
   to buy, valued at their ask), the rest is sold, the decompose's coins and catalyst are paid, and gold and XP are
-  per hour of both skills (the XP is the craft's; Alchemy's is named). The row says *🧪 decompose them: … back*, and
+  per day of both skills (the XP is the craft's; Alchemy's is named). The row says *🧪 decompose them: … back*, and
   *🧪 Decompose* shows what one is worth decomposed against selling it. Nothing of the item is sold, so its stock and
   buyers don't limit the job. ▶ makes the items; with some of them in your inventory the row says *🧪 N in your
   inventory to decompose* and **🧪 Decompose N** opens Alchemy's Decompose tab with all of them and the row's
@@ -230,12 +232,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   share of the best in the list (coins per XP against the cheapest, XP a day against the fastest). Every row shows its
   coins per XP; tap it for the whole calculation, with your level, buffs and the best teas.
   - **⏱ Pay back** (on by default; *Pay back* above the Focus) – levelling for XP, but not at any cost: what a job
-    costs is earned back with your best gold job (the top of *All skills*, e.g. Foraging at 2.5M/h, or the time value
+    costs is earned back with your best gold job (the top of *All skills*, e.g. Foraging at 60M/day, or the time value
     set in 🔨 Make), and the list ranks by the XP over all that time – the job's hours plus the hours of earning its
-    cost back: XP ÷ (1 − gold ÷ your best gold). A job at 100k XP/h costing 1M/h (+24 min of Foraging an hour) beats
-    one at 130k XP/h costing 3M/h (+72 min): 71k against 59k XP an hour of your time. The item, tea setup, target,
+    cost back: XP ÷ (1 − gold ÷ your best gold). A job at 2.4M XP/day costing 24M/day (+24 min of Foraging an hour) beats
+    one at 3.12M XP/day costing 72M/day (+72 min): 1.71M against 1.42M XP a day of your time. The item, tea setup, target,
     protection, catalyst and ⛓ chain are all picked by it, and the Focus slider is set aside. Each row says the time
-    it takes to earn back (*⏱ +24 min Foraging/h*, *⏱ saves 12 min Foraging/h* when it earns) and *⏱ 71k XP/day*
+    it takes to earn back (*⏱ +24 min Foraging/h*, *⏱ saves 12 min Foraging/h* when it earns) and *⏱ 1.71M XP/day*
     over all the time; a job that earns as much as your best gold job, or more, says *⏱ beats Foraging's gold* and
     ranks first. *Upgrades that pay back* count an XP at what it costs you this way.
   - **Enhancing:** enhance an item towards a target +level again and again. A failure drops it back to +0, so the
@@ -261,7 +263,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     hours use. **🧪 Decompose instead of selling:** at every target the +level is also decomposed (Alchemy, with the
     teas in your Alchemy slots: its odds, coins, catalyst, the materials and the Enhancing Essence a +level gives);
     when that gives more for the item than selling it and suits the focus better, the row says *→ +N 🧪 decompose*
-    and its gold and XP are per hour of both skills – the hours split between enhancing and decomposing (the Alchemy
+    and its gold and XP are per day of both skills – the hours split between enhancing and decomposing (the Alchemy
     XP is named, not counted). A job that decomposes only a few is marked ⚠: each is one roll. With some of the
     +target in your inventory the row says *🧪 N × +6 in your inventory to decompose* and **🧪 Decompose N × +6**
     opens Alchemy's Decompose tab with all of them (counted again on the click) and the catalyst the row counts on; you
@@ -293,7 +295,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     to (up to six steps on), the row tries selling it and coinifying, decomposing or transmuting it again with its
     teas, and keeps a further step only when it gives more than selling, counting its hours at the chain's own gold an
     hour (solved until the choices settle; an hour is never counted below 0, so a chain that loses gold doesn't spend
-    time just to lose less). When the chain suits the focus better, the row is ranked by it: gold and XP per hour of
+    time just to lose less). When the chain suits the focus better, the row is ranked by it: gold and XP per day of
     the whole chain, *⛓ then Transmute Sunstone, …* under its name, and *⛓ Further* lists each step an hour, what is
     sold, the gold and XP against selling it all, and what continuing each item costs a point of XP against selling
     it (c/XP). The further steps' coins and catalysts are inputs of the row (*⛓ for the further steps* in *Each
@@ -403,7 +405,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
   up to *Max tier* the monster lives in (fast accuracy; the task badge you wear adds its task damage against that monster, not the others in the zone) and sums it up in one line – ⚔ the best loadout, the time, the
   share of fights won when under 100% and the coins with the loot. Best is on time and coins alone: the coins it leaves less its hours at your best
-  skilling's gold an hour (as in 🔨 Make); deaths count only through the time they cost. ❌ *Reroll* only when no loadout kills it – with every loadout a tap away. The
+  skilling's gold (as in 🔨 Make); deaths count only through the time they cost. ❌ *Reroll* only when no loadout kills it – with every loadout a tap away. The
   check is kept in the browser while the task lasts; a reroll (the game keeps the task, with a new monster) or another badge is checked anew.
 - **Tea slots on a skill page** – the first job in your queue for that skill decides which teas are right (the same
   ones the action window suggests: the Skilling tab's best setup with your focus, or the teas you have when nothing
@@ -441,7 +443,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   To keep a full loadout quick, a round first measures the loadout without each of its abilities (the special's
   too), drinks and food – each of those is also a change it can advise: take it out – and then tries new ones in an empty slot, in place of one of their kind, or in place of the weakest; drinks that
   only raise another style's level (Magic Coffee with a bow and no magic abilities) are left out. It lists what to keep
-  (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP/h and profit over the
+  (✓), put in (➕) and take out (➖), the casting order when it changes, and the gain in XP and profit a day over the
   loadout as it is; slots in the panel the advice takes out glow red, and abilities it moves to another slot amber.
   Abilities are checked slot by slot from the left (the casting order), empty slots counted (an ability after an empty
   slot 3 is in slot 4), for the ⚔ plan's and the Labyrinth build's loadout too – as the ⚔ checklist counts them:
@@ -605,7 +607,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - **Your fights**: each finished fight in the game's Loot & XP Log is kept – zone, tier, time, XP and drops –
     with the party it was fought in (from the game's party messages: a party fight when the party was fighting for
     at least half of it), sent to the Pi (`POST/GET /fights`, `data/fights/<character>.jsonl`) and shown under the
-    box with XP and loot an hour next to what the simulation said for that zone, tier and party size.
+    box with XP and loot a day next to what the simulation said for that zone, tier and party size.
   - **All group zones**: every zone and tier as a button.
   - A button shows that zone's parties: **one tap, one request** – the game's own zone and tier pickers are told
     the zone (or, with another tab open, the game's own "go to Find Party"); a second tap within 5 s sends nothing,
@@ -627,7 +629,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   - *Skills*: every skill a line, *Levels gained* (all from 0 at the range's start, so a level-52 and a level-105 skill
     compare) or *Level*, with decimals from the game's XP table; up to five in colour and named at their end in the
     line's colour (at first the five that gained most; the list names them in it too), the rest thin and grey; All, Skilling or Combat. Below, the skills as a list – level
-    with a bar to the next, the hours of training to it at the pace of the skill's last job (the XP an hour while it was
+    with a bar to the next, the hours of training to it at the pace of the skill's last job (the XP a day while it was
     trained, not the range's average with the hours spent on other skills), levels gained and XP a day (eight, the rest behind
     a tap); a tap on one puts it on the chart or takes it off (a sixth replaces the first picked).
   - *Level-ups* by day (the last five days, the rest behind a tap).
@@ -984,7 +986,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   skilling, so a part made yourself costs its materials and teas (less the essences, rare drops and extra it gives,
   at what they sell for) plus its hours at the gold an hour of the top of the Skilling list (all skills; as the list
   shows it – what a planned job gives when the market and your coins cap it, not a whole day sold at the ask; set it
-  yourself in the tab, 0 counts your time as free). Each part is made only where that comes to less than its lowest
+  yourself in the tab, per day – `1M/h` for a value per hour –, 0 counts your time as free). Each part is made only where that comes to less than its lowest
   ask – the parts' parts first, so it works out how far down the recipe it pays to go – and the rest is bought.
   Each job is counted with the teas the advisor advises for it (the action window's 🍵 box), not the ones in your
   slots now; your slots' for what has no advice (a locked recipe). The plan's counts to make and buy (and its 🛒)
@@ -1192,7 +1194,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   clicked in the same tap, so the order book it asks for goes out as yours; the price waits up to 4 s for that
   fresh book. The order sent to the Pi says it came this way (`via: "sell-all"`).
 - **Job results in the Loot & XP Log** – the game's own log of your last jobs gets a **🧭** line under each finished
-  skilling job (not Enhancing; fights below): profit, coins per hour and margin against the advice, tap for the rest. It
+  skilling job (not Enhancing; fights below): profit, coins per day and margin against the advice, tap for the rest. It
   takes the log's actions, time and drops – counted by the game, also while the page slept – and adds what they
   used: the action's materials (Artisan's saving as expected); for Alchemy the item, its coins, and the catalyst once
   per success (worked out from what the successes dropped). What it made is priced at the market when the result is
@@ -1207,7 +1209,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   ended it says *ended – tap Refresh* until the log is fetched again, and then gets its result. A kept result that no
   longer matches its entry is worked out again. Only what the game fetches when you open the log is read. Expanded, a
   line also tells how earlier jobs of the same sort went (the action, and for Alchemy the item): how many, the margin
-  over all of them against the expected one, coins per hour and the profit in all. What a result used comes off your
+  over all of them against the expected one, coins per day and the profit in all. What a result used comes off your
   purchases oldest first – a purchase seen filling after a job ended is never what it used – worked out again from
   every kept result, so each device comes to the same. Kept in this browser (60 results in full, 1,000 in short);
   with a Pi that takes orders, the results and purchases are shared between your devices through it: read when the

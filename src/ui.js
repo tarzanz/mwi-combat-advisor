@@ -236,17 +236,17 @@ function zoneLabel(zone) {
 
 function deathBadge(deaths) {
     if (deaths === 0) return '<span class="mwia-ok" title="Never died in the simulation">✔ safe</span>';
-    // A death only costs waiting (150 s), already counted in XP/h and profit.
-    return `<span class="mwia-warn" title="Deaths per hour – each costs 150 s of waiting, already counted in XP/h and profit">☠ ${dec(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
+    // A death only costs waiting (150 s), already counted in XP and profit.
+    return `<span class="mwia-warn" title="Deaths per hour – each costs 150 s of waiting, already counted in XP and profit">☠ ${dec(deaths, deaths < 1 ? 2 : 1)}/h</span>`;
 }
 
 const signed = (text, n) => (n >= 0 ? "+" : "−") + text(Math.abs(n));
 const focusText = (gold) => (gold === 0 ? "XP only" : gold === 100 ? "Gold only" : `${100 - gold}% XP · ${gold}% gold`);
 
-// Combat XP/h, or levels a day with "count levels".
+// Combat XP a day, or levels a day with "count levels".
 const countingLevels = () => !!ui.settings.countLevels && Array.isArray(getClientData()?.levelExperienceTable);
-const xpLabel = () => (countingLevels() ? "Levels/day" : "Combat XP/h");
-const xpNum = (v) => (countingLevels() ? dec(perDay(v), 2) : int(v));
+const xpLabel = () => (countingLevels() ? "Levels/day" : "Combat XP/day");
+const xpNum = (v) => (countingLevels() ? dec(perDay(v), 2) : coins(perDay(v)));
 
 // ---------- data ----------
 
@@ -766,7 +766,7 @@ function renderHome() {
     if (cp.status?.running) pi.push("⚔️");
     const bz = ui.zoneResults ? quiet(() => pickBestZone(ui.zoneResults, ui.settings)) : null;
     st.tiers = { text: quiet(() => tiersStatus()) || "" };
-    st.zones = { text: bz ? `${zoneShort(bz.zone)} · ${shortCoins(xpValue(bz.result, ui.settings))}/h` : "" };
+    st.zones = { text: bz ? `${zoneShort(bz.zone)} · ${xpNum(xpValue(bz.result, ui.settings))}/d` : "" };
     // Fight
     const up = ui.upgradeResult && ui.upgradeResult.role !== "trial" ? ui.plan : null;
     st.upgrades = { text: up ? (up.picks?.length ? `${up.picks.length} to buy` : "nothing to buy") : "", badge: ui.busy && ui.tab === "upgrades" ? "run" : "" };
@@ -873,7 +873,7 @@ function settingsHtml(fields) {
     const parts = [];
     if (fields.includes("focus")) {
         const gold = Math.round((Number(s.goldWeight) || 0) * 100);
-        parts.push(`<label class="mwia-focus" title="What to optimise for: XP per hour, gold (loot minus food/drink cost) per hour, or a mix. Changing it re-ranks instantly – no new simulation needed.">
+        parts.push(`<label class="mwia-focus" title="What to optimise for: XP per day, gold (loot minus food/drink cost) per day, or a mix. Changing it re-ranks instantly – no new simulation needed.">
             Focus: <span class="mwia-focus-text">${focusText(gold)}</span>
             <span class="mwia-focus-row">XP <input type="range" min="0" max="100" step="10" value="${gold}" data-setting="goldWeight"> Gold</span></label>`);
     }
@@ -895,7 +895,7 @@ function settingsHtml(fields) {
         }
     }
     if (fields.includes("role")) {
-        parts.push(`<label title="Damage: upgrades for your own XP or gold an hour. Healer: you in a group with teammates (copies of you in the loadout below), and upgrades ranked by how much HP your heals put back into the party an hour – what is bought, the abilities and their triggers.">
+        parts.push(`<label title="Damage: upgrades for your own XP or gold a day. Healer: you in a group with teammates (copies of you in the loadout below), and upgrades ranked by how much HP your heals put back into the party an hour – what is bought, the abilities and their triggers.">
             Role <select data-setting="role">${[["damage", "Damage (XP/gold)"], ["healer", "Healer (heal your party)"]].map(([k, v]) => `<option value="${k}" ${(s.role || "damage") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`);
         if (s.role === "healer") {
             const loadouts = combatLoadouts(state.character);
@@ -928,7 +928,7 @@ function settingsHtml(fields) {
         parts.push(`<label title="E.g. 500k, 2M, 1.5M">Budget (coins) <input data-setting="budget" type="text" inputmode="decimal" size="8" value="${coinsInput(Number(s.budget) || 0)}"></label>`);
     }
     if (fields.includes("spending")) {
-        parts.push(`<label title="How much a purchase must give back. Frugal: at least +10% XP/h per 1M coins, Balanced: +3%, All in: anything within budget.">Spending <select data-setting="spending">${Object.entries(SPENDING)
+        parts.push(`<label title="How much a purchase must give back. Frugal: at least +10% XP per 1M coins, Balanced: +3%, All in: anything within budget.">Spending <select data-setting="spending">${Object.entries(SPENDING)
             .map(([k, v]) => `<option value="${k}" ${s.spending === k ? "selected" : ""}>${v.label}</option>`)
             .join("")}</select></label>`);
     }
@@ -1126,7 +1126,7 @@ const CAPPED_TITLE = "You kill faster than new monsters appear (one encounter pe
 const cappedBadge = (r) => (isSpawnCapped(r) ? ` <span class="mwia-warn" title="${CAPPED_TITLE}">⏱</span>` : "");
 
 function renderZones() {
-    let html = `<p>Simulates your current setup against every combat zone and shows where you get the most XP or gold per hour
+    let html = `<p>Simulates your current setup against every combat zone and shows where you get the most XP or gold per day
       – a death only costs waiting, which is counted.</p>
       ${settingsHtml(["focus", "levels", "gear", "style", "accuracy", "maxTier"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="zones" ${ui.busy ? "disabled" : ""}>Run zone analysis</button>`;
@@ -1276,7 +1276,7 @@ async function sendItemsToCart(items) {
 function renderUpgrades() {
     let html = `<p>Tests one change at a time (gear incl. enhanced +N copies – bought or enhanced yourself –, new abilities, levelling abilities with extra books,
       the order of your abilities and their triggers, combat house rooms, drinks, food and their triggers, and a few more levels in each skill) in the chosen zone
-      and measures how much it improves your focus – XP per hour, gold per hour, or a mix. Buy the things that give the most per coin first.</p>
+      and measures how much it improves your focus – XP per day, gold per day, or a mix. Buy the things that give the most per coin first.</p>
       ${ui.settings.role === "healer" ? `<p>🩹 <b>Healer</b>: you fight with ${Number(ui.settings.healerMates) || 2} teammate${Number(ui.settings.healerMates) === 1 ? "" : "s"} (copies of you in the loadout chosen), and every change is ranked by the HP your heals and revives put back into your teammates an hour – HP that went in, not past full; heals on yourself don't count (food covers those). Let the teammates fight with a damage loadout, not this one. Pick your healer loadout under <i>Gear from</i>.</p>` : ""}
       ${settingsHtml(ui.settings.role === "healer" ? ["role", "gear", "zone", "maxTier", "budget", "spending", "accuracy"] : ["role", "focus", "levels", "gear", "style", "zone", "budget", "spending", "accuracy"])}${loadoutNote(currentProfile())}
       <button class="mwia-btn" data-action="upgrades" ${ui.busy ? "disabled" : ""}>Analyze upgrades</button>
@@ -1579,7 +1579,7 @@ function upgradeResultsHtml() {
     } else if (result.role === "healer") {
         const mates = result.zone.mates?.length || 0;
         html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
-          the party gets ${xpNum(base.partyXp || 0)} XP/h in all, with ${dec(base.partyDeaths || 0, 2)} deaths/h (you ${dec(base.deaths, 2)}).</p>`;
+          the party gets ${coins(perDay(base.partyXp || 0))} XP/day in all, with ${dec(base.partyDeaths || 0, 2)} deaths/h (you ${dec(base.deaths, 2)}).</p>`;
         if (!(base.healing > 0)) html += `<p class="mwia-reco">Your loadout heals nothing yet: give it a heal (Quick Aid, Rejuvenate, Heal…) – the Abilities table below shows which ones you can buy.</p>`;
     } else {
     html += `<p>Zone: ${zoneLabel(result.zone)}. Now: <b>${xpNum(xpValue(base, ui.settings))} ${label}</b>, profit <b>${coins(perDay(base.profit))}/day</b>
@@ -1670,7 +1670,7 @@ function upgradeResultsHtml() {
             const v = ui.verified;
             html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} → ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
               ${(v.base.healing || 0) > 0 ? `(${pct((v.planned.healing || 0) / v.base.healing - 1)})` : ""}, party deaths ${dec(v.base.partyDeaths || 0, 2)} → ${dec(v.planned.partyDeaths || 0, 2)} per hour,
-              party XP ${xpNum(v.base.partyXp || 0)} → ${xpNum(v.planned.partyXp || 0)}/h.</div>`;
+              party XP ${coins(perDay(v.base.partyXp || 0))} → ${coins(perDay(v.planned.partyXp || 0))}/day.</div>`;
         } else if (ui.verified) {
             const v = ui.verified;
             const before = xpValue(v.base, ui.settings);
@@ -1720,7 +1720,7 @@ function upgradeResultsHtml() {
       your Enhancing level, tool and Observatory, the cheapest teas and protection; from the copy you wear or own, or a +0 bought for it). Gear you take off is
       kept, not sold (it takes time to sell at a fair price, and it may be worn in another loadout), so a piece costs its whole price; that is what the budget counts.
       House rooms cost their coins and materials at the lowest sell order. "Gain" = improvement of your focus as a share of
-      what you have now (XP/h and/or profit/h, weighted by the slider); "Gain per 1M" = gain per million coins spent. Profit counts loot minus food/drink cost,
+      what you have now (XP and/or profit, weighted by the slider); "Gain per 1M" = gain per million coins spent. Profit counts loot minus food/drink cost,
       so with a gold focus expensive drinks drop out by themselves.
       Items you already own cost 0. "Sure" = how certain it is that a suggestion is a real improvement and not luck; faded rows are below ${Math.round(CONFIDENCE_LEVEL * 100)}%
       and never go on the shopping list. Changes that make you die more often than you accept
@@ -1745,7 +1745,7 @@ function trialReach(t) {
     return cleared ? `tier ${cleared}${progress > 0.005 ? ` + ${Math.round(progress * 100)} %` : ""}` : `${dec(100 * progress, progress < 0.1 ? 2 : 1)} % of tier 1`;
 }
 
-// "+4.2% Combat XP/h", "+120k profit/day" or both, depending on the focus.
+// "+4.2% Combat XP/day", "+120k profit/day" or both, depending on the focus.
 function gainText(c) {
     if (ui.upgradeResult.goal.trial) return `${pct(c.deltaPct)} healing/s`;
     if (ui.upgradeResult.goal.healer) {
@@ -1770,7 +1770,7 @@ function confidenceCell(c) {
 
 const CONF_TITLE = "How sure we are that this is an improvement and not luck (paired t-test over several simulations with different random seeds). Only ≥ 90% goes on the shopping list.";
 
-const GAIN_TITLE = "Improvement of your focus as a share of what you have now: XP/h and profit/h, weighted by the XP–Gold slider";
+const GAIN_TITLE = "Improvement of your focus as a share of what you have now: XP and profit, weighted by the XP–Gold slider";
 
 function upgradeTable(title, list, base, slotText, nameHtml, replacesHtml, nameHeader) {
     const shown = list.filter((c) => c.delta > 0).slice(0, 20);
@@ -1838,9 +1838,9 @@ function triggerTable(list, result) {
 function levelTable(list, base) {
     if (!list.length) return "";
     let html = `<h3>More levels (not for sale)</h3><p class="mwia-dim">What a few more levels in a skill would give, to weigh against what you can buy.
-      The time is at the XP an hour that skill gets now, in this zone.</p>`;
+      The time is at the XP that skill gets now, in this zone.</p>`;
     html += `<table class="mwia-table mwia-wide"><thead><tr><th>Skill</th><th>Levels</th><th class="mwia-num">+${xpLabel()}</th><th class="mwia-num">+Profit/day</th>
-      <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP an hour the skill gets now">Time</th><th></th></tr></thead><tbody>`;
+      <th class="mwia-num" title="${GAIN_TITLE}">Gain</th><th class="mwia-num" title="${CONF_TITLE}">Sure</th><th class="mwia-num" title="Time to get there at the XP the skill gets now">Time</th><th></th></tr></thead><tbody>`;
     for (const c of list) {
         html += `<tr class="${c.significant ? "" : "mwia-faded"}"><td>${SKILL_NAMES[c.hrid] || esc(c.hrid)}</td><td>${c.fromLevel} → ${c.level}</td>
           <td class="mwia-num">${signed(xpNum, c.xpDelta)}</td><td class="mwia-num">${signed(coins, perDay(c.profitDelta))}</td><td class="mwia-num">${pct(c.deltaPct)}</td>

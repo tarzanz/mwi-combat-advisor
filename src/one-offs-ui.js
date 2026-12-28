@@ -229,7 +229,7 @@ function detailLines(j, r) {
             lines.push(`🍵 One setup (the 🔨 Make tab's setting): ${setups.map(([type, teas]) => `${esc(typeLabel(type))}: ${esc(teas.map(itemName).join(" + ") || "no tea")}`).join(" · ")} – ${cost}.`);
         }
     }
-    lines.push(`+${coins(j.gain)} a unit after tax, ${coins(j.profit)} more than ${r.time.name ? esc(r.time.name) : "your skilling"} (${coins(r.time.perHour)}/h) in the same time.${j.limit ? ` How many: ${LIMIT[j.limit]}.` : ""}`);
+    lines.push(`+${coins(j.gain)} a unit after tax, ${coins(j.profit)} more than ${r.time.name ? esc(r.time.name) : "your skilling"} (${coins(r.time.perHour * 24)}/day) in the same time.${j.limit ? ` How many: ${LIMIT[j.limit]}.` : ""}`);
     return lines;
 }
 
@@ -258,7 +258,7 @@ function sectionHtml(r) {
     let html = `<section class="mwia-oneoffs" data-ms="${r.ms ?? ""}"><h3>💎 Worth making now</h3>`;
     if (r.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r.error)}</p></section>`;
     const shown = r.jobs.slice(0, ONE_OFF.shown);
-    if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour)}/h) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour)}/h) right now.</p>`;
+    if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour * 24)}/day) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour * 24)}/day) right now.</p>`;
     else html += `<div class="mwia-rows">${shown.map((j) => rowHtml(j, r)).join("")}</div>`;
     const gone = r.droppedByOneSetup || [];
     if (gone.length) html += `<p class="mwia-dim" title="The 🔨 Make tab is set to one tea setup for the plan: with one setup a skill for its whole chain, these no longer beat your skilling.">🍵 Not with one tea setup: ${gone.map((j) => `${nameOf(j)}`).join(", ")}</p>`;
@@ -421,7 +421,7 @@ function followLines(job, r, bought) {
     const tv = u.tv || 0;
     const lines = [];
     const said = job.suggested && job.suggested !== job.count ? ` 💎 said ×${job.suggested}; the plan makes ${job.count}.` : "";
-    const time = `${dur(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins(u.hours * tv)} of your time at ${coins(tv)}/h)` : ""}`;
+    const time = `${dur(u.hours)} of making${job.level ? " and enhancing" : ""}${tv > 0 ? ` (${coins(u.hours * tv)} of your time at ${coins(tv * 24)}/day)` : ""}`;
     lines.push(`Expected ${dateOf(job.at)}: ${coins(u.cash)} a unit in, ${time}, sells for ${coins(u.price)} → <b>${signed(u.net - u.cash - u.hours * tv)}</b> a unit after tax${tv > 0 ? " over your skilling" : ""}.${said}`);
     if (r.kinds) {
         const list = (bought || []).map((b) => `${qty(b.qty)} ${esc(itemName(b.hrid))}${b.made ? " (💎 had you make it)" : ""}`).join(", ");
@@ -431,7 +431,7 @@ function followLines(job, r, bought) {
     if (r.sold) lines.push(`💰 Sold ${r.sold} for ${coins(r.soldNet)} after tax (expected ${coins(u.net * r.sold)}).`);
     if (r.sold) {
         const why = [Math.abs(r.diff.sale) >= 1 && `sale ${signed(r.diff.sale)}`, Math.abs(r.diff.parts) >= 1 && `parts ${signed(r.diff.parts)}`].filter(Boolean).join(", ");
-        if (tv > 0 && r.unitHours * r.sold >= 0.05) lines.push(`⏱ ${dur(r.unitHours * r.sold)} of your time counted, at ${coins(tv)}/h.`);
+        if (tv > 0 && r.unitHours * r.sold >= 0.05) lines.push(`⏱ ${dur(r.unitHours * r.sold)} of your time counted, at ${coins(tv * 24)}/day.`);
         lines.push(`= <b class="${r.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(r.profit)}</b> on ${r.sold} sold, expected ${signed(r.planned)}${why ? ` (${why})` : ""}.`);
     }
     return lines;
@@ -530,7 +530,7 @@ function followHtml(jobs, results, bought, done) {
         const t = totals(list, results);
         if (t.jobs) {
             const share = t.planned > 0 ? ` – ${Math.round((100 * t.profit) / t.planned)} % of it` : "";
-            head = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold an hour then)">${t.jobs} sold: <b class="${t.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(t.profit)}</b> real against ${signed(t.planned)} expected${share}.</p>`;
+            head = `<p class="mwia-oneoff-sum" title="After tax and your time (at your skilling's gold a day then)">${t.jobs} sold: <b class="${t.profit >= 0 ? "mwia-ok" : "mwia-bad"}">${signed(t.profit)}</b> real against ${signed(t.planned)} expected${share}.</p>`;
         }
     }
     return `<section class="mwia-oneoff-log${done ? " mwia-oneoff-done" : ""}"><h3>📒 ${done ? "How they went" : "On the go"}</h3>${head}<div class="mwia-rows">${list.map((j) => followRow(j, results.get(j.id), bought.get(j.id))).join("")}</div></section>`;

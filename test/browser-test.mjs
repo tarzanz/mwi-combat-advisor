@@ -401,7 +401,7 @@ try {
     await page.click('[data-action="upgrades-abilities"]');
     await page.waitForFunction(() => /Now you heal|Your loadout heals nothing/.test(document.querySelector(".mwia-body")?.innerText || "") && !document.querySelector(".mwia-progress"), { timeout: 600000 });
     const healerText = await page.$eval(".mwia-body", (n) => n.innerText);
-    check("healer: the party's zone, your healing, the party's XP and deaths", /with 2 teammates\. Now you heal [\d,]+ HP\/h into the party/.test(healerText) && /party gets [\d.,k]+ XP\/h in all/.test(healerText), healerText.slice(healerText.indexOf("Zone:"), healerText.indexOf("Zone:") + 300));
+    check("healer: the party's zone, your healing, the party's XP and deaths", /with 2 teammates\. Now you heal [\d,]+ HP\/h into the party/.test(healerText) && /party gets [\d.,kMB]+ XP\/day in all/.test(healerText), healerText.slice(healerText.indexOf("Zone:"), healerText.indexOf("Zone:") + 300));
     // The test mage (Intelligence 17) can't read a party heal (Quick Aid needs 20); Minor Heal heals only you – not counted.
     const healerList = healerText.slice(healerText.indexOf("Recommended shopping list"), healerText.indexOf("Abilities\n"));
     check("healer: a loadout that heals nothing is told so; a heal on yourself isn't advised", /heals nothing yet/.test(healerText) && !/Minor Heal/.test(healerList), healerList.slice(0, 300));

@@ -191,7 +191,7 @@ try {
     // The button: into the 🔨 Make tab.
     await page.click(".mwia-make-menu");
     check("the tab opens with the robe", await wait(page, () => document.querySelector('.mwia-tab.mwia-active')?.dataset.tab === "make" && document.querySelector(".mwia-make-target")?.textContent.includes("Cotton Robe Top")));
-    check("your time from the Skilling list", await wait(page, () => /\/h – /.test(document.querySelector(".mwia-make-time")?.textContent || "")));
+    check("your time from the Skilling list", await wait(page, () => /\/day – /.test(document.querySelector(".mwia-make-time")?.textContent || "")));
 
     // Time free: everything made down to the cotton.
     await page.evaluate(() => {
@@ -238,9 +238,10 @@ try {
     // Time dear: only the robe made (you asked for it), its parts bought.
     await page.evaluate(() => {
         const input = document.querySelector("[data-make-time]");
-        input.value = "1b";
+        input.value = "1b/h"; // per day without the "/h"
         input.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    check("your time shown per day", await wait(page, () => document.querySelector("[data-make-time]")?.value === "24.00B" && /a day, set by you/.test(document.querySelector(".mwia-make-time").textContent)), await page.$eval(".mwia-make-time", (n) => `${n.querySelector("input").value} ${n.textContent}`));
     check("time dear: the parts bought", await wait(page, () => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 1));
     r = await page.evaluate(rows);
     check("only the robe and its fabric listed", r === "make Cotton Robe Top | buy Cotton Fabric", r);

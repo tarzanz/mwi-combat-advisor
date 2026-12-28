@@ -268,9 +268,9 @@ function actionHtml(quest, e, token, have, settings, who, data) {
     const rows = e.materials.map((m) => `<li>${count(m.count)} ${esc(itemName(m.itemHrid))} ${coins(m.value)}${buyNote(m.itemHrid)}</li>`);
     for (const d of e.drinks) rows.push(`<li>${count(d.count)} ${esc(itemName(d.itemHrid))} ${coins(d.count * d.price)}${buyNote(d.itemHrid)}</li>`);
     const made = e.products.map((p) => `<li>${count(p.count)} ${esc(itemName(p.itemHrid))} ${coins(p.value)}</li>`).join("");
-    const perHour = Number.isFinite(e.hours) && e.hours > 0 ? ` · ${signed(e.net / e.hours)}/h` : "";
+    const perDay = Number.isFinite(e.hours) && e.hours > 0 ? ` · ${signed((e.net / e.hours) * 24)}/day` : "";
     const endless = shopping.endless.length ? `<div class="mwia-guide-status">Not held back: ${esc(shopping.endless.map((h) => data.actionDetailMap?.[h]?.name || h).join(", "))} in the queue has no count.</div>` : "";
-    const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perHour}</div>
+    const body = `<div>${count(e.actions)} actions · Sell ${coins(e.sales)} · Reward ${rewardText(e.rewards)}${perDay}</div>
         ${rows.length ? `<div class="mwia-dim">Buy (ask) · the 🛒 adds a margin for Artisan's luck and holds back what the queue needs</div><ul class="mwia-task-list">${rows.join("")}</ul>${endless}` : ""}
         <div class="mwia-dim">Sell (${settings.skillingSellAt === "bid" ? "bid" : "ask"} −4%)</div><ul class="mwia-task-list">${made}</ul>
         <div class="mwia-guide-status">${esc(e.teas.length ? e.teas.map(itemName).join(", ") : "No teas")} · ${count(e.actionsPerHour)}/h${e.taskSpeed > 0 ? ` with the task badge's +${pct(e.taskSpeed)} speed` : ""}. ${tokenNote(token)}</div>`;
@@ -315,7 +315,7 @@ function monsterHtml(quest, data) {
     else summary = `⚔ <b>${esc(best.setupName)}</b> · ${hoursText(best.hours)}${wonText(best)} · <b class="${tone(best.net)}">${signed(best.net)}</b>`;
     const checked = new Date(check.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const body = `<ul class="mwia-task-list">${setups.map((o) => `<li>${optionText(o)}</li>`).join("")}</ul>
-        <div class="mwia-guide-status">Best zone and tier (≤ Max tier) per loadout, 3 × 1 h simulated. Coins: loot − food and drinks + the reward's coins. Best first by ${time > 0 ? `coins and time, an hour worth ${coins(time)} (your skilling)` : "time"}. ${checked}</div>${button}`;
+        <div class="mwia-guide-status">Best zone and tier (≤ Max tier) per loadout, 3 × 1 h simulated. Coins: loot − food and drinks + the reward's coins. Best first by ${time > 0 ? `coins and time, a day worth ${coins(time * 24)} (your skilling)` : "time"}. ${checked}</div>${button}`;
     return details(id, summary, body) + statusHtml(id);
 }
 

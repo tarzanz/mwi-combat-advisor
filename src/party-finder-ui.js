@@ -126,7 +126,7 @@ function readFights() {
     })();
 }
 
-const perHour = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n)));
+const short = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n)));
 const duration = (h) => (h >= 1 ? `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, "0")}` : `${Math.max(1, Math.round(h * 60))}m`);
 
 function fightsHtml(plan) {
@@ -140,13 +140,13 @@ function fightsHtml(plan) {
     }
     const rows = fights.map((f) => {
         const r = prices ? combatResult({ drops: f.drops, xpGains: f.xp }, f.hours, prices) : null;
-        const xpH = r ? r.xpTotal / f.hours : null;
-        const lootH = r ? r.lootValue / f.hours : null;
+        const xpDay = r ? (r.xpTotal / f.hours) * 24 : null;
+        const lootDay = r ? (r.lootValue / f.hours) * 24 : null;
         const sim = simulatedFor(f, plan?.zonesNow, plan?.partyNow);
-        const vs = (real, simulated) => (simulated ? ` <span class="mwia-pf-dimtext">(sim ${perHour(simulated)})</span>` : "");
-        return `<tr><td>${esc(zoneName(f.zoneHrid))}${f.tier !== null ? ` T${f.tier}` : ""}</td><td>${sizeName(f.size)}</td><td>${duration(f.hours)}</td><td>${xpH !== null ? perHour(xpH) + vs(xpH, sim?.xpPerHour) : "–"}</td><td>${lootH !== null ? shortCoins(lootH) + vs(lootH, sim?.lootPerHour) : "–"}</td></tr>`;
+        const vs = (perHour) => (perHour ? ` <span class="mwia-pf-dimtext">(sim ${short(perHour * 24)})</span>` : "");
+        return `<tr><td>${esc(zoneName(f.zoneHrid))}${f.tier !== null ? ` T${f.tier}` : ""}</td><td>${sizeName(f.size)}</td><td>${duration(f.hours)}</td><td>${xpDay !== null ? short(xpDay) + vs(sim?.xpPerHour) : "–"}</td><td>${lootDay !== null ? shortCoins(lootDay) + vs(sim?.lootPerHour) : "–"}</td></tr>`;
     });
-    return `<details class="mwia-pf-fights"><summary>Your fights (the game's log, kept on the Pi): XP and loot an hour against the simulation</summary><table class="mwia-pf-table"><tr><th>Zone</th><th>Party</th><th>Time</th><th>XP/h</th><th>Loot/h</th></tr>${rows.join("")}</table></details>`;
+    return `<details class="mwia-pf-fights"><summary>Your fights (the game's log, kept on the Pi): XP and loot a day against the simulation</summary><table class="mwia-pf-table"><tr><th>Zone</th><th>Party</th><th>Time</th><th>XP/day</th><th>Loot/day</th></tr>${rows.join("")}</table></details>`;
 }
 
 function loadSeen() {
@@ -204,7 +204,7 @@ function boxHtml() {
         const best = grouped.soloBest;
         html += `<div class="mwia-pf-label">Where a party gives <b>you</b> the most – your share in a duo or trio of players like you${plan?.settings?.style ? ` (${esc(plan.settings.style)}, the ⚔ plan's loadout)` : ""}${best ? `; your best alone: ${esc(zoneName(best.zoneHrid))} T${best.tier}, <b>${best.levelsPerDay.toFixed(1)}</b> levels a day` : ""}. Green: more than that.</div><div class="mwia-pf-chips">`;
         for (const z of suggested) {
-            const line = (r, name) => (r ? `${name} ${r.levelsPerDay.toFixed(2)} levels a day, ${perHour(r.xpPerHour || 0)} XP and ${shortCoins(r.lootPerHour || 0)} loot an hour, ${(r.deathsPerHour || 0).toFixed(1)} deaths an hour` : "");
+            const line = (r, name) => (r ? `${name} ${r.levelsPerDay.toFixed(2)} levels a day, ${short((r.xpPerHour || 0) * 24)} XP and ${shortCoins((r.lootPerHour || 0) * 24)} loot a day, ${(r.deathsPerHour || 0).toFixed(1)} deaths an hour` : "");
             const title = [line(z.duo, "Duo:"), line(z.trio, "Trio:"), z.solo ? line(z.solo, "Alone:") : "Alone: not simulated"].filter(Boolean).join(" · ");
             html += chip(z.zoneHrid, z.tier, `${zoneName(z.zoneHrid)} T${z.tier}`, seen, `<small${z.beats ? ' class="mwia-pf-better"' : ""}>${z.best.levelsPerDay.toFixed(1)}/d ${z.best.size === 2 ? "duo" : "trio"}</small>`, title);
         }

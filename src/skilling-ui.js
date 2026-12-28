@@ -90,7 +90,7 @@ export function skillingSettingsHtml(s) {
 // ⏱ The pay-back switch, shown for Enhancing and Alchemy.
 function payBackHtml(s) {
     const p = payBackOn(s) ? payBackRate(s) : null;
-    const rate = p ? `${shortCoins(p.perDay / 24)}/h – ${esc(payBackName(p))}${p.name ? ` (${esc(p.name)})` : ""}` : payBackOn(s) ? "your time isn't known yet: ranked by the Focus" : "off: ranked by the Focus";
+    const rate = p ? `${shortCoins(p.perDay)}/day – ${esc(payBackName(p))}${p.name ? ` (${esc(p.name)})` : ""}` : payBackOn(s) ? "your time isn't known yet: ranked by the Focus" : "off: ranked by the Focus";
     return `<label title="Levelling for XP, not at any cost: what a job costs is earned back with your best gold job (the top of All skills, or the time value set in 🔨 Make), and the list ranks by XP over all that time – the job's hours plus the hours of earning it back. A job that earns gives back time instead. Off: the Focus slider weighs XP against gold.">
         Pay back <span class="mwia-focus-row"><input type="checkbox" data-setting="skillingPayBack" ${payBackOn(s) ? "checked" : ""}> ⏱ Earn the cost back</span><span class="mwia-dim">${rate}</span></label>`;
 }
@@ -346,7 +346,7 @@ export function renderSkilling(settings, quickWins = "") {
     const shown = view.showAll ? available : listed.slice(0, SHORT_LIST);
     const mode = PLAN_MODES[planMode(settings)];
     const paid = leveling ? ranking(settings).payBack : null;
-    html += `<section><h3>Best now</h3><p class="mwia-dim">${paid ? `⏱ Ranked by XP over all your time: a job's cost earned back with ${esc(payBackName(paid))} at ${shortCoins(paid.perDay / 24)}/h.` : settings.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode.hours)} job gives: the amount is what your coins, your stock and the market allow – no need to open the market.`}</p>`;
+    html += `<section><h3>Best now</h3><p class="mwia-dim">${paid ? `⏱ Ranked by XP over all your time: a job's cost earned back with ${esc(payBackName(paid))} at ${shortCoins(paid.perDay)}/day.` : settings.skillingSkill === "enhancing" ? "Ranked by your Focus: XP per day against what it costs." : `Ranked by what a ${hoursText(mode.hours)} job gives: the amount is what your coins, your stock and the market allow – no need to open the market.`}</p>`;
     html += bookCheckHtml(shown);
     if (!available.length) html += `<p class="mwia-dim">Nothing to do in this skill at your level.</p>`;
     html += `<div class="mwia-skill-list">${shown.map((entry, i) => rowHtml(entry, i === 0 && entry.valid && entry.profitPerHour > 0 && !entry.thinMargin, false, i === 0)).join("")}</div>`;
@@ -507,18 +507,17 @@ function detailHtml(e, upcoming) {
         gold.push(`<b>Each action uses</b>${e.artisan ? ` (artisan ${pct(-e.artisan)})` : ""}: ${inputs.join(" · ")} = ${coins(e.costPerAction)}`);
     }
     if (e.teas.length) {
-        gold.push(`<b>Teas:</b> ${e.teaCosts.map((t) => `${esc(itemName(t.itemHrid))} @ ${coins(t.price)}`).join(" · ")}, ${dec(e.drinksPerHour, 1)} of each per hour = ${coins(e.teaPerHour)}/h`);
+        gold.push(`<b>Teas:</b> ${e.teaCosts.map((t) => `${esc(itemName(t.itemHrid))} @ ${coins(t.price)}`).join(" · ")}, ${dec(e.drinksPerHour, 1)} of each per hour = ${coins(e.teaPerHour * 24)}/day`);
     }
-    const hours = " × 24";
-    gold.push(`(${coins(e.revenuePerAction)} − ${coins(e.costPerAction)}) × ${dec(e.actionsPerHour, 0)}${e.teas.length ? ` − ${coins(e.teaPerHour)}` : ""} = ${coins(e.profitPerHour)}/h${hours} = <b>${coins(e.goldPerDay)}/day</b>`);
+    gold.push(`(${coins(e.revenuePerAction)} − ${coins(e.costPerAction)}) × ${dec(e.actionsPerHour, 0)} × 24 h${e.teas.length ? ` − ${coins(e.teaPerHour * 24)}` : ""} = <b>${coins(e.goldPerDay)}/day</b>`);
     const capped = e.salesCap && e.outputs.find((o) => o.salesCap === e.salesCap);
     if (capped) gold.push(salesCapText(e.salesCap, esc(itemName(capped.itemHrid)), capped.price));
-    sections.push(section("💰 Gold", `${coins(e.profitPerHour)}/h${e.margin !== null ? ` · margin ${dec(e.margin * 100, 1)}%` : ""}`, gold));
-    if (e.chain) sections.push(section("⛓ Yourself", `${coins(e.chain.profitPerHour)}/h making the materials`, [chainHtml(e)]));
+    sections.push(section("💰 Gold", `${coins(e.goldPerDay)}/day${e.margin !== null ? ` · margin ${dec(e.margin * 100, 1)}%` : ""}`, gold));
+    if (e.chain) sections.push(section("⛓ Yourself", `${coins(e.chain.goldPerDay)}/day making the materials`, [chainHtml(e)]));
     if (ac) sections.push(section("⛓ Further", `+${coins(e.goldPerDay - ac.singleGoldPerDay)}/day over selling it all`, [alchemyChainHtml(e)]));
     if (dc) sections.push(section("🧪 Decompose", `+${coins(e.goldPerDay - dc.singleGoldPerDay)}/day over selling ${esc(itemName(e.action.outputItems[0].itemHrid))}`, [decomposeCraftHtml(e)]));
 
-    sections.push(section("✨ XP", `${coins(e.xpPerHour)}/h`, [`${dec(e.xpPerAction, 1)} per action × ${dec(e.actionsPerHour, 0)} = ${coins(e.xpPerHour)}/h${hours} = <b>${coins(e.xpPerDay)}/day</b>`]));
+    sections.push(section("✨ XP", `${coins(e.xpPerDay)}/day`, [`${dec(e.xpPerAction, 1)} per action × ${dec(e.actionsPerHour, 0)} × 24 h = <b>${coins(e.xpPerDay)}/day</b>`]));
     if (!upcoming && e.suggestion) sections.push(section("📦 How many", suggestionSummary(e.suggestion), [suggestionHtml(e)]));
     if (!upcoming) sections.push(section("🍵 Teas", teaSummary(e), [teaHtml(e)]));
     return buttons + warnings + sections.join("");
@@ -550,14 +549,14 @@ function enhanceSections(e, section) {
     ]));
     const levelSpeed = e.levelSpeed ? ` (levels ${pct(e.levelSpeed)})` : "";
     const fin = e.finish;
-    const split = fin ? ` Decomposing each takes ${dec(fin.hours * 3600, 1)} s of Alchemy, so of each hour ${dec(e.enhanceShare * 100, 0)}% is enhancing and ${dec((1 - e.enhanceShare) * 100, 0)}% decomposing; the gold and XP are per hour of both.` : "";
+    const split = fin ? ` Decomposing each takes ${dec(fin.hours * 3600, 1)} s of Alchemy, so of each hour ${dec(e.enhanceShare * 100, 0)}% is enhancing and ${dec((1 - e.enhanceShare) * 100, 0)}% decomposing; the gold and XP are per day of both.` : "";
     sections.push(section("⏱ Speed", `${dec(e.actionsPerHour, 0)} attempts/h`, [`12 s / (1 + ${pct(e.speed).replace("+", "")} speed${levelSpeed}) = ${dec(e.cycleSeconds, 2)} s → <b>${dec(e.actionsPerHour, 0)} attempts/h</b>, ${count(e.itemsPerHour)} items reach +${e.target} an hour.${split}`]));
 
     const sell = fin ? e.sold : e.outputs[0].sell;
     const sold = sell.source === "vendor" ? "the shop price" : sell.source === "lower" ? `the +${sell.level} bid (nobody bids for +${e.target})` : sell.source === "usualbid" ? "the usual bid (nobody bids now)" : sell.source === "usual" ? `the usual ask (${coins(sell.ask)} now)` : sell.source === "spread" ? `${dec(WIDE_SPREAD, 1)}× the bid (ask ${coins(sell.ask)})` : `the ${sell.source}`;
     const mats = e.inputs.filter((i) => !i.upgrade).map((i) => `${count(i.count)} × ${esc(itemName(i.itemHrid))}${i.protection ? " (protection)" : ""} @ ${coins(i.price)}`).join(" · ");
     const base = e.base.owned ? `one you have (worth ${coins(e.base.price)} at the bid)` : `bought at ${coins(e.base.price)}`;
-    sections.push(section("💰 Gold", `${coins(e.profitPerHour)}/h`, [
+    sections.push(section("💰 Gold", `${coins(e.goldPerDay)}/day`, [
         `<b>Each attempt uses</b> ${mats} = ${coins(e.costPerAttempt)}.`,
         `<b>Each attempt may drop</b> ${e.outputs.slice(1).map((o) => `${count(o.count)} × ${esc(itemName(o.itemHrid))} @ ${coins(o.price)}`).join(" · ")} = ${coins(e.dropsPerAttempt)}.`,
         fin
@@ -565,12 +564,12 @@ function enhanceSections(e, section) {
             : `<b>Each +${e.target}</b> (one per ${count(e.attempts)} attempts): the item ${base}, sold at ${sold} for ${coins(sell.price)} after tax.${sell.sold !== null && sell.sold !== undefined ? ` About ${soldText(sell.sold)} +${e.target} sell a day; you'd make ${count(e.itemsPerHour * 24)}.` : ""}`,
         e.salesCap ? `<span class="mwia-warn">The market takes about ${soldText(e.salesCap.perDay)} a day; the rest of the ${count(e.salesCap.made)} you'd make go for ${coins(e.salesCap.floor)} (the ${sell.floorLevel === null ? "shop" : `+${sell.floorLevel} bid`}): ${coins(e.outputs[0].price)} each on average.</span>` : "",
         budgetText(e.budget),
-        e.teas.length ? `<b>Teas:</b> ${e.teaCosts.map((t) => `${esc(itemName(t.itemHrid))} @ ${coins(t.price)}`).join(" · ")}, ${dec(e.drinksPerHour, 1)} of each per hour = ${coins(e.teaPerHour)}/h.` : "",
-        `${fin ? "(" : ""}(${coins(e.revenuePerAction)} − ${coins(e.costPerAction)}) × ${dec(e.actionsPerHour, 0)}${e.teas.length ? ` − ${coins(e.teaPerHour)}` : ""}${fin ? `) × ${dec(e.enhanceShare * 100, 1)}% enhancing` : ""} = ${coins(e.profitPerHour)}/h × 24 = <b>${coins(e.goldPerDay)}/day</b>.`,
+        e.teas.length ? `<b>Teas:</b> ${e.teaCosts.map((t) => `${esc(itemName(t.itemHrid))} @ ${coins(t.price)}`).join(" · ")}, ${dec(e.drinksPerHour, 1)} of each per hour = ${coins(e.teaPerHour * 24)}/day.` : "",
+        `${fin ? "(" : ""}(${coins(e.revenuePerAction)} − ${coins(e.costPerAction)}) × ${dec(e.actionsPerHour, 0)} × 24 h${e.teas.length ? ` − ${coins(e.teaPerHour * 24)}` : ""}${fin ? `) × ${dec(e.enhanceShare * 100, 1)}% enhancing` : ""} = <b>${coins(e.goldPerDay)}/day</b>.`,
     ].filter(Boolean)));
     const finXp = fin ? ` × ${dec(e.enhanceShare * 100, 1)}% enhancing` : "";
     const alchemyXp = fin ? ` Decomposing adds ${dec(fin.xp, 1)} Alchemy XP per item (${coins((fin.xp * e.itemsPerHour) * 24)}/day), not counted here.` : "";
-    sections.push(section("✨ XP", `${coins(e.xpPerHour)}/h`, [`1.4 × (1 + the +level) × (10 + ${e.requiredLevel})${e.wisdom ? ` × ${dec(1 + e.wisdom, 3)} XP bonuses` : ""} on a success, a tenth on a failure: ${dec(e.xpPerAction, 1)} per attempt on average × ${dec(e.actionsPerHour, 0)}${finXp} = ${coins(e.xpPerHour)}/h = <b>${coins(e.xpPerDay)}/day</b>.${alchemyXp}`]));
+    sections.push(section("✨ XP", `${coins(e.xpPerDay)}/day`, [`1.4 × (1 + the +level) × (10 + ${e.requiredLevel})${e.wisdom ? ` × ${dec(1 + e.wisdom, 3)} XP bonuses` : ""} on a success, a tenth on a failure: ${dec(e.xpPerAction, 1)} per attempt on average × ${dec(e.actionsPerHour, 0)} × 24 h${finXp} = <b>${coins(e.xpPerDay)}/day</b>.${alchemyXp}`]));
     const rows = e.targets.filter((t) => t.target <= 12 || t.target === e.target || t.target % 5 === 0).map((t) => {
         const perXp = t.coinsPerXp === null ? "–" : t.coinsPerXp >= 0 ? `${dec(t.coinsPerXp, 1)} c/XP` : `earns ${dec(-t.coinsPerXp, 1)}/XP`;
         const text = `+${t.target}: ${count(t.attempts)} attempts${t.protect ? ` (protect from +${t.protect.from})` : ""}${t.finish ? " · 🧪 decompose" : ""} · ${coins(t.goldPerDay)}/day · ${coins(t.xpPerDay)} XP/day · ${perXp}`;
@@ -604,7 +603,7 @@ function alchemyChainHtml(e) {
     const xpWorth = ac.xpValue > 0 ? ` With your Alchemy focus an XP counts as ${coins(ac.xpValue)} coins here, so a step that loses a little gold but gives XP is kept (c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted).` : " c/XP: what continuing an item costs a point of XP against selling it, its coins and catalysts counted.";
     return `What this action gives is worth more processed further than sold. Of each hour ${dec(ac.share * 100, 0)}% is ${esc(e.action.name)}; then:<br>${steps.join("<br>")}
         ${sold.length ? `<br>Sold, an hour: ${sold.join(" · ")}.` : ""}
-        <br>Gold an hour of the whole chain: <b>${coins(e.profitPerHour)}/h = ${coins(e.goldPerDay)}/day</b> and ${coins(e.xpPerDay)} XP/day, against ${coins(ac.singleGoldPerDay)}/day and ${coins(ac.singleXpPerDay)} XP/day selling all it gives.
+        <br>Gold of the whole chain: <b>${coins(e.goldPerDay)}/day</b> and ${coins(e.xpPerDay)} XP/day, against ${coins(ac.singleGoldPerDay)}/day and ${coins(ac.singleXpPerDay)} XP/day selling all it gives.
         <span class="mwia-dim">Each further step is chosen when it gives more than selling, counting its hours at the chain's own rate; all with this row's teas.${xpWorth} The coins and catalysts of the further steps are in <i>Each action uses</i> (⛓), so How many and 🛒 Materials buy them too. ⛓ Run chain keeps your queue filled: every item of the chain as a job without a count, your endless job last.</span>`;
 }
 
@@ -622,10 +621,10 @@ function chainHtml(e) {
     const c = e.chain;
     const shares = [`${dec(c.craftShare * 100, 0)}% ${esc(e.action.name)}`, ...[...c.shares].sort((a, b) => b.share - a.share).map((s) => `${dec(s.share * 100, 0)}% ${esc(itemName(s.itemHrid))} <span class="mwia-dim">(${skillLabel(s.action.type.split("/").pop())}, ${count(s.count)} each)</span>`)];
     const better = c.profitPerHour > e.profitPerHour;
-    return `Make every material your levels allow, buy the rest: <b>${coins(c.profitPerHour)}/h = ${coins(c.goldPerDay)}/day</b>
+    return `Make every material your levels allow, buy the rest: <b>${coins(c.goldPerDay)}/day</b>
         <span class="${better ? "mwia-ok" : "mwia-dim"}">(${better ? "+" : "−"}${coins(Math.abs(c.goldPerDay - e.goldPerDay))}/day vs buying)</span>.
         <br>Of each hour: ${shares.join(" · ")}.${c.bought.length ? `<br>Still bought: ${esc(names(c.bought))}.` : ""}
-        <br><span class="mwia-dim">Each step uses that skill's teas; the gold is per hour of the whole chain.</span>${chainTrainText(e)}`;
+        <br><span class="mwia-dim">Each step uses that skill's teas; the gold is per day of the whole chain.</span>${chainTrainText(e)}`;
 }
 
 function chainTrainText(e) {
@@ -851,7 +850,7 @@ function budgetShort(b) {
 function budgetText(b) {
     if (!b) return "";
     const rating = `${RATING[b.rating.rating]}${b.rating.known ? "" : " (too little history)"}`;
-    const what = `${b.item ? `the item (${coins(b.item)}) and ` : ""}${hoursText(b.plannedHours)} of materials and teas (${coins(b.perHour)}/h) need ${coins(b.need)}; the item's market is a ${rating}, so up to ${Math.round(b.share * 100)}% of your coins (${coins(b.budget)}) may go into it`;
+    const what = `${b.item ? `the item (${coins(b.item)}) and ` : ""}${hoursText(b.plannedHours)} of materials and teas (${coins(b.perHour * 24)}/day) need ${coins(b.need)}; the item's market is a ${rating}, so up to ${Math.round(b.share * 100)}% of your coins (${coins(b.budget)}) may go into it`;
     if (b.fill === 0) return `<span class="mwia-warn">${what} – not enough for the item itself.</span>`;
     if (b.fill < 1) return `<span class="mwia-warn">${what} – enough for ${hoursText(b.hours)}.</span>`;
     return `<span class="mwia-dim">${what}.</span>`;
@@ -1091,7 +1090,7 @@ function upgradesHtml(settings) {
     if (isLeveling) {
         const repicked = settings.skillingSkill === "enhancing" ? "the target is picked again with the upgrade" : "the catalyst is picked again with the upgrade";
         const paid = ranking(settings).payBack;
-        const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there – ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay / 24)}/h` : "what that XP would cost you otherwise"} – so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
+        const xp = xpPrice > 0 ? `XP counts at the ${dec(xpPrice, 1)} coins per XP it costs there – ${paid ? `its cost and the time it takes, at ${esc(payBackName(paid))}'s ${shortCoins(paid.perDay)}/day` : "what that XP would cost you otherwise"} – so an upgrade that only adds XP pays back too` : "It earns gold, so only the gold counts";
         html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on the top of the list above (now ${esc(adviceName(base))}, ${coins(base.goldPerDay)}/day, ${coins(base.xpPerDay)} XP/day); ${repicked}. ${xp}. Payback = what it costs, less what it sells for again at the bid, ÷ what it adds a day.</p>`;
     } else html += `<p class="mwia-dim">Each tried in place of what you wear now, measured on what you'd make: the top of the list above (now ${esc(base.action.name)}, ${coins(base.goldPerDay)}/day). Payback = what it costs, less what it sells for again at the bid, ÷ extra gold a day. A +level's step shows what it adds over the next lower one for sale.</p>`;
     if (check && !check.matches) {
@@ -1169,7 +1168,7 @@ export function skillingExportLines(settings, count = 10) {
     available.filter((e) => e.valid).slice(0, count).forEach((e, i) => {
         const fill = e.fill ?? 1;
         const head = `${i + 1}. ${adviceName(e)} – ${skillLabel(skillOf(e))} ${e.action.levelRequirement.level} · ranked on ${coins(e.goldPerDay * fill)}/day${fill < 1 ? ` (${coins(e.goldPerDay)}/day running all ${hoursText(mode.hours)}, the job fills ${Math.round(fill * 100)}%)` : ""} · ${coins(e.xpPerDay * fill)} XP/day · score ${dec(e.score, 3)}`;
-        const parts = [`${dec(e.actionsPerHour, 0)} actions/h`, `profit ${coins(e.profitPerHour)}/h`, `margin ${dec((e.margin || 0) * 100, 1)}%`];
+        const parts = [`${dec(e.actionsPerHour, 0)} actions/h`, `margin ${dec((e.margin || 0) * 100, 1)}%`];
         if (e.teas?.length) parts.push(`teas ${e.teas.map(itemName).join(", ")}`);
         if (e.inputs?.length) parts.push(`buys ${e.inputs.map((input) => `${dec(input.count, 2)} ${itemName(input.itemHrid)} @ ${coins(input.price || 0)}`).join(" + ")} per action`);
         const out = e.outputs?.find((o) => o.kind === "product");

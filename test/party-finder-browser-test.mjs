@@ -190,7 +190,7 @@ try {
     await page.evaluate(() => { const d = document.querySelector(".mwia-pf-fights"); if (d) d.open = true; });
     await wait(300);
     const row = await page.evaluate(() => document.querySelector(".mwia-pf-fights tr:nth-child(2)")?.innerText.replace(/\s+/g, " ") || "");
-    check("…shown with its XP and loot an hour against the simulation's trio", /Golem Cave T3 trio/.test(row) && /\(sim 90k\)/.test(row) && /\(sim 200/.test(row), row);
+    check("…shown with its XP and loot a day against the simulation's trio", /Golem Cave T3 trio/.test(row) && /\(sim 2\.2M\)/.test(row) && /\(sim 4\.8M/.test(row), row);
     await page.screenshot({ path: path.join(shotDir, "party-finder-group.png"), fullPage: true });
     check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {

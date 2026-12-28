@@ -329,8 +329,8 @@ function skillsSection(points, v, span, all) {
         const moved = k.xp > 0;
         const bar = k.frac === null ? "" : `<span class="mwia-pbar"><i style="width:${Math.round(k.frac * 100)}%"></i></span>${Math.floor(k.frac * 100)}% · `;
         // The next level: hours of training at the last job's pace, not at the range's average with the hours spent elsewhere.
-        const next = k.nextIn === null ? "" : `<span title="${esc(`${k.level + 1} after ${durationText(k.nextIn / 1000)} of training at ${shortCoins(k.pace.perHour)} XP an hour, the pace of its last job (${when(k.pace.at)})`)}">${k.level + 1} in ${durationText(k.nextIn / 1000)} at ${shortCoins(k.pace.perHour)} XP/h</span>`;
-        const line2 = bar + [next, moved ? `${shortCoins(k.perDay)} XP a day` : `no XP in ${span}`].filter(Boolean).join(" · ");
+        const next = k.nextIn === null ? "" : `<span title="${esc(`${k.level + 1} after ${durationText(k.nextIn / 1000)} of training at ${shortCoins(k.pace.perHour * 24)} XP a day, the pace of its last job (${when(k.pace.at)})`)}">${k.level + 1} in ${durationText(k.nextIn / 1000)} at ${shortCoins(k.pace.perHour * 24)} XP/day</span>`;
+        const line2 = bar + [next, moved ? `avg ${shortCoins(k.perDay)} XP/day` : `no XP in ${span}`].filter(Boolean).join(" · ");
         return `<div class="mwia-row mwia-pskill${color ? " mwia-pskill-on" : ""}${moved ? "" : " mwia-dim"}" data-progress-skill="${esc(k.skill)}"><div class="mwia-row-main"><div class="mwia-row-l1"><span class="mwia-row-name"${color ? ` style="color:${color}"` : ""}><span class="mwia-pkey" style="background:${color || GHOST}"></span>${esc(skillName(k.skill))} ${k.level}</span><span class="mwia-row-num">${k.gain >= 0.05 ? `${signed(k.gain, (x) => x.toFixed(1))} lv` : "–"}</span></div><div class="mwia-row-l2 mwia-dim">${line2}</div></div></div>`;
     }).join("")}</div>`;
     if (listed.length > LIST_SKILLS) html += `<button class="mwia-link" data-progress-more="skills">${P.more.skills ? "Fewer" : `All ${listed.length} skills`}</button>`;

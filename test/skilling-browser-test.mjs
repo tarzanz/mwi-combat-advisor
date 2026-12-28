@@ -558,7 +558,7 @@ try {
         await select(page, "skillingSkill", skillNow);
         await page.$eval(`.mwia-skill-row[data-hrid="${recycledRow.hrid}"]`, (row) => { row.open = false; });
     } else console.log(`NOTE no decomposed craft shown${recycledRow ? ` (${recycledRow.hrid} not in view)` : ""}`);
-    check("chain shown in the row", chainText.includes(`${coinText(linenFabric.chain.profitPerHour)}/h`) && /Of each hour: \d+% Linen Fabric · \d+% Flax/.test(chainText), chainText.slice(0, 160));
+    check("chain shown in the row", chainText.includes(`${coinText(linenFabric.chain.goldPerDay)}/day`) && /Of each hour: \d+% Linen Fabric · \d+% Flax/.test(chainText), chainText.slice(0, 160));
 
     // 🚂 Train: the chain pays more here, so a train makes Linen Fabric from Flax you gather.
     const trainPlan = linenFabric.chainSuggestion;
@@ -999,7 +999,7 @@ try {
         const rate = await page.$eval('[data-setting="skillingPayBack"]', (n) => n.closest("label").textContent.replace(/\s+/g, " "));
         const effs = paid.map((r) => value(r.eff)).filter((v) => v !== null);
         check("⏱ pay back: every row says the time to earn it back, ranked by XP over all the time", paid.length > 0 && paid.every((r) => /⏱ (\+[\d.]+ (min|h) .+\/h|saves|pays itself|beats)/.test(r.sub)) && effs.every((v, i) => i === 0 || effs[i - 1] >= v * 0.995), `${rate} · ` + paid.slice(0, 4).map((r) => `${r.sub.split("·").pop()} ${r.eff}`).join(" | "));
-        check("⏱ pay back: the rate from your best gold job, the Focus slider set aside", /\/h – \w+/.test(rate) && (await page.$eval('[data-setting="skillingGold"]', (n) => n.disabled)), rate);
+        check("⏱ pay back: the rate from your best gold job, the Focus slider set aside", /\/day – \w+/.test(rate) && (await page.$eval('[data-setting="skillingGold"]', (n) => n.disabled)), rate);
         const heading = await page.$$eval("section", (list) => list.find((n) => n.querySelector("h3")?.textContent === "Best now")?.querySelector("p")?.textContent || "");
         check("⏱ pay back: the list says how it is ranked", /⏱ Ranked by XP over all your time/.test(heading), heading);
         await page.screenshot({ path: path.join(shotDir, "skilling-12c-enhancing-payback.png") });
@@ -1416,7 +1416,7 @@ try {
         await send({ type: "loot_log_updated", lootLog });
         await page.waitForFunction(() => /Expected for these 6 actions/.test(document.querySelector('.loot-page .card[data-i="2"] .mwia-jobline')?.textContent || ""), { timeout: 4000 }).catch(() => null);
         stored = await page.evaluate(() => JSON.parse(localStorage.getItem("mwia-jobs") || "null"));
-        check("…with how earlier jobs like it went", /Earlier jobs like this: 1 – margin -?[\d.]+% \([\d.]+% expected\), −?[\d.,kMB]+\/h, [+−][\d.,kMB]+ in all\./.test(await line(2)), await line(2));
+        check("…with how earlier jobs like it went", /Earlier jobs like this: 1 – margin -?[\d.]+% \([\d.]+% expected\), −?[\d.,kMB]+\/day, [+−][\d.,kMB]+ in all\./.test(await line(2)), await line(2));
         check("…a result that no longer matches its entry is worked out again", (await line(2)).includes("Expected for these 6 actions") && Math.abs(usedOf(stored, input.itemHrid) - 10 * settledInput.count) < 1e-6, JSON.stringify(stored.history));
         await page.evaluate(() => document.querySelector(".loot-page").remove());
     }
