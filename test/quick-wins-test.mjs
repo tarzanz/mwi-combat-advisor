@@ -106,6 +106,12 @@ const up = (perDay) => skillUpgrades(p, perDay, { data, market, listings: (h) =>
 const rich = up(p.gold + 1e6);
 check("an XP is worth the gold given up for it", Math.abs(rich.meter.xpPrice - 1e6 / p.xp) < 1e-9, `${rich.meter.xpPrice}`);
 check("your time is worth the best skill's own day, or what you set", timeWorth([{ gold: 5e7 }, p, { gold: -1e9 }]) === Math.max(5e7, p.gold) && timeWorth([p], 7) === 7 && up(timeWorth([p])).meter.xpPrice === 0);
+check("…never over the list's top, nor from Enhancing or Alchemy", timeWorth([{ skill: "crafting", gold: 5.9e9 }, { skill: "foraging", gold: 1e8 }], null, 1.1e8) === 1.1e8 && timeWorth([{ skill: "alchemy", gold: 5e9 }, { skill: "foraging", gold: 1e8 }]) === 1e8);
+check("a job your coins can't carry is no day's work: not measured, nor counted as a hundredth of one", prepareSkill("tailoring", { hrid: null, share: 0 }, context) === null && Math.abs(prepareSkill("tailoring", { hrid: null, share: 1e-5 }, context).gold / p.gold - 1e-5) < 1e-9);
+{
+    const mad = skillUpgrades({ ...p, xp: p.xp / 1e6, gold: 0 }, 1e8, { data, market, listings: (h) => [{ enhancementLevel: 0, price: prices(h).a, bid: prices(h).b }], bids: () => [], houseLevels: {} });
+    check("a piece worth more than your whole day twice over is a wrong sum: left out", mad.upgrades.every((u) => u.gainPerDay <= 2e8), JSON.stringify(mad.upgrades.slice(0, 2).map((u) => u.gainPerDay)));
+}
 check("…nothing in the skill that earns the most", up(p.gold).meter.xpPrice === 0);
 const needle = rich.upgrades.find((x) => x.itemHrid === "/items/azure_needle");
 const swap = needle && rich.meter.gain([{ from: p.setup.gear["/item_locations/tailoring_tool"], to: needle }]);

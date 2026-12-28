@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.181.4
+// @version      0.181.5
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -1891,6 +1891,11 @@
     for (const e2 of entries) if (e2.valid && (!best || rate3(e2) > rate3(best))) best = e2;
     return best;
   }
+  var LEAST_FILL = 0.02;
+  function keepable(entries) {
+    const some = entries.filter((e2) => (e2.fill ?? 1) >= LEAST_FILL);
+    return some.length ? some : entries.filter((e2) => (e2.fill ?? 1) > 0);
+  }
   function teaPurchase(entry, { hours: hours3, have: have6 = () => 0 }) {
     const teas = entry.best.result.teas;
     if (!teas.length || !(hours3 > 0)) return null;
@@ -3172,18 +3177,23 @@
     const type = skillType(skill);
     let who = whoByLoadout(character, items, data);
     if (job?.teas?.length) who = { ...who, drinks: { ...who.drinks, [type]: job.teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], job.teas.length) } };
-    const share2 = Math.min(1, Math.max(0.01, job?.share ?? 1));
+    const share2 = Math.min(1, job?.share ?? 1);
+    if (!(share2 > 0)) return null;
     const meter = gearMeter(who, data, market, skill, { actionHrid: job?.hrid || null, leveling: { ...job?.leveling, share: share2 } });
     if (!meter) return null;
     return { skill, setup: setup2, who, owned, base: meter.base, gold: meter.base.goldPerDay * share2, xp: meter.base.xpPerDay * share2, share: share2, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
   }
-  var timeWorth = (prepared, manual = null) => manual ?? Math.max(0, ...prepared.map((p2) => p2.gold));
+  var timeWorth = (prepared, manual = null, most = Infinity) => manual ?? Math.min(most, Math.max(0, ...prepared.filter((p2) => !LEVELING_SKILLS.includes(p2.skill)).map((p2) => p2.gold)));
+  var MOST_WORTH = 2;
+  var believable = (u, perDay3) => !(perDay3 > 0) || u.gainPerDay <= MOST_WORTH * perDay3;
   function skillUpgrades(p2, perDay3, { data, market, listings, bids, houseLevels: houseLevels2 }) {
     const leveling2 = { ...p2.leveling, share: p2.share, xpPrice: p2.xp > 0 ? Math.max(0, (perDay3 - p2.gold) / p2.xp) : 0 };
     const owned = ownedBeside(p2.setup.gear, p2.owned);
     const options = { actionHrid: p2.actionHrid, leveling: leveling2 };
     const { upgrades, outlived } = rankUpgrades(p2.who, data, market, p2.skill, { equipped: p2.setup.gear, owned, listings, bids, houseLevels: houseLevels2, allRooms: true, ...options });
-    return { ...p2, perDay: perDay3, upgrades, outlived: outlived || [], meter: gearMeter(p2.who, data, market, p2.skill, options) };
+    const kept5 = upgrades.filter((u) => believable(u, perDay3));
+    if (kept5.length < upgrades.length) console.warn("[MWI Advisor] quick wins: left out", p2.skill, p2.actionHrid, upgrades.length - kept5.length, "worth more than", MOST_WORTH, "\xD7", perDay3, "a day");
+    return { ...p2, perDay: perDay3, upgrades: kept5, outlived: outlived || [], meter: gearMeter(p2.who, data, market, p2.skill, options) };
   }
   var days = (cost, gain) => gain > 0 ? Math.max(0, cost) / gain : Infinity;
   function bestStep(choices, limit) {
@@ -4765,7 +4775,8 @@
   var INVENTORY3 = "/item_locations/inventory";
   function topActionHrid(settings2, skill) {
     if (!SKILLING_SKILLS.includes(skill) || !state.character) return null;
-    return ranking({ ...settings2, skillingSkill: skill }).available.find((e2) => e2.valid && e2.goldPerDay > 0)?.hrid || null;
+    const list = ranking({ ...settings2, skillingSkill: skill }).available.filter((e2) => e2.valid && e2.goldPerDay > 0);
+    return keepable(list)[0]?.hrid || null;
   }
   function bestSkillingGold(settings2) {
     if (!state.character || !getClientData()) return null;
@@ -4790,8 +4801,8 @@
       return top2 && { hrid: top2.hrid, teas: top2.teas, share: top2.fill ?? 1, leveling: levelingOptions(settings2, getClientData()) };
     }
     const all = ranking({ ...settings2, skillingSkill: "all" }).available.filter((e2) => e2.valid && skillOf(e2) === skill);
-    const list = all.some((e2) => !e2.thinMargin) ? all.filter((e2) => !e2.thinMargin) : all;
-    const day2 = (e2) => ({ goldPerDay: e2.plannedGoldPerDay ?? e2.goldPerDay, xpPerDay: e2.xpPerDay * e2.fill });
+    const list = keepable(all.some((e2) => !e2.thinMargin) ? all.filter((e2) => !e2.thinMargin) : all);
+    const day2 = (e2) => ({ goldPerDay: e2.goldPerDay * e2.fill, xpPerDay: e2.xpPerDay * e2.fill });
     const refs = { gold: Math.max(1, ...list.map((e2) => day2(e2).goldPerDay)), xp: Math.max(1, ...list.map((e2) => day2(e2).xpPerDay)) };
     const score2 = focusScore(focusFor(settings2, skill) / 100, refs);
     let top = null;
@@ -7761,7 +7772,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.181.4" : "dev";
+  var VERSION = true ? "0.181.5" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -12561,7 +12572,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       }),
       () => {
         const rate3 = payBackRate({ ...settings2, skillingPayBack: true });
-        perDay3 = timeWorth(prepared, rate3?.manual ? rate3.perDay : null);
+        perDay3 = timeWorth(prepared, rate3?.manual ? rate3.perDay : null, rate3?.perDay || Infinity);
         const houseLevels2 = Object.fromEntries(Object.entries(state.character.characterHouseRoomMap || {}).map(([hrid, room]) => [hrid, room?.level || 0]));
         steps.push(...prepared.map((p2) => () => done2.push(skillUpgrades(p2, perDay3, { ...context3(), listings: marketListings, bids: marketBids, houseLevels: houseLevels2 }))));
       }
@@ -26852,7 +26863,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.181.4" : "dev";
+  var VERSION4 = true ? "0.181.5" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

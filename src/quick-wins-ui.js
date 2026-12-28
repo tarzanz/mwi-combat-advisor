@@ -48,7 +48,7 @@ function work(settings, key, skills) {
         () => {
             // Set by hand in 🔨 Make: that; else the best of these days.
             const rate = payBackRate({ ...settings, skillingPayBack: true });
-            perDay = timeWorth(prepared, rate?.manual ? rate.perDay : null);
+            perDay = timeWorth(prepared, rate?.manual ? rate.perDay : null, rate?.perDay || Infinity);
             const houseLevels = Object.fromEntries(Object.entries(state.character.characterHouseRoomMap || {}).map(([hrid, room]) => [hrid, room?.level || 0]));
             steps.push(...prepared.map((p) => () => done.push(skillUpgrades(p, perDay, { ...context(), listings: marketListings, bids: marketBids, houseLevels }))));
         },

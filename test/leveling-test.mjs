@@ -7,7 +7,7 @@ import path from "node:path";
 import { alchemyActions, alchemyHrid, catalystsFor, coinCost, decomposeAction, decomposeEssence, evaluateAlchemy, levelPenalty } from "../src/alchemy.js";
 import { BASE_RATES, MAX_TARGET, MIN_PROTECT, cheapestProtection, enhanceCycles, enhancingActions, evaluateEnhance, levelBonus, protectedCycle, selfEnhanceCosts } from "../src/enhancing.js";
 import { alchemyChain } from "../src/alchemy-chain.js";
-import { PAYBACK_FLOOR, PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, rankSkilling, steadyJob } from "../src/skilling.js";
+import { PAYBACK_FLOOR, PLAN_MODES, coinsPerXp, decomposeFinisher, enhanceBudget, marketPricer, keepable, rankSkilling, steadyJob } from "../src/skilling.js";
 import { itemSkillBuffs, rankUpgrades } from "../src/skilling-upgrades.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -474,6 +474,7 @@ for (const skill of ["enhancing", "alchemy"]) {
         { hrid: "bark", valid: true, goldPerDay: -1e7, xpPerDay: 0.7e6, fill: 1 },
     ];
     check("gear is measured on a job you can keep at, not on the one costly item you hold", steadyJob(jobs, day)?.hrid === "milk", steadyJob(jobs, day)?.hrid);
+    check("a charm your coins carry for a sliver of the day isn't a job to measure on", keepable([{ hrid: "charm", fill: 1e-6 }, { hrid: "cloth", fill: 0.8 }]).map((e) => e.hrid).join() === "cloth" && keepable([{ hrid: "charm", fill: 0.001 }, { hrid: "none", fill: 0 }]).length === 1);
     check("…none when nothing can be done", steadyJob(jobs.slice(1, 2), day) === null);
 }
 

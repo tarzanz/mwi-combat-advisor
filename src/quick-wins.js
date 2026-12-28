@@ -14,7 +14,7 @@
 //   every skill on it, so one that costs another skill too much isn't a quick win there –
 //   it is what a loadout of its own is for.
 
-import { skillType } from "./skilling.js";
+import { LEVELING_SKILLS, skillType } from "./skilling.js";
 import { gearMeter, rankUpgrades } from "./skilling-upgrades.js";
 import { WORN, ownedLevels, skillLoadout, whoByLoadout } from "./skilling-loadouts.js";
 
@@ -75,7 +75,8 @@ export function prepareSkill(skill, job, { character, items, data, market }) {
     const type = skillType(skill);
     let who = whoByLoadout(character, items, data);
     if (job?.teas?.length) who = { ...who, drinks: { ...who.drinks, [type]: job.teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], job.teas.length) } };
-    const share = Math.min(1, Math.max(0.01, job?.share ?? 1));
+    const share = Math.min(1, job?.share ?? 1);
+    if (!(share > 0)) return null; // nothing of it can be done
     const meter = gearMeter(who, data, market, skill, { actionHrid: job?.hrid || null, leveling: { ...job?.leveling, share } });
     if (!meter) return null;
     return { skill, setup, who, owned, base: meter.base, gold: meter.base.goldPerDay * share, xp: meter.base.xpPerDay * share, share, actionHrid: meter.base.action.hrid || job?.hrid || null, leveling: job?.leveling || {} };
@@ -84,7 +85,13 @@ export function prepareSkill(skill, job, { character, items, data, market }) {
 // What a day of your time is worth here: the best of the skills' own days, measured as they are (in its
 // loadout, everything bought) – or what you set yourself. Not the list's top figure: that one may live off
 // materials you hold, and the best skill, measured without them, would then seem to give up gold to itself.
-export const timeWorth = (prepared, manual = null) => manual ?? Math.max(0, ...prepared.map((p) => p.gold));
+// Gathering and production only, as in the list over all skills; never over the list's own top (most).
+export const timeWorth = (prepared, manual = null, most = Infinity) => manual ?? Math.min(most, Math.max(0, ...prepared.filter((p) => !LEVELING_SKILLS.includes(p.skill)).map((p) => p.gold)));
+
+// No piece or room is worth more than this many of your best days a day: a sum that says so is wrong
+// (a price nobody pays, a job nobody can do), and it is left out rather than recommended.
+const MOST_WORTH = 2;
+const believable = (u, perDay) => !(perDay > 0) || u.gainPerDay <= MOST_WORTH * perDay;
 
 // Step 2: what could be bought or put on for it. perDay: the gold a day your time is worth.
 export function skillUpgrades(p, perDay, { data, market, listings, bids, houseLevels }) {
@@ -92,7 +99,9 @@ export function skillUpgrades(p, perDay, { data, market, listings, bids, houseLe
     const owned = ownedBeside(p.setup.gear, p.owned);
     const options = { actionHrid: p.actionHrid, leveling };
     const { upgrades, outlived } = rankUpgrades(p.who, data, market, p.skill, { equipped: p.setup.gear, owned, listings, bids, houseLevels, allRooms: true, ...options });
-    return { ...p, perDay, upgrades, outlived: outlived || [], meter: gearMeter(p.who, data, market, p.skill, options) };
+    const kept = upgrades.filter((u) => believable(u, perDay));
+    if (kept.length < upgrades.length) console.warn("[MWI Advisor] quick wins: left out", p.skill, p.actionHrid, upgrades.length - kept.length, "worth more than", MOST_WORTH, "×", perDay, "a day");
+    return { ...p, perDay, upgrades: kept, outlived: outlived || [], meter: gearMeter(p.who, data, market, p.skill, options) };
 }
 
 const days = (cost, gain) => (gain > 0 ? Math.max(0, cost) / gain : Infinity);

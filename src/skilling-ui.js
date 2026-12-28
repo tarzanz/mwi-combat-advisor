@@ -2,6 +2,7 @@
 // calculation behind every number one tap away.
 
 import { inLoadout } from "./quick-wins.js";
+import { keepable } from "./skilling.js";
 import { setBuyLimits } from "./buy-limits.js";
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
@@ -1013,7 +1014,9 @@ const INVENTORY = "/item_locations/inventory";
 // what you'd make – when it earns gold, else null (the skill's best).
 export function topActionHrid(settings, skill) {
     if (!SKILLING_SKILLS.includes(skill) || !state.character) return null;
-    return ranking({ ...settings, skillingSkill: skill }).available.find((e) => e.valid && e.goldPerDay > 0)?.hrid || null;
+    const list = ranking({ ...settings, skillingSkill: skill })
+        .available.filter((e) => e.valid && e.goldPerDay > 0);
+    return keepable(list)[0]?.hrid || null;
 }
 
 // 🔨 What an hour of your time is worth: the most gold a day the Skilling list
@@ -1056,8 +1059,9 @@ export function quickWinJob(settings, skill) {
         return top && { hrid: top.hrid, teas: top.teas, share: top.fill ?? 1, leveling: levelingOptions(settings, getClientData()) };
     }
     const all = ranking({ ...settings, skillingSkill: "all" }).available.filter((e) => e.valid && skillOf(e) === skill);
-    const list = all.some((e) => !e.thinMargin) ? all.filter((e) => !e.thinMargin) : all;
-    const day = (e) => ({ goldPerDay: e.plannedGoldPerDay ?? e.goldPerDay, xpPerDay: e.xpPerDay * e.fill });
+    const list = keepable(all.some((e) => !e.thinMargin) ? all.filter((e) => !e.thinMargin) : all);
+    // With everything bought: what you hold is soon used up.
+    const day = (e) => ({ goldPerDay: e.goldPerDay * e.fill, xpPerDay: e.xpPerDay * e.fill });
     const refs = { gold: Math.max(1, ...list.map((e) => day(e).goldPerDay)), xp: Math.max(1, ...list.map((e) => day(e).xpPerDay)) };
     const score = focusScore(focusFor(settings, skill) / 100, refs);
     let top = null;

@@ -549,6 +549,14 @@ export function steadyJob(entries, perDay) {
     return best;
 }
 
+// The jobs of a list you can really keep going. One your coins carry (or the market takes) for only a sliver of
+// the time – a costly charm – has a daily rate of billions that nobody earns: it says nothing of a day.
+export const LEAST_FILL = 0.02;
+export function keepable(entries) {
+    const some = entries.filter((e) => (e.fill ?? 1) >= LEAST_FILL);
+    return some.length ? some : entries.filter((e) => (e.fill ?? 1) > 0);
+}
+
 // Teas to buy for a job: the best setup's teas for as many hours as the job
 // takes, less what is already in the inventory.
 export function teaPurchase(entry, { hours, have = () => 0 }) {

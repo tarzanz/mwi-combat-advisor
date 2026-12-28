@@ -1333,6 +1333,7 @@ __export(skilling_exports, {
   CHAIN_XP_VALUES: () => CHAIN_XP_VALUES,
   DRINKS_PER_HOUR: () => DRINKS_PER_HOUR,
   INPUT_BOOK_HOURS: () => INPUT_BOOK_HOURS,
+  LEAST_FILL: () => LEAST_FILL,
   LEVELING_SKILLS: () => LEVELING_SKILLS,
   LIQUIDITY: () => LIQUIDITY,
   MARKET_TAX: () => MARKET_TAX,
@@ -1358,6 +1359,7 @@ __export(skilling_exports, {
   focusScore: () => focusScore,
   heldStock: () => heldStock,
   heldValue: () => heldValue,
+  keepable: () => keepable,
   levelProgress: () => levelProgress,
   levelTeaReach: () => levelTeaReach,
   liquidityRating: () => liquidityRating,
@@ -1728,6 +1730,10 @@ function steadyJob(entries, perDay) {
   let best = null;
   for (const e of entries) if (e.valid && (!best || rate(e) > rate(best))) best = e;
   return best;
+}
+function keepable(entries) {
+  const some = entries.filter((e) => (e.fill ?? 1) >= LEAST_FILL);
+  return some.length ? some : entries.filter((e) => (e.fill ?? 1) > 0);
 }
 function teaPurchase(entry, { hours, have = () => 0 }) {
   const teas = entry.best.result.teas;
@@ -2362,7 +2368,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming, refs: skillRefs };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, whoFor, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, whoFor, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, LEAST_FILL, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2433,6 +2439,7 @@ var init_skilling = __esm({
     PAYBACK_FLOOR = 0.05;
     paybackShare = (goldPerDay, perDay) => 1 - goldPerDay / perDay;
     paybackXp = (xpPerDay, share) => share > PAYBACK_FLOOR ? xpPerDay / share : null;
+    LEAST_FILL = 0.02;
     ASK_WINDOW = 0.05;
     LIQUIDITY = {
       stable: { both: 0.9, spread: 0.05, swing: 0.03, selling: 0.75, activity: 0.3 },
@@ -2807,7 +2814,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.181.4" : "dev";
+    VERSION = true ? "0.181.5" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
