@@ -164,6 +164,20 @@ try {
     await page.waitForSelector(".mwia-guide-box", { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
     check("…and the button is gone", !(await page.$("[data-open-loadout]")));
+    // The Skilling list counts Cooking in its loadout: other clothes on change nothing.
+    const cookingGold = async () => {
+        await page.evaluate(() => document.querySelector(".mwia-launcher").click());
+        await page.evaluate(() => document.querySelector('[data-tab="skilling"]').click());
+        await page.waitForFunction(() => [...document.querySelectorAll(".mwia-skill-row")].some((n) => /cooking/.test(n.dataset.hrid)), { timeout: 20000 });
+        const out = await page.$$eval(".mwia-skill-row", (list) => Object.fromEntries(list.filter((n) => /\/cooking\//.test(n.dataset.hrid)).map((n) => [n.dataset.hrid, n.querySelector(".mwia-skill-nums b").textContent])));
+        await page.evaluate(() => document.querySelector(".mwia-panel [data-action='close']")?.click());
+        return out;
+    };
+    const before = await cookingGold();
+    gameSocket.send(JSON.stringify({ type: "items_updated", endCharacterItems: [bag("s2", "/items/azure_spatula", 2, 0), { hash: "w9", itemHrid: "/items/azure_spatula", itemLocationHrid: TOOL, enhancementLevel: 2, count: 1 }] }));
+    await new Promise((r) => setTimeout(r, 800));
+    const after = await cookingGold();
+    check("the Skilling list doesn't change with the clothes on", Object.keys(before).length > 0 && JSON.stringify(before) === JSON.stringify(after), `${JSON.stringify(before)} vs ${JSON.stringify(after)}`);
     check("no page errors", !errors.length, errors.join("; "));
 } catch (error) {
     check("the test ran to its end", false, String(error));

@@ -10,7 +10,7 @@ import { state } from "./game-state.js";
 import { chosenCrates } from "./labyrinth.js";
 import { hash, loadoutPart, stableProfile } from "./loadout-sig.js";
 import { onPiSync, piConfig, piStatus } from "./pi-sync.js";
-import { skillingCharacter } from "./skilling.js";
+import { whoAt } from "./skilling-now.js";
 import { scriptVersion } from "./version-tag.js";
 
 const SENT_KEY = "mwia-laby-combat-sent"; // character -> { sig, at }
@@ -131,7 +131,7 @@ export function labyrinthCombatRequest() {
         crates: chosenCrates(settings, character),
         settings: { accuracy, budget: Number(settings.budget) || 0, spending: settings.spending || "balanced" },
         buildFor: (c.deps.buildFor?.() || []).map(String).filter((id) => setups.some((s) => String(s.id) === id)).sort(),
-        who: skillingCharacter(character, state.items, data),
+        who: whoAt("enhancing"), // for what enhancing gear yourself costs
     };
     // …and of what makes the fights go otherwise, for Auto (pi/auto-run.mjs): everything (setup), and only what you
     // chose (loadout). What you happen to wear now is no loadout: it changes with every job.

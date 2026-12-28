@@ -30,7 +30,8 @@ import {
 } from "./analysis.js";
 import { FIRST_BELT, beltGives } from "./talismans.js";
 import { selfEnhanceCosts } from "./enhancing.js";
-import { skillingCharacter } from "./skilling.js";
+import { whoAt } from "./skilling-now.js";
+import { loadoutGear, ownedLevels } from "./skilling-loadouts.js";
 import { PANELS, homeHtml, isNew, markSeen, panelOf, tabsHtml } from "./home-ui.js";
 import { cartItems as cartEntries } from "./cart.js";
 import { cartForPi } from "./cart-ui.js";
@@ -431,6 +432,13 @@ function taskSetups() {
     return setups;
 }
 
+// The items a setup of taskSetups has on: a loadout's, or what you wear.
+function setupItems(id) {
+    const loadout = state.character?.characterLoadoutMap?.[id];
+    if (loadout) return Object.values(loadoutGear(loadout, ownedLevels(state.items, getClientData())));
+    return [...state.items.values()].filter((i) => i.itemHrid && i.itemLocationHrid !== "/item_locations/inventory");
+}
+
 async function checkMonsterTask(quest, onProgress) {
     if (ui.busy) throw new Error("The advisor is busy with another analysis – try again when it's done.");
     let out = null;
@@ -447,19 +455,26 @@ async function checkMonsterTask(quest, onProgress) {
         const accuracy = ACCURACY.fast;
         const total = fights.length * setups.length * accuracy.seeds;
         const rewardCoins = taskRewards(quest).coins;
-        // The task badge you wear: more damage to the task's monster (not to the others in its zone).
-        const badge = taskBadge(skillingCharacter(state.character, state.items, data).equipped, data);
-        const task = badge.damage > 0 ? { task: { monsterHrid: quest.monsterHrid, damage: badge.damage } } : {};
+        // The task badge in each loadout: more damage to the task's monster (not to the others in its zone).
+        const byDamage = new Map();
+        for (const setup of setups) {
+            const { damage } = taskBadge(setupItems(setup.id), data);
+            if (!byDamage.has(damage)) byDamage.set(damage, []);
+            byDamage.get(damage).push(setup);
+        }
         const name = data.combatMonsterDetailMap?.[quest.monsterHrid]?.name || "the monster";
         const options = [];
         let done = 0;
         for (const { zone, tier } of fights) {
-            const results = await simulateVariants(ui.pool, setups.map((setup) => ({ setup, profile: setup.profile })), { zoneHrid: zone.zoneHrid, tier, ...task }, accuracy, (d) => {
-                progress(`Task: your loadouts against ${name}`)(done + d, total);
-                onProgress(done + d, total);
-            });
-            done += setups.length * accuracy.seeds;
-            for (const r of results) options.push(fightOption(quest, r.setup, zone, tier, r.result, { rewardCoins }));
+            for (const [damage, group] of byDamage) {
+                const task = damage > 0 ? { task: { monsterHrid: quest.monsterHrid, damage } } : {};
+                const results = await simulateVariants(ui.pool, group.map((setup) => ({ setup, profile: setup.profile })), { zoneHrid: zone.zoneHrid, tier, ...task }, accuracy, (d) => {
+                    progress(`Task: your loadouts against ${name}`)(done + d, total);
+                    onProgress(done + d, total);
+                });
+                done += group.length * accuracy.seeds;
+                for (const r of results) options.push(fightOption(quest, r.setup, zone, tier, r.result, { rewardCoins }));
+            }
         }
         out = { judged: judgeMonsterTask(options, { timeValue: timeValue().perHour }), seeds: accuracy.seeds };
     });
@@ -620,7 +635,7 @@ function saveCombatSetup() {
 function enhanceCostFor() {
     const data = getClientData();
     try {
-        const who = skillingCharacter(state.character, state.items, data);
+        const who = whoAt("enhancing");
         const market = skillingMarket("bid");
         return (hrid, starts) => selfEnhanceCosts(hrid, who, data, market, starts);
     } catch (error) {
@@ -1498,7 +1513,7 @@ async function trialHealerInput() {
         you,
         zone: party.zone,
         settings: { ...run, seeds: Math.max(4, run.seeds) },
-        who: skillingCharacter(state.character, state.items, data),
+        who: whoAt("enhancing"),
         party: { known: party.known.map((a) => ({ name: a.name, label: classLabel(a) })), copies: party.copies, tank: party.tank },
         trial: { hrid: picked.hrid, name: picked.name, size },
     };

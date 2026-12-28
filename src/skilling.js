@@ -114,6 +114,9 @@ export function skillingCharacter(character, items, data, { scrolls = false } = 
     return { levels, experience, buffs, drinks, slots, pouch, concentration: drinkConcentration(character, items, data), sources, equipped, houseLevels };
 }
 
+// The character for one action type: in the gear of its loadout (own, see skilling-loadouts.js), else as is.
+export const whoFor = (who, type) => (who?.own?.[type] ? { ...who, ...who.own[type], own: { ...who.own, [type]: null } } : who);
+
 // Drink slots: one, plus what the pouch adds (the same number as in combat).
 export function drinkSlots(pouchHrid, data) {
     return 1 + (data.itemDetailMap[pouchHrid]?.equipmentDetail?.combatStats?.drinkSlots || 0);
@@ -262,6 +265,7 @@ const meanCount = (drop) => (Number(drop.dropRate ?? 1) || 0) * ((Number(drop.mi
 
 // One action with one tea setup. Everything is per hour; the UI multiplies by 24.
 export function evaluateAction(action, who, data, market, teas = who.drinks[action.type] || [], level = who.levels[action.levelRequirement.skillHrid] ?? 1) {
+    who = whoFor(who, action.type);
     const skill = action.levelRequirement.skillHrid;
     const invigoration = invigorated(action.type, who);
     const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration * invigoration, data)]);
@@ -379,6 +383,7 @@ export function evaluateAction(action, who, data, market, teas = who.drinks[acti
 // the share of a raw item left after Processing turns some into its product,
 // rare – how many more an action gives as a rare drop.
 export function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
+    who = whoFor(who, action.type);
     const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, (who.concentration ?? 1) * invigorated(action.type, who), data)]);
     const fraction = (type) => buff(type).flat + buff(type).ratio;
     const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
@@ -394,6 +399,7 @@ export function actionYield(action, itemHrid, who, data, teas = who.drinks?.[act
 // other buffs boost it, rounded down, at least the requirement plus the action
 // level Artisan adds. A level tea lets you make things above your level.
 export function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
+    who = whoFor(who, action.type);
     const buff = totals([...(who.buffs?.[action.type] || []), ...teaBuffs(teas, who.concentration ?? 1, data)]);
     const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
     const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
@@ -1335,7 +1341,7 @@ export function rankSkilling(who, data, market, { skill = "all", teaMode = "curr
             levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
             thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
             teaSlots: who.slots[action.type],
-            pouch: who.pouch,
+            pouch: whoFor(who, action.type).pouch,
             // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
             betterTeas: (current.locked && !best.result.locked) || (!sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)),
         };

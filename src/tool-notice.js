@@ -9,12 +9,13 @@ import { getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
-import { skillingCharacter } from "./skilling.js";
+import { LEVELING_SKILLS, SKILLING_SKILLS } from "./skilling.js";
+import { ownedLevels, skillLoadout } from "./skilling-loadouts.js";
+import { whoNow } from "./skilling-now.js";
 import { skillingMarket, topActionHrid, topActionKey } from "./skilling-ui.js";
 import { toolTiers } from "./skilling-upgrades.js";
 
 const SCAN_MS = 400;
-const INVENTORY = "/item_locations/inventory";
 // The equipment grid holds at least this many item icons; walking up from
 // "View Stats" stops at the first ancestor around them.
 const GRID_ICONS = 8;
@@ -83,14 +84,17 @@ function notices() {
     const key = [state.updatedAt, pricesStamp(), topActionKey(settings)].join("|");
     if (t.key !== key) {
         const data = getClientData();
+        // Each skill's tool in its loadout, whatever you wear now.
+        const owned = ownedLevels(state.items, data);
         const equipped = {};
-        const owned = {};
-        for (const item of state.items.values()) {
-            if (!item.itemHrid) continue;
-            if (item.itemLocationHrid === INVENTORY) (owned[item.itemHrid] ||= []).push(item.enhancementLevel || 0);
-            else equipped[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+        t.loadouts = {};
+        for (const skill of [...SKILLING_SKILLS, ...LEVELING_SKILLS]) {
+            const setup = skillLoadout(skill, state.character, state.items, data, owned);
+            const slot = `/item_locations/${skill}_tool`;
+            if (setup.gear[slot]) equipped[slot] = setup.gear[slot];
+            if (setup.loadout) t.loadouts[skill] = setup.name;
         }
-        const who = skillingCharacter(state.character, state.items, data);
+        const who = whoNow();
         const market = skillingMarket(settings.skillingSellAt);
         t.notices = toolTiers(who, data, market, { equipped, owned, actionFor: (skill) => topActionHrid(settings, skill) }).filter(worthIt);
         t.key = key;
@@ -136,7 +140,7 @@ function rowHtml(n) {
         else if (n.xpPerDay > 1) worth = ` · +${coins(n.xpPerDay)} XP/day`;
         else if (n.current) worth = ` · <span class="mwia-guide-low">not better than your ${esc(itemName(n.current.itemHrid))}${n.current.enhancementLevel ? ` +${n.current.enhancementLevel}` : ""}</span>`;
     }
-    const price = n.owned ? "in your inventory – equip it" : n.price === null ? "nobody sells it now" : coins(n.price);
+    const price = n.owned ? (t.loadouts?.[n.skill] ? `you own it – put it in ${esc(t.loadouts[n.skill])}` : "in your inventory – equip it") : n.price === null ? "nobody sells it now" : coins(n.price);
     const cart = !n.owned && n.price !== null ? cartButton([{ hrid: n.itemHrid, quantity: 1 }], "🛒") : "";
     return `<li><span><b>${skillLabel(n.skill)}</b> <span class="mwia-dim">lvl ${n.skillLevel}</span>: ${from}<b>${esc(itemName(n.itemHrid))}</b> <span class="mwia-dim">(lvl ${n.level})</span> · ${price}${worth}</span>${cart}</li>`;
 }

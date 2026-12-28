@@ -553,6 +553,7 @@ function alchemyActions(data, market, plusLevels = () => []) {
   return list.sort((a, b) => a.levelRequirement.level - b.levelRequirement.level || a.sortIndex - b.sortIndex || (a.enhancementLevel || 0) - (b.enhancementLevel || 0));
 }
 function evaluateAlchemy(action, who, data, market, teas, { score: score2 = (r) => r.goldPerDay, plusBuy = () => null, plusHeld = () => 0, itemPrice = null } = {}) {
+  who = whoFor(who, TYPE);
   const detail = data.itemDetailMap[action.itemHrid];
   const kind = action.kind;
   const k = ALCHEMY_KINDS[kind];
@@ -845,6 +846,7 @@ function baseItem(action, market, owned) {
   return price === null ? null : { price, owned: false };
 }
 function enhanceRates(who, data, teas, itemLevel) {
+  who = whoFor(who, TYPE2);
   const buff = totals([...who.buffs?.[TYPE2] || [], ...teaBuffs(teas, who.concentration, data)]);
   const fraction = (type) => buff(type).flat + buff(type).ratio;
   const level = who.levels[SKILL2] ?? 1;
@@ -860,6 +862,7 @@ function enhanceRates(who, data, teas, itemLevel) {
   return { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds: BASE_SECONDS2 / (1 + speed) };
 }
 function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score: score2 = (r) => r.goldPerDay, target: fixedTarget = null, finish = () => null } = {}) {
+  who = whoFor(who, TYPE2);
   const itemLevel = action.levelRequirement.level;
   const detail = data.itemDetailMap[action.itemHrid];
   const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
@@ -992,6 +995,7 @@ function evaluateEnhance(action, who, data, market, teas, { resale, owned = () =
   return best;
 }
 function selfEnhanceCosts(itemHrid, who, data, market, starts) {
+  who = whoFor(who, TYPE2);
   const detail = data.itemDetailMap[itemHrid];
   const inputs = detail?.enhancementCosts?.length ? materials(detail, market) : null;
   if (!inputs) return () => null;
@@ -1375,6 +1379,7 @@ __export(skilling_exports, {
   unlockLevel: () => unlockLevel,
   usableTeas: () => usableTeas,
   usedUp: () => usedUp,
+  whoFor: () => whoFor,
   xpBonus: () => xpBonus
 });
 function skillingCharacter(character, items, data, { scrolls = false } = {}) {
@@ -1518,6 +1523,7 @@ function salesLimited(sell, made) {
   return { price: share * sell.price + (1 - share) * sell.floor, salesCap: { perDay: sell.sold, made, floor: sell.floor } };
 }
 function evaluateAction(action, who, data, market, teas = who.drinks[action.type] || [], level = who.levels[action.levelRequirement.skillHrid] ?? 1) {
+  who = whoFor(who, action.type);
   const skill = action.levelRequirement.skillHrid;
   const invigoration = invigorated(action.type, who);
   const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration * invigoration, data)]);
@@ -1618,6 +1624,7 @@ function evaluateAction(action, who, data, market, teas = who.drinks[action.type
   };
 }
 function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.type] || []) {
+  who = whoFor(who, action.type);
   const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, (who.concentration ?? 1) * invigorated(action.type, who), data)]);
   const fraction = (type) => buff(type).flat + buff(type).ratio;
   const quantity = withAbundance(Math.max(0, fraction(BUFF.gathering) + fraction(BUFF.gourmet)), action, fraction);
@@ -1627,6 +1634,7 @@ function actionYield(action, itemHrid, who, data, teas = who.drinks?.[action.typ
   return { quantity, keep, rare };
 }
 function unlockLevel(action, who, data, teas = who.drinks?.[action.type] || []) {
+  who = whoFor(who, action.type);
   const buff = totals([...who.buffs?.[action.type] || [], ...teaBuffs(teas, who.concentration ?? 1, data)]);
   const boost = buff(`/buff_types/${skillName(action.levelRequirement.skillHrid)}_level`);
   const need = action.levelRequirement.level + buff(BUFF.actionLevel).flat;
@@ -2319,7 +2327,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
       levelsPerDay: countLevels ? levelProgress(who, data, true)(shown) : null,
       thinMargin: !!plan?.hideThinMargins && thinMargin(shown, price?.swing ?? null),
       teaSlots: who.slots[action.type],
-      pouch: who.pouch,
+      pouch: whoFor(who, action.type).pouch,
       // A fixed setup (a 🔨 plan's one setup) is advised whenever your slots differ from it, even where it does a little less for this job alone.
       betterTeas: current.locked && !best.result.locked || !sameTeas(best.result.teas, current.teas) && (!!fixed || teaScore(best.result) > teaScore(current) + 1e-9)
     };
@@ -2348,7 +2356,7 @@ function rankSkilling(who, data, market, { skill = "all", teaMode = "current", p
   upcoming.sort((a, b) => a.needLevels - b.needLevels || b.goldPerDay - a.goldPerDay);
   return { available, upcoming };
 }
-var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
+var SKILLING_SKILLS, LEVELING_SKILLS, BUFF_SOURCES, SCROLLS, MARKET_TAX, COWBELL_BAG_TAX, RISKY_MARGIN, DRINKS_PER_HOUR, MIN_CYCLE_SECONDS2, NEAR_LEVELS, HOURS_PER_DAY, WIDE_SPREAD, INVENTORY, COIN3, POUCH, TOTAL_LEVEL, BUFF, skillName, xpBonus, usedUp, invigorated, gathers, PROSPERS, skillType, whoFor, processingCache, teasByData, withAbundance, meanCount2, daily, TEA_TIE, CHAIN_XP_VALUES, XP_PER_DAY, coinsPerXp, coinsPer, PAYBACK_FLOOR, paybackShare, paybackXp, ASK_WINDOW, LIQUIDITY, LIQUIDITY_HOURS, RATING_ORDER, INPUT_BOOK_HOURS, PLAN_MODES, CALM_SWING, MIN_SWING_SHARE, HIGH_PRICE_SHARE, PRICE_BAND, SALES_DAYS, salesDay, REUSED_MARKET, leveling, sameTeas, SHORTLIST;
 var init_skilling = __esm({
   "src/skilling.js"() {
     init_levels();
@@ -2405,6 +2413,7 @@ var init_skilling = __esm({
     gathers = (action) => /\/gathering$/.test(action.function || "");
     PROSPERS = /\/(cheesesmithing|crafting|tailoring)$/;
     skillType = (skill) => "/action_types/" + skill;
+    whoFor = (who, type) => who?.own?.[type] ? { ...who, ...who.own[type], own: { ...who.own, [type]: null } } : who;
     processingCache = /* @__PURE__ */ new WeakMap();
     teasByData = /* @__PURE__ */ new WeakMap();
     withAbundance = (quantity, action, fraction) => gathers(action) ? (1 + quantity) * (1 + 2 * Math.max(0, fraction(BUFF.abundance))) - 1 : quantity;
@@ -2792,7 +2801,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.178.3" : "dev";
+    VERSION = true ? "0.179.0" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;

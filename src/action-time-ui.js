@@ -9,7 +9,8 @@
 
 import { getClientData } from "./game-data.js";
 import { state } from "./game-state.js";
-import { evaluateAction, skillingCharacter } from "./skilling.js";
+import { evaluateAction, skillingCharacter, whoFor } from "./skilling.js";
+import { whoByLoadout } from "./skilling-loadouts.js";
 import { enhanceRates } from "./enhancing.js";
 import { evaluateAlchemy, ALCHEMY_KINDS, ALCHEMY_FUNCTION, bulkOf } from "./alchemy.js";
 import { clockText, durationText, materialCount, queueTimes, remainingCount } from "./action-time.js";
@@ -43,9 +44,22 @@ const itemOf = (hash) => String(hash || "").split("::")[2] || null;
 const levelOf = (hash) => Number(String(hash || "").split("::")[3]) || 0;
 const NO_MARKET = { buy: () => null, sell: () => ({ price: 0, bid: null, ask: null }) };
 
+// The loadout a queued job is done in: null for the running one, and while none is put on before it.
+function loadoutOf(job) {
+    const list = jobs();
+    for (let i = list.findIndex((j) => j === job); i > 0; i--) {
+        const id = list[i].characterLoadoutID;
+        const loadout = id && state.character.characterLoadoutMap?.[id];
+        if (loadout?.wearableMap) return { ...loadout, id };
+    }
+    return null;
+}
+
 // A job's cycle and efficiency as the Skilling tab works them out, or null (a fight, an unknown action).
+// The one running now in what you wear; one in the queue in the loadout it names (or the last one named before it).
 function computed(job) {
-    const key = `${job.actionHrid}|${job.primaryItemHash || ""}`;
+    const loadout = loadoutOf(job);
+    const key = `${job.actionHrid}|${job.primaryItemHash || ""}|${loadout?.id ?? ""}`;
     const kept = T.cache.get(key);
     if (kept && Date.now() - kept.at < CACHE_MS) return kept.timing;
     let timing = null;
@@ -53,7 +67,8 @@ function computed(job) {
         const data = getClientData();
         const detail = data?.actionDetailMap?.[job.actionHrid];
         if (detail && state.character) {
-            const who = skillingCharacter(state.character, state.items, data, { scrolls: true });
+            const options = { scrolls: true };
+            const who = loadout ? whoFor(whoByLoadout(state.character, state.items, data, { ...options, loadoutOf: () => loadout }), detail.type) : skillingCharacter(state.character, state.items, data, options);
             const teas = who.drinks[detail.type] || [];
             const kind = job.actionHrid.split("/").pop();
             const item = itemOf(job.primaryItemHash);

@@ -6,7 +6,7 @@
 // token buys in the Task Shop. A combat task ("Defeat …") is judged by simulating each
 // of your loadouts in every zone (and tier) the monster lives in (task-board-ui.js).
 
-import { evaluateAction } from "./skilling.js";
+import { evaluateAction, whoFor } from "./skilling.js";
 import { jobMaterials, queueUse } from "./job-materials.js";
 
 export const RANDOM_TASK = "/quest_category/random_task";
@@ -126,7 +126,7 @@ export function actionTaskEstimate(quest, who, data, market, { teas = null, toke
     const skill = action.levelRequirement?.skillHrid;
     const level = who.levels?.[skill] ?? 1;
     const used = teas || who.drinks?.[action.type] || [];
-    const badge = taskBadge(who.equipped, data);
+    const badge = taskBadge(whoFor(who, action.type).equipped, data);
     const r = evaluateAction(action, badge.speed > 0 ? { ...who, taskSpeed: badge.speed } : who, data, market, used, level);
     const actions = remainingOf(quest);
     const hours = r.actionsPerHour > 0 ? actions / r.actionsPerHour : Infinity;

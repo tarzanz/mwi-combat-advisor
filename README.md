@@ -213,6 +213,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   – with the best teas when yours don't unlock it, marked *🍵 needs Ultra Brewing Tea* – and *Unlocks soon* counts
   the levels to where the tea unlocks it (*Brewing 95 (87 + Ultra Brewing Tea) · in 8 levels*). The ⛓ chains, the
   🔨 Make tab and the 📈 plan count it the same way.
+- **Each job in its loadout's gear** (since v0.179.0) – the game puts a loadout on for each job (the skill's own default,
+  else the one for all skills), so that gear, its pouch and its task badge are what a job is counted with everywhere: the
+  Skilling list, your time's worth, 🔨 Make, 💎 One-offs, 🚂 trains, the 🍵 box, 🎯 Level to reach, the Task Board, the
+  Enhancing plan and what enhancing gear yourself costs. What you happen to wear now changes nothing; it counts only
+  without loadouts, and for the time of the job running now. A queued job's ⏱ goes by the loadout it was queued with.
 - **⚡ Quick wins** (since v0.175.0) – with *All skills* picked, a line on top of the Skilling list that opens to the gear
   and house rooms, over every skill, that pay for themselves within five days of use – quickest first; the 🏠 Home tile
   counts them. The time is hours spent on that skill and doesn't depend on what you trained lately (only Enhancing and
@@ -403,7 +408,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   The line stays open or shut as you left it; ✕ hides it until another tool turns up.
 - **The Task Board** (Tasks → Task Board) – under each task one line says what it takes and whether it pays back;
   tap it for the rest; 🛒 with what the missing materials cost sits on the line itself. A gathering or production task: *⏱ time left · Cost … · Net …* – the time from your level,
-  buffs and the teas in the skill's slots (and the task badge you wear: its task speed multiplies the rest, as the game does), the materials and teas at the ask, the net with what you make sold as the
+  buffs and the teas in the skill's slots (and the task badge in the skill's loadout: its task speed multiplies the rest, as the game does), the materials and teas at the ask, the net with what you make sold as the
   Skilling tab sells it (after the market's 4%) and the reward's coins, green or red, and in brackets with the task
   tokens too, each worth the best coins a token brings in the Task Shop. Tapped: the actions, sales, reward and net an
   hour, every material (and how many you have), drink and product. The 🛒 buys as the action window does: a margin
@@ -411,7 +416,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   what other jobs in the queue still need held back from the inventory (the task's own job is the task).
   A *Defeat …* task is checked by itself (one at a time, when the advisor runs nothing else; the switch *⚔ Check
   fights automatically* above the list turns that off, and **⚔ Check my loadouts** then does it on a tap): it simulates each combat loadout (and what you wear) in every zone and tier
-  up to *Max tier* the monster lives in (fast accuracy; the task badge you wear adds its task damage against that monster, not the others in the zone) and sums it up in one line – ⚔ the best loadout, the time, the
+  up to *Max tier* the monster lives in (fast accuracy; the task badge in each loadout adds its task damage against that monster, not the others in the zone) and sums it up in one line – ⚔ the best loadout, the time, the
   share of fights won when under 100% and the coins with the loot. Best is on time and coins alone: the coins it leaves less its hours at your best
   skilling's gold (as in 🔨 Make); deaths count only through the time they cost. ❌ *Reroll* only when no loadout kills it – with every loadout a tap away. The
   check is kept in the browser while the task lasts; a reroll (the game keeps the task, with a new monster) or another badge is checked anew.

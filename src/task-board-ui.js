@@ -7,7 +7,9 @@ import { getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { visible } from "./game-nav.js";
-import { skillingCharacter } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
+import { loadoutGear, ownedLevels } from "./skilling-loadouts.js";
+import { combatLoadouts } from "./profile.js";
 import { skillingMarket } from "./skilling-ui.js";
 import { inventoryCounts } from "./plan-train.js";
 import { timeValue } from "./make-ui.js";
@@ -51,11 +53,14 @@ export function hoursText(hours) {
 }
 
 // A reroll keeps the task's id and changes the monster (and the count): a check is for one of them only –
-// and for the task badge worn then (another badge, or none, checks again).
+// and for the task badges in the combat loadouts then (another badge, or none, checks again) – what you wear when there are none.
 const badgeDamage = () => {
     const data = getClientData();
-    const worn = [...(state.items?.values?.() || [])].filter((i) => i.itemHrid && i.itemLocationHrid !== "/item_locations/inventory");
-    return data ? Math.round(taskBadge(worn, data).damage * 1000) : 0;
+    if (!data) return 0;
+    const damage = (items) => Math.round(taskBadge(items, data).damage * 1000);
+    const owned = ownedLevels(state.items, data);
+    const loadouts = combatLoadouts(state.character).map((l) => damage(Object.values(loadoutGear(l, owned))));
+    return loadouts.length ? loadouts.join() : damage([...state.items.values()].filter((i) => i.itemHrid && i.itemLocationHrid !== "/item_locations/inventory"));
 };
 // v2: ranked on time and coins (before v0.168.0 on deaths first).
 const taskKey = (q) => `v2|${q.id}|${q.monsterHrid || q.actionHrid || ""}|${q.goalCount}|${badgeDamage()}`;
@@ -143,7 +148,7 @@ function scan() {
     const quests = matchCards(cards.map(readCard), randomTasks(state.character), data);
     const settings = t.deps.settings();
     const market = skillingMarket(settings.skillingSellAt);
-    const who = skillingCharacter(state.character, state.items, data);
+    const who = whoNow();
     const token = tokenValue(data, market);
     const have = inventoryCounts(state.items);
     cards.forEach((card, i) => {

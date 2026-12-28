@@ -6,7 +6,8 @@ import { setBuyLimits } from "./buy-limits.js";
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
 import { orderBookAt, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
-import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, skillingCharacter, steadyJob } from "./skilling.js";
+import { ASK_WINDOW, CALM_SWING, LEVELING_SKILLS, LIQUIDITY, MARKET_TAX, NEAR_LEVELS, PLAN_MODES, SKILLING_SKILLS, WIDE_SPREAD, focusScore, heldStock, liquidityRating, marketPricer, rankSkilling, steadyJob } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
 import { ENHANCE_FUNCTION, MIN_PROTECT } from "./enhancing.js";
 import { ALCHEMY_FUNCTION, ALCHEMY_KINDS, CATALYST_CHANCE, bulkOf, catalystsFor, decomposeEssence, transmutePools } from "./alchemy.js";
 import { UPGRADES_SHOWN, rankUpgrades } from "./skilling-upgrades.js";
@@ -164,7 +165,7 @@ export const levelOfHash = (hash) => Number(String(hash || "").split("::")[3]) |
 function computeRanking(settings, fixed = null, payBack = null) {
     const data = getClientData();
     {
-        const who = skillingCharacter(state.character, state.items, data);
+        const who = whoNow();
         const market = skillingMarket(settings.skillingSellAt);
         const plan = {
             stock: (action) => heldStock(state.character, state.items, action.outputItems?.[0]?.itemHrid),
@@ -337,7 +338,7 @@ export function renderSkilling(settings, quickWins = "") {
     const leveling = LEVELING_SKILLS.includes(settings.skillingSkill);
     if (settings.skillingSkill === "enhancing") html += `<p class="mwia-dim">Enhance an item towards a target +level again and again: a failure drops it back to +0 – or, protected from a +level on, one level, using up the cheapest protection (a copy, a Mirror of Protection or the item's own) – reaching the target you sell it and buy a new one. One row per item, at the target that suits your <i>Focus</i> (or ⏱ pay back); gold per day is what it costs (−) after selling. Items you have at +0 are used first, valued at what they'd sell for. Tap a row for the odds and every target.</p>`;
     else if (settings.skillingSkill === "alchemy") html += `<p class="mwia-dim">Coinify, decompose or transmute items bought at the cheapest ask. The odds, the coins it costs, the bulk size, the catalyst that suits your <i>Focus</i> (or ⏱ pay back), Alchemy Essence and crates are counted. Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax.</p>`;
-    else html += `<p class="mwia-dim">Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax, with materials and teas bought at the cheapest ask. Only what your levels allow. Tap a row to see how it was worked out.</p>`;
+    else html += `<p class="mwia-dim">Gold per day after the ${dec(MARKET_TAX * 100, 0)}% market tax, with materials and teas bought at the cheapest ask. Only what your levels allow.${state.character.characterLoadoutMap && Object.keys(state.character.characterLoadoutMap).length ? " Each job in its own loadout's gear, whatever you wear now." : ""} Tap a row to see how it was worked out.</p>`;
     if (available[0] && !available[0].buffsKnown) {
         html += `<div class="mwia-notice mwia-notice-warn">The game hasn't sent your buffs (house, equipment, community) yet, so only levels and teas are counted. Reload the page to fix it.</div>`;
     }

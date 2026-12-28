@@ -8,7 +8,8 @@ import { getClientData, itemName, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { inventoryItemHash, levelingPanels, navDiagnostics, setEnhancing } from "./game-nav.js";
-import { heldStock, skillingCharacter } from "./skilling.js";
+import { heldStock } from "./skilling.js";
+import { whoAt } from "./skilling-now.js";
 import { itemOfHash, levelOfHash, skillingMarket } from "./skilling-ui.js";
 import { enhancePlan, withStock } from "./enhance-plan.js";
 
@@ -62,7 +63,7 @@ function scheduleScan() {
 // What the plan depends on besides the item: prices, your Enhancing, gear, house and teas.
 function planInputs(itemHrid, start) {
     const data = getClientData();
-    const who = skillingCharacter(state.character, state.items, data);
+    const who = whoAt("enhancing");
     const key = JSON.stringify([pricesStamp(), who.levels[SKILL], who.drinks[TYPE], who.concentration, who.equipped, who.houseLevels, who.buffs?.[TYPE] || null]);
     return { id: `${itemHrid}+${start}`, key, who, data };
 }

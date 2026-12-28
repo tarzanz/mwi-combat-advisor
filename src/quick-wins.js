@@ -14,13 +14,13 @@
 //   every skill on it, so one that costs another skill too much isn't a quick win there –
 //   it is what a loadout of its own is for.
 
-import { skillType, skillingCharacter } from "./skilling.js";
+import { skillType } from "./skilling.js";
 import { gearMeter, rankUpgrades } from "./skilling-upgrades.js";
-import { loadoutSkillBuffs } from "./labyrinth-skill-loadouts.js";
+import { WORN, ownedLevels, skillLoadout, whoByLoadout } from "./skilling-loadouts.js";
+
+export { WORN, ownedLevels, skillLoadout };
 
 export const QUICK = { limitDays: 5, minShare: 0.02 };
-export const WORN = "what you wear"; // the "loadout" without loadouts
-const INVENTORY = "/item_locations/inventory";
 // Slots that never call for a loadout of their own: a tool serves one skill, the pouch and badge all of them.
 const NO_LOADOUT_SLOT = /(_tool|\/pouch|\/trinket)$/;
 // A shared piece may cost another skill this share of what it gives the best one.
@@ -28,56 +28,6 @@ const MAX_LOSS = 0.5;
 
 export const slotOf = (itemHrid, data) => "/item_locations/" + (data.itemDetailMap[itemHrid]?.equipmentDetail?.type || "").split("/").pop();
 const same = (a, b) => a && b && a.itemHrid === b.itemHrid && a.enhancementLevel === b.enhancementLevel;
-
-function hashItem(hash) {
-    const parts = String(hash || "").split("::");
-    const itemHrid = parts.find((p) => p.startsWith("/items/"));
-    return itemHrid ? { itemHrid, enhancementLevel: Number(parts[parts.length - 1]) || 0 } : null;
-}
-
-// Every piece you own: itemHrid -> [+levels], highest first.
-export function ownedLevels(items, data) {
-    const out = {};
-    for (const item of items.values()) {
-        if (!item.itemHrid || !data.itemDetailMap[item.itemHrid]?.equipmentDetail || item.count === 0) continue;
-        (out[item.itemHrid] ||= []).push(item.enhancementLevel || 0);
-    }
-    for (const levels of Object.values(out)) levels.sort((a, b) => b - a);
-    return out;
-}
-
-// The loadout a skill is worked in: { key, name, shared (for all skills), loadout, gear: slot -> item }.
-export function skillLoadout(skill, character, items, data, owned = ownedLevels(items, data)) {
-    const all = Object.entries(character?.characterLoadoutMap || {}).filter(([, l]) => l?.wearableMap).map(([id, l]) => ({ ...l, id: String(id) }));
-    const own = all.filter((l) => l.actionTypeHrid === skillType(skill));
-    const loadout = own.find((l) => l.isDefault) || own[0] || all.find((l) => !l.actionTypeHrid && l.isDefault) || null;
-    const gear = {};
-    if (!loadout) {
-        for (const item of items.values()) if (item.itemHrid && item.itemLocationHrid !== INVENTORY) gear[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
-        return { key: "worn", name: WORN, shared: true, loadout: null, gear };
-    }
-    for (const [slot, hash] of Object.entries(loadout.wearableMap)) {
-        const item = hashItem(hash);
-        // As the game puts it on: the saved +level when it must be exact, else the highest you have.
-        const levels = item && owned[item.itemHrid];
-        if (levels?.length) gear[slot] = { itemHrid: item.itemHrid, enhancementLevel: loadout.useExactEnhancement && levels.includes(item.enhancementLevel) ? item.enhancementLevel : levels[0] };
-    }
-    return { key: loadout.id, name: loadout.name || "Loadout", shared: !loadout.actionTypeHrid, loadout, gear };
-}
-
-// The character in a loadout's gear, for one skill, with the teas given.
-function whoIn(skill, setup, teas, character, items, data) {
-    const type = skillType(skill);
-    let who;
-    if (!setup.loadout) who = skillingCharacter(character, items, data);
-    else {
-        const worn = new Map(Object.entries(setup.gear).map(([slot, item]) => [slot, { ...item, itemLocationHrid: slot, count: 1 }]));
-        const wearableMap = Object.fromEntries(Object.entries(setup.gear).map(([slot, i]) => [slot, `${i.itemHrid}::${i.enhancementLevel}`]));
-        const buffs = loadoutSkillBuffs({ ...setup.loadout, wearableMap }, skill, data, character.characterTalismans);
-        who = skillingCharacter({ ...character, noncombatStats: null, equipmentActionTypeBuffsMap: { ...(character.equipmentActionTypeBuffsMap || {}), [type]: buffs } }, worn, data);
-    }
-    return teas?.length ? { ...who, drinks: { ...who.drinks, [type]: teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], teas.length) } } : who;
-}
 
 // What you own beside the gear of a loadout: itemHrid -> [+levels].
 function ownedBeside(gear, owned) {
@@ -95,7 +45,7 @@ function ownedBeside(gear, owned) {
 export function inLoadout(skill, { character, items, data }) {
     const owned = ownedLevels(items, data);
     const setup = skillLoadout(skill, character, items, data, owned);
-    return { setup, who: whoIn(skill, setup, null, character, items, data), owned: ownedBeside(setup.gear, owned) };
+    return { setup, who: whoByLoadout(character, items, data), owned: ownedBeside(setup.gear, owned) };
 }
 
 // Step 1, a skill at a time: a day of it in its loadout, on the job you'd do.
@@ -103,7 +53,9 @@ export function inLoadout(skill, { character, items, data }) {
 export function prepareSkill(skill, job, { character, items, data, market }) {
     const owned = ownedLevels(items, data);
     const setup = skillLoadout(skill, character, items, data, owned);
-    const who = whoIn(skill, setup, job?.teas, character, items, data);
+    const type = skillType(skill);
+    let who = whoByLoadout(character, items, data);
+    if (job?.teas?.length) who = { ...who, drinks: { ...who.drinks, [type]: job.teas }, slots: { ...who.slots, [type]: Math.max(who.slots[type], job.teas.length) } };
     const share = Math.min(1, Math.max(0.01, job?.share ?? 1));
     const meter = gearMeter(who, data, market, skill, { actionHrid: job?.hrid || null, leveling: { ...job?.leveling, share } });
     if (!meter) return null;

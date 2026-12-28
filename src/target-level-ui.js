@@ -9,7 +9,8 @@
 import { getClientData, itemName } from "./game-data.js";
 import { state } from "./game-state.js";
 import { openActionPanels, panelCount, setReactInput } from "./game-nav.js";
-import { evaluateAction, skillingCharacter } from "./skilling.js";
+import { evaluateAction } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
 import { durationText } from "./action-time.js";
 import { actionsToLevel, levelAfter, skillXp } from "./target-level.js";
 import { prefsChanged } from "./synced-prefs.js";
@@ -72,7 +73,7 @@ function numbers(action) {
     const data = getClientData();
     const table = data?.levelExperienceTable;
     if (!state.character || !Array.isArray(table)) return null;
-    const who = skillingCharacter(state.character, state.items, data);
+    const who = whoNow();
     const advised = advisedFor(action.hrid);
     const r = evaluateAction(action, who, data, NO_PRICES, advised || who.drinks[action.type] || []);
     if (!(r.xpPerAction > 0)) return null;

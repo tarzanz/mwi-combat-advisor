@@ -16,7 +16,7 @@ import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, oneTeaSetup, planAc
 import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
-import { skillingCharacter } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
 import { advisedTeas, bestSkillingGold, skillingMarket, useTimeValue } from "./skilling-ui.js";
 import { menuItem } from "./quick-sell.js";
 import { foodText, foodValue } from "./food-value.js";
@@ -120,7 +120,7 @@ function commonTeas() {
     const time = timeValue().perHour;
     const settings = M.deps.settings();
     const { data, who, market } = context();
-    const key = [charId(), JSON.stringify(p), pricesStamp(), time, JSON.stringify(settings), JSON.stringify(who.levels), JSON.stringify(who.slots), JSON.stringify(who.drinks)].join("|");
+    const key = [charId(), JSON.stringify(p), pricesStamp(), time, JSON.stringify(settings), JSON.stringify(who.levels), JSON.stringify(who.slots), JSON.stringify(who.drinks), JSON.stringify(who.own || null)].join("|");
     if (M.common?.key === key) return M.common.value;
     M.workingOutTeas = true;
     let value = null;
@@ -155,11 +155,11 @@ export function timeValue(fresh = false) {
     } catch {
         kept = null;
     }
-    // v2: the planned rate (before v0.117.0 the full day's, ~25 % more).
-    if (!fresh && kept?.owner === charId() && kept.v === 2 && Date.now() - kept.at < TIME_FRESH_MS) return kept;
+    // v3: each job in its loadout's gear (before v0.179.0 in what you wore then).
+    if (!fresh && kept?.owner === charId() && kept.v === 3 && Date.now() - kept.at < TIME_FRESH_MS) return kept;
     const best = M.deps ? bestSkillingGold(M.deps.settings()) : null;
     if (!best) return kept?.owner === charId() ? kept : { perHour: 0, name: null };
-    const value = { perHour: best.perHour, name: best.name, skill: best.skill, owner: charId(), at: Date.now(), v: 2 };
+    const value = { perHour: best.perHour, name: best.name, skill: best.skill, owner: charId(), at: Date.now(), v: 3 };
     try {
         localStorage.setItem(TIME_KEY, JSON.stringify(value));
     } catch {
@@ -183,7 +183,7 @@ export function makeContext() {
 
 function context() {
     const data = getClientData();
-    return { data, who: skillingCharacter(state.character, state.items, data), market: skillingMarket(M.deps.settings().skillingSellAt) };
+    return { data, who: whoNow(), market: skillingMarket(M.deps.settings().skillingSellAt) };
 }
 
 // The teas a job is counted with: what the advisor advises for it (the action

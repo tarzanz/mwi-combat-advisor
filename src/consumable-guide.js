@@ -7,7 +7,8 @@ import { actionName, getClientData, itemName, pricesStamp } from "./game-data.js
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
 import { findActionPanel, levelingPanels, openActionPanels, panelCount, setReactInput } from "./game-nav.js";
-import { evaluateAction, heldStock, skillingCharacter } from "./skilling.js";
+import { evaluateAction, heldStock } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
 import { jobMaterials, queueUse } from "./job-materials.js";
 import { enableTapTips } from "./touch.js";
 import { combatLoadouts } from "./profile.js";
@@ -172,7 +173,7 @@ function cartButton(items, label) {
 function jobNeeds(entry, count) {
     const data = getClientData();
     const advised = entry.betterTeas ? entry.best.result : entry.current;
-    const who = skillingCharacter(state.character, state.items, data);
+    const who = whoNow();
     // A queued job runs with the teas in its slots – one of this type maybe with
     // the advised ones, if you change them: the smaller saving of the two.
     const setupFor = (action) => {

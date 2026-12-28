@@ -11,7 +11,7 @@
 //   Enhancing Essence (the game client's getAlchemyDecomposeEnhancingEssenceOutput).
 // On a failure the item and the coins are lost; a catalyst is used up only on a success.
 
-import { teaBuffs, totals, usedUp, xpBonus } from "./skilling.js";
+import { teaBuffs, totals, usedUp, whoFor, xpBonus } from "./skilling.js";
 
 export const ALCHEMY = "alchemy";
 const TYPE = "/action_types/alchemy";
@@ -209,6 +209,7 @@ export const decomposeAction = (detail, level) => alchemyAction("decompose", det
 // what you have at plusHeld); one only you have costs what it would sell for.
 // itemPrice: the item's worth instead (0: your own, e.g. from Enhancing).
 export function evaluateAlchemy(action, who, data, market, teas, { score = (r) => r.goldPerDay, plusBuy = () => null, plusHeld = () => 0, itemPrice = null } = {}) {
+    who = whoFor(who, TYPE);
     const detail = data.itemDetailMap[action.itemHrid];
     const kind = action.kind;
     const k = ALCHEMY_KINDS[kind];

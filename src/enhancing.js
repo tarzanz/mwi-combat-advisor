@@ -17,7 +17,7 @@
 //   Artisan's Crate ((100 + item level) / 120000 for a small one) – checked
 //   against the game's Enhancing window (Cheese Helmet: 10.1% and ~0.087%).
 
-import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas, usedUp, xpBonus } from "./skilling.js";
+import { MARKET_TAX, salesLimited, teaBuffs, teaSetups, totals, usableTeas, usedUp, whoFor, xpBonus } from "./skilling.js";
 
 export const ENHANCING = "enhancing";
 const TYPE = "/action_types/enhancing";
@@ -205,6 +205,7 @@ function baseItem(action, market, owned) {
 // Success rates and speed for an item of this level with your level, gear,
 // house and these teas.
 export function enhanceRates(who, data, teas, itemLevel) {
+    who = whoFor(who, TYPE);
     const buff = totals([...(who.buffs?.[TYPE] || []), ...teaBuffs(teas, who.concentration, data)]);
     const fraction = (type) => buff(type).flat + buff(type).ratio;
     const level = who.levels[SKILL] ?? 1;
@@ -231,6 +232,7 @@ export function enhanceRates(who, data, teas, itemLevel) {
 // paid), hours (Alchemy time per item), … }. When it scores better the +target
 // is decomposed, and the gold and XP are per hour of both skills.
 export function evaluateEnhance(action, who, data, market, teas, { resale, owned = () => 0, score = (r) => r.goldPerDay, target: fixedTarget = null, finish = () => null } = {}) {
+    who = whoFor(who, TYPE);
     const itemLevel = action.levelRequirement.level;
     const detail = data.itemDetailMap[action.itemHrid];
     const { fraction, level, effectiveLevel, success, bonus, multiplier, rates, blessed, levelSpeed, speed, cycleSeconds } = enhanceRates(who, data, teas, itemLevel);
@@ -390,6 +392,7 @@ export function evaluateEnhance(action, who, data, market, teas, { resale, owned
 // not part of the cost: the caller adds what it pays for it. Essence and
 // crates that attempts drop are left out, as is the XP.
 export function selfEnhanceCosts(itemHrid, who, data, market, starts) {
+    who = whoFor(who, TYPE);
     const detail = data.itemDetailMap[itemHrid];
     const inputs = detail?.enhancementCosts?.length ? materials(detail, market) : null;
     if (!inputs) return () => null;

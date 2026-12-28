@@ -7,7 +7,7 @@
 // XP an upgrade adds counts at the coins per XP of the top row (what that XP
 // would cost you otherwise), so a charm that only adds XP pays back too.
 
-import { MARKET_TAX, SKILLING_SKILLS, bestTeas, decomposeFinisher, drinkSlots, daily, evaluateAction, skillType, skillingActions, unlockLevel } from "./skilling.js";
+import { MARKET_TAX, SKILLING_SKILLS, bestTeas, decomposeFinisher, drinkSlots, daily, evaluateAction, skillType, skillingActions, unlockLevel, whoFor } from "./skilling.js";
 import { ENHANCING, enhancingActions, evaluateEnhance } from "./enhancing.js";
 import { ALCHEMY, alchemyActions, evaluateAlchemy } from "./alchemy.js";
 
@@ -128,6 +128,7 @@ function measure(who, data, market, skill, actionHrid, leveling) {
 // { base (the day now), xpPrice, gain(swaps) } – swaps: [{ from, to }], each an
 // { itemHrid, enhancementLevel } or null, all changed at once; gain: worth a day. Null when nothing can be done.
 export function gearMeter(who, data, market, skill, { actionHrid = null, leveling = {} } = {}) {
+    who = whoFor(who, skillType(skill));
     const type = skillType(skill);
     const m = measure(who, data, market, skill, actionHrid, leveling);
     const base = m?.day(who);
@@ -166,6 +167,7 @@ export function resaleValue(itemHrid, level, ownBid, data, bids = null) {
 // What wearing one item instead of another (or nothing) changes on the action
 // you'd make (actionHrid, else the skill's best): gold and XP a day, with the teas you have now.
 export function swapGain(who, data, market, skill, current, itemHrid, enhancementLevel = 0, actionHrid = null) {
+    who = whoFor(who, skillType(skill));
     const type = skillType(skill);
     const actions = skillActions(who, data, skill, actionHrid);
     const base = bestDay(actions, who, data, market);
@@ -183,6 +185,7 @@ export function swapGain(who, data, market, skill, current, itemHrid, enhancemen
 // gainPerDay is the worth a day gained: the gold, plus the XP at xpPrice.
 // allRooms: every house room – another skill's gives this one its wisdom and rare finds –, not just the skill's own.
 export function rankUpgrades(who, data, market, skill, { equipped, owned, listings, bids = null, houseLevels, gameEquipmentBuffs = null, actionHrid = null, leveling = {}, allRooms = false }) {
+    who = whoFor(who, skillType(skill));
     const type = skillType(skill);
     const m = measure(who, data, market, skill, actionHrid, leveling);
     const base = m?.day(who);

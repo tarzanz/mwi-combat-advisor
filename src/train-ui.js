@@ -8,7 +8,8 @@ import { onStateChange, state } from "./game-state.js";
 import { esc } from "./format.js";
 import { addToCart } from "./mwitools-cart.js";
 import { buildTrain, inventoryCounts, readPlanningTab, toBuy, trainStops } from "./plan-train.js";
-import { actionYield, skillingCharacter } from "./skilling.js";
+import { actionYield } from "./skilling.js";
+import { whoNow } from "./skilling-now.js";
 import { findActionPanel, navDiagnostics, openAction, setReactInput } from "./game-nav.js";
 import { enableTapTips, isNarrow } from "./touch.js";
 import { showPlanCosts } from "./plan-costs-ui.js";
@@ -98,7 +99,7 @@ export async function startTrain(plan) {
         // Gathering Tea, Gourmet, Processing – whatever is in your slots now; your slots' where it has no advice.
         let yields = null;
         try {
-            const who = skillingCharacter(state.character, state.items, data);
+            const who = whoNow();
             yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
         } catch {
             // without your buffs: the base drops (more than you need)
