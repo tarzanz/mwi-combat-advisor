@@ -45,9 +45,11 @@ export function addItems(cart, items, now = Date.now()) {
         const price = Number(item.price) > 0 ? Math.ceil(Number(item.price)) : null;
         if (live(entry)) {
             const priced = price !== null && price !== entry.price;
-            if (entry.quantity >= wanted && !priced) outcome.present.push(label);
+            // exact (a 🔨 plan's own count, with its price): a plan worked out again may want fewer.
+            const set = item.exact && entry.price > 0 && entry.quantity !== wanted;
+            if (entry.quantity >= wanted && !priced && !set) outcome.present.push(label);
             else {
-                cart.items[key] = { ...entry, quantity: Math.max(entry.quantity, wanted), ...(price !== null ? { price } : {}), at: now };
+                cart.items[key] = { ...entry, quantity: set ? wanted : Math.max(entry.quantity, wanted), ...(price !== null ? { price } : {}), at: now };
                 outcome.updated.push(label);
             }
             continue;

@@ -10,10 +10,11 @@
 //   the plan train (each stop opened with its count, you tap Add to queue).
 
 import { getClientData, itemName, marketEntry, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
-import { onStateChange, state } from "./game-state.js";
+import { onStateChange, orderBookAt, state } from "./game-state.js";
 import { itemIcon } from "./item-icon.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
-import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
+import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, oneTeaSetup, planActions, plusRoutes, routeMaterials, treeByBook } from "./make-cost.js";
+import { BOOK_CHECK_FRESH_MS } from "./book-check.js";
 import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
 import { MAX_TARGET, selfEnhanceCosts } from "./enhancing.js";
 import { goalDemand, inventoryCounts } from "./plan-train.js";
@@ -515,12 +516,46 @@ const unitsOf = (t) => Math.max(0, (Number(t.target) || 0) - (t.extra ? 0 : held
 
 const routeId = (t) => `${t.hrid}#${t.level}`;
 
+// The asks of an order book read lately, the cheapest first, or null. Yours aren't for you to buy.
+function freshAsks(hrid) {
+    const book = orderBookAt(hrid, 0);
+    if (!book || Date.now() - book.at > BOOK_CHECK_FRESH_MS) return null;
+    const mine = (state.character?.myMarketListings || []).filter((l) => l.isSell && l.itemHrid === hrid && !l.enhancementLevel).map((l) => ({ price: Number(l.price), left: Math.max(0, (l.orderQuantity || 0) - (l.filledQuantity || 0)) }));
+    return book.asks
+        .map((o) => {
+            const own = mine.filter((m) => m.price === o.price).reduce((sum, m) => sum + m.left, 0);
+            return { price: o.price, quantity: Math.max(0, o.quantity - own) };
+        })
+        .filter((o) => o.price > 0 && o.quantity > 0)
+        .sort((a, b) => a.price - b.price);
+}
+
+// The purchases big enough for the depth of the market to matter: { row, fresh }, the dearest first.
+const DEEP_COINS = 1e6;
+function deepBuys(tree) {
+    return tree.rows
+        .filter((r) => r.itemHrid !== COIN && r.got && (r.got.read || (r.got.bought > 1 && r.got.cash >= DEEP_COINS)))
+        .map((row) => ({ row, fresh: row.got.read, at: row.got.read ? orderBookAt(row.itemHrid, 0).at : null }))
+        .sort((a, b) => b.row.short * (b.row.cost.ask || 0) - a.row.short * (a.row.cost.ask || 0));
+}
+
+function booksHtml(tree) {
+    const deep = deepBuys(tree);
+    if (!deep.length) return "";
+    const missing = deep.filter((d) => !d.fresh);
+    if (!missing.length) return `<p class="mwia-book-check mwia-dim">✓ Counted up the order books (oldest ${Math.max(0, Math.round((Date.now() - Math.min(...deep.map((d) => d.at))) / 60000))} min).</p>`;
+    const next = missing[0].row.itemHrid;
+    return `<div class="mwia-book-check"><button class="mwia-btn" data-action="book-check" data-item="${esc(next)}" data-level="0" title="Opens it on the market to read how many are for sale at each price, then comes back here. One tap an item: the game wants each opened by you.">🔍 Check order book · ${esc(itemName(next))} (${deep.length - missing.length + 1} of ${deep.length})</button></div>`;
+}
+
 // The plan worked out: costs with your choices (what you want made is made), the
 // tree, and for +N items the route chosen (yours or the cheapest) with what it buys.
 function worked() {
     const p = plan();
     p.routes ||= {};
-    const { data, who, market } = context();
+    const { data, who, market: listed } = context();
+    // A fresh order book's lowest ask is newer than the price file's.
+    const market = { ...listed, buy: (hrid) => (freshAsks(hrid) ? (freshAsks(hrid)[0]?.price ?? null) : listed.buy(hrid)) };
     const time = timeValue();
     const plusTargets = p.targets.filter((t) => t.kind === "item" && t.level > 0);
     // +N items: the route, cheapest unless you picked one; made at +0 when it says make.
@@ -532,7 +567,7 @@ function worked() {
     });
     const made = new Set([...p.targets.filter((t) => t.kind === "item" && !(t.level > 0)).map((t) => t.hrid), ...chosen.filter((c) => c.route?.key === "make").map((c) => c.t.hrid)]);
     const policy = (hrid) => p.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
-    const costs = makeCosts(who, data, market, { timeValue: time.perHour, policy, teas: teasOf(who, M.deps.settings()) });
+    const costsWith = (dearer) => makeCosts(who, data, market, { timeValue: time.perHour, policy, teas: teasOf(who, M.deps.settings()), dearer });
     const auto = autoCosts();
     const goals = [
         ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: goalOf(t) })),
@@ -540,7 +575,7 @@ function worked() {
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
-    const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0, { margin: true });
+    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, asksOf: freshAsks });
     // All bought ready-made: what you're short of, at the ask (the +N items below, at their +level).
     let readyMade = 0;
     const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c) => c.route?.key === "make").length), data, houseLevels()).demand;
@@ -603,7 +638,8 @@ function choiceButton(row, p) {
         const tip = c.whatIf ? `${what} Planned as if you had ${skillName(l.skillHrid)} ${l.at}. Tap to buy it.` : `${what} Tap to plan it as if you had ${skillName(l.skillHrid)} ${l.at}.`;
         return `<button class="mwia-make-choice mwia-make-lock${own ? " mwia-make-own" : ""}" data-action="make-choice" data-hrid="${esc(row.itemHrid)}" data-choice="${row.choice}" title="${esc(tip)}">${c.whatIf ? `make 🔒${l.short}` : `buy · 🔒${l.short}`}${own ? " •" : ""}</button>`;
     }
-    const label = row.choice === "make" ? (c.make.gather ? "gather" : "make") : "buy";
+    const making = c.make.gather ? "gather" : "make";
+    const label = row.got?.made > 0 && row.got.bought > 0 ? `buy + ${making}` : row.choice === "make" ? making : "buy";
     const tip = own ? `Your choice: ${own}. Tap for ${own === "make" ? "buy" : "the advisor's choice"}.` : `The advisor's choice (counting your time). Tap to ${row.choice === "make" ? "buy it" : "make it"} instead.`;
     return `<button class="mwia-make-choice${own ? " mwia-make-own" : ""}${row.choice === "make" ? " mwia-make-made" : ""}" data-action="make-choice" data-hrid="${esc(row.itemHrid)}" data-choice="${row.choice}" title="${esc(tip)}">${label}${own ? " •" : ""}</button>`;
 }
@@ -621,7 +657,14 @@ function rowHtml(row, p) {
     let detail = "";
     if (row.itemHrid !== COIN) {
         if (row.choice === "make") todo = `${row.actions.toLocaleString("en-US")} action${row.actions === 1 ? "" : "s"}, ${dur(row.hours)}`;
-        else if (row.short > 0) todo = `buy ${Math.ceil(row.short).toLocaleString("en-US")} = ${coins(Math.ceil(row.short) * (c.ask || 0))}`;
+        const got = row.got;
+        if (got?.bought > 0) {
+            const deep = !got.read && got.bought > 1 && got.cash >= DEEP_COINS;
+            const cap = got.cap !== null && (got.read || deep) ? ` at ≤ ${coins(got.cap)}` : "";
+            const bought = `buy ${Math.ceil(got.bought).toLocaleString("en-US")}${cap} = ${deep || got.beyond ? "at least " : ""}${coins(got.read ? got.cash : Math.ceil(got.bought) * (c.ask || 0))}`;
+            todo = todo ? `${bought} · ${c.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
+            if (got.beyond >= 1) todo += ` <span class="mwia-warn">(${Math.ceil(got.beyond).toLocaleString("en-US")} more than are listed)</span>`;
+        }
         if (c.make) detail = `${vsText(c.ask, c.make)}${c.whatIf ? ` at ${skillName(c.locked.skillHrid)} ${c.locked.at}` : ""}`;
         else if (c.locked?.option) detail = `🔒 ${levelsShort(c.locked.short)} · ${vsText(c.ask, c.locked.option, false)}`;
         else detail = `buy ${coins(c.ask)}`;
@@ -700,7 +743,9 @@ export function renderMake() {
     const w = worked();
     html += `<div class="mwia-make-targets">${p.targets.map((t, i) => targetHtml(t, i, w.costs, w.chosen)).join("")}</div>`;
     html += `<div class="mwia-make-tree">${w.tree.rows.map((row) => rowHtml(row, p)).join("")}</div>`;
+    html += booksHtml(w.tree);
     const t = w.tree;
+    const open = deepBuys(t).some((d) => !d.fresh) || t.rows.some((r) => r.got?.beyond >= 1);
     const buyList = cartList(w);
     const coinsNeeded = t.buy.get(COIN) || 0;
     const cash = t.cash + w.extraCash;
@@ -708,7 +753,7 @@ export function renderMake() {
     const timeCoins = hours * w.time.perHour;
     const xp = Object.entries(t.xp).filter(([, v]) => v > 0).map(([skill, v]) => `${skillName(skill)} ${Math.round(v).toLocaleString("en-US")} XP`).join(", ");
     html += `<div class="mwia-make-sum">
-      <b>${coins(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (≈ ${coins(timeCoins)} of skilling)` : ""} = <b>${coins(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins(w.readyMade)}` : ""}.
+      <b>${open ? "at least " : ""}${coins(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (≈ ${coins(timeCoins)} of skilling)` : ""} = <b>${coins(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins(w.readyMade)}` : ""}.
       ${xp ? `<br><span class="mwia-dim">XP: ${esc(xp)}.</span>` : ""}
       ${t.unpriced.length ? `<br><span class="mwia-warn">Nobody sells ${esc(t.unpriced.map(itemName).join(", "))} – get it yourself.</span>` : ""}
     </div>
@@ -731,6 +776,11 @@ function cartList(w) {
         out.set(key, had);
     };
     for (const [hrid, n] of w.tree.buy) add(hrid, 0, n);
+    // The most to pay a unit – what making it costs, or the dearest ask it takes: the Buy Listing window gets it.
+    for (const row of w.tree.rows) {
+        const item = out.get(`${row.itemHrid}#0`);
+        if (item && row.got?.cap > 0 && (row.got.read || row.got.cash >= DEEP_COINS)) Object.assign(item, { price: row.got.cap, exact: true });
+    }
     for (const b of w.extraBuy) add(b.itemHrid, b.level, b.count);
     return [...out.values()];
 }
@@ -790,7 +840,8 @@ export function makeAct(target) {
                 ...p.targets.filter((t) => t.kind === "house" || !(t.level > 0)).map((t) => ({ kind: t.kind, hrid: t.hrid, target: goalOf(t) })),
                 ...w.chosen.filter((c) => c.route?.key === "make" && c.units > 0).map((c) => ({ kind: "item", hrid: c.t.hrid, target: c.units })),
             ];
-            return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
+            const coming = new Map(tree.rows.filter((r) => r.got?.made > 0 && r.got.bought > 0).map((r) => [r.itemHrid, Math.ceil(r.got.bought)]));
+            return M.deps.startTrain({ goals, policies, coming, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
         }
     }
     return undefined;

@@ -104,7 +104,10 @@ export async function startTrain(plan) {
         } catch {
             // without your buffs: the base drops (more than you need)
         }
-        const train = buildTrain(plan, data, { owned: inventoryCounts(state.items), houseLevels, skills, yields });
+        // What a 🔨 plan buys of a part it also makes counts as there already: only the rest is made.
+        const owned = new Map(inventoryCounts(state.items));
+        for (const [hrid, n] of plan.coming || []) owned.set(hrid, (owned.get(hrid) || 0) + n);
+        const train = buildTrain(plan, data, { owned, houseLevels, skills, yields });
         if (plan.title) train.title = plan.title;
         t.train = { ...train, made: train.stops, index: 0 };
         t.train.stops = trainStops(t.train);

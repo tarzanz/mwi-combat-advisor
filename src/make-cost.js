@@ -71,8 +71,9 @@ export function planActions(data, items) {
 //   choice "make" | "buy" | null (neither), cost – the chosen one's coins a unit, time counted,
 //   gain – ask − make.unitCost (what making saves a unit; < 0: buying is cheaper) }
 // options: timeValue (coins an hour of your time), policy(itemHrid) -> "auto" | "make" | "buy",
-// teas(action) -> the teas it runs with (default: your slots for its skill).
-export function makeCosts(who, data, market, { timeValue = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [] } = {}) {
+// teas(action) -> the teas it runs with (default: your slots for its skill),
+// dearer: Map itemHrid -> coins a unit costs over its cost here, as a part (bought up the order book: treeByBook).
+export function makeCosts(who, data, market, { timeValue = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [], dearer = null } = {}) {
     const sources = makeSources(data);
     const runs = new Map();
     const run = (action, teaList, level) => {
@@ -149,6 +150,7 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
             locked,
             whatIf,
             choice,
+            wanted,
             cost: choice === "make" ? make.unitCost : choice === "buy" ? ask : null,
             gain: make && ask !== null ? ask - make.unitCost : null,
         };
@@ -174,8 +176,9 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
             const part = cost(input.itemHrid);
             if (part.choice === null) return null;
             const made = part.choice === "make";
-            unitCost += part.cost * input.count;
-            cash += (made ? part.make.cash : part.ask) * input.count;
+            const more = dearer?.get(input.itemHrid) || 0;
+            unitCost += (part.cost + more) * input.count;
+            cash += ((made ? part.make.cash : part.ask) + more) * input.count;
             if (made) {
                 partHours += part.make.hours * input.count;
                 for (const [skill, amount] of Object.entries(part.make.xp)) xp[skill] = (xp[skill] || 0) + amount * input.count;
@@ -222,6 +225,68 @@ export function makeQuote(costs, itemHrid) {
     return { itemHrid, ask: c.ask, make: real, locked: c.locked, worth: !!real && (c.ask === null || real.unitCost < c.ask), gain: real ? c.gain : null };
 }
 
+// Buying n up an order book: the cheapest asks first, none over cap.
+// asks: [{ price, quantity }] -> { count, cost, last – the dearest price paid (null: nothing) }
+export function buyUp(asks, n, cap = Infinity) {
+    let count = 0;
+    let cost = 0;
+    let last = null;
+    for (const o of [...(asks || [])].filter((x) => x.price > 0 && x.quantity > 0).sort((a, b) => a.price - b.price)) {
+        if (count >= n - 1e-9 || o.price > cap) break;
+        const take = Math.min(n - count, o.quantity);
+        count += take;
+        cost += take * o.price;
+        last = o.price;
+    }
+    return { count, cost, last };
+}
+
+// A split with less than this share on one side isn't worth two ways of getting it.
+export const LEAST_SPLIT = 0.05;
+
+// How an item's missing units are got: { made, bought, cash – for the bought –, cap – the most to pay a unit
+// (null: no limit) –, beyond – units wanted past what is listed, priced at the dearest ask –, read – by its
+// order book, else all at the lowest ask }. c: makeCosts' answer; asks: the order book's, or null.
+export function getUnits(c, short, asks) {
+    const canMake = !!c.make && c.wanted !== "buy";
+    if (!(short > 0) || (canMake && c.wanted === "make")) return { made: short > 0 ? short : 0, bought: 0, cash: 0, cap: null, beyond: 0, read: false };
+    const cap = canMake && !c.whatIf ? Math.floor(c.make.unitCost) : null;
+    if (!asks) {
+        if (c.choice === "make") return { made: short, bought: 0, cash: 0, cap, beyond: 0, read: false };
+        return { made: 0, bought: short, cash: short * (c.ask || 0), cap, beyond: 0, read: false };
+    }
+    let up = buyUp(asks, short, cap ?? Infinity);
+    if (cap !== null) {
+        if (up.count < LEAST_SPLIT * short) return { made: short, bought: 0, cash: 0, cap, beyond: 0, read: true };
+        const all = buyUp(asks, short);
+        // The last few over the cap: bought too, rather than made on their own.
+        if (up.count < short && short - up.count < LEAST_SPLIT * short && all.count >= short - 1e-9) return { made: 0, bought: short, cash: all.cost, cap: all.last, beyond: 0, read: true };
+        return { made: Math.max(0, short - up.count), bought: up.count, cash: up.cost, cap, beyond: 0, read: true };
+    }
+    const beyond = Math.max(0, short - up.count);
+    return { made: 0, bought: short, cash: up.cost + beyond * (up.last ?? c.ask ?? 0), cap: beyond ? null : up.last, beyond, read: true };
+}
+
+// planTree with the order books: how much dearer a part bought up its book is goes into what is made of it.
+// costsWith(dearer) -> makeCosts' answer; asksOf(itemHrid) -> the asks of a fresh order book, or null.
+export function treeByBook(costsWith, demand, have, { asksOf, ...options } = {}) {
+    let costs = costsWith(null);
+    let tree = planTree(costs, demand, have, { ...options, asksOf });
+    for (let i = 0; i < 2; i++) {
+        const dearer = new Map();
+        for (const row of tree.rows) {
+            if (!(row.short > 0) || !row.got?.read) continue;
+            const unit = (row.got.cash + row.got.made * (row.cost.make?.unitCost || 0)) / row.short;
+            const more = unit - (row.cost.cost ?? unit);
+            if (more > 1e-6 * unit) dearer.set(row.itemHrid, more);
+        }
+        if (!dearer.size) break;
+        costs = costsWith(dearer);
+        tree = planTree(costs, demand, have, { ...options, asksOf });
+    }
+    return { costs, tree };
+}
+
 // The tree of a plan: demand of items (Map hrid -> count), followed down
 // through what is made, with what you have used first. costs as makeCosts.
 // Returns { rows: [{ itemHrid, depth, need, have, short, choice, actions,
@@ -232,7 +297,12 @@ export function makeQuote(costs, itemHrid) {
 // margin: counts to make and buy cover Artisan's random savings as the action
 // window does (job-materials.js: 99.9 %, never more than the full recipe) –
 // what you actually get and run; without it, the mean (a unit's cost).
-export function planTree(costs, demand, have = () => 0, { margin = false } = {}) {
+// asksOf(hrid) -> the asks of its order book, or null: with them each row's missing units are split between
+// the ones for sale under what making costs and the ones made (row.got, getUnits; a row made in part has
+// choice "make", its actions are for that part, and buy holds the rest).
+export function planTree(costs, demand, have = () => 0, { margin = false, asksOf = () => null } = {}) {
+    // An order book may say to make some of what the lowest ask says to buy.
+    const mayMake = (c) => c.choice === "make" || (!!c.make && c.wanted !== "buy" && !!asksOf(c.itemHrid));
     // Consumers first, so each item knows its total before it is made.
     const order = [];
     const seen = new Set();
@@ -242,7 +312,7 @@ export function planTree(costs, demand, have = () => 0, { margin = false } = {})
         if (seen.has(hrid)) return;
         seen.add(hrid);
         const c = costs(hrid);
-        if (c.choice === "make") for (const input of c.make.inputs) visit(input.itemHrid, d + 1);
+        if (mayMake(c)) for (const input of c.make.inputs) visit(input.itemHrid, d + 1);
         order.push(hrid);
     };
     for (const hrid of demand.keys()) visit(hrid, 0);
@@ -264,10 +334,11 @@ export function planTree(costs, demand, have = () => 0, { margin = false } = {})
         const need = needOf(wanted.get(hrid));
         const held = hrid === COIN ? 0 : Math.max(0, have(hrid) || 0);
         const short = Math.max(0, need - held);
-        const row = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held, short, choice: c.choice, cost: c };
-        if (c.choice === "make") {
+        const got = getUnits(c, short, hrid === COIN ? null : asksOf(hrid));
+        const row = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held, short, choice: got.made > 0 ? "make" : got.bought > 0 ? "buy" : c.choice, cost: c, got };
+        if (row.choice === "make") {
             const m = c.make;
-            row.actions = Math.max(0, Math.ceil(short / m.perAction - 1e-9));
+            row.actions = Math.max(0, Math.ceil(got.made / m.perAction - 1e-9));
             const units = row.actions * m.perAction;
             if (margin && m.action) for (const use of inputUse(m.action, m.artisan)) add(use.hrid, use.mean * row.actions, use.variance * row.actions, use.most * row.actions);
             else for (const input of m.inputs) add(input.itemHrid, input.count * units);
@@ -278,10 +349,11 @@ export function planTree(costs, demand, have = () => 0, { margin = false } = {})
             // The action's own XP and teas less other drops; the parts count theirs in their own rows.
             xp[skill] = (xp[skill] || 0) + m.actionXp * row.actions;
             cash += m.ownCashPerAction * row.actions;
-        } else if (short > 0) {
+        }
+        if (got.bought > 0) {
             if (c.ask === null && hrid !== COIN) unpriced.push(hrid);
-            buy.set(hrid, short);
-            cash += short * (c.ask || 0);
+            buy.set(hrid, got.bought);
+            cash += got.cash;
         }
         rows.set(hrid, row);
     }
@@ -291,9 +363,9 @@ export function planTree(costs, demand, have = () => 0, { margin = false } = {})
     const walk = (hrid) => {
         if (placed.has(hrid)) return;
         placed.add(hrid);
-        listed.push(rows.get(hrid));
-        const c = costs(hrid);
-        if (c.choice === "make") for (const input of c.make.inputs) walk(input.itemHrid);
+        const row = rows.get(hrid);
+        listed.push(row);
+        if (row.choice === "make") for (const input of row.cost.make.inputs) walk(input.itemHrid);
     };
     for (const hrid of demand.keys()) walk(hrid);
     return { rows: listed, buy, hours, cash, xp, unpriced };

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer, skillingCharacter, unlockLevel } from "../src/skilling.js";
-import { hasRecipe, makeCosts, makeQuote, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials } from "../src/make-cost.js";
+import { buyUp, getUnits, hasRecipe, makeCosts, makeQuote, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials, treeByBook } from "../src/make-cost.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -188,6 +188,35 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     check("planActions: the robe's chain down to the cotton gathered", acts.has("/actions/tailoring/cotton_robe_top") && acts.has("/actions/tailoring/cotton_fabric") && acts.has("/actions/foraging/cotton"), [...acts].join());
     // Farmland gathers cotton among other things: in it too.
     check("…Farmland (which gathers cotton too), and nothing else", acts.has("/actions/foraging/farmland") && !acts.has("/actions/tailoring/linen_fabric") && !acts.has("/actions/foraging/flax") && acts.size === 4, [...acts].join());
+}
+
+// The order book: what is for sale under what making costs is bought, the rest made.
+{
+    const asks = [{ price: 100, quantity: 3 }, { price: 90, quantity: 2 }, { price: 200, quantity: 50 }];
+    const up = buyUp(asks, 4);
+    check("up the book: the cheapest first", up.count === 4 && up.cost === 2 * 90 + 2 * 100 && up.last === 100, JSON.stringify(up));
+    check("…none over the cap", buyUp(asks, 10, 150).count === 5 && buyUp(asks, 10, 50).last === null);
+    const c = { itemHrid: FABRIC, ask: 90, make: { unitCost: 150.7 }, wanted: "auto", choice: "buy" };
+    const split = getUnits(c, 20, asks);
+    check("split: 5 for sale under 150 bought, 15 made", split.bought === 5 && split.made === 15 && split.cash === 480 && split.cap === 150, JSON.stringify(split));
+    check("a few cheap ones aren't worth two ways of it", getUnits(c, 200, asks).made === 200);
+    check("nor a few to make: bought at the next price", getUnits(c, 5.1, asks).bought === 5.1 && getUnits(c, 5.1, asks).cap === 200);
+    check("without a book: the lowest ask for all, capped at what making costs", getUnits(c, 20, null).cash === 1800 && getUnits(c, 20, null).cap === 150 && !getUnits(c, 20, null).read);
+    check("your choice stands: buy goes up the book, make makes", getUnits({ ...c, wanted: "buy", make: null }, 20, asks).cash === 480 + 15 * 200 && getUnits({ ...c, wanted: "make" }, 20, asks).made === 20);
+    const few = getUnits({ ...c, make: null }, 60, asks);
+    check("more than are listed is said", few.beyond === 5 && few.bought === 60 && few.cap === null, JSON.stringify(few));
+
+    const market = prices({ [ROBE]: 1e7, [FABRIC]: 40, [COTTON]: 10 });
+    const costsWith = (dearer) => makeCosts(who, data, market, { timeValue: 50000, policy: (h) => (h === ROBE ? "make" : "auto"), dearer });
+    const made = costsWith(null)(FABRIC).make.unitCost;
+    const plain = planTree(costsWith(null), new Map([[ROBE, 10]]));
+    const book = [{ price: 40, quantity: 60 }, { price: 1000, quantity: 1000 }];
+    const { tree, costs } = treeByBook(costsWith, new Map([[ROBE, 10]]), () => 0, { asksOf: (h) => (h === FABRIC ? book : null) });
+    const row = (t, h) => t.rows.find((r) => r.itemHrid === h);
+    check("(at the lowest ask all the fabric is bought)", row(plain, FABRIC).choice === "buy" && made < 1000 && !row(plain, COTTON));
+    const f = row(tree, FABRIC);
+    check("the plan buys the 60 cheap ones and makes the rest, its cotton in the tree", tree.buy.get(FABRIC) === 60 && Math.abs(f.got.made - (f.short - 60)) < 1e-9 && f.actions >= f.got.made - 1 && !!row(tree, COTTON) && tree.rows.indexOf(row(tree, COTTON)) === tree.rows.indexOf(f) + 1, JSON.stringify(f?.got));
+    check("the robe costs what its fabric really does", costs(ROBE).make.unitCost > costsWith(null)(ROBE).make.unitCost && tree.cash > 60 * 40);
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

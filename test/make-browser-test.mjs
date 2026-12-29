@@ -71,7 +71,11 @@ const server = http.createServer((req, res) => {
         res.end();
     }
 });
-new WebSocketServer({ server }).on("connection", (s) => s.send(JSON.stringify(character)));
+let gameSocket = null;
+new WebSocketServer({ server }).on("connection", (s) => {
+    gameSocket = s;
+    s.send(JSON.stringify(character));
+});
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
@@ -247,6 +251,32 @@ try {
     check("time dear: the parts bought", await wait(page, () => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 1));
     r = await page.evaluate(rows);
     check("only the robe and its fabric listed", r === "make Cotton Robe Top | buy Cotton Fabric", r);
+
+    // A big purchase: only the lowest ask is known until the order book is read; then what is for sale under
+    // what making costs is bought and the rest made, with the most to pay in the cart.
+    const count = (n) => page.evaluate((v) => { const i = document.querySelector('[data-make-count="0"]'); i.value = String(v); i.dispatchEvent(new Event("change", { bubbles: true })); }, n);
+    const fabricBook = async (asks) => {
+        gameSocket.send(JSON.stringify({ type: "market_item_order_books_updated", marketItemOrderBooks: { itemHrid: "/items/cotton_fabric", orderBooks: [{ asks, bids: [] }] } }));
+        await page.waitForFunction(() => window.lastType === "market_item_order_books_updated");
+        await new Promise((res) => setTimeout(res, 200));
+    };
+    const fabricText = () => page.evaluate(() => document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "");
+    await count(2000);
+    check("a big purchase says 'at least', and offers the order book", await wait(page, () => /Check order book · Cotton Fabric \(1 of 1\)/.test(document.querySelector(".mwia-make .mwia-book-check")?.textContent || "") && /at least/.test(document.querySelector(".mwia-make-sum")?.textContent || "")), `${await fabricText()} / ${await page.evaluate(() => document.querySelector(".mwia-make-sum")?.textContent)}`);
+    await page.screenshot({ path: path.join(shotDir, "make-2c-unread.png") });
+    await fabricBook([{ price: 1000, quantity: 10000 }, { price: 2000, quantity: 5000 }, { price: 900000000, quantity: 90000 }]);
+    await count(2001);
+    check("with the book: 15,000 bought at most at what making costs, the rest made", await wait(page, () => { const t = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || ""; return /^buy \+ make/.test(t.trim()) && /buy 15,000 at ≤ \S+ = 20\.0?0?M · make 1[67],\d{3}: /.test(t); }), await fabricText());
+    check("…no more 'at least'", await page.evaluate(() => !/at least/.test(document.querySelector(".mwia-make-sum").textContent) && /Counted up the order books/.test(document.querySelector(".mwia-make .mwia-book-check")?.textContent || "")));
+    await page.screenshot({ path: path.join(shotDir, "make-2d-split.png") });
+    await page.evaluate(() => document.querySelector('[data-action="make-cart"]').click());
+    const inCart = () => page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^mwia-cart:/.test(k)) return JSON.parse(localStorage.getItem(k)).items["/items/cotton_fabric::0"] || null; return null; });
+    await wait(page, () => Object.keys(localStorage).some((k) => /^mwia-cart:/.test(k) && /cotton_fabric/.test(localStorage.getItem(k))));
+    const entry = await inCart();
+    check("🛒 gets the part to buy and the most to pay", entry?.quantity === 15000 && entry.price > 2000 && entry.price < 900000000, JSON.stringify(entry));
+    await fabricBook([{ price: 1000, quantity: 1e9 }]);
+    await count(1);
+    await wait(page, () => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 1);
 
     // Your own choice: make the fabric anyway.
     await page.click('.mwia-make-choice[data-hrid="/items/cotton_fabric"]');

@@ -73,6 +73,17 @@ store = openCartStore(dir);
 check("Pi: kept over a restart, per character", names(store.get("123").cart) === "catalyst_of_transmutation:99,egg:7" && cartItems(store.get("456").cart).length === 0);
 check("Pi: not a cart, or a strange character, refused", !store.put({ character: "123", cart: [] }).ok && !store.put({ character: "../x", cart: phone }).ok && !store.put({ cart: phone }).ok);
 
+{
+    const c = emptyCart();
+    addItems(c, [{ hrid: "/items/egg", quantity: 855 }]);
+    addItems(c, [{ hrid: "/items/egg", quantity: 240, price: 110, exact: true }]);
+    check("a plan's price comes on what is there already", cartItems(c)[0].price === 110 && cartItems(c)[0].quantity === 855);
+    addItems(c, [{ hrid: "/items/egg", quantity: 200, price: 110, exact: true }]);
+    check("…and a plan that wants fewer sets it", cartItems(c)[0].quantity === 200);
+    addItems(c, [{ hrid: "/items/egg", quantity: 100, price: 110 }]);
+    check("others only top up", cartItems(c)[0].quantity === 200);
+}
+
 if (failures) {
     console.log(`${failures} check(s) failed`);
     process.exit(1);

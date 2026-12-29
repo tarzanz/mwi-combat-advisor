@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.182.0
+// @version      0.183.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7779,7 +7779,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.182.0" : "dev";
+  var VERSION = true ? "0.183.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9418,9 +9418,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       const price = Number(item.price) > 0 ? Math.ceil(Number(item.price)) : null;
       if (live(entry)) {
         const priced = price !== null && price !== entry.price;
-        if (entry.quantity >= wanted && !priced) outcome2.present.push(label4);
+        const set = item.exact && entry.price > 0 && entry.quantity !== wanted;
+        if (entry.quantity >= wanted && !priced && !set) outcome2.present.push(label4);
         else {
-          cart2.items[key3] = { ...entry, quantity: Math.max(entry.quantity, wanted), ...price !== null ? { price } : {}, at: now2 };
+          cart2.items[key3] = { ...entry, quantity: set ? wanted : Math.max(entry.quantity, wanted), ...price !== null ? { price } : {}, at: now2 };
           outcome2.updated.push(label4);
         }
         continue;
@@ -13995,7 +13996,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     items.forEach(walk);
     return actions2;
   }
-  function makeCosts(who, data, market, { timeValue: timeValue2 = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [] } = {}) {
+  function makeCosts(who, data, market, { timeValue: timeValue2 = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [], dearer = null } = {}) {
     const sources = makeSources(data);
     const runs = /* @__PURE__ */ new Map();
     const run = (action, teaList, level) => {
@@ -14064,6 +14065,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         locked: locked2,
         whatIf,
         choice,
+        wanted,
         cost: choice === "make" ? make.unitCost : choice === "buy" ? ask : null,
         gain: make && ask !== null ? ask - make.unitCost : null
       };
@@ -14086,8 +14088,9 @@ i.mwia-history-bid { background: #7ee2b0; }
         const part2 = cost(input.itemHrid);
         if (part2.choice === null) return null;
         const made = part2.choice === "make";
-        unitCost += part2.cost * input.count;
-        cash += (made ? part2.make.cash : part2.ask) * input.count;
+        const more = dearer?.get(input.itemHrid) || 0;
+        unitCost += (part2.cost + more) * input.count;
+        cash += ((made ? part2.make.cash : part2.ask) + more) * input.count;
         if (made) {
           partHours += part2.make.hours * input.count;
           for (const [skill2, amount2] of Object.entries(part2.make.xp)) xp[skill2] = (xp[skill2] || 0) + amount2 * input.count;
@@ -14127,7 +14130,57 @@ i.mwia-history-bid { background: #7ee2b0; }
     const real = c4.whatIf ? null : c4.make;
     return { itemHrid, ask: c4.ask, make: real, locked: c4.locked, worth: !!real && (c4.ask === null || real.unitCost < c4.ask), gain: real ? c4.gain : null };
   }
-  function planTree(costs, demand, have6 = () => 0, { margin = false } = {}) {
+  function buyUp(asks, n10, cap7 = Infinity) {
+    let count5 = 0;
+    let cost = 0;
+    let last = null;
+    for (const o2 of [...asks || []].filter((x) => x.price > 0 && x.quantity > 0).sort((a, b) => a.price - b.price)) {
+      if (count5 >= n10 - 1e-9 || o2.price > cap7) break;
+      const take = Math.min(n10 - count5, o2.quantity);
+      count5 += take;
+      cost += take * o2.price;
+      last = o2.price;
+    }
+    return { count: count5, cost, last };
+  }
+  var LEAST_SPLIT = 0.05;
+  function getUnits(c4, short6, asks) {
+    const canMake = !!c4.make && c4.wanted !== "buy";
+    if (!(short6 > 0) || canMake && c4.wanted === "make") return { made: short6 > 0 ? short6 : 0, bought: 0, cash: 0, cap: null, beyond: 0, read: false };
+    const cap7 = canMake && !c4.whatIf ? Math.floor(c4.make.unitCost) : null;
+    if (!asks) {
+      if (c4.choice === "make") return { made: short6, bought: 0, cash: 0, cap: cap7, beyond: 0, read: false };
+      return { made: 0, bought: short6, cash: short6 * (c4.ask || 0), cap: cap7, beyond: 0, read: false };
+    }
+    let up = buyUp(asks, short6, cap7 ?? Infinity);
+    if (cap7 !== null) {
+      if (up.count < LEAST_SPLIT * short6) return { made: short6, bought: 0, cash: 0, cap: cap7, beyond: 0, read: true };
+      const all = buyUp(asks, short6);
+      if (up.count < short6 && short6 - up.count < LEAST_SPLIT * short6 && all.count >= short6 - 1e-9) return { made: 0, bought: short6, cash: all.cost, cap: all.last, beyond: 0, read: true };
+      return { made: Math.max(0, short6 - up.count), bought: up.count, cash: up.cost, cap: cap7, beyond: 0, read: true };
+    }
+    const beyond = Math.max(0, short6 - up.count);
+    return { made: 0, bought: short6, cash: up.cost + beyond * (up.last ?? c4.ask ?? 0), cap: beyond ? null : up.last, beyond, read: true };
+  }
+  function treeByBook(costsWith, demand, have6, { asksOf, ...options } = {}) {
+    let costs = costsWith(null);
+    let tree = planTree(costs, demand, have6, { ...options, asksOf });
+    for (let i = 0; i < 2; i++) {
+      const dearer = /* @__PURE__ */ new Map();
+      for (const row2 of tree.rows) {
+        if (!(row2.short > 0) || !row2.got?.read) continue;
+        const unit2 = (row2.got.cash + row2.got.made * (row2.cost.make?.unitCost || 0)) / row2.short;
+        const more = unit2 - (row2.cost.cost ?? unit2);
+        if (more > 1e-6 * unit2) dearer.set(row2.itemHrid, more);
+      }
+      if (!dearer.size) break;
+      costs = costsWith(dearer);
+      tree = planTree(costs, demand, have6, { ...options, asksOf });
+    }
+    return { costs, tree };
+  }
+  function planTree(costs, demand, have6 = () => 0, { margin = false, asksOf = () => null } = {}) {
+    const mayMake = (c4) => c4.choice === "make" || !!c4.make && c4.wanted !== "buy" && !!asksOf(c4.itemHrid);
     const order = [];
     const seen = /* @__PURE__ */ new Set();
     const depth = /* @__PURE__ */ new Map();
@@ -14136,7 +14189,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (seen.has(hrid)) return;
       seen.add(hrid);
       const c4 = costs(hrid);
-      if (c4.choice === "make") for (const input of c4.make.inputs) visit(input.itemHrid, d + 1);
+      if (mayMake(c4)) for (const input of c4.make.inputs) visit(input.itemHrid, d + 1);
       order.push(hrid);
     };
     for (const hrid of demand.keys()) visit(hrid, 0);
@@ -14157,10 +14210,11 @@ i.mwia-history-bid { background: #7ee2b0; }
       const need = needOf(wanted.get(hrid));
       const held2 = hrid === COIN13 ? 0 : Math.max(0, have6(hrid) || 0);
       const short6 = Math.max(0, need - held2);
-      const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short6, choice: c4.choice, cost: c4 };
-      if (c4.choice === "make") {
+      const got = getUnits(c4, short6, hrid === COIN13 ? null : asksOf(hrid));
+      const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short6, choice: got.made > 0 ? "make" : got.bought > 0 ? "buy" : c4.choice, cost: c4, got };
+      if (row2.choice === "make") {
         const m2 = c4.make;
-        row2.actions = Math.max(0, Math.ceil(short6 / m2.perAction - 1e-9));
+        row2.actions = Math.max(0, Math.ceil(got.made / m2.perAction - 1e-9));
         const units = row2.actions * m2.perAction;
         if (margin && m2.action) for (const use of inputUse(m2.action, m2.artisan)) add2(use.hrid, use.mean * row2.actions, use.variance * row2.actions, use.most * row2.actions);
         else for (const input of m2.inputs) add2(input.itemHrid, input.count * units);
@@ -14170,10 +14224,11 @@ i.mwia-history-bid { background: #7ee2b0; }
         const skill = m2.action.levelRequirement.skillHrid;
         xp[skill] = (xp[skill] || 0) + m2.actionXp * row2.actions;
         cash += m2.ownCashPerAction * row2.actions;
-      } else if (short6 > 0) {
+      }
+      if (got.bought > 0) {
         if (c4.ask === null && hrid !== COIN13) unpriced.push(hrid);
-        buy.set(hrid, short6);
-        cash += short6 * (c4.ask || 0);
+        buy.set(hrid, got.bought);
+        cash += got.cash;
       }
       rows.set(hrid, row2);
     }
@@ -14182,9 +14237,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const walk = (hrid) => {
       if (placed.has(hrid)) return;
       placed.add(hrid);
-      listed2.push(rows.get(hrid));
-      const c4 = costs(hrid);
-      if (c4.choice === "make") for (const input of c4.make.inputs) walk(input.itemHrid);
+      const row2 = rows.get(hrid);
+      listed2.push(row2);
+      if (row2.choice === "make") for (const input of row2.cost.make.inputs) walk(input.itemHrid);
     };
     for (const hrid of demand.keys()) walk(hrid);
     return { rows: listed2, buy, hours: hours3, cash, xp, unpriced };
@@ -14837,10 +14892,32 @@ i.mwia-history-bid { background: #7ee2b0; }
   var goalOf = (t6) => (Number(t6.target) || 0) + (t6.kind === "item" && t6.extra ? heldAt2(t6.hrid, t6.level || 0) : 0);
   var unitsOf = (t6) => Math.max(0, (Number(t6.target) || 0) - (t6.extra ? 0 : heldAt2(t6.hrid, t6.level)));
   var routeId = (t6) => `${t6.hrid}#${t6.level}`;
+  function freshAsks(hrid) {
+    const book = orderBookAt(hrid, 0);
+    if (!book || Date.now() - book.at > BOOK_CHECK_FRESH_MS) return null;
+    const mine2 = (state.character?.myMarketListings || []).filter((l2) => l2.isSell && l2.itemHrid === hrid && !l2.enhancementLevel).map((l2) => ({ price: Number(l2.price), left: Math.max(0, (l2.orderQuantity || 0) - (l2.filledQuantity || 0)) }));
+    return book.asks.map((o2) => {
+      const own = mine2.filter((m2) => m2.price === o2.price).reduce((sum, m2) => sum + m2.left, 0);
+      return { price: o2.price, quantity: Math.max(0, o2.quantity - own) };
+    }).filter((o2) => o2.price > 0 && o2.quantity > 0).sort((a, b) => a.price - b.price);
+  }
+  var DEEP_COINS = 1e6;
+  function deepBuys(tree) {
+    return tree.rows.filter((r2) => r2.itemHrid !== COIN13 && r2.got && (r2.got.read || r2.got.bought > 1 && r2.got.cash >= DEEP_COINS)).map((row2) => ({ row: row2, fresh: row2.got.read, at: row2.got.read ? orderBookAt(row2.itemHrid, 0).at : null })).sort((a, b) => b.row.short * (b.row.cost.ask || 0) - a.row.short * (a.row.cost.ask || 0));
+  }
+  function booksHtml(tree) {
+    const deep = deepBuys(tree);
+    if (!deep.length) return "";
+    const missing = deep.filter((d) => !d.fresh);
+    if (!missing.length) return `<p class="mwia-book-check mwia-dim">\u2713 Counted up the order books (oldest ${Math.max(0, Math.round((Date.now() - Math.min(...deep.map((d) => d.at))) / 6e4))} min).</p>`;
+    const next = missing[0].row.itemHrid;
+    return `<div class="mwia-book-check"><button class="mwia-btn" data-action="book-check" data-item="${esc(next)}" data-level="0" title="Opens it on the market to read how many are for sale at each price, then comes back here. One tap an item: the game wants each opened by you.">\u{1F50D} Check order book \xB7 ${esc(itemName(next))} (${deep.length - missing.length + 1} of ${deep.length})</button></div>`;
+  }
   function worked() {
     const p2 = plan();
     p2.routes || (p2.routes = {});
-    const { data, who, market } = context2();
+    const { data, who, market: listed2 } = context2();
+    const market = { ...listed2, buy: (hrid) => freshAsks(hrid) ? freshAsks(hrid)[0]?.price ?? null : listed2.buy(hrid) };
     const time2 = timeValue();
     const plusTargets = p2.targets.filter((t6) => t6.kind === "item" && t6.level > 0);
     const autoRoutes = plusTargets.map((t6) => routesFor(t6.hrid, t6.level));
@@ -14851,7 +14928,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     });
     const made = /* @__PURE__ */ new Set([...p2.targets.filter((t6) => t6.kind === "item" && !(t6.level > 0)).map((t6) => t6.hrid), ...chosen.filter((c4) => c4.route?.key === "make").map((c4) => c4.t.hrid)]);
     const policy = (hrid) => p2.overrides[hrid] || (made.has(hrid) ? "make" : "auto");
-    const costs = makeCosts(who, data, market, { timeValue: time2.perHour, policy, teas: teasOf(who, M.deps.settings()) });
+    const costsWith = (dearer) => makeCosts(who, data, market, { timeValue: time2.perHour, policy, teas: teasOf(who, M.deps.settings()), dearer });
     const auto = autoCosts();
     const goals = [
       ...p2.targets.filter((t6) => t6.kind === "house" || !(t6.level > 0)).map((t6) => ({ kind: t6.kind, hrid: t6.hrid, target: goalOf(t6) })),
@@ -14859,7 +14936,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
-    const tree = planTree(costs, demand, (hrid) => owned.get(hrid) || 0, { margin: true });
+    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, asksOf: freshAsks });
     let readyMade = 0;
     const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c4) => c4.route?.key === "make").length), data, houseLevels()).demand;
     for (const [hrid, n10] of plain) readyMade += Math.max(0, n10 - (hrid === COIN13 ? 0 : owned.get(hrid) || 0)) * (hrid === COIN13 ? 1 : costs(hrid).ask ?? NaN);
@@ -14914,7 +14991,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       const tip3 = c4.whatIf ? `${what} Planned as if you had ${skillName3(l2.skillHrid)} ${l2.at}. Tap to buy it.` : `${what} Tap to plan it as if you had ${skillName3(l2.skillHrid)} ${l2.at}.`;
       return `<button class="mwia-make-choice mwia-make-lock${own ? " mwia-make-own" : ""}" data-action="make-choice" data-hrid="${esc(row2.itemHrid)}" data-choice="${row2.choice}" title="${esc(tip3)}">${c4.whatIf ? `make \u{1F512}${l2.short}` : `buy \xB7 \u{1F512}${l2.short}`}${own ? " \u2022" : ""}</button>`;
     }
-    const label4 = row2.choice === "make" ? c4.make.gather ? "gather" : "make" : "buy";
+    const making = c4.make.gather ? "gather" : "make";
+    const label4 = row2.got?.made > 0 && row2.got.bought > 0 ? `buy + ${making}` : row2.choice === "make" ? making : "buy";
     const tip2 = own ? `Your choice: ${own}. Tap for ${own === "make" ? "buy" : "the advisor's choice"}.` : `The advisor's choice (counting your time). Tap to ${row2.choice === "make" ? "buy it" : "make it"} instead.`;
     return `<button class="mwia-make-choice${own ? " mwia-make-own" : ""}${row2.choice === "make" ? " mwia-make-made" : ""}" data-action="make-choice" data-hrid="${esc(row2.itemHrid)}" data-choice="${row2.choice}" title="${esc(tip2)}">${label4}${own ? " \u2022" : ""}</button>`;
   }
@@ -14929,7 +15007,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     let detail = "";
     if (row2.itemHrid !== COIN13) {
       if (row2.choice === "make") todo = `${row2.actions.toLocaleString("en-US")} action${row2.actions === 1 ? "" : "s"}, ${dur(row2.hours)}`;
-      else if (row2.short > 0) todo = `buy ${Math.ceil(row2.short).toLocaleString("en-US")} = ${coins7(Math.ceil(row2.short) * (c4.ask || 0))}`;
+      const got = row2.got;
+      if (got?.bought > 0) {
+        const deep = !got.read && got.bought > 1 && got.cash >= DEEP_COINS;
+        const cap7 = got.cap !== null && (got.read || deep) ? ` at \u2264 ${coins7(got.cap)}` : "";
+        const bought = `buy ${Math.ceil(got.bought).toLocaleString("en-US")}${cap7} = ${deep || got.beyond ? "at least " : ""}${coins7(got.read ? got.cash : Math.ceil(got.bought) * (c4.ask || 0))}`;
+        todo = todo ? `${bought} \xB7 ${c4.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
+        if (got.beyond >= 1) todo += ` <span class="mwia-warn">(${Math.ceil(got.beyond).toLocaleString("en-US")} more than are listed)</span>`;
+      }
       if (c4.make) detail = `${vsText(c4.ask, c4.make)}${c4.whatIf ? ` at ${skillName3(c4.locked.skillHrid)} ${c4.locked.at}` : ""}`;
       else if (c4.locked?.option) detail = `\u{1F512} ${levelsShort(c4.locked.short)} \xB7 ${vsText(c4.ask, c4.locked.option, false)}`;
       else detail = `buy ${coins7(c4.ask)}`;
@@ -14999,7 +15084,9 @@ i.mwia-history-bid { background: #7ee2b0; }
     const w = worked();
     html += `<div class="mwia-make-targets">${p2.targets.map((t7, i) => targetHtml(t7, i, w.costs, w.chosen)).join("")}</div>`;
     html += `<div class="mwia-make-tree">${w.tree.rows.map((row2) => rowHtml3(row2, p2)).join("")}</div>`;
+    html += booksHtml(w.tree);
     const t6 = w.tree;
+    const open3 = deepBuys(t6).some((d) => !d.fresh) || t6.rows.some((r2) => r2.got?.beyond >= 1);
     const buyList = cartList(w);
     const coinsNeeded = t6.buy.get(COIN13) || 0;
     const cash = t6.cash + w.extraCash;
@@ -15007,7 +15094,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const timeCoins = hours3 * w.time.perHour;
     const xp = Object.entries(t6.xp).filter(([, v]) => v > 0).map(([skill, v]) => `${skillName3(skill)} ${Math.round(v).toLocaleString("en-US")} XP`).join(", ");
     html += `<div class="mwia-make-sum">
-      <b>${coins7(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins7(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours3)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (\u2248 ${coins7(timeCoins)} of skilling)` : ""} = <b>${coins7(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins7(w.readyMade)}` : ""}.
+      <b>${open3 ? "at least " : ""}${coins7(cash)}</b> in ${w.extraBuy.length ? "items, " : ""}materials and teas${coinsNeeded ? ` (${coins7(coinsNeeded)} of it coins)` : ""} + <b>${dur(hours3)}</b> of ${w.extraHours ? "making and enhancing" : "making"}${w.time.perHour > 0 ? ` (\u2248 ${coins7(timeCoins)} of skilling)` : ""} = <b>${coins7(cash + timeCoins)}</b>${Number.isFinite(w.readyMade) && w.readyMade > 0 ? `; bought ready-made: ${coins7(w.readyMade)}` : ""}.
       ${xp ? `<br><span class="mwia-dim">XP: ${esc(xp)}.</span>` : ""}
       ${t6.unpriced.length ? `<br><span class="mwia-warn">Nobody sells ${esc(t6.unpriced.map(itemName).join(", "))} \u2013 get it yourself.</span>` : ""}
     </div>
@@ -15028,6 +15115,10 @@ i.mwia-history-bid { background: #7ee2b0; }
       out.set(key3, had);
     };
     for (const [hrid, n10] of w.tree.buy) add2(hrid, 0, n10);
+    for (const row2 of w.tree.rows) {
+      const item = out.get(`${row2.itemHrid}#0`);
+      if (item && row2.got?.cap > 0 && (row2.got.read || row2.got.cash >= DEEP_COINS)) Object.assign(item, { price: row2.got.cap, exact: true });
+    }
     for (const b of w.extraBuy) add2(b.itemHrid, b.level, b.count);
     return [...out.values()];
   }
@@ -15084,7 +15175,8 @@ i.mwia-history-bid { background: #7ee2b0; }
           ...p2.targets.filter((t6) => t6.kind === "house" || !(t6.level > 0)).map((t6) => ({ kind: t6.kind, hrid: t6.hrid, target: goalOf(t6) })),
           ...w.chosen.filter((c4) => c4.route?.key === "make" && c4.units > 0).map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: c4.units }))
         ];
-        return M.deps.startTrain({ goals, policies, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
+        const coming = new Map(tree.rows.filter((r2) => r2.got?.made > 0 && r2.got.bought > 0).map((r2) => [r2.itemHrid, Math.ceil(r2.got.bought)]));
+        return M.deps.startTrain({ goals, policies, coming, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
       }
     }
     return void 0;
@@ -19829,7 +19921,9 @@ i.mwia-history-bid { background: #7ee2b0; }
         yields = (action, itemHrid) => actionYield(action, itemHrid, who, data, teasFor(action.hrid) || who.drinks?.[action.type] || []);
       } catch {
       }
-      const train = buildTrain(plan2, data, { owned: inventoryCounts(state.items), houseLevels: houseLevels2, skills, yields });
+      const owned = new Map(inventoryCounts(state.items));
+      for (const [hrid, n10] of plan2.coming || []) owned.set(hrid, (owned.get(hrid) || 0) + n10);
+      const train = buildTrain(plan2, data, { owned, houseLevels: houseLevels2, skills, yields });
       if (plan2.title) train.title = plan2.title;
       t4.train = { ...train, made: train.stops, index: 0 };
       t4.train.stops = trainStops(t4.train);
@@ -26883,7 +26977,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.182.0" : "dev";
+  var VERSION4 = true ? "0.183.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
