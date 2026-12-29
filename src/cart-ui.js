@@ -7,7 +7,7 @@
 // through the cart, the middle opens the item. Its buy windows (Buy Now, Buy
 // Listing) get the cart's quantity filled in – you check it and tap the game's
 // own Buy / Post. What your buy orders fill comes off the cart; when an item
-// is all bought the bar moves on to the next one, and one tap opens it (a
+// is all bought the bar stays on it, green, and one tap opens the next one (a
 // marketplace page is a request to the game, so it goes in your own tap).
 //
 // Kept in the browser per character, and shared with your other devices
@@ -16,6 +16,7 @@
 import { askPrice, getClientData, itemName, loadClientData, loadPrices } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
 import { esc, shortCoins } from "./format.js";
+import { itemIcon } from "./item-icon.js";
 import { openMarketplace, visible } from "./game-nav.js";
 import { enableTapTips, makeDraggable } from "./touch.js";
 import { addItems, cartCost, cartItems, cartKey, clearCart, emptyCart, mergeCarts, moveItem, noteFills, removeItem, setQuantity, stepFrom } from "./cart.js";
@@ -32,7 +33,6 @@ const PRICE_BOX = '[class*="MarketplacePanel_priceInputs"]';
 const QUANTITY_INPUTS = '[class*="MarketplacePanel_quantityInputs"]';
 const TILE = '[class*="Item_itemContainer"]';
 const SCAN_MS = 150;
-const FLASH_MS = 8000;
 const RECENT_MS = 3600 * 1000;
 
 const C = {
@@ -43,7 +43,7 @@ const C = {
     current: null, // the key the market bar is on
     open: false,
     notice: null,
-    flash: null, // { text, at } – an item all bought, the bar moved on
+    done: null, // { key, itemHrid, level } – all bought: the bar stays on it until you open the next one
     recent: [], // [{ key, quantity, at }] bought lately on this device
     clearAsk: 0,
     barHidden: false,
@@ -51,7 +51,6 @@ const C = {
     icon: null,
     bar: null,
     barHtml: "",
-    sprite: null, // the address of the game's item icons
     scanTimer: null,
     prefilled: new WeakMap(), // buy window -> the key it was filled for
     sync: { at: null, error: "", linked: false },
@@ -158,14 +157,13 @@ function onGameMessage(type, data) {
     C.recent = C.recent.filter((x) => now - x.at < RECENT_MS).slice(0, 12);
     const done = r.bought.filter((b) => b.done);
     if (done.length && (!C.current || !entryOf(C.current))) {
-        // The bar moves on: the next item after the one bought, in the cart's order as it was.
-        const from = before.indexOf(C.current ?? done[0].key);
+        // The next item after the one bought, in the cart's order as it was – opened by the player's tap.
+        const key = done.some((b) => b.key === C.current) ? C.current : done[0].key;
+        const [itemHrid, level] = key.split("::");
+        C.done = { key, itemHrid, level: Number(level) || 0 };
+        const from = before.indexOf(key);
         const order = from < 0 ? before : [...before.slice(from + 1), ...before.slice(0, from)];
         C.current = order.find((k) => entryOf(k)) || null;
-        const doneName = itemName(done[0].key.split("::")[0]);
-        const next = C.current && entryOf(C.current);
-        C.flash = { text: next ? `✓ ${doneName} bought – next: ${nameOf(next)}` : `✓ ${doneName} bought – the cart is done`, at: now };
-        setTimeout(renderBar, FLASH_MS + 50);
     }
     save();
     render();
@@ -191,22 +189,6 @@ function iconItem(el) {
         if (items[hrid] && hrid !== "/items/coin") return hrid;
     }
     return null;
-}
-
-// The item's icon from the game's own sprite, whose address (it changes with the
-// game's releases) is read off an item on the marketplace; 🛒 until one is there.
-function itemIcon(hrid) {
-    if (!C.sprite) {
-        const items = getClientData()?.itemDetailMap || {};
-        for (const use of document.querySelectorAll(`:is(${MARKET}) :is(${TILE}, ${CURRENT_ITEM}) svg use`)) {
-            const [file, id] = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#");
-            if (!file || !items[`/items/${id}`]) continue;
-            C.sprite = file;
-            break;
-        }
-    }
-    if (!C.sprite) return `<span class="mwia-cart-bar-icon">🛒</span>`;
-    return `<svg class="mwia-cart-bar-icon" aria-hidden="true"><use href="${esc(`${C.sprite}#${hrid.split("/").pop()}`)}"></use></svg>`;
 }
 
 const marketOpen = () => [...document.querySelectorAll(MARKET)].some(visible);
@@ -278,6 +260,7 @@ function scan() {
     if (shown) {
         const keys = cartItems(C.cart).filter((e) => e.itemHrid === shown).map((e) => e.key);
         if (keys.length && !keys.includes(C.current)) C.current = keys[0];
+        if (C.done && shown !== C.done.itemHrid) C.done = null; // you went on yourself
     }
     fillBuyWindows();
     markTiles();
@@ -301,7 +284,7 @@ function openItem(key) {
     const entry = entryOf(key);
     if (!entry) return;
     C.current = key;
-    C.flash = null;
+    C.done = null;
     if (!openMarketplace(C.win, entry.itemHrid, entry.level)) setNotice("warn", `Could not open ${nameOf(entry)} on the marketplace – open it yourself.`);
     renderBar();
 }
@@ -309,25 +292,37 @@ function openItem(key) {
 function renderBar() {
     if (!C.bar) return;
     const items = cartItems(C.cart);
-    const show = items.length > 0 && !C.barHidden && marketOpen();
+    if (C.done && (entryOf(C.done.key) || !marketOpen())) C.done = null; // in the cart again, or the market closed
+    const show = (items.length > 0 || !!C.done) && !C.barHidden && marketOpen();
     C.bar.classList.toggle("mwia-hidden", !show);
     if (!show) return;
-    if (!entryOf(C.current)) C.current = items[0].key;
+    if (!entryOf(C.current)) C.current = items[0]?.key ?? null;
+    if (C.done) return drawBar(doneHtml(items.length ? entryOf(C.current) : null), true);
     const e = entryOf(C.current);
     const at = items.findIndex((x) => x.key === C.current) + 1;
-    const flash = C.flash && Date.now() - C.flash.at < FLASH_MS ? C.flash : null;
     const ask = askPrice(e.itemHrid, e.level);
     const shown = marketItem() === e.itemHrid;
     // The name gives way when it is tight; how many and the cost have a line of their own.
     const cost = e.price ? ` at ≤ ${shortCoins(e.price)}` : ask ? ` · ~${shortCoins(ask * e.quantity)}` : "";
-    const label = flash
-        ? `<span class="mwia-cart-bar-name">${esc(flash.text)} ▶</span>`
-        : `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at}/${items.length}</span> <span class="mwia-cart-bar-name">${shown ? "" : "▶ "}${esc(itemName(e.itemHrid))}</span>${e.level ? ` <span>+${e.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e.quantity)}</b> to buy${cost}</span>`;
-    C.bar.classList.toggle("mwia-cart-bar-flash", !!flash);
-    const html = `<button data-cartbar="prev" title="The item before">◀</button>
-      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown ? "On the marketplace now – the buy window gets the quantity" : "Open it on the marketplace"}">${itemIcon(e.itemHrid)}<span class="mwia-cart-bar-text">${label}</span></button>
+    const label = `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at}/${items.length}</span> <span class="mwia-cart-bar-name">${shown ? "" : "▶ "}${esc(itemName(e.itemHrid))}</span>${e.level ? ` <span>+${e.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e.quantity)}</b> to buy${cost}</span>`;
+    drawBar(`<button data-cartbar="prev" title="The item before">◀</button>
+      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown ? "On the marketplace now – the buy window gets the quantity" : "Open it on the marketplace"}">${barIcon(e.itemHrid)}<span class="mwia-cart-bar-text">${label}</span></button>
       <button data-cartbar="next" title="The next item">▶</button>
+      <button data-cartbar="hide" title="Hide the bar (the 🛒 button brings it back)">✕</button>`);
+}
+
+const barIcon = (hrid) => itemIcon(hrid, "mwia-cart-bar-icon", `<span class="mwia-cart-bar-icon">🛒</span>`);
+
+// All of an item bought: still that item, with a ✓, and the next one a tap away.
+function doneHtml(next) {
+    const d = C.done;
+    const name = `✓ ${esc(itemName(d.itemHrid))}${d.level ? ` +${d.level}` : ""}`;
+    return `<button data-cartbar="${next ? "open" : "hide"}" class="mwia-cart-bar-item" title="${next ? "Open the next item on the marketplace" : "Close"}">${barIcon(d.itemHrid)}<span class="mwia-cart-bar-text"><span class="mwia-cart-bar-name"><b>${name}</b></span> <span class="mwia-cart-bar-qty">all bought${next ? "" : " – the cart is done"}</span></span>${next ? `<span class="mwia-cart-bar-next">Next ${barIcon(next.itemHrid)} ▶</span>` : ""}</button>
       <button data-cartbar="hide" title="Hide the bar (the 🛒 button brings it back)">✕</button>`;
+}
+
+function drawBar(html, done = false) {
+    C.bar.classList.toggle("mwia-cart-bar-flash", done);
     // Only when it says something new: the page changes all the time, and a redrawn icon flickers.
     if (html === C.barHtml) return;
     C.barHtml = html;

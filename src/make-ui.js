@@ -11,6 +11,7 @@
 
 import { getClientData, itemName, marketEntry, onPricesLoaded, pricesAge, pricesStamp } from "./game-data.js";
 import { onStateChange, state } from "./game-state.js";
+import { itemIcon } from "./item-icon.js";
 import { esc, parseCoins, shortCoins } from "./format.js";
 import { COIN, hasRecipe, makeCosts, makeQuote, makeSources, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials } from "./make-cost.js";
 import { setTeaFocus, teaFocusChanged, teaFocusKey } from "./tea-focus.js";
@@ -610,7 +611,11 @@ function choiceButton(row, p) {
 function rowHtml(row, p) {
     const c = row.cost;
     const name = row.itemHrid === COIN ? "Coins" : itemName(row.itemHrid);
-    const amounts = row.itemHrid === COIN ? `${coins(row.need)}` : `${Math.ceil(row.need).toLocaleString("en-US")}${row.have ? ` <span class="mwia-dim">(have ${row.have.toLocaleString("en-US")})</span>` : ""}`;
+    // What you have of it: a green ✓ when that is all of it, else how far you are.
+    const need = Math.ceil(row.need);
+    const all = row.itemHrid !== COIN && need > 0 && row.have >= need;
+    const have = all ? ` <span class="mwia-make-have">✓ have ${row.have === need ? "all" : row.have.toLocaleString("en-US")}</span>` : row.have ? ` <span class="mwia-make-part">have ${row.have.toLocaleString("en-US")}</span>` : "";
+    const amounts = row.itemHrid === COIN ? `${coins(row.need)}` : `${need.toLocaleString("en-US")}${have}`;
     // What you do: buy N = coins, or N actions and their time; then a unit bought against made.
     let todo = "";
     let detail = "";
@@ -622,7 +627,7 @@ function rowHtml(row, p) {
         else detail = `buy ${coins(c.ask)}`;
         detail = `a unit: ${esc(detail)}`;
     }
-    return `<div class="mwia-make-row" style="padding-left:${row.depth * 14}px">${choiceButton(row, p)} <b>${esc(name)}</b> ${amounts}${todo ? ` <span class="mwia-make-todo">→ ${todo}</span>` : ""}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
+    return `<div class="mwia-make-row${all ? " mwia-make-done" : ""}" style="margin-left:${row.depth * 14}px">${choiceButton(row, p)} ${itemIcon(row.itemHrid)}<b>${esc(name)}</b> ${amounts}${todo ? ` <span class="mwia-make-todo">→ ${todo}</span>` : ""}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
 }
 
 function targetHtml(t, i, costs, chosen) {
@@ -636,7 +641,7 @@ function targetHtml(t, i, costs, chosen) {
     const held = heldAt(t.hrid, level);
     const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have – for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t.extra ? " checked" : ""}> on top of the ${held.toLocaleString("en-US")} you have</label>`;
     const follow = M.deps.followTag?.(t) || "";
-    const head = `<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow}</div>`;
+    const head = `${itemIcon(t.hrid)}<b>${esc(itemName(t.hrid))}</b>${plus} × <input type="number" min="1" value="${Number(t.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow}</div>`;
     if (level > 0) {
         const c = chosen.find((x) => x.t === t);
         if (!c?.rt?.routes.length) return `<div class="mwia-make-target">${head}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;

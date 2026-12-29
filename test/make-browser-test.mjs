@@ -203,7 +203,9 @@ try {
     let r = await page.evaluate(rows);
     check("tree order", r === "make Cotton Robe Top | make Cotton Fabric | gather Cotton", r);
     const fabric = await page.evaluate(() => document.querySelectorAll(".mwia-make-row")[1].textContent);
-    check("fabric: 16 wanted, 5 held, 11 actions", /16 \(have 5\)/.test(fabric) && /11 actions/.test(fabric), fabric);
+    const held = await page.evaluate(() => ({ part: document.querySelectorAll(".mwia-make-row")[1].querySelector(".mwia-make-part")?.textContent, wrong: [...document.querySelectorAll(".mwia-make-row.mwia-make-done")].filter((r) => !r.querySelector(".mwia-make-have")).length }));
+    check("what you have of a part is marked; a ✓ only on one you have all of", held.part === "have 5" && held.wrong === 0, JSON.stringify(held));
+    check("fabric: 16 wanted, 5 held, 11 actions", /16 have 5/.test(fabric) && /11 actions/.test(fabric), fabric);
     // Two Tailoring jobs now (robe and fabric): one setup for the plan names Tailoring's and what it costs.
     await page.select("[data-make-teas]", "one");
     await wait(page, () => /^🍵 Tailoring: /.test(document.querySelector(".mwia-make-onetea")?.textContent.trim() || ""), null, 30000);
@@ -222,10 +224,10 @@ try {
     });
     await wait(page, () => [...document.querySelectorAll(".mwia-make-hit")].some((b) => /^Cotton Fabric/.test(b.textContent)));
     await page.evaluate(() => [...document.querySelectorAll(".mwia-make-hit")].find((b) => /^Cotton Fabric/.test(b.textContent)).click());
-    check("a second target: fabric 17 wanted (16 + 1), 5 held, 12 actions", await wait(page, () => /17 \(have 5\)/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "")), await page.evaluate(fabricRow));
+    check("a second target: fabric 17 wanted (16 + 1), 5 held, 12 actions", await wait(page, () => /17 have 5/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "")), await page.evaluate(fabricRow));
     check("the toggle, off by default, says what you have", await page.evaluate(() => { const box = document.querySelector('[data-make-extra="1"]'); return !!box && !box.checked && /on top of the 5 you have/.test(box.closest("label").textContent); }));
     await page.evaluate(() => document.querySelector('[data-make-extra="1"]').click());
-    check("on top: 1 more made than without it – 22 wanted (16 + 1 + the 5 held), 17 actions", await wait(page, () => /22 \(have 5\)/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "") && /17 actions/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "")), await page.evaluate(fabricRow));
+    check("on top: 1 more made than without it – 22 wanted (16 + 1 + the 5 held), 17 actions", await wait(page, () => /22 have 5/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "") && /17 actions/.test(document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || "")), await page.evaluate(fabricRow));
     await page.evaluate(() => {
         document.querySelector('[data-action="make-remove"][data-index="1"]').click();
         const input = document.querySelector(".mwia-make-search");

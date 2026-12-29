@@ -233,6 +233,8 @@ export const CSS = `
 .mwia-cart-bar-top > span { flex: none; }
 .mwia-cart-bar-top > .mwia-cart-bar-name { flex: 0 1 auto; }
 .mwia-cart-bar-name, .mwia-cart-bar-qty { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mwia-cart-bar-next { flex: none; display: flex; align-items: center; gap: 4px; color: #c9f5e0; font-weight: 700; }
+.mwia-cart-bar-next .mwia-cart-bar-icon { width: 24px; height: 24px; line-height: 24px; }
 .mwia-cart-bar.mwia-hidden { display: none; }
 .mwia-cart-bar.mwia-cart-bar-flash { border-color: #3fb950; }
 .mwia-cart-bar.mwia-cart-bar-flash .mwia-cart-bar-item { background: #17302a; border-color: #2f6b5a; }
@@ -652,7 +654,12 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-route.mwia-make-cheapest { border-color: #7ee2b0; }
 .mwia-make-route.mwia-make-chosen { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
-.mwia-make-row { margin: 3px 0; }
+.mwia-make-row { margin: 3px 0; padding: 2px 4px; border-left: 3px solid transparent; border-radius: 3px; }
+.mwia-make-row.mwia-make-done { border-left-color: #3ddc84; background: rgba(61, 220, 132, 0.09); }
+.mwia-make-done > .mwia-make-detail { display: none; }
+.mwia-make-have { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.mwia-make-part { display: inline-block; padding: 0 6px; border-radius: 8px; background: #4a3a18; color: #ffd479; font-size: 12px; white-space: nowrap; }
+.mwia-item-icon { width: 22px; height: 22px; margin-right: 3px; vertical-align: -6px; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
 .mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }

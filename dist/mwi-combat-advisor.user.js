@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.181.5
+// @version      0.182.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -5823,6 +5823,8 @@
 .mwia-cart-bar-top > span { flex: none; }
 .mwia-cart-bar-top > .mwia-cart-bar-name { flex: 0 1 auto; }
 .mwia-cart-bar-name, .mwia-cart-bar-qty { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mwia-cart-bar-next { flex: none; display: flex; align-items: center; gap: 4px; color: #c9f5e0; font-weight: 700; }
+.mwia-cart-bar-next .mwia-cart-bar-icon { width: 24px; height: 24px; line-height: 24px; }
 .mwia-cart-bar.mwia-hidden { display: none; }
 .mwia-cart-bar.mwia-cart-bar-flash { border-color: #3fb950; }
 .mwia-cart-bar.mwia-cart-bar-flash .mwia-cart-bar-item { background: #17302a; border-color: #2f6b5a; }
@@ -6242,7 +6244,12 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-make-route.mwia-make-cheapest { border-color: #7ee2b0; }
 .mwia-make-route.mwia-make-chosen { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-tree { margin: 6px 0; border-top: 1px solid #2f3760; padding-top: 4px; }
-.mwia-make-row { margin: 3px 0; }
+.mwia-make-row { margin: 3px 0; padding: 2px 4px; border-left: 3px solid transparent; border-radius: 3px; }
+.mwia-make-row.mwia-make-done { border-left-color: #3ddc84; background: rgba(61, 220, 132, 0.09); }
+.mwia-make-done > .mwia-make-detail { display: none; }
+.mwia-make-have { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.mwia-make-part { display: inline-block; padding: 0 6px; border-radius: 8px; background: #4a3a18; color: #ffd479; font-size: 12px; white-space: nowrap; }
+.mwia-item-icon { width: 22px; height: 22px; margin-right: 3px; vertical-align: -6px; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
 .mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }
@@ -7772,7 +7779,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.181.5" : "dev";
+  var VERSION = true ? "0.182.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9515,6 +9522,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     return { total, priced, unpriced };
   }
 
+  // src/item-icon.js
+  var sprite = null;
+  function findSprite() {
+    const items = getClientData()?.itemDetailMap;
+    if (!items) return null;
+    for (const use of document.querySelectorAll("svg use")) {
+      const [file, id] = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#");
+      if (/item/i.test(file) && items[`/items/${id}`]) return file;
+    }
+    return null;
+  }
+  function itemIcon(hrid, className = "mwia-item-icon", other = "") {
+    sprite || (sprite = findSprite());
+    return sprite ? `<svg class="${className}" aria-hidden="true"><use href="${esc(`${sprite}#${hrid.split("/").pop()}`)}"></use></svg>` : other;
+  }
+
   // src/order-log.js
   var SEEN_KEY2 = "mwia-order-seen";
   var QUEUE_KEY = "mwia-order-queue";
@@ -10227,7 +10250,6 @@ i.mwia-history-bid { background: #7ee2b0; }
   var QUANTITY_INPUTS = '[class*="MarketplacePanel_quantityInputs"]';
   var TILE = '[class*="Item_itemContainer"]';
   var SCAN_MS4 = 150;
-  var FLASH_MS = 8e3;
   var RECENT_MS = 3600 * 1e3;
   var C2 = {
     win: null,
@@ -10239,8 +10261,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     // the key the market bar is on
     open: false,
     notice: null,
-    flash: null,
-    // { text, at } – an item all bought, the bar moved on
+    done: null,
+    // { key, itemHrid, level } – all bought: the bar stays on it until you open the next one
     recent: [],
     // [{ key, quantity, at }] bought lately on this device
     clearAsk: 0,
@@ -10249,8 +10271,6 @@ i.mwia-history-bid { background: #7ee2b0; }
     icon: null,
     bar: null,
     barHtml: "",
-    sprite: null,
-    // the address of the game's item icons
     scanTimer: null,
     prefilled: /* @__PURE__ */ new WeakMap(),
     // buy window -> the key it was filled for
@@ -10335,13 +10355,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     C2.recent = C2.recent.filter((x) => now2 - x.at < RECENT_MS).slice(0, 12);
     const done2 = r2.bought.filter((b) => b.done);
     if (done2.length && (!C2.current || !entryOf(C2.current))) {
-      const from2 = before.indexOf(C2.current ?? done2[0].key);
+      const key3 = done2.some((b) => b.key === C2.current) ? C2.current : done2[0].key;
+      const [itemHrid, level] = key3.split("::");
+      C2.done = { key: key3, itemHrid, level: Number(level) || 0 };
+      const from2 = before.indexOf(key3);
       const order = from2 < 0 ? before : [...before.slice(from2 + 1), ...before.slice(0, from2)];
       C2.current = order.find((k) => entryOf(k)) || null;
-      const doneName = itemName(done2[0].key.split("::")[0]);
-      const next = C2.current && entryOf(C2.current);
-      C2.flash = { text: next ? `\u2713 ${doneName} bought \u2013 next: ${nameOf(next)}` : `\u2713 ${doneName} bought \u2013 the cart is done`, at: now2 };
-      setTimeout(renderBar, FLASH_MS + 50);
     }
     save2();
     render();
@@ -10362,19 +10381,6 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (items[hrid] && hrid !== "/items/coin") return hrid;
     }
     return null;
-  }
-  function itemIcon(hrid) {
-    if (!C2.sprite) {
-      const items = getClientData()?.itemDetailMap || {};
-      for (const use of document.querySelectorAll(`:is(${MARKET}) :is(${TILE}, ${CURRENT_ITEM}) svg use`)) {
-        const [file, id] = (use.getAttribute("href") || use.getAttribute("xlink:href") || "").split("#");
-        if (!file || !items[`/items/${id}`]) continue;
-        C2.sprite = file;
-        break;
-      }
-    }
-    if (!C2.sprite) return `<span class="mwia-cart-bar-icon">\u{1F6D2}</span>`;
-    return `<svg class="mwia-cart-bar-icon" aria-hidden="true"><use href="${esc(`${C2.sprite}#${hrid.split("/").pop()}`)}"></use></svg>`;
   }
   var marketOpen = () => [...document.querySelectorAll(MARKET)].some(visible);
   function inputAfter2(modal, pattern) {
@@ -10434,6 +10440,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (shown2) {
       const keys = cartItems(C2.cart).filter((e2) => e2.itemHrid === shown2).map((e2) => e2.key);
       if (keys.length && !keys.includes(C2.current)) C2.current = keys[0];
+      if (C2.done && shown2 !== C2.done.itemHrid) C2.done = null;
     }
     fillBuyWindows();
     markTiles();
@@ -10454,29 +10461,39 @@ i.mwia-history-bid { background: #7ee2b0; }
     const entry = entryOf(key3);
     if (!entry) return;
     C2.current = key3;
-    C2.flash = null;
+    C2.done = null;
     if (!openMarketplace(C2.win, entry.itemHrid, entry.level)) setNotice("warn", `Could not open ${nameOf(entry)} on the marketplace \u2013 open it yourself.`);
     renderBar();
   }
   function renderBar() {
     if (!C2.bar) return;
     const items = cartItems(C2.cart);
-    const show = items.length > 0 && !C2.barHidden && marketOpen();
+    if (C2.done && (entryOf(C2.done.key) || !marketOpen())) C2.done = null;
+    const show = (items.length > 0 || !!C2.done) && !C2.barHidden && marketOpen();
     C2.bar.classList.toggle("mwia-hidden", !show);
     if (!show) return;
-    if (!entryOf(C2.current)) C2.current = items[0].key;
+    if (!entryOf(C2.current)) C2.current = items[0]?.key ?? null;
+    if (C2.done) return drawBar(doneHtml(items.length ? entryOf(C2.current) : null), true);
     const e2 = entryOf(C2.current);
     const at2 = items.findIndex((x) => x.key === C2.current) + 1;
-    const flash = C2.flash && Date.now() - C2.flash.at < FLASH_MS ? C2.flash : null;
     const ask = askPrice(e2.itemHrid, e2.level);
     const shown2 = marketItem() === e2.itemHrid;
     const cost = e2.price ? ` at \u2264 ${shortCoins(e2.price)}` : ask ? ` \xB7 ~${shortCoins(ask * e2.quantity)}` : "";
-    const label4 = flash ? `<span class="mwia-cart-bar-name">${esc(flash.text)} \u25B6</span>` : `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at2}/${items.length}</span> <span class="mwia-cart-bar-name">${shown2 ? "" : "\u25B6 "}${esc(itemName(e2.itemHrid))}</span>${e2.level ? ` <span>+${e2.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e2.quantity)}</b> to buy${cost}</span>`;
-    C2.bar.classList.toggle("mwia-cart-bar-flash", !!flash);
-    const html = `<button data-cartbar="prev" title="The item before">\u25C0</button>
-      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown2 ? "On the marketplace now \u2013 the buy window gets the quantity" : "Open it on the marketplace"}">${itemIcon(e2.itemHrid)}<span class="mwia-cart-bar-text">${label4}</span></button>
+    const label4 = `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at2}/${items.length}</span> <span class="mwia-cart-bar-name">${shown2 ? "" : "\u25B6 "}${esc(itemName(e2.itemHrid))}</span>${e2.level ? ` <span>+${e2.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e2.quantity)}</b> to buy${cost}</span>`;
+    drawBar(`<button data-cartbar="prev" title="The item before">\u25C0</button>
+      <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown2 ? "On the marketplace now \u2013 the buy window gets the quantity" : "Open it on the marketplace"}">${barIcon(e2.itemHrid)}<span class="mwia-cart-bar-text">${label4}</span></button>
       <button data-cartbar="next" title="The next item">\u25B6</button>
+      <button data-cartbar="hide" title="Hide the bar (the \u{1F6D2} button brings it back)">\u2715</button>`);
+  }
+  var barIcon = (hrid) => itemIcon(hrid, "mwia-cart-bar-icon", `<span class="mwia-cart-bar-icon">\u{1F6D2}</span>`);
+  function doneHtml(next) {
+    const d = C2.done;
+    const name = `\u2713 ${esc(itemName(d.itemHrid))}${d.level ? ` +${d.level}` : ""}`;
+    return `<button data-cartbar="${next ? "open" : "hide"}" class="mwia-cart-bar-item" title="${next ? "Open the next item on the marketplace" : "Close"}">${barIcon(d.itemHrid)}<span class="mwia-cart-bar-text"><span class="mwia-cart-bar-name"><b>${name}</b></span> <span class="mwia-cart-bar-qty">all bought${next ? "" : " \u2013 the cart is done"}</span></span>${next ? `<span class="mwia-cart-bar-next">Next ${barIcon(next.itemHrid)} \u25B6</span>` : ""}</button>
       <button data-cartbar="hide" title="Hide the bar (the \u{1F6D2} button brings it back)">\u2715</button>`;
+  }
+  function drawBar(html, done2 = false) {
+    C2.bar.classList.toggle("mwia-cart-bar-flash", done2);
     if (html === C2.barHtml) return;
     C2.barHtml = html;
     C2.bar.innerHTML = html;
@@ -14904,7 +14921,10 @@ i.mwia-history-bid { background: #7ee2b0; }
   function rowHtml3(row2, p2) {
     const c4 = row2.cost;
     const name = row2.itemHrid === COIN13 ? "Coins" : itemName(row2.itemHrid);
-    const amounts = row2.itemHrid === COIN13 ? `${coins7(row2.need)}` : `${Math.ceil(row2.need).toLocaleString("en-US")}${row2.have ? ` <span class="mwia-dim">(have ${row2.have.toLocaleString("en-US")})</span>` : ""}`;
+    const need = Math.ceil(row2.need);
+    const all = row2.itemHrid !== COIN13 && need > 0 && row2.have >= need;
+    const have6 = all ? ` <span class="mwia-make-have">\u2713 have ${row2.have === need ? "all" : row2.have.toLocaleString("en-US")}</span>` : row2.have ? ` <span class="mwia-make-part">have ${row2.have.toLocaleString("en-US")}</span>` : "";
+    const amounts = row2.itemHrid === COIN13 ? `${coins7(row2.need)}` : `${need.toLocaleString("en-US")}${have6}`;
     let todo = "";
     let detail = "";
     if (row2.itemHrid !== COIN13) {
@@ -14915,7 +14935,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       else detail = `buy ${coins7(c4.ask)}`;
       detail = `a unit: ${esc(detail)}`;
     }
-    return `<div class="mwia-make-row" style="padding-left:${row2.depth * 14}px">${choiceButton(row2, p2)} <b>${esc(name)}</b> ${amounts}${todo ? ` <span class="mwia-make-todo">\u2192 ${todo}</span>` : ""}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
+    return `<div class="mwia-make-row${all ? " mwia-make-done" : ""}" style="margin-left:${row2.depth * 14}px">${choiceButton(row2, p2)} ${itemIcon(row2.itemHrid)}<b>${esc(name)}</b> ${amounts}${todo ? ` <span class="mwia-make-todo">\u2192 ${todo}</span>` : ""}<div class="mwia-dim mwia-make-detail">${detail}</div></div>`;
   }
   function targetHtml(t6, i, costs, chosen) {
     const remove = `<button class="mwia-link" data-action="make-remove" data-index="${i}" title="Remove">\u2715</button>`;
@@ -14928,7 +14948,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const held2 = heldAt2(t6.hrid, level);
     const extra = `<label class="mwia-make-extra" title="On: the count is made (or bought) on top of what you have \u2013 for a task that wants N made. Off: what you have counts towards it. The parts you have are used either way."><input type="checkbox" data-make-extra="${i}"${t6.extra ? " checked" : ""}> on top of the ${held2.toLocaleString("en-US")} you have</label>`;
     const follow2 = M.deps.followTag?.(t6) || "";
-    const head3 = `<b>${esc(itemName(t6.hrid))}</b>${plus4} \xD7 <input type="number" min="1" value="${Number(t6.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow2}</div>`;
+    const head3 = `${itemIcon(t6.hrid)}<b>${esc(itemName(t6.hrid))}</b>${plus4} \xD7 <input type="number" min="1" value="${Number(t6.target) || 1}" data-make-count="${i}"> ${remove}<div>${extra}${follow2}</div>`;
     if (level > 0) {
       const c4 = chosen.find((x) => x.t === t6);
       if (!c4?.rt?.routes.length) return `<div class="mwia-make-target">${head3}<div class="mwia-warn">No way to +${level}: nobody sells it and it can't be enhanced from what is for sale.</div></div>`;
@@ -26863,7 +26883,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.181.5" : "dev";
+  var VERSION4 = true ? "0.182.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

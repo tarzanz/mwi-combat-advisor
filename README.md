@@ -114,7 +114,7 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   to buy and the cost) opens the item, and
   the cart's items are outlined in the market's list. A buy window (Buy Now, Buy Listing) gets the cart's quantity
   filled in – you check it and tap the game's own Buy or Post; what you type after stays. What your buy orders fill
-  while the page is open comes off the cart; when an item is all bought the bar says so and moves on to the next one,
+  while the page is open comes off the cart; when an item is all bought the bar stays on it, green with a ✓ and the next item's icon beside it, until you tap to open that one;
   which one tap opens (a marketplace page is a request to the game, so it goes in your own tap). Kept per character in
   the browser, and shared between your devices through your Pi (below) when it is linked: a change goes there within
   seconds, and opening the cart fetches the other devices' changes (the later change of an item wins).

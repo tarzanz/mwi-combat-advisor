@@ -113,7 +113,8 @@ try {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("console", (m) => { if ((m.type() === "error" || m.type() === "warn") && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    // The price history's database is cut off when the page is loaded again in the middle of a write: not what is tested here.
+    page.on("console", (m) => { if ((m.type() === "error" || m.type() === "warn") && !/Failed to load resource|price history/.test(m.text())) errors.push(m.text()); });
     await page.setViewport(process.env.MOBILE ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1300, height: 900 });
     await page.goto(origin + "/?seed");
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
@@ -196,7 +197,11 @@ try {
     sendAll({ type: "market_listings_updated", endMarketListings: [{ id: 8, itemHrid: "/items/cheese", enhancementLevel: 0, isSell: false, orderQuantity: 60, filledQuantity: 60 }] });
     await wait(400);
     b = await bar();
-    check("all bought: the bar moves on to Apple, a tap opens it", b?.flash && /Cheese bought – next: Apple/.test(b.text) && (await page.evaluate(() => window.opened.length)) === 1, JSON.stringify(b));
+    const barIcons = await page.$$eval(".mwia-cart-bar .mwia-cart-bar-icon use", (list) => list.map((u) => u.getAttribute("href").split("#")[1]));
+    check("all bought: the bar stays on Cheese with a ✓, Apple next", b?.flash && /✓ Cheese all boughtNext ▶/.test(b.text) && barIcons.join() === "cheese,apple" && (await page.evaluate(() => window.opened.length)) === 1, JSON.stringify(b));
+    await wait(9000);
+    check("…and stays there until you tap", /✓ Cheese/.test((await bar())?.text || ""));
+    await page.screenshot({ path: path.join(shotDir, "cart-done.png") });
     await page.click(".mwia-cart-bar .mwia-cart-bar-item");
     await wait(300);
     b = await bar();
