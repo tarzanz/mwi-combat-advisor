@@ -303,7 +303,9 @@ function rowHtml(j, r, settings) {
     }
     const tip = !c ? "Is it really worth it? Opens the order books that decide it – what it sells for, then the big purchases – one tap an item, and counts the batch up them" : c.left.length ? `Opens ${itemName(c.left[0].itemHrid)} on the market` : "All order books read";
     const look = `<button class="mwia-btn mwia-btn-quiet mwia-oneoff-check" data-action="oneoff-check" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" title="${esc(tip)}"${c && !c.left.length ? " disabled" : ""}>🔍${c?.left.length ? `<small>${c.books - c.left.length}/${c.books}</small>` : ""}</button>`;
-    return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, c ? [more, checkHtml(j, c)] : more, look + button);
+    // Checked: that figure takes the suggestion's place.
+    const num = c && !c.left.length ? `<b class="${c.worth ? "mwia-ok" : "mwia-bad"}">${c.worth ? "✓" : "✗"} ${signed(c.total)}</b>` : `<b class="mwia-ok">+${coins(j.total)}</b>`;
+    return listRow(`${nameOf(j)} ×${j.count}`, num, c ? [more, checkHtml(j, c)] : more, look + button);
 }
 
 // The suggestions (empty before the data is in). They take a moment to work

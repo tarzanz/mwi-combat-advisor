@@ -174,6 +174,7 @@ try {
     const verdict = await page.evaluate(() => document.querySelector(".mwia-oneoffs .mwia-row").textContent.replace(/\s+/g, " "));
     const said = verdict.match(/(✓ Worth it|✗ Not worth it now): ([+−][\d.]+[kMB]?) \(said (\+[\d.]+[kMB]?)\)/);
     check("…all read: worth it or not, against what the list said", !!said && said[2] !== said[3], verdict);
+    check("…and that is the row's figure now", (await page.$eval(".mwia-oneoffs .mwia-row .mwia-row-num", (n) => n.textContent)).replace(/^[✓✗] /, "") === said?.[2]);
     check("…the button is done, and the row fits", await page.evaluate(() => { const r = document.querySelector(".mwia-oneoffs .mwia-row"); return r.querySelector('[data-action="oneoff-check"]').disabled && r.scrollWidth <= r.clientWidth + 1; }));
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
     await new Promise((r) => setTimeout(r, 300));

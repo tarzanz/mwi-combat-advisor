@@ -21413,7 +21413,8 @@ ${teasText(c4)}`;
     }
     const tip2 = !c4 ? "Is it really worth it? Opens the order books that decide it \u2013 what it sells for, then the big purchases \u2013 one tap an item, and counts the batch up them" : c4.left.length ? `Opens ${itemName(c4.left[0].itemHrid)} on the market` : "All order books read";
     const look = `<button class="mwia-btn mwia-btn-quiet mwia-oneoff-check" data-action="oneoff-check" data-hrid="${esc(j2.itemHrid)}" data-level="${j2.level}" title="${esc(tip2)}"${c4 && !c4.left.length ? " disabled" : ""}>\u{1F50D}${c4?.left.length ? `<small>${c4.books - c4.left.length}/${c4.books}</small>` : ""}</button>`;
-    return listRow(`${nameOf3(j2)} \xD7${j2.count}`, `<b class="mwia-ok">+${coins10(j2.total)}</b>`, c4 ? [more, checkHtml(j2, c4)] : more, look + button3);
+    const num3 = c4 && !c4.left.length ? `<b class="${c4.worth ? "mwia-ok" : "mwia-bad"}">${c4.worth ? "\u2713" : "\u2717"} ${signed4(c4.total)}</b>` : `<b class="mwia-ok">+${coins10(j2.total)}</b>`;
+    return listRow(`${nameOf3(j2)} \xD7${j2.count}`, num3, c4 ? [more, checkHtml(j2, c4)] : more, look + button3);
   }
   function oneOffsHtml(settings2) {
     const key3 = rankingKey(settings2);
