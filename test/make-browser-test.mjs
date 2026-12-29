@@ -266,7 +266,8 @@ try {
     await page.screenshot({ path: path.join(shotDir, "make-2c-unread.png") });
     await fabricBook([{ price: 1000, quantity: 10000 }, { price: 2000, quantity: 5000 }, { price: 900000000, quantity: 90000 }]);
     await count(2001);
-    check("with the book: 15,000 bought at most at what making costs, the rest made", await wait(page, () => { const t = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || ""; return /^buy \+ make/.test(t.trim()) && /buy 15,000 at ≤ \S+ = 20\.0?0?M · make 1[67],\d{3}: /.test(t); }), await fabricText());
+    check("with the book: 15,000 bought at most at what making costs, the rest made", await wait(page, () => { const t = document.querySelector('.mwia-make-choice[data-hrid="/items/cotton_fabric"]')?.closest(".mwia-make-row")?.textContent || ""; return /^buy \+ make/.test(t.trim()) && /buy 15,000 at ≤ \S+ = 20\.0?0?M\s*→ make 1[67],\d{3}: /.test(t); }), await fabricText());
+    check("…within the phone's width", await page.evaluate(() => [...document.querySelectorAll(".mwia-make-todo")].every((n) => n.getBoundingClientRect().right <= innerWidth)));
     check("…no more 'at least'", await page.evaluate(() => !/at least/.test(document.querySelector(".mwia-make-sum").textContent) && /Counted up the order books/.test(document.querySelector(".mwia-make .mwia-book-check")?.textContent || "")));
     await page.screenshot({ path: path.join(shotDir, "make-2d-split.png") });
     await page.evaluate(() => document.querySelector('[data-action="make-cart"]').click());
@@ -274,6 +275,12 @@ try {
     await wait(page, () => Object.keys(localStorage).some((k) => /^mwia-cart:/.test(k) && /cotton_fabric/.test(localStorage.getItem(k))));
     const entry = await inCart();
     check("🛒 gets the part to buy and the most to pay", entry?.quantity === 15000 && entry.price > 2000 && entry.price < 900000000, JSON.stringify(entry));
+    // The cart emptied again (🛒 → Empty the cart, twice).
+    await page.evaluate(() => {
+        document.querySelector(".mwia-cart-icon").click();
+        for (let i = 0; i < 2; i++) document.querySelector('.mwia-cart-panel [data-cart="clear"]')?.click();
+        document.querySelector('.mwia-cart-panel [data-cart="close"]')?.click();
+    });
     await fabricBook([{ price: 1000, quantity: 1e9 }]);
     await count(1);
     await wait(page, () => document.querySelectorAll(".mwia-make-choice.mwia-make-made").length === 1);

@@ -1076,6 +1076,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     in the 🛒 cart; **🚂 Make it** starts the plan train below with the parts made (gathering only what the tab
     gathers), each stop opened with its count – you tap the game's Add to queue. The tree counts materials with
     your Artisan Tea; the train without it, so it may leave a little spare.
+  - **The order book in the plan** (since v0.183.0) – a purchase of 1M coins or more is worth little at the lowest ask alone:
+    until its order book is read (*🔍 Check order book*, one tap an item, good for 30 minutes) the plan says *at least*. With
+    it a purchase is counted up the book, and a part you can make is split: *buy 240 at ≤ 110k*, *make 549* – what is for
+    sale under what making one costs is bought, the rest made (under 5% either way isn't split). What a bought part costs
+    more goes into what is made of it. 🛒 gets the part to buy with the most to pay, which goes into the Buy Listing window's
+    price; 🚂 makes only the rest. Your own sell orders aren't counted as for sale.
 - **🧮 Tiers** – one kind of item (Melee Charm, Brush, Plate Body, …) in every tier of its ladder (Trainee …
   Grandmaster, Cheese … Celestial, Wooden … Arcane, Rough … Umbral, Cotton … Radiant, Small … Giant pouches) at
   +0, each +level anyone sells of any tier and the +level you wear: a matrix of what each costs and what it gives,

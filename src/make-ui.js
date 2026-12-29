@@ -662,7 +662,7 @@ function rowHtml(row, p) {
             const deep = !got.read && got.bought > 1 && got.cash >= DEEP_COINS;
             const cap = got.cap !== null && (got.read || deep) ? ` at ≤ ${coins(got.cap)}` : "";
             const bought = `buy ${Math.ceil(got.bought).toLocaleString("en-US")}${cap} = ${deep || got.beyond ? "at least " : ""}${coins(got.read ? got.cash : Math.ceil(got.bought) * (c.ask || 0))}`;
-            todo = todo ? `${bought} · ${c.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
+            todo = todo ? `${bought}</span><span class="mwia-make-todo mwia-make-rest">→ ${c.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
             if (got.beyond >= 1) todo += ` <span class="mwia-warn">(${Math.ceil(got.beyond).toLocaleString("en-US")} more than are listed)</span>`;
         }
         if (c.make) detail = `${vsText(c.ask, c.make)}${c.whatIf ? ` at ${skillName(c.locked.skillHrid)} ${c.locked.at}` : ""}`;

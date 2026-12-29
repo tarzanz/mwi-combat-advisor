@@ -6252,6 +6252,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-item-icon { width: 22px; height: 22px; margin-right: 3px; vertical-align: -6px; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
 .mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
+.mwia-make-todo.mwia-make-rest { display: block; white-space: normal; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }
 .mwia-make-choice.mwia-make-made { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-choice.mwia-make-own { font-weight: 700; }
@@ -15012,7 +15013,7 @@ i.mwia-history-bid { background: #7ee2b0; }
         const deep = !got.read && got.bought > 1 && got.cash >= DEEP_COINS;
         const cap7 = got.cap !== null && (got.read || deep) ? ` at \u2264 ${coins7(got.cap)}` : "";
         const bought = `buy ${Math.ceil(got.bought).toLocaleString("en-US")}${cap7} = ${deep || got.beyond ? "at least " : ""}${coins7(got.read ? got.cash : Math.ceil(got.bought) * (c4.ask || 0))}`;
-        todo = todo ? `${bought} \xB7 ${c4.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
+        todo = todo ? `${bought}</span><span class="mwia-make-todo mwia-make-rest">\u2192 ${c4.make.gather ? "gather" : "make"} ${Math.ceil(got.made).toLocaleString("en-US")}: ${todo}` : bought;
         if (got.beyond >= 1) todo += ` <span class="mwia-warn">(${Math.ceil(got.beyond).toLocaleString("en-US")} more than are listed)</span>`;
       }
       if (c4.make) detail = `${vsText(c4.ask, c4.make)}${c4.whatIf ? ` at ${skillName3(c4.locked.skillHrid)} ${c4.locked.at}` : ""}`;

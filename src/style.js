@@ -662,6 +662,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-item-icon { width: 22px; height: 22px; margin-right: 3px; vertical-align: -6px; }
 .mwia-make-detail { font-size: 11px; margin-left: 52px; }
 .mwia-make-todo { white-space: nowrap; color: #c9d0ff; }
+.mwia-make-todo.mwia-make-rest { display: block; white-space: normal; }
 .mwia-make-choice { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 10px; border: 1px solid #3c4677; background: #262d4d; color: #cfd5ee; font: 11px sans-serif; cursor: pointer; }
 .mwia-make-choice.mwia-make-made { background: #1f4a3a; border-color: #7ee2b0; color: #c9f5e0; }
 .mwia-make-choice.mwia-make-own { font-weight: 700; }
