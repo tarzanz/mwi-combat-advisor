@@ -219,7 +219,7 @@ export const CSS = `
 .mwia-cart-list .mwia-link:disabled { opacity: .3; cursor: default; }
 .mwia-cart-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mwia-cart-qty { width: 64px; box-sizing: border-box; background: #0f1222; color: #e8ebff; border: 1px solid #3c4677; border-radius: 4px; padding: 2px 4px; font: inherit; }
-.mwia-cart-cost { width: 54px; text-align: right; white-space: nowrap; }
+.mwia-cart-cost { min-width: 54px; text-align: right; white-space: nowrap; }
 .mwia-cart-bar {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 1450;
   display: flex; gap: 4px; width: min(560px, calc(100vw - 16px)); box-sizing: border-box; padding: 4px;
@@ -233,6 +233,10 @@ export const CSS = `
 .mwia-cart-bar-top > span { flex: none; }
 .mwia-cart-bar-top > .mwia-cart-bar-name { flex: 0 1 auto; }
 .mwia-cart-bar-name, .mwia-cart-bar-qty { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mwia-cart-max { display: inline-block; padding: 0 6px; border-radius: 8px; background: #1f7a4c; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.mwia-cart-max.mwia-cart-over { background: #8a5a12; }
+.mwia-cart-note.mwia-cart-note-max { border-color: #ffb84d; color: #ffd9a0; }
+.mwia-oneoff-check small { margin-left: 3px; }
 .mwia-cart-bar-next { flex: none; display: flex; align-items: center; gap: 4px; color: #c9f5e0; font-weight: 700; }
 .mwia-cart-bar-next .mwia-cart-bar-icon { width: 24px; height: 24px; line-height: 24px; }
 .mwia-cart-bar.mwia-hidden { display: none; }

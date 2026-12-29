@@ -236,7 +236,10 @@ function fillBuyWindows() {
             note.className = "mwia-cart-note";
             (modal.querySelector(HEADER) || modal.firstElementChild || modal).insertAdjacentElement("afterend", note);
         }
-        note.textContent = priced ? `🛒 ${n(entry.quantity)} at ${n(entry.price)} from your cart filled in (cheaper asks are bought at theirs) – check it and tap the game's Post.` : `🛒 ${n(entry.quantity)} from your cart filled in – check it and tap the game's Buy.`;
+        // Buy Now takes whatever the asks are: said when there is a most to pay.
+        const over = entry.price > 0 && !priced;
+        note.classList.toggle("mwia-cart-note-max", over);
+        note.textContent = over ? `🛒 The advisor's max is ${n(entry.price)} a unit – use + New Buy Listing at that price instead of Buy Now.` : priced ? `🛒 ${n(entry.quantity)} at ${n(entry.price)} from your cart filled in (cheaper asks are bought at theirs) – check it and tap the game's Post.` : `🛒 ${n(entry.quantity)} from your cart filled in – check it and tap the game's Buy.`;
         renderBar();
     }
 }
@@ -303,13 +306,18 @@ function renderBar() {
     const ask = askPrice(e.itemHrid, e.level);
     const shown = marketItem() === e.itemHrid;
     // The name gives way when it is tight; how many and the cost have a line of their own.
-    const cost = e.price ? ` at ≤ ${shortCoins(e.price)}` : ask ? ` · ~${shortCoins(ask * e.quantity)}` : "";
+    const cost = e.price ? ` ${maxHtml(e, ask)}` : ask ? ` · ~${shortCoins(ask * e.quantity)}` : "";
     const label = `<span class="mwia-cart-bar-top"><span class="mwia-dim">${at}/${items.length}</span> <span class="mwia-cart-bar-name">${shown ? "" : "▶ "}${esc(itemName(e.itemHrid))}</span>${e.level ? ` <span>+${e.level}</span>` : ""}</span> <span class="mwia-cart-bar-qty"><b>${n(e.quantity)}</b> to buy${cost}</span>`;
     drawBar(`<button data-cartbar="prev" title="The item before">◀</button>
       <button data-cartbar="open" class="mwia-cart-bar-item" title="${shown ? "On the marketplace now – the buy window gets the quantity" : "Open it on the marketplace"}">${barIcon(e.itemHrid)}<span class="mwia-cart-bar-text">${label}</span></button>
       <button data-cartbar="next" title="The next item">▶</button>
       <button data-cartbar="hide" title="Hide the bar (the 🛒 button brings it back)">✕</button>`);
 }
+
+// The advisor's most to pay a unit: green while the lowest ask is under it, amber when it is over –
+// either way by a Buy Listing at that price, not Buy Now.
+const maxHtml = (e, ask) => `<span class="mwia-cart-max${ask && ask > e.price ? " mwia-cart-over" : ""}">max ${shortCoins(e.price)}</span>`;
+const maxTitle = (e, ask) => `Pay at most ${n(e.price)} a unit: post a Buy Listing at that price – cheaper asks are bought at theirs, the rest waits. ${ask ? `The lowest ask is ${n(ask)} now${ask > e.price ? ", over it: Buy Now would cost too much" : ""}.` : "Nobody sells it now."}`;
 
 const barIcon = (hrid) => itemIcon(hrid, "mwia-cart-bar-icon", `<span class="mwia-cart-bar-icon">🛒</span>`);
 
@@ -371,7 +379,7 @@ function render() {
                 return `<li class="${e.key === C.current ? "mwia-cart-current" : ""}">
                   <button class="mwia-link mwia-cart-name" data-cart="open" data-key="${esc(e.key)}" title="Open it on the marketplace">${esc(nameOf(e))}</button>
                   <input class="mwia-cart-qty" data-cart-qty="${esc(e.key)}" type="number" inputmode="numeric" min="0" value="${e.quantity}" title="How many to buy (0 takes it out)">
-                  <span class="mwia-dim mwia-cart-cost" title="${e.price ? `A Buy Listing at ${n(e.price)} fills it from the cheaper asks first` : ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${e.price ? `≤ ${shortCoins(e.price)}` : ask ? `~${shortCoins(ask * e.quantity)}` : "–"}</span>
+                  <span class="mwia-dim mwia-cart-cost" title="${e.price ? maxTitle(e, ask) : ask ? `${shortCoins(ask)} each at the cheapest ask` : "Nobody sells it now"}">${e.price ? maxHtml(e, ask) : ask ? `~${shortCoins(ask * e.quantity)}` : "–"}</span>
                   <button class="mwia-link" data-cart="up" data-key="${esc(e.key)}" title="Earlier in the cart"${i ? "" : " disabled"}>▲</button>
                   <button class="mwia-link" data-cart="down" data-key="${esc(e.key)}" title="Later in the cart"${i < items.length - 1 ? "" : " disabled"}>▼</button>
                   <button class="mwia-link" data-cart="remove" data-key="${esc(e.key)}" title="Take it out">✕</button>

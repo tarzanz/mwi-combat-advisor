@@ -6,14 +6,14 @@
 // follow-up: one-off-log.js.
 
 import { getClientData, itemName, marketBids, marketEntry, marketListings, pricesStamp } from "./game-data.js";
-import { onStateChange, state } from "./game-state.js";
+import { onStateChange, orderBookAt, state } from "./game-state.js";
 import { esc, listRow, shortCoins } from "./format.js";
-import { hasRecipe, makeCosts, makeSources, oneTeaSetup } from "./make-cost.js";
+import { hasRecipe, makeCosts, makeSources, oneTeaSetup, routeMaterials, treeByBook } from "./make-cost.js";
 import { selfEnhanceCosts } from "./enhancing.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
-import { makeContext, makeTarget, planTeasMode, timeValue } from "./make-ui.js";
+import { DEEP_COINS, freshAsks, makeContext, makeTarget, planTeasMode, timeValue, withBooks } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
-import { ONE_OFF, oneOffJobs, oneOffQuote, recentMarket } from "./one-offs.js";
+import { ONE_OFF, checkedJob, oneOffJobs, oneOffQuote, recentMarket, sellPrice } from "./one-offs.js";
 import { addJob, boughtFor, emptyLog, findJob, finish, freeze, jobTree, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
@@ -233,12 +233,77 @@ function detailLines(j, r) {
     return lines;
 }
 
-function rowHtml(j, r) {
+// ---------- 🔍 is it really worth it? ----------
+// A suggestion rests on the lowest asks. The check goes through the order books that decide it – what it
+// sells for, then the big purchases, one tap an item – and counts the whole batch up them.
+
+const checkId = (hrid, level) => `${hrid}#${Number(level) || 0}`;
+const checked = new Set(); // the rows checked on this page
+const heldNow = (hrid, level = 0) => [...state.items.values()].filter((i) => i.itemHrid === hrid && (i.enhancementLevel || 0) === level && i.itemLocationHrid === "/item_locations/inventory").reduce((s, i) => s + (i.count || 0), 0);
+
+// -> { ...checkedJob, left: [{ itemHrid, level }] – the books still to read, the one that matters most first –, read }
+function workCheck(j, settings) {
+    const { who, data, market: listed } = makeContext();
+    const market = withBooks(listed);
+    const time = timeValue().perHour;
+    const setup = j.oneSetup?.byType || {};
+    const gold = goldTeasOf(settings, who);
+    const teas = (action) => setup[action.type] || gold(action);
+    const policy = (hrid) => (hrid === j.itemHrid ? "make" : "auto");
+    const { tree } = treeByBook((dearer) => makeCosts(who, data, market, { timeValue: time, policy, teas, dearer }), new Map([[j.itemHrid, j.count]]), (hrid) => (hrid === j.itemHrid ? 0 : heldNow(hrid)), { asksOf: (hrid) => freshAsks(hrid) });
+    const materials = j.enhance
+        ? routeMaterials({ enhance: j.enhance }, j.count).map((m) => ({ ...m, price: m.price ?? market.buy(m.itemHrid) ?? 0, count: Math.max(0, m.count - (tree.rows.some((r) => r.itemHrid === m.itemHrid) ? 0 : heldNow(m.itemHrid))), asks: freshAsks(m.itemHrid) }))
+        : [];
+    const asks = freshAsks(j.itemHrid, j.level);
+    const m = marketOf(settings.skillingSellAt)(j.itemHrid, j.level);
+    const sell = sellPrice(asks ? { ...m, ask: asks[0]?.price ?? null, bid: (orderBookAt(j.itemHrid, j.level)?.bids || []).reduce((top, b) => Math.max(top, b.price), 0) || null } : m, settings.skillingSellAt === "bid" ? "bid" : "ask");
+    const deep = [
+        ...tree.rows.filter((r) => r.itemHrid !== COIN && r.itemHrid !== j.itemHrid && r.got && (r.got.read || (r.got.bought > 1 && r.got.cash >= DEEP_COINS))).map((r) => ({ itemHrid: r.itemHrid, level: 0, fresh: r.got.read, coins: r.short * (r.cost.ask || 0) })),
+        ...materials.filter((x) => x.count > 1 && x.count * x.price >= DEEP_COINS).map((x) => ({ itemHrid: x.itemHrid, level: 0, fresh: !!x.asks, coins: x.count * x.price })),
+    ].sort((a, b) => b.coins - a.coins);
+    const books = [{ itemHrid: j.itemHrid, level: j.level, fresh: !!asks }, ...deep.filter((d, i) => deep.findIndex((x) => x.itemHrid === d.itemHrid) === i)];
+    const split = tree.rows.filter((r) => r.got?.read && r.got.bought > 0).map((r) => `${itemName(r.itemHrid)}: ${qty(Math.ceil(r.got.bought))} bought${r.got.cap ? ` at ≤ ${coins(r.got.cap)}` : ""}${r.got.made > 0 ? `, ${qty(Math.ceil(r.got.made))} made` : ""}${r.got.beyond >= 1 ? ` (${qty(Math.ceil(r.got.beyond))} more than are listed)` : ""}`);
+    return { ...checkedJob(j, { tree, materials, sell, timeValue: time }), books: books.length, left: books.filter((b) => !b.fresh), split };
+}
+
+// The player's tap on a row's 🔍: the next order book to open, or null when all are read.
+export function oneOffCheck(settings, hrid, level) {
+    const job = O.result?.jobs?.find((j) => j.itemHrid === hrid && j.level === (Number(level) || 0));
+    if (!job) return null;
+    checked.add(checkId(hrid, level));
+    return workCheck(job, settings).left[0] || null;
+}
+
+function checkHtml(j, c) {
+    const said = ` <span class="mwia-dim">(said ${signed(j.total)})</span>`;
+    if (c.left.length) return `🔍 ${c.books - c.left.length} of ${c.books} order books read – <span class="mwia-dim">next: ${esc(itemName(c.left[0].itemHrid))}. So far ${signed(c.total)}</span>`;
+    const key = `check|${checkId(j.itemHrid, j.level)}`;
+    const head = c.worth ? `<b class="mwia-ok">✓ Worth it: ${signed(c.total)}</b>${said}` : `<b class="mwia-bad">✗ Not worth it now: ${signed(c.total)}</b>${said}`;
+    const coinsNow = heldStock(state.character, state.items, COIN).inventory;
+    const lines = [
+        `Sells for ${c.sell ? `${coins(c.sell.price)}: ${FROM[c.sell.from]}` : "– nothing says what"}; the batch costs ${coins(c.cost)} with your time${Math.abs(c.dearer) >= 1e5 ? `, ${coins(Math.abs(c.dearer))} ${c.dearer > 0 ? "more" : "less"} than at the lowest asks` : ""}.`,
+        ...c.split.map(esc),
+        ...(c.cash > coinsNow ? [`<span class="mwia-warn">It takes ${coins(c.cash)}; you have ${coins(coinsNow)}.</span>`] : []),
+    ];
+    return `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${head}</summary>${lines.map((l) => `<p>${l}</p>`).join("")}</details>`;
+}
+
+function rowHtml(j, r, settings) {
     const key = `oneoff|${j.itemHrid}|${j.level}`;
     const summary = `${esc(skillName(j))} · ${coins(j.spend)} in · sells ${coins(j.sell.price)}${j.spike ? " ⚡" : ""} · ${dur(j.jobHours)}${j.level ? " incl. ⚒" : ""}${slowText(j)}`;
     const more = `<details class="mwia-oneoff-more" data-open="${esc(key)}"${isOpen(key) ? " open" : ""}><summary>${summary}</summary>${detailLines(j, r).map((l) => `<p>${l}</p>`).join("")}</details>`;
     const button = `<button class="mwia-btn mwia-btn-quiet" data-action="oneoff-plan" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" data-count="${j.count}" title="Into the 🔨 Make tab: the parts to buy (🛒) and make (🚂)${j.level ? ", then ⚒ enhance" : ""} – and followed under 📒 here: what it really sells for">🔨</button>`;
-    return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, more, button);
+    let c = null;
+    if (checked.has(checkId(j.itemHrid, j.level))) {
+        try {
+            c = workCheck(j, settings);
+        } catch (error) {
+            console.warn("[MWI Advisor] one-off check", error);
+        }
+    }
+    const tip = !c ? "Is it really worth it? Opens the order books that decide it – what it sells for, then the big purchases – one tap an item, and counts the batch up them" : c.left.length ? `Opens ${itemName(c.left[0].itemHrid)} on the market` : "All order books read";
+    const look = `<button class="mwia-btn mwia-btn-quiet mwia-oneoff-check" data-action="oneoff-check" data-hrid="${esc(j.itemHrid)}" data-level="${j.level}" title="${esc(tip)}"${c && !c.left.length ? " disabled" : ""}>🔍${c?.left.length ? `<small>${c.books - c.left.length}/${c.books}</small>` : ""}</button>`;
+    return listRow(`${nameOf(j)} ×${j.count}`, `<b class="mwia-ok">+${coins(j.total)}</b>`, c ? [more, checkHtml(j, c)] : more, look + button);
 }
 
 // The suggestions (empty before the data is in). They take a moment to work
@@ -246,20 +311,20 @@ function rowHtml(j, r) {
 export function oneOffsHtml(settings) {
     const key = rankingKey(settings);
     if (key === null) return "";
-    if (O.key === key) return sectionHtml(O.result);
+    if (O.key === key) return sectionHtml(O.result, settings);
     later(settings, key, () => {
         const box = document.querySelector(".mwia-oneoffs");
-        if (box) box.outerHTML = sectionHtml(O.result);
+        if (box) box.outerHTML = sectionHtml(O.result, settings);
     });
     return `<section class="mwia-oneoffs mwia-pending"><h3>💎 Worth making now</h3><p class="mwia-dim">Working out…</p></section>`;
 }
 
-function sectionHtml(r) {
+function sectionHtml(r, settings) {
     let html = `<section class="mwia-oneoffs" data-ms="${r.ms ?? ""}"><h3>💎 Worth making now</h3>`;
     if (r.error) return html + `<p class="mwia-dim">Couldn't work them out: ${esc(r.error)}</p></section>`;
     const shown = r.jobs.slice(0, ONE_OFF.shown);
     if (!shown.length) html += `<p class="mwia-dim" title="However long it takes to make: each is weighed against your skilling (${coins(r.time.perHour * 24)}/day) over its hours.">Nothing made one at a time beats your skilling (${coins(r.time.perHour * 24)}/day) right now.</p>`;
-    else html += `<div class="mwia-rows">${shown.map((j) => rowHtml(j, r)).join("")}</div>`;
+    else html += `<div class="mwia-rows">${shown.map((j) => rowHtml(j, r, settings)).join("")}</div>`;
     const gone = r.droppedByOneSetup || [];
     if (gone.length) html += `<p class="mwia-dim" title="The 🔨 Make tab is set to one tea setup for the plan: with one setup a skill for its whole chain, these no longer beat your skilling.">🍵 Not with one tea setup: ${gone.map((j) => `${nameOf(j)}`).join(", ")}</p>`;
     const o = r.outOfReach;

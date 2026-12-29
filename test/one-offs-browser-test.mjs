@@ -155,6 +155,32 @@ try {
     const fits = await page.evaluate(() => { const s = document.querySelector(".mwia-oneoffs-tab"); return s.scrollWidth <= s.clientWidth + 1; });
     check("the tab fits its width", fits);
     await page.screenshot({ path: path.join(shotDir, `oneoffs-1${process.env.MOBILE ? "-mobile" : ""}.png`) });
+    // 🔍 Is it really worth it: one tap an order book, until the ones that decide it are read.
+    await page.evaluate(() => { window.opened = []; window.MWITools = { shopping: { ready: true, openMarketplace: (hrid, lvl) => { window.opened.push(`${hrid}#${lvl || 0}`); return true; } } }; });
+    const askOf = (hrid, lvl) => marketData[hrid][lvl]?.a;
+    const bookFor = (hrid, lvl, asks) => send({ type: "market_item_order_books_updated", marketItemOrderBooks: { itemHrid: hrid, orderBooks: lvl ? { 0: { asks: [], bids: [] }, [lvl]: { asks, bids: [] } } : [{ asks, bids: [] }] } });
+    let taps = 0;
+    for (; taps < 6 && (await page.$('.mwia-oneoffs [data-action="oneoff-check"]:not([disabled])')); taps++) {
+        await page.evaluate(() => document.querySelector('.mwia-oneoffs [data-action="oneoff-check"]').click());
+        const [hrid, lvl] = (await page.evaluate(() => window.opened.at(-1) || "")).split("#");
+        if (!hrid) break;
+        // The fabric is cheap for one only: the rest costs fifty times as much.
+        await bookFor(hrid, Number(lvl), hrid === "/items/cotton_fabric" ? [{ price: 1e5, quantity: 1 }, { price: 5e6, quantity: 1000 }] : [{ price: askOf(hrid, Number(lvl)), quantity: 1e6 }]);
+        await wait(page, () => !document.querySelector(".mwia-panel").classList.contains("mwia-hidden"), null, 6000);
+        if (!taps) await page.screenshot({ path: path.join(shotDir, "oneoffs-1b-check.png") });
+    }
+    const opened = await page.evaluate(() => window.opened);
+    check("🔍 opens what it sells for first, then the fabric", opened[0] === `${ROBE}#${level}` && opened.includes("/items/cotton_fabric#0"), opened.join());
+    const verdict = await page.evaluate(() => document.querySelector(".mwia-oneoffs .mwia-row").textContent.replace(/\s+/g, " "));
+    const said = verdict.match(/(✓ Worth it|✗ Not worth it now): ([+−][\d.]+[kMB]?) \(said (\+[\d.]+[kMB]?)\)/);
+    check("…all read: worth it or not, against what the list said", !!said && said[2] !== said[3], verdict);
+    check("…the button is done, and the row fits", await page.evaluate(() => { const r = document.querySelector(".mwia-oneoffs .mwia-row"); return r.querySelector('[data-action="oneoff-check"]').disabled && r.scrollWidth <= r.clientWidth + 1; }));
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+    await new Promise((r) => setTimeout(r, 300));
+    await page.screenshot({ path: path.join(shotDir, "oneoffs-1c-checked.png") });
+    await page.setViewport(process.env.MOBILE ? { width: 390, height: 844, deviceScaleFactor: 2 } : { width: 1300, height: 900 });
+    for (const hrid of ["/items/cotton_fabric", "/items/cotton"]) await bookFor(hrid, 0, [{ price: askOf(hrid, 0), quantity: 1e9 }]);
+    await page.evaluate(() => { delete window.MWITools; });
     // Not in the Skilling tab any more.
     await tab("skilling");
     await page.waitForSelector(".mwia-skill-row", { timeout: 60000 });

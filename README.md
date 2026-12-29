@@ -1082,6 +1082,12 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     sale under what making one costs is bought, the rest made (under 5% either way isn't split). What a bought part costs
     more goes into what is made of it. 🛒 gets the part to buy with the most to pay, which goes into the Buy Listing window's
     price; 🚂 makes only the rest. Your own sell orders aren't counted as for sale.
+  - **The most to pay in the 🛒 cart** (since v0.184.0) – an item with one says *max 110k* in the cart and in the bar on the
+    marketplace: green while the lowest ask is under it, amber when it is over. The Buy Now window then says to use a Buy
+    Listing at that price instead (cheaper asks are bought at theirs, the rest waits).
+  - **🔍 on a 💎 one-off** (since v0.184.0) – is it really worth it? Each tap opens the next order book that decides it: what
+    the item sells for first, then the purchases of 1M coins or more. With all read the row says *✓ Worth it: +31M (said
+    +36M)* or *✗ Not worth it now*, the whole batch counted up the books, buying and making split as in 🔨 Make.
 - **🧮 Tiers** – one kind of item (Melee Charm, Brush, Plate Body, …) in every tier of its ladder (Trainee …
   Grandmaster, Cheese … Celestial, Wooden … Arcane, Rough … Umbral, Cotton … Radiant, Small … Giant pouches) at
   +0, each +level anyone sells of any tier and the +level you wear: a matrix of what each costs and what it gives,

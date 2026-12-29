@@ -517,10 +517,11 @@ const unitsOf = (t) => Math.max(0, (Number(t.target) || 0) - (t.extra ? 0 : held
 const routeId = (t) => `${t.hrid}#${t.level}`;
 
 // The asks of an order book read lately, the cheapest first, or null. Yours aren't for you to buy.
-function freshAsks(hrid) {
-    const book = orderBookAt(hrid, 0);
-    if (!book || Date.now() - book.at > BOOK_CHECK_FRESH_MS) return null;
-    const mine = (state.character?.myMarketListings || []).filter((l) => l.isSell && l.itemHrid === hrid && !l.enhancementLevel).map((l) => ({ price: Number(l.price), left: Math.max(0, (l.orderQuantity || 0) - (l.filledQuantity || 0)) }));
+export function freshAsks(hrid, level = 0) {
+    const entry = state.orderBooks.get(hrid);
+    if (!entry || Date.now() - entry.at > BOOK_CHECK_FRESH_MS) return null;
+    const book = orderBookAt(hrid, level) || { asks: [] }; // read, and nobody at that +level
+    const mine = (state.character?.myMarketListings || []).filter((l) => l.isSell && l.itemHrid === hrid && (l.enhancementLevel || 0) === level).map((l) => ({ price: Number(l.price), left: Math.max(0, (l.orderQuantity || 0) - (l.filledQuantity || 0)) }));
     return book.asks
         .map((o) => {
             const own = mine.filter((m) => m.price === o.price).reduce((sum, m) => sum + m.left, 0);
@@ -530,8 +531,11 @@ function freshAsks(hrid) {
         .sort((a, b) => a.price - b.price);
 }
 
+// A fresh order book's lowest ask is newer than the price file's.
+export const withBooks = (market) => ({ ...market, buy: (hrid) => (freshAsks(hrid) ? (freshAsks(hrid)[0]?.price ?? null) : market.buy(hrid)) });
+
 // The purchases big enough for the depth of the market to matter: { row, fresh }, the dearest first.
-const DEEP_COINS = 1e6;
+export const DEEP_COINS = 1e6;
 function deepBuys(tree) {
     return tree.rows
         .filter((r) => r.itemHrid !== COIN && r.got && (r.got.read || (r.got.bought > 1 && r.got.cash >= DEEP_COINS)))
@@ -554,8 +558,7 @@ function worked() {
     const p = plan();
     p.routes ||= {};
     const { data, who, market: listed } = context();
-    // A fresh order book's lowest ask is newer than the price file's.
-    const market = { ...listed, buy: (hrid) => (freshAsks(hrid) ? (freshAsks(hrid)[0]?.price ?? null) : listed.buy(hrid)) };
+    const market = withBooks(listed);
     const time = timeValue();
     const plusTargets = p.targets.filter((t) => t.kind === "item" && t.level > 0);
     // +N items: the route, cheapest unless you picked one; made at +0 when it says make.

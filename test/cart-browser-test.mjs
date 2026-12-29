@@ -143,7 +143,7 @@ try {
     await page.evaluate(() => { const h = document.querySelector(".mwia-cart-icon"); h.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     await page.waitForFunction(() => document.querySelectorAll(".mwia-cart-list li").length === 3 && /Apple/.test(document.querySelector(".mwia-cart-list").textContent), { timeout: 8000 }).catch(() => {});
     const rows = await page.$$eval(".mwia-cart-list li", (lis) => lis.map((li) => `${li.querySelector(".mwia-cart-name").textContent}:${li.querySelector(".mwia-cart-qty").value}:${li.querySelector(".mwia-cart-cost").textContent}`));
-    check("the panel: the other device's change is here, with the cost at the asks", rows.join() === `Cheese:120:~${shortCoins(6000)},Egg:30:≤ 18,Apple:8:` + rows[2]?.split(":")[2] && !/Milk/.test(rows.join()), rows.join());
+    check("the panel: the other device's change is here, with the cost at the asks", rows.join() === `Cheese:120:~${shortCoins(6000)},Egg:30:max 18,Apple:8:` + rows[2]?.split(":")[2] && !/Milk/.test(rows.join()), rows.join());
     check("the panel says it is shared through the Pi", await page.$eval(".mwia-cart-panel", (p) => /Shared through your Pi/.test(p.textContent)));
     await page.screenshot({ path: path.join(shotDir, `cart-panel${process.env.MOBILE ? "-mobile" : ""}.png`) });
 
@@ -210,6 +210,7 @@ try {
     await wait(300);
     check("▶ steps to the next item (Egg) and opens it", (await page.evaluate(() => window.opened.at(-1))) === "/items/egg|0" && /2\/2 Egg/.test((await bar())?.text || ""));
     if (process.env.MOBILE) await page.screenshot({ path: path.join(shotDir, "cart-market-mobile.png") });
+    check("a most to pay shows in the bar, amber when the lowest ask is over it", /max 18/.test((await bar())?.text || "") && (await page.$eval(".mwia-cart-bar .mwia-cart-max", (n) => n.classList.contains("mwia-cart-over"))) === (3 * (clientData.itemDetailMap["/items/egg"].sellPrice || 1) > 18), (await bar())?.text);
     // A Buy Listing window for an item with a price in the cart (a group's cheapest asks): quantity and price filled in.
     await page.evaluate(() => {
         document.body.insertAdjacentHTML("beforeend", `<div class="listing-modal Modal_modalContainer__x" style="position:fixed;top:60px;left:40px;width:300px;background:#111;padding:8px;z-index:99"><div class="MarketplacePanel_header__x">Buy Listing</div>

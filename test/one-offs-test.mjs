@@ -1,7 +1,7 @@
 // 💎 One-offs (src/one-offs.js): expensive items made one or a few at a time,
 // enhanced first when that pays, sold at what they really sell for.
 // Usage: node test/one-offs-test.mjs
-import { oneOffJobs, recentMarket, sellPrice } from "../src/one-offs.js";
+import { checkedJob, oneOffJobs, recentMarket, sellPrice } from "../src/one-offs.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -122,6 +122,23 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
     const s = recentMarket(slow);
     check("a slow item: the whole week (7 sales seen)", s.hours === 168 && s.salePrice === 100 && s.spike === null, JSON.stringify(s));
     check("no sales: null", recentMarket(rows.map((r) => ({ ...r, sold: false }))) === null);
+}
+
+// 🔍 The batch counted up the order books.
+{
+    const job = { count: 2, cash: 10e6, hours: 1, total: 2 * (15e6 * 0.96 - 10e6 - 1e6), enhance: null };
+    const row = (need, have, cost) => ({ itemHrid: "/items/part", need, have, cost: { cost } });
+    const sell = { price: 15e6, from: "ask" };
+    const same = checkedJob(job, { tree: { cash: 20e6, hours: 2, rows: [] }, sell, timeValue: 1e6 });
+    check("the same prices up the book: what the job said", Math.abs(same.total - job.total) < 1 && same.worth && Math.abs(same.dearer) < 1);
+    const dear = checkedJob(job, { tree: { cash: 30e6, hours: 2, rows: [] }, sell, timeValue: 1e6 });
+    check("dearer up the book: not worth it", !dear.worth && Math.abs(dear.dearer - 10e6) < 1, JSON.stringify(dear));
+    const held = checkedJob(job, { tree: { cash: 10e6, hours: 2, rows: [row(100, 500, 1e5)] }, sell, timeValue: 1e6 });
+    check("parts you hold count at what they cost to get, no more than are used", Math.abs(held.total - same.total) < 1, JSON.stringify(held));
+    const plus = { ...job, cash: 14e6, enhance: { cost: 4e6, hours: 0 } };
+    const e = checkedJob(plus, { tree: { cash: 20e6, hours: 2, rows: [] }, materials: [{ itemHrid: "/items/x", count: 10, price: 1e5, asks: [{ price: 1e5, quantity: 5 }, { price: 3e5, quantity: 50 }] }], sell, timeValue: 1e6 });
+    check("the enhancing materials up their book too", Math.abs(e.cost - (20e6 + 2e6 + 8e6 + 5 * 2e5)) < 1, JSON.stringify(e));
+    check("nothing says what it sells for: not worth it", !checkedJob(job, { tree: { cash: 1, hours: 0, rows: [] }, sell: null }).worth);
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

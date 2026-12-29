@@ -15,6 +15,7 @@
 // Pure: costs (makeCosts), enhance (selfEnhanceCosts per item) and market are passed in.
 
 import { MARKET_TAX } from "./skilling.js";
+import { COIN, buyUp } from "./make-cost.js";
 
 export const ONE_OFF = {
     // Cheaper items are the Skilling list's: made by the batch.
@@ -117,6 +118,32 @@ export function oneOffQuote({ itemHrid, level = 0, costs, enhance, market, sellA
     const hours = make.hours + (e?.hours || 0);
     const net = sell.price * (1 - MARKET_TAX);
     return { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold ?? null, profit: net - cash - hours * timeValue, gain: net - cash, count: 1 };
+}
+
+// A job counted with the order books: what the whole batch really costs and gives.
+// tree: treeByBook's for the batch (what you hold of the parts used first, counted at what it costs to get);
+// materials: what enhancing the batch takes, [{ itemHrid, count – still to buy –, price – as counted in the job –, asks – or null }];
+// sell: sellPrice with the book's own best ask and bid.
+// -> { total – over your skilling, as job.total –, cost, net (a unit), dearer – how much the batch costs over what the job said –, short }
+export function checkedJob(job, { tree, materials = [], sell, timeValue = 0 }) {
+    const n = job.count;
+    const held = tree.rows.reduce((sum, r) => sum + (r.itemHrid === COIN ? 0 : Math.min(r.need, r.have) * (r.cost.cost || 0)), 0);
+    let cost = tree.cash + tree.hours * timeValue + held;
+    let cash = tree.cash;
+    if (job.enhance) {
+        cost += n * (job.enhance.cost + job.enhance.hours * timeValue);
+        cash += n * job.enhance.cost;
+        for (const m of materials) {
+            if (!m.asks || !(m.count > 0)) continue;
+            const up = buyUp(m.asks, m.count);
+            const more = Math.max(0, up.cost + (m.count - up.count) * (up.last ?? m.price) - m.count * m.price);
+            cost += more;
+            cash += more;
+        }
+    }
+    const net = sell ? sell.price * (1 - MARKET_TAX) : 0;
+    const total = n * net - cost;
+    return { total, cost, cash, net, sell, dearer: cost - n * (job.cash + job.hours * timeValue), worth: total > 0 };
 }
 
 // What it sells for, before tax, and why: listed, no higher than its usual ask

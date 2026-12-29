@@ -84,7 +84,7 @@ import { setTargetTeas } from "./target-level-ui.js";
 import { makeAct, makeOpened, planMake, renderMake, startMake, timeValue } from "./make-ui.js";
 import { renderTiers, startTiers, tiersAct, tiersStatus } from "./tiers-ui.js";
 import { startSpellTips } from "./spell-tip.js";
-import { followAct, followStatus, followSuggestion, followTag, followTarget, listFollowed, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog } from "./one-offs-ui.js";
+import { followAct, followStatus, followSuggestion, followTag, followTarget, listFollowed, oneOffHighlight, oneOffText, renderOneOffs, startOneOffLog, oneOffCheck } from "./one-offs-ui.js";
 import { startLoop } from "./enhance-loop-ui.js";
 import { startChain } from "./alchemy-run-ui.js";
 import { describeTriggers } from "./triggers.js";
@@ -1994,7 +1994,7 @@ function returnAfterMarket() {
 // soon as the item's order book has come, or the market is closed; without a
 // book in BOOK_WAIT_MS, back with a note.
 const BOOK_WAIT_MS = 8000;
-function returnAfterBook(itemHrid, since) {
+function returnAfterBook(itemHrid, since, spot = ".mwia-book-check") {
     clearInterval(ui.marketWatch);
     let seen = false;
     const back = (notice = null) => {
@@ -2002,7 +2002,7 @@ function returnAfterBook(itemHrid, since) {
         ui.notice = notice;
         ui.returnRow = null;
         showPanel();
-        ui.root.querySelector(".mwia-book-check")?.scrollIntoView({ block: "center" });
+        ui.root.querySelector(spot)?.scrollIntoView({ block: "center" });
     };
     ui.marketWatch = setInterval(() => {
         if (!ui.root.classList.contains("mwia-hidden")) return clearInterval(ui.marketWatch);
@@ -2277,6 +2277,22 @@ function act(target) {
             ui.returnRow = target.closest(".mwia-skill-row")?.dataset.hrid || null;
             ui.root.classList.add("mwia-hidden");
             startTrain({ goals: [{ kind: "item", hrid: plan.product, target: plan.target }], policies: new Map(plan.made.map((hrid) => [hrid, "chain"])), title: plan.title });
+            break;
+        }
+        case "oneoff-check": {
+            const next = oneOffCheck(ui.settings, target.dataset.hrid, target.dataset.level);
+            if (!next) {
+                render();
+                break;
+            }
+            const tapped = Date.now();
+            if (openMarketplace(ui.win, next.itemHrid, next.level)) {
+                ui.root.classList.add("mwia-hidden");
+                returnAfterBook(next.itemHrid, tapped, `[data-action="oneoff-check"][data-hrid="${target.dataset.hrid}"]`);
+            } else {
+                ui.notice = { level: "warn", text: "Could not open the marketplace automatically. Open it yourself and pick the item." };
+                render();
+            }
             break;
         }
         case "oneoff-plan":
