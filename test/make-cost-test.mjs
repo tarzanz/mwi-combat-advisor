@@ -216,6 +216,8 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     check("(at the lowest ask all the fabric is bought)", row(plain, FABRIC).choice === "buy" && made < 1000 && !row(plain, COTTON));
     const f = row(tree, FABRIC);
     check("the plan buys the 60 cheap ones and makes the rest, its cotton in the tree", tree.buy.get(FABRIC) === 60 && Math.abs(f.got.made - (f.short - 60)) < 1e-9 && f.actions >= f.got.made - 1 && !!row(tree, COTTON) && tree.rows.indexOf(row(tree, COTTON)) === tree.rows.indexOf(f) + 1, JSON.stringify(f?.got));
+    const m = costs(ROBE).make;
+    check("…its coins and its hours apart", Math.abs(m.unitCost - (m.cash + m.hours * 50000)) < 1e-6 * m.unitCost && m.hours > costsWith(null)(ROBE).make.hours, JSON.stringify({ unit: m.unitCost, cash: m.cash, hours: m.hours }));
     check("the robe costs what its fabric really does", costs(ROBE).make.unitCost > costsWith(null)(ROBE).make.unitCost && tree.cash > 60 * 40);
 }
 

@@ -72,7 +72,7 @@ export function planActions(data, items) {
 //   gain – ask − make.unitCost (what making saves a unit; < 0: buying is cheaper) }
 // options: timeValue (coins an hour of your time), policy(itemHrid) -> "auto" | "make" | "buy",
 // teas(action) -> the teas it runs with (default: your slots for its skill),
-// dearer: Map itemHrid -> coins a unit costs over its cost here, as a part (bought up the order book: treeByBook).
+// dearer: Map itemHrid -> { cost, cash, hours } a unit takes over what is worked out here, as a part (treeByBook).
 export function makeCosts(who, data, market, { timeValue = 0, policy = () => "auto", teas = (action) => who.drinks?.[action.type] || [], dearer = null } = {}) {
     const sources = makeSources(data);
     const runs = new Map();
@@ -176,9 +176,10 @@ export function makeCosts(who, data, market, { timeValue = 0, policy = () => "au
             const part = cost(input.itemHrid);
             if (part.choice === null) return null;
             const made = part.choice === "make";
-            const more = dearer?.get(input.itemHrid) || 0;
-            unitCost += (part.cost + more) * input.count;
-            cash += ((made ? part.make.cash : part.ask) + more) * input.count;
+            const more = dearer?.get(input.itemHrid) || { cost: 0, cash: 0, hours: 0 };
+            unitCost += (part.cost + more.cost) * input.count;
+            cash += ((made ? part.make.cash : part.ask) + more.cash) * input.count;
+            partHours += more.hours * input.count;
             if (made) {
                 partHours += part.make.hours * input.count;
                 for (const [skill, amount] of Object.entries(part.make.xp)) xp[skill] = (xp[skill] || 0) + amount * input.count;
@@ -276,9 +277,13 @@ export function treeByBook(costsWith, demand, have, { asksOf, ...options } = {})
         const dearer = new Map();
         for (const row of tree.rows) {
             if (!(row.short > 0) || !row.got?.read) continue;
-            const unit = (row.got.cash + row.got.made * (row.cost.make?.unitCost || 0)) / row.short;
-            const more = unit - (row.cost.cost ?? unit);
-            if (more > 1e-6 * unit) dearer.set(row.itemHrid, more);
+            const { got, cost: c, short } = row;
+            const a = (of) => (got.made * (c.make?.[of] || 0)) / short; // the made ones' part of a unit
+            const bought = got.cash / short;
+            const cost = bought + a("unitCost") - (c.cost ?? bought + a("unitCost"));
+            if (!(cost > 1e-6 * bought)) continue;
+            const made = c.choice === "make";
+            dearer.set(row.itemHrid, { cost, cash: bought + a("cash") - (made ? c.make.cash : c.ask || 0), hours: a("hours") - (made ? c.make.hours : 0) });
         }
         if (!dearer.size) break;
         costs = costsWith(dearer);

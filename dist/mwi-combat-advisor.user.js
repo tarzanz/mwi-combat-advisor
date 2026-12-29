@@ -14089,9 +14089,10 @@ i.mwia-history-bid { background: #7ee2b0; }
         const part2 = cost(input.itemHrid);
         if (part2.choice === null) return null;
         const made = part2.choice === "make";
-        const more = dearer?.get(input.itemHrid) || 0;
-        unitCost += (part2.cost + more) * input.count;
-        cash += ((made ? part2.make.cash : part2.ask) + more) * input.count;
+        const more = dearer?.get(input.itemHrid) || { cost: 0, cash: 0, hours: 0 };
+        unitCost += (part2.cost + more.cost) * input.count;
+        cash += ((made ? part2.make.cash : part2.ask) + more.cash) * input.count;
+        partHours += more.hours * input.count;
         if (made) {
           partHours += part2.make.hours * input.count;
           for (const [skill2, amount2] of Object.entries(part2.make.xp)) xp[skill2] = (xp[skill2] || 0) + amount2 * input.count;
@@ -14170,9 +14171,13 @@ i.mwia-history-bid { background: #7ee2b0; }
       const dearer = /* @__PURE__ */ new Map();
       for (const row2 of tree.rows) {
         if (!(row2.short > 0) || !row2.got?.read) continue;
-        const unit2 = (row2.got.cash + row2.got.made * (row2.cost.make?.unitCost || 0)) / row2.short;
-        const more = unit2 - (row2.cost.cost ?? unit2);
-        if (more > 1e-6 * unit2) dearer.set(row2.itemHrid, more);
+        const { got, cost: c4, short: short6 } = row2;
+        const a = (of) => got.made * (c4.make?.[of] || 0) / short6;
+        const bought = got.cash / short6;
+        const cost = bought + a("unitCost") - (c4.cost ?? bought + a("unitCost"));
+        if (!(cost > 1e-6 * bought)) continue;
+        const made = c4.choice === "make";
+        dearer.set(row2.itemHrid, { cost, cash: bought + a("cash") - (made ? c4.make.cash : c4.ask || 0), hours: a("hours") - (made ? c4.make.hours : 0) });
       }
       if (!dearer.size) break;
       costs = costsWith(dearer);
