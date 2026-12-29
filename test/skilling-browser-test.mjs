@@ -243,7 +243,13 @@ const click = async (page, selector) => {
     }
 };
 const select = async (page, setting, value) => {
-    await page.select(`[data-setting="${setting}"]`, value);
+    // In one go: page.select finds the menu and then sets it, and the tab may be drawn again in between.
+    await page.waitForSelector(`[data-setting="${setting}"]`);
+    await page.evaluate((name, v) => {
+        const menu = document.querySelector(`[data-setting="${name}"]`);
+        menu.value = v;
+        menu.dispatchEvent(new Event("change", { bubbles: true }));
+    }, setting, value);
     await new Promise((r) => setTimeout(r, 100));
 };
 
