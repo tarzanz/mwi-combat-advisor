@@ -1,7 +1,7 @@
 // 💎 One-offs (src/one-offs.js): expensive items made one or a few at a time,
 // enhanced first when that pays, sold at what they really sell for.
 // Usage: node test/one-offs-test.mjs
-import { checkedJob, oneOffJobs, recentMarket, sellPrice } from "../src/one-offs.js";
+import { askShare, checkedJob, oneOffJobs, recentMarket, sellPrice } from "../src/one-offs.js";
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -25,7 +25,7 @@ const markets = {
     "/items/robe#0": { ask: 12e6, bid: 11e6, usualAsk: 12.5e6, salePrice: 11.8e6, sold: 3 },
     "/items/robe#5": { ask: 30e6, bid: 20e6, usualAsk: 28e6, salePrice: 27e6, sold: 0.5 },
     "/items/charm#0": { ask: 47e6, bid: 42e6, usualAsk: 47e6, salePrice: 46e6, sold: 2 },
-    "/items/slow#0": { ask: 50e6, usualAsk: 50e6, salePrice: 50e6, sold: 5 },
+    "/items/slow#0": { ask: 50e6, bid: 40e6, usualAsk: 50e6, salePrice: 50e6, sold: 5 },
     "/items/cheap#0": { ask: 0.5e6, salePrice: 0.5e6, sold: 100 },
     "/items/locked#0": { ask: 90e6, salePrice: 90e6, sold: 5 },
 };
@@ -90,7 +90,7 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
     markets["/items/charm#0"] = { ask: 41.5e6, salePrice: 41.5e6, sold: 2 };
     check("a margin under 5% is left out", !run().jobs.some((j) => j.itemHrid === "/items/charm"));
     // A shortage: 6 sell a day, but the price is up: half a day's batch (and within the coins: 2).
-    markets["/items/charm#0"] = { ask: 50e6, salePrice: 50e6, sold: 6, spike: 0.2 };
+    markets["/items/charm#0"] = { ask: 50e6, bid: 45e6, salePrice: 50e6, sold: 6, spike: 0.2 };
     const charm = run({ coins: 1e9 }).jobs.find((j) => j.itemHrid === "/items/charm");
     check("a price lifted by a shortage: half a day's sales (3)", charm?.count === 3 && charm.spike === 0.2, JSON.stringify(charm && { count: charm.count, spike: charm.spike }));
 }
@@ -122,6 +122,43 @@ const run = (o = {}) => oneOffJobs({ items, costs: (h) => costs[h], enhance, mar
     const s = recentMarket(slow);
     check("a slow item: the whole week (7 sales seen)", s.hours === 168 && s.salePrice === 100 && s.spike === null, JSON.stringify(s));
     check("no sales: null", recentMarket(rows.map((r) => ({ ...r, sold: false }))) === null);
+}
+
+// How many: no more than may lose 2% of the coins at the best bid, and only the sales to buyers.
+{
+    // A key: 1.9M in, sells 2.3M; at the bid 1.95M × 0.96 = 1.872M, 28k lost a unit.
+    costs["/items/key"] = make(1.9e6, 0.001);
+    const keyRun = (m = {}, o = {}) => {
+        markets["/items/key#0"] = { ask: 2.3e6, bid: 1.95e6, usualAsk: 2.3e6, salePrice: 2.3e6, sold: 1000, ...m };
+        return oneOffJobs({ items: [{ itemHrid: "/items/key", levels: [0] }], costs: (h) => costs[h], enhance, market, coins: 380e6, timeValue: 0, ...o });
+    };
+    const small = keyRun().jobs[0];
+    check("little lost at the bid: 80% of the coins (160)", small.count === 160 && small.limit === "coins" && Math.abs(small.risk - 28e3) < 1, JSON.stringify({ count: small.count, limit: small.limit, risk: small.risk }));
+    // Bid 1.8M: 1.728M, 172k lost a unit; 2% of 380M = 7.6M → 44.
+    const deep = keyRun({ bid: 1.8e6 }).jobs[0];
+    check("172k lost a unit at the bid: 44, at most 7.6M (2% of 380M)", deep.count === 44 && deep.limit === "loss" && deep.risk * deep.count <= 7.6e6, JSON.stringify({ count: deep.count, limit: deep.limit }));
+    check("a bid over the cost: nothing to lose", keyRun({ bid: 2.1e6 }).jobs[0].risk === 0 && keyRun({ bid: 2.1e6 }).jobs[0].count === 160);
+    check("nobody bids now: the week's usual bid", keyRun({ bid: null, usualBid: 1.8e6 }).jobs[0].count === 44);
+    check("…nobody at all: one or a few, all it cost at stake (4)", keyRun({ bid: null }).jobs[0].count === 4);
+    check("a single one is always allowed", keyRun({ bid: 1e6 }, { coins: 10e6 }).jobs[0].count === 1);
+    // A quarter of 400 sales to buyers: 100 a day, 1 day to sell them.
+    const bids = keyRun({ sold: 400, askShare: 0.25 }).jobs[0];
+    check("only the sales to buyers count: 100 of 400 a day", bids.count === 100 && bids.limit === "sales" && Math.abs(bids.sellDays - 1) < 1e-9 && Math.abs(bids.need - 0.07) < 1e-9, JSON.stringify({ count: bids.count, days: bids.sellDays, need: bids.need }));
+    const atBid = keyRun({ bid: 2.2e6, sold: 100, askShare: 0.25 }, { sellAt: "bid" }).jobs[0];
+    check("Sell at bid: every sale counts", atBid.count === 100 && atBid.risk === 0, JSON.stringify({ count: atBid.count }));
+    // Out of reach (1.9M, 2M coins): a deep bid names one, a near one a day's sales.
+    check("out of reach: a day's sales when the bid is near, else one", keyRun({ sold: 10 }, { coins: 2e6 }).outOfReach.count === 10 && keyRun({ sold: 10, bid: 1.8e6 }, { coins: 2e6 }).outOfReach.count === 1);
+}
+
+{
+    const row = (hour, p, v = 10, a = 200, b = 100) => ({ hour, a, b, p, v, sold: true });
+    check("askShare: sold at the ask, all to buyers", askShare([row(1, 200), row(2, 200)]) === 1);
+    check("…at the bid, none", askShare([row(1, 100), row(2, 100)]) === 0);
+    check("…between them, by where the average lies", Math.abs(askShare([row(1, 125), row(2, 125)]) - 0.25) < 1e-9);
+    check("…the last one bought and the next ask dearer: still bought at the ask", askShare([row(1, NaN, NaN, 200, 100), row(2, 200, 1, 400, 100)]) === 1);
+    check("…no ask left: bought", askShare([row(1, 200, 1, NaN, 100)]) === 1);
+    check("…one huge hour at the bid counts for three usual ones", Math.abs(askShare([row(1, 200), row(2, 200), row(3, 200), row(4, 100, 10000)]) - 0.5) < 1e-9);
+    check("…no sales: null", askShare([row(1, NaN, NaN)]) === null && askShare([]) === null);
 }
 
 // 🔍 The batch counted up the order books.

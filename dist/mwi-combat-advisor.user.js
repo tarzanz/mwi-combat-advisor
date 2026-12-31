@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.184.0
+// @version      0.185.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7784,7 +7784,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.184.0" : "dev";
+  var VERSION = true ? "0.185.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -9696,8 +9696,8 @@ i.mwia-history-bid { background: #7ee2b0; }
     const cap7 = SPIKE * (median(hours3.filter((r2) => r2.sold && count5(r2) > 0).map((r2) => [count5(r2), 1])) ?? 0);
     return (r2) => {
       if (!r2?.sold) return 0;
-      const askShare = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
-      return Math.min(count5(r2), cap7) * (side === "sell" ? askShare : 1 - askShare);
+      const askShare2 = r2.a > r2.b && Number.isFinite(r2.p) ? Math.min(1, Math.max(0, (r2.p - r2.b) / (r2.a - r2.b))) : 0.5;
+      return Math.min(count5(r2), cap7) * (side === "sell" ? askShare2 : 1 - askShare2);
     };
   }
   function takenPerHour(hours3, side = "sell") {
@@ -20824,9 +20824,11 @@ ${teasText(c4)}`;
     minCost: 1e6,
     // Of your coins, at most this share goes into one job.
     coinShare: 0.8,
-    // Make no more than this many days of its sales.
+    // The batch sold to the best bid instead may lose at most this share of your coins (a single one is always allowed).
+    lossShare: 0.02,
+    // Make no more than this many days of its sales (listed: those to buyers at the sellers' price).
     salesDays: 1,
-    // Sold a day at least (fewer: you may wait a week for a buyer).
+    // Sold a day at least, to the bids too (fewer: you may wait a week for a buyer).
     minSold: 0.2,
     // The price must clear the cost by this share of it (or by the price's usual swing).
     minMargin: 0.05,
@@ -20865,19 +20867,24 @@ ${teasText(c4)}`;
         const profit = net - cash - hours3 * timeValue2;
         if (!(profit > 0)) continue;
         const byCoins = Math.floor(coins15 * o2.coinShare / cash + 1e-9);
-        const bySales = Math.max(1, Math.floor(m2.sold * o2.salesDays * (m2.spike ? o2.spikeShare : 1) + 1e-9));
-        const count5 = Math.min(byCoins, bySales);
-        const sellDays = (count5 >= 1 ? count5 : bySales) / m2.sold;
+        const rate3 = sellAt === "bid" ? m2.sold : m2.sold * Math.max(MIN_ASK_SHARE, m2.askShare ?? 1);
+        const bySales = Math.max(1, Math.floor(rate3 * o2.salesDays * (m2.spike ? o2.spikeShare : 1) + 1e-9));
+        const bid = m2.bid > 0 ? m2.bid : m2.usualBid > 0 ? m2.usualBid : 0;
+        const risk = Math.max(0, cash - bid * (1 - MARKET_TAX));
+        const byLoss = risk > 0 ? Math.max(1, Math.floor(coins15 * o2.lossShare / risk + 1e-9)) : Infinity;
+        const count5 = Math.min(byCoins, bySales, byLoss);
+        const reach = risk <= o2.lossShare * cash ? bySales : 1;
+        const sellDays = (count5 >= 1 ? count5 : reach) / rate3;
         const need = Math.max(o2.minMargin, m2.swing || 0) + o2.waitMargin * sellDays;
         if (margin < need) continue;
-        const job = { itemHrid, level, action: make.action, make, enhance: e2, cash, hours: hours3, sell, net, sold: m2.sold, soldWeek: m2.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m2.spike || null, window: m2.window ?? null };
+        const job = { itemHrid, level, action: make.action, make, enhance: e2, cash, hours: hours3, sell, net, sold: m2.sold, rate: rate3, risk, sellDays, soldWeek: m2.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m2.spike || null, window: m2.window ?? null };
         if (count5 < 1) {
-          const n10 = bySales;
+          const n10 = reach;
           missed.push({ ...job, count: n10, total: n10 * profit, needs: n10 * cash });
           continue;
         }
-        const limit = count5 === byCoins ? "coins" : "sales";
-        jobs2.push({ ...job, count: count5, total: count5 * profit, spend: count5 * cash, jobHours: count5 * hours3, sellDays, limit });
+        const limit = count5 === byCoins ? "coins" : count5 === bySales ? "sales" : "loss";
+        jobs2.push({ ...job, count: count5, total: count5 * profit, spend: count5 * cash, jobHours: count5 * hours3, limit });
       }
     }
     const best = bestPerItem2(jobs2);
@@ -20957,6 +20964,30 @@ ${teasText(c4)}`;
     const usualAsk = weightedMedian(inWindow.filter((r2) => fin(r2.a)).map((r2) => [r2.a, 1]));
     const up = weekSalePrice > 0 ? salePrice / weekSalePrice - 1 : 0;
     return { hours: newest - start2 + 1, trades, salePrice, usualAsk, weekSalePrice, spike: up >= o2.spikeBand ? up : null };
+  }
+  var SPIKE_HOURS = 3;
+  var MIN_ASK_SHARE = 0.1;
+  function askShare(rows) {
+    const fin = (x) => Number.isFinite(x) && x > 0;
+    const traded = (r2) => r2.sold && fin(r2.v) && fin(r2.p);
+    const cap7 = SPIKE_HOURS * (weightedMedian((rows || []).filter(traded).map((r2) => [r2.v, 1])) ?? 0);
+    let all = 0;
+    let bought = 0;
+    (rows || []).forEach((r2, i) => {
+      if (!traded(r2)) return;
+      const near = [r2, rows[i - 1]?.hour === r2.hour - 1 ? rows[i - 1] : null].filter(Boolean);
+      const ask = Math.min(...near.map((x) => x.a).filter(fin));
+      const bid = Math.max(...near.map((x) => x.b).filter(fin));
+      let share2;
+      if (!fin(ask)) share2 = fin(bid) && r2.p <= bid ? 0 : 1;
+      else if (!fin(bid)) share2 = 1;
+      else if (ask <= bid) share2 = 0.5;
+      else share2 = Math.min(1, Math.max(0, (r2.p - bid) / (ask - bid)));
+      const v = Math.min(r2.v, cap7);
+      all += v;
+      bought += v * share2;
+    });
+    return all > 0 ? bought / all : null;
   }
   function weightedMedian(pairs) {
     if (!pairs.length) return null;
@@ -21209,14 +21240,17 @@ ${teasText(c4)}`;
       const weekAsk = summary2?.hours7 >= MIN_HOURS && summary2.a.med7 > 0 ? summary2.a.med7 : null;
       if (Math.max(ask || 0, bid || 0, weekAsk || 0) * 0.96 < ONE_OFF.minCost) return { ask, bid, usualAsk: weekAsk, salePrice: null, sold: null };
       const sold = summary2?.liquidity?.sold;
-      const recent = recentMarket(recentHours(itemHrid, level, 7));
+      const hours3 = recentHours(itemHrid, level, 7);
+      const recent = recentMarket(hours3);
       const side = sellAt === "bid" ? "b" : "a";
       return {
         ask,
         bid,
         usualAsk: recent?.usualAsk ?? weekAsk,
         salePrice: recent?.salePrice ?? null,
+        usualBid: summary2?.b?.med7 > 0 ? summary2.b.med7 : null,
         sold: sold?.enough ? sold.perDay : null,
+        askShare: askShare(hours3),
         soldWeek: sold?.enough && Number.isFinite(sold.total) ? { n: Math.round(sold.total), days: Math.round(sold.hours / 24) } : null,
         swing: summary2?.enough ? summary2[side].swing : null,
         spike: recent?.spike ?? null,
@@ -21326,7 +21360,7 @@ ${teasText(c4)}`;
   }
   var oneOffText = (j2) => `${itemName(j2.itemHrid)}${j2.level ? ` +${j2.level}` : ""} \xD7${j2.count} +${coins10(j2.total)}`;
   var FROM = { ask: "the lowest ask", usual: "its usual ask lately", sold: "what it sold for lately", bid: "the best bid" };
-  var LIMIT = { coins: "your coins", sales: "a day of its sales" };
+  var LIMIT = { coins: "your coins", sales: "a day of its sales", loss: `more could lose over ${Math.round(ONE_OFF.lossShare * 100)}% of your coins at the best bid` };
   var pct6 = (x) => `${Math.round(x * 100)}%`;
   var weekText = (w) => `${Math.max(1, w.days)} d`;
   var slowText2 = (j2) => j2.soldWeek && j2.sold < 1 ? ` \xB7 ${j2.soldWeek.n} sold in ${weekText(j2.soldWeek)}` : "";
@@ -21339,11 +21373,13 @@ ${teasText(c4)}`;
       lines.push(`\u2692 +0 \u2192 +${j2.level}: ~${Math.round(e2.attempts)} attempts${e2.protect ? `, protected from +${e2.protect.from} (~${Math.round(e2.protections)} \xD7 ${esc(itemName(e2.protect.itemHrid))})` : ""}, ${coins10(e2.cost)} in ${dur2(e2.hours)}.`);
     }
     const window2 = j2.window ? ` (prices of the last ${dur2(j2.window)})` : "";
-    const perDay3 = j2.sold < 10 ? j2.sold.toFixed(1) : Math.round(j2.sold);
+    const aDay = (n10) => n10 < 10 ? n10.toFixed(1) : Math.round(n10);
+    const perDay3 = aDay(j2.sold);
     const seen = j2.soldWeek ? `${j2.soldWeek.n} sold in ${weekText(j2.soldWeek)} (\u2248${perDay3} a day)` : `About ${perDay3} sell a day`;
-    const wait = j2.sellDays ?? j2.count / j2.sold;
+    const buyers = j2.rate < 0.95 * j2.sold ? `, ~${aDay(j2.rate)} of them at the sellers' price` : "";
     const need = j2.need ? ` \u2013 waiting asks for a ${pct6(j2.need)} margin, it has ${pct6(j2.margin)}` : "";
-    lines.push(`\u{1F4B0} Sells for ${coins10(j2.sell.price)}: ${FROM[j2.sell.from]}${window2}. ${seen}, so ${j2.count} take ~${days2(wait)}${need}.`);
+    lines.push(`\u{1F4B0} Sells for ${coins10(j2.sell.price)}: ${FROM[j2.sell.from]}${window2}. ${seen}${buyers}, so ${j2.count} take ~${days2(j2.sellDays)}${need}.`);
+    if (j2.risk > 0 && j2.sell.from !== "bid") lines.push(`\u{1F4C9} Sold to the best bid instead: \u2212${coins10(j2.risk * j2.count)}${j2.count > 1 ? ` for all ${j2.count}` : ""}.`);
     if (j2.spike) lines.push(`\u26A1 ${Math.round(j2.spike * 100)}% above its week \u2013 perhaps a short-lived shortage.${j2.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
     if (j2.oneSetup) {
       const setups = Object.entries(j2.oneSetup.byType);
@@ -27067,7 +27103,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.184.0" : "dev";
+  var VERSION4 = true ? "0.185.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

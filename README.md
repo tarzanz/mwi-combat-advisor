@@ -985,7 +985,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   (one that sells twice a week needs 12% for a single unit). An item that sells less than once a day says how thin
   its sales are on the row (*· 2 sold in 7 d*); the tap says the margin the wait asks for and the one it has. However long it takes – weeks of making the
   parts – a job is listed when it beats your skilling over those hours; the row says how long, and it is yours to
-  decide. How many: 80% of your coins, a day of its sales. Ranked by what it gives over your skilling in the same
+  decide. How many (since v0.185.0): the least of 80% of your coins, a day of its sales, and what may cost at most 2%
+  of your coins if the price falls and the batch goes to the best bid instead (a single one is always allowed; with no
+  bid, now or usually, all it cost is at stake). The sales are those buyers took from the sellers' listings, not what
+  others sold to the bids: where an hour's average price lies between the bid and the ask says how its sales split.
+  The wait for buyers is counted with the same rate, and the tap says it and what the best bid would lose. Ranked by what it gives over your skilling in the same
   time; a tap shows how it is made, enhanced and sold; 🔨 puts it in the Make tab (on top of what you have, made and
   enhanced) for 🛒, 🚂 and ⚒. When your coins are what stops a better one: *💰 With 274M: Cheesemaker's Bottoms +5 ×1
   +36M*. On 🏠 the tile shows the best one and how many you follow; the best is a 💎 line in *Now*, with a dot until

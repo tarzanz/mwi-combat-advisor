@@ -13,7 +13,7 @@ import { selfEnhanceCosts } from "./enhancing.js";
 import { MIN_HOURS, historyVersion, priceSummary, recentHours } from "./price-history.js";
 import { DEEP_COINS, freshAsks, makeContext, makeTarget, planTeasMode, timeValue, withBooks } from "./make-ui.js";
 import { advisedTeas, isOpen } from "./skilling-ui.js";
-import { ONE_OFF, checkedJob, oneOffJobs, oneOffQuote, recentMarket, sellPrice } from "./one-offs.js";
+import { ONE_OFF, askShare, checkedJob, oneOffJobs, oneOffQuote, recentMarket, sellPrice } from "./one-offs.js";
 import { addJob, boughtFor, emptyLog, findJob, finish, freeze, jobTree, newJob, noteSells, outcome, placedAt, reopen, soldOf, totals, validLog } from "./one-off-log.js";
 import { jobPurchases } from "./job-log.js";
 import { onPrefsApplied, prefsChanged } from "./synced-prefs.js";
@@ -49,14 +49,17 @@ function marketOf(sellAt) {
         // Too cheap at every price seen: not worth reading its hours.
         if (Math.max(ask || 0, bid || 0, weekAsk || 0) * 0.96 < ONE_OFF.minCost) return { ask, bid, usualAsk: weekAsk, salePrice: null, sold: null };
         const sold = summary?.liquidity?.sold;
-        const recent = recentMarket(recentHours(itemHrid, level, 7));
+        const hours = recentHours(itemHrid, level, 7);
+        const recent = recentMarket(hours);
         const side = sellAt === "bid" ? "b" : "a";
         return {
             ask,
             bid,
             usualAsk: recent?.usualAsk ?? weekAsk,
             salePrice: recent?.salePrice ?? null,
+            usualBid: summary?.b?.med7 > 0 ? summary.b.med7 : null,
             sold: sold?.enough ? sold.perDay : null,
+            askShare: askShare(hours),
             soldWeek: sold?.enough && Number.isFinite(sold.total) ? { n: Math.round(sold.total), days: Math.round(sold.hours / 24) } : null,
             swing: summary?.enough ? summary[side].swing : null,
             spike: recent?.spike ?? null,
@@ -201,7 +204,7 @@ export function oneOffHighlight(settings, onReady) {
 export const oneOffText = (j) => `${itemName(j.itemHrid)}${j.level ? ` +${j.level}` : ""} ×${j.count} +${coins(j.total)}`;
 
 const FROM = { ask: "the lowest ask", usual: "its usual ask lately", sold: "what it sold for lately", bid: "the best bid" };
-const LIMIT = { coins: "your coins", sales: "a day of its sales" };
+const LIMIT = { coins: "your coins", sales: "a day of its sales", loss: `more could lose over ${Math.round(ONE_OFF.lossShare * 100)}% of your coins at the best bid` };
 const pct = (x) => `${Math.round(x * 100)}%`;
 const weekText = (w) => `${Math.max(1, w.days)} d`;
 // "· 2 sold in 7 d" on the row of an item that sells less than once a day: how thin the sales behind it are.
@@ -216,11 +219,13 @@ function detailLines(j, r) {
         lines.push(`⚒ +0 → +${j.level}: ~${Math.round(e.attempts)} attempts${e.protect ? `, protected from +${e.protect.from} (~${Math.round(e.protections)} × ${esc(itemName(e.protect.itemHrid))})` : ""}, ${coins(e.cost)} in ${dur(e.hours)}.`);
     }
     const window = j.window ? ` (prices of the last ${dur(j.window)})` : "";
-    const perDay = j.sold < 10 ? j.sold.toFixed(1) : Math.round(j.sold);
+    const aDay = (n) => (n < 10 ? n.toFixed(1) : Math.round(n));
+    const perDay = aDay(j.sold);
     const seen = j.soldWeek ? `${j.soldWeek.n} sold in ${weekText(j.soldWeek)} (≈${perDay} a day)` : `About ${perDay} sell a day`;
-    const wait = j.sellDays ?? j.count / j.sold;
+    const buyers = j.rate < 0.95 * j.sold ? `, ~${aDay(j.rate)} of them at the sellers' price` : "";
     const need = j.need ? ` – waiting asks for a ${pct(j.need)} margin, it has ${pct(j.margin)}` : "";
-    lines.push(`💰 Sells for ${coins(j.sell.price)}: ${FROM[j.sell.from]}${window}. ${seen}, so ${j.count} take ~${days(wait)}${need}.`);
+    lines.push(`💰 Sells for ${coins(j.sell.price)}: ${FROM[j.sell.from]}${window}. ${seen}${buyers}, so ${j.count} take ~${days(j.sellDays)}${need}.`);
+    if (j.risk > 0 && j.sell.from !== "bid") lines.push(`📉 Sold to the best bid instead: −${coins(j.risk * j.count)}${j.count > 1 ? ` for all ${j.count}` : ""}.`);
     if (j.spike) lines.push(`⚡ ${Math.round(j.spike * 100)}% above its week – perhaps a short-lived shortage.${j.limit === "sales" ? " Half a day's sales, sold while it lasts." : ""}`);
     if (j.oneSetup) {
         const setups = Object.entries(j.oneSetup.byType);

@@ -150,7 +150,8 @@ try {
     check("…priced from what it sold for lately (3.5M / 9.4M), not the week's (2.8M / 7.5M)", level ? Math.abs(sells - 9.38) < 0.1 : Math.abs(sells - 3.5) < 0.05, String(sells));
     await page.click(".mwia-oneoffs .mwia-oneoff-more summary");
     const detail = await page.$eval(".mwia-oneoffs .mwia-oneoff-more", (d) => d.textContent.replace(/\s+/g, " "));
-    check("tap: how it is made, sold, and against skilling", /🔨 Made for .+ in .+\./.test(detail) && /💰 Sells for .+ \(prices of the last \d+ h\)\. \d+ sold in 7 d \(≈[\d.]+ a day\), so \d+ take ~.+ – waiting asks for a \d+% margin, it has \d+%\./.test(detail) && /⚡ \d+% above its week – perhaps a short-lived shortage\./.test(detail) && /more than .+ \(.+\/day\) in the same time/.test(detail), detail);
+    check("tap: how it is made, sold, and against skilling", /🔨 Made for .+ in .+\./.test(detail) && /💰 Sells for .+ \(prices of the last \d+ h\)\. \d+ sold in 7 d \(≈[\d.]+ a day\)(, ~[\d.]+ of them at the sellers' price)?, so \d+ take ~.+ – waiting asks for a \d+% margin, it has \d+%\./.test(detail) && /⚡ \d+% above its week – perhaps a short-lived shortage\./.test(detail) && /more than .+ \(.+\/day\) in the same time/.test(detail), detail);
+    check("…what the best bid would lose only behind the tap", !/📉|sellers' price/.test(row.line), row.line);
     if (level) check("…+5: the enhancing attempts", /⚒ \+0 → \+5: ~\d+ attempts/.test(detail), detail);
     const fits = await page.evaluate(() => { const s = document.querySelector(".mwia-oneoffs-tab"); return s.scrollWidth <= s.clientWidth + 1; });
     check("the tab fits its width", fits);

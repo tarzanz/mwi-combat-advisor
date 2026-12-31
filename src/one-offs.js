@@ -6,7 +6,9 @@
 // skilling's gold an hour); the item is sold at the least of its ask now, its
 // usual ask and what it has actually sold for this week, the tax off. Only
 // items that sell (sales seen in the price history) count: a big buy must come
-// back. How many: what your coins and a day of its sales allow. However long it
+// back. How many: what your coins and a day of its sales to buyers (askShare)
+// allow, and no more than would cost you a sliver of your coins if the price fell
+// and the batch went to the best bid instead. However long it
 // takes – weeks of making the parts – it is listed when it beats your skilling
 // over that time; the time is shown and the choice is yours. Waiting for buyers
 // isn't free: the price may fall or others list under you meanwhile, so each
@@ -22,9 +24,11 @@ export const ONE_OFF = {
     minCost: 1e6,
     // Of your coins, at most this share goes into one job.
     coinShare: 0.8,
-    // Make no more than this many days of its sales.
+    // The batch sold to the best bid instead may lose at most this share of your coins (a single one is always allowed).
+    lossShare: 0.02,
+    // Make no more than this many days of its sales (listed: those to buyers at the sellers' price).
     salesDays: 1,
-    // Sold a day at least (fewer: you may wait a week for a buyer).
+    // Sold a day at least, to the bids too (fewer: you may wait a week for a buyer).
     minSold: 0.2,
     // The price must clear the cost by this share of it (or by the price's usual swing).
     minMargin: 0.05,
@@ -38,7 +42,8 @@ export const ONE_OFF = {
 // items: [{ itemHrid, levels: [+levels the market has, 0 included] }]
 // costs(itemHrid) -> makeCosts' row; enhance(itemHrid) -> (start, target) -> { cost, hours, … } | null
 // market(itemHrid, level) -> { ask, bid, usualAsk, sold (a day, null: unknown), soldWeek (how many the week's
-//   hours told, for the text), salePrice, swing, spike,
+//   hours told, for the text), askShare (of those sold, how many buyers took from sellers: askShare below;
+//   null: all), usualBid, salePrice, swing, spike,
 //   window (hours the prices were read over) } – usualAsk and salePrice over recentMarket's window
 // sellAt "ask" | "bid"; coins; timeValue: coins an hour of your time;
 // skill: "/action_types/…" or null (all).
@@ -73,21 +78,29 @@ export function oneOffJobs({ items, costs, enhance, market, sellAt = "ask", coin
             const profit = net - cash - hours * timeValue;
             if (!(profit > 0)) continue;
             const byCoins = Math.floor((coins * o.coinShare) / cash + 1e-9);
-            const bySales = Math.max(1, Math.floor(m.sold * o.salesDays * (m.spike ? o.spikeShare : 1) + 1e-9));
-            const count = Math.min(byCoins, bySales);
-            // The days the batch takes to sell (out of reach: what it would make), each a little more margin.
-            const sellDays = (count >= 1 ? count : bySales) / m.sold;
+            // Listed, only the sales to buyers are yours to get; what others dump on the bids isn't.
+            const rate = sellAt === "bid" ? m.sold : m.sold * Math.max(MIN_ASK_SHARE, m.askShare ?? 1);
+            const bySales = Math.max(1, Math.floor(rate * o.salesDays * (m.spike ? o.spikeShare : 1) + 1e-9));
+            // What a unit loses if it goes to the best bid after all (nobody bids: all it cost).
+            const bid = m.bid > 0 ? m.bid : m.usualBid > 0 ? m.usualBid : 0;
+            const risk = Math.max(0, cash - bid * (1 - MARKET_TAX));
+            const byLoss = risk > 0 ? Math.max(1, Math.floor((coins * o.lossShare) / risk + 1e-9)) : Infinity;
+            const count = Math.min(byCoins, bySales, byLoss);
+            // Out of reach: what it would make – with the coins for them, a batch within the loss allowed, or one.
+            const reach = risk <= o.lossShare * cash ? bySales : 1;
+            // The days the batch takes to sell, each a little more margin.
+            const sellDays = (count >= 1 ? count : reach) / rate;
             const need = Math.max(o.minMargin, m.swing || 0) + o.waitMargin * sellDays;
             if (margin < need) continue;
-            const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, soldWeek: m.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
+            const job = { itemHrid, level, action: make.action, make, enhance: e, cash, hours, sell, net, sold: m.sold, rate, risk, sellDays, soldWeek: m.soldWeek ?? null, margin, need, profit, gain: net - cash, teaUnlock: !!make.teaUnlock, spike: m.spike || null, window: m.window ?? null };
             if (count < 1) {
                 // Your coins are what stops it: the most it would give with them.
-                const n = bySales;
+                const n = reach;
                 missed.push({ ...job, count: n, total: n * profit, needs: n * cash });
                 continue;
             }
-            const limit = count === byCoins ? "coins" : "sales";
-            jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, sellDays, limit });
+            const limit = count === byCoins ? "coins" : count === bySales ? "sales" : "loss";
+            jobs.push({ ...job, count, total: count * profit, spend: count * cash, jobHours: count * hours, limit });
         }
     }
     const best = bestPerItem(jobs);
@@ -194,6 +207,39 @@ export function recentMarket(rows, options = {}) {
     const usualAsk = weightedMedian(inWindow.filter((r) => fin(r.a)).map((r) => [r.a, 1]));
     const up = weekSalePrice > 0 ? salePrice / weekSalePrice - 1 : 0;
     return { hours: newest - start + 1, trades, salePrice, usualAsk, weekSalePrice, spike: up >= o.spikeBand ? up : null };
+}
+
+// Of what an item sold, the share buyers took from the sellers' listings – the
+// rest was sold to the bids, and a listing of yours gets none of that. An
+// hour's file has only its average price: where that lies between the bid and the
+// ask says how the hour's sales split. The trades came before the file's ask and
+// bid were read and may have moved them, so the hour before counts too (the lower
+// ask, the higher bid). A single huge hour counts for at most SPIKE_HOURS of the
+// median one. rows as in recentMarket. null without sales.
+const SPIKE_HOURS = 3;
+// Every hour's average at the bid: still not nothing – the averages are rough.
+const MIN_ASK_SHARE = 0.1;
+export function askShare(rows) {
+    const fin = (x) => Number.isFinite(x) && x > 0;
+    const traded = (r) => r.sold && fin(r.v) && fin(r.p);
+    const cap = SPIKE_HOURS * (weightedMedian((rows || []).filter(traded).map((r) => [r.v, 1])) ?? 0);
+    let all = 0;
+    let bought = 0;
+    (rows || []).forEach((r, i) => {
+        if (!traded(r)) return;
+        const near = [r, rows[i - 1]?.hour === r.hour - 1 ? rows[i - 1] : null].filter(Boolean);
+        const ask = Math.min(...near.map((x) => x.a).filter(fin));
+        const bid = Math.max(...near.map((x) => x.b).filter(fin));
+        let share;
+        if (!fin(ask)) share = fin(bid) && r.p <= bid ? 0 : 1;
+        else if (!fin(bid)) share = 1;
+        else if (ask <= bid) share = 0.5; // the price moved past itself: no telling
+        else share = Math.min(1, Math.max(0, (r.p - bid) / (ask - bid)));
+        const v = Math.min(r.v, cap);
+        all += v;
+        bought += v * share;
+    });
+    return all > 0 ? bought / all : null;
 }
 
 function weightedMedian(pairs) {
