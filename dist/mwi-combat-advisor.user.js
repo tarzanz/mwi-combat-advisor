@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.185.1
+// @version      0.186.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -7789,7 +7789,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.185.1" : "dev";
+  var VERSION = true ? "0.186.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -16873,7 +16873,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function setPurpose(id, purpose) {
     const map = purposes();
-    if (purpose === "labyrinth") map[String(id)] = "labyrinth";
+    if (purpose !== "fights" || g3.deps.trial?.()?.id === id) map[String(id)] = purpose;
     else delete map[String(id)];
     try {
       localStorage.setItem(PURPOSE_KEY, JSON.stringify(map));
@@ -16882,6 +16882,11 @@ i.mwia-history-bid { background: #7ee2b0; }
     prefsChanged();
     g3.deps.onPurpose?.();
   }
+  function purposeNow(loadout, trial, fights) {
+    const purpose = loadoutPurpose(loadout);
+    if (purpose === "labyrinth" || trial?.id !== loadout.id) return purpose;
+    return purposes()[String(loadout.id)] || (trial.picked && !fights ? "trial" : "fights");
+  }
   function labyrinthLoadoutIds(character = state.character) {
     return labyrinthLoadoutIdsOf(character, purposes());
   }
@@ -16889,11 +16894,10 @@ i.mwia-history-bid { background: #7ee2b0; }
     const triggers = g3.laby?.setup?.abilityTriggers?.[hrid];
     return triggers ? { triggers } : null;
   }
-  function purposeHtml(loadout) {
+  function purposeHtml(loadout, now2, trial) {
     if (loadout.actionTypeHrid === LABYRINTH_TYPE) return "";
-    const now2 = loadoutPurpose(loadout);
     const button3 = (value, label4, title) => `<button class="mwia-guide-cart${now2 === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now2 === value ? ' aria-pressed="true"' : ""}>${label4}</button>`;
-    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button3("fights", "\u2694 Fights", "Advice for fighting in a zone: the \u2694 plan's, or a simulation of your next fight")} ${button3("labyrinth", "\u{1F300} Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build \u2013 abilities, their order and triggers, gear")}</div>`;
+    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button3("fights", "\u2694 Fights", "Advice for fighting in a zone: the \u2694 plan's, or a simulation of your next fight")} ${button3("labyrinth", "\u{1F300} Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build \u2013 abilities, their order and triggers, gear")}${trial?.id === loadout.id ? " " + button3("trial", "\u{1FA79} Trial", "Advice for healing in the guild's combat trial: the \u{1FA79} Trial healer's \u2013 abilities, their order and triggers") : ""}</div>`;
   }
   function scan11() {
     const found = state.character ? findLoadoutPanel() : null;
@@ -16910,18 +16914,24 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.pick = null;
     g3.slotWant = /* @__PURE__ */ new Map();
     g3.panel = found?.panel || null;
-    if (switchable && loadoutPurpose(switchable) === "labyrinth") {
+    const trial = switchable ? g3.deps.trial?.() || null : null;
+    const purpose = switchable ? purposeNow(switchable, trial, [planned?.setupId, chosen?.loadout.id].includes(switchable.id)) : null;
+    const switchHtml = switchable ? purposeHtml(switchable, purpose, trial) : "";
+    if (purpose === "labyrinth") {
       at2 = found;
-      html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+      html = switchHtml + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+    } else if (purpose === "trial") {
+      at2 = found;
+      html = switchHtml + trialBoxHtml(found, switchable, trial, marked);
     } else if (found && planLoadout2 && (shown2?.id === planned.setupId || !shown2 && found.combat && chosen?.loadout.id === planned.setupId)) {
       at2 = found;
-      html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout2, marked);
+      html = switchHtml + planBoxHtml(found, planned, planLoadout2, marked);
     } else if (found && fight && chosen) {
       at2 = found;
-      html = (switchable ? purposeHtml(switchable) : "") + boxHtml3(found, fight, chosen, shown2, marked, chosen.loadout.id === planned?.setupId);
+      html = switchHtml + boxHtml3(found, fight, chosen, shown2, marked, chosen.loadout.id === planned?.setupId);
     } else if (switchable) {
       at2 = found;
-      html = purposeHtml(switchable);
+      html = switchHtml;
     }
     if (found?.combat && html) markPicker(found, marked);
     gearPart(found, shown2, marked);
@@ -17076,6 +17086,53 @@ i.mwia-history-bid { background: #7ee2b0; }
     const body = lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the plan says.</div>`;
     return `<div class="mwia-guide-head"><b>\u2694 Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
   }
+  function changeLines(profile, want, data) {
+    const lines = [];
+    const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
+    const wantOrder = normalOf(want.abilities);
+    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
+    const putIn = [...wantAbilities].filter((h4) => !has.has(h4));
+    const takeOut = [...has].filter((h4) => !wantAbilities.has(h4));
+    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
+    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
+    const order = slotOrder(profile);
+    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
+      lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" \u2192 "))}</div>`);
+    const triggers = [...wantAbilities].filter((h4) => has.has(h4) && JSON.stringify(cleanTriggers(want.abilityTriggers[h4] || [])) !== JSON.stringify(abilityTriggers(profile, h4, data)));
+    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
+    const wear = [];
+    for (const [slot, w] of Object.entries(want.equipment || {})) {
+      const now2 = profile.equipment?.[slot];
+      if (!w || now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue;
+      wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
+    }
+    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    return lines;
+  }
+  function trialBoxHtml(found, loadout, trial, marked) {
+    const when3 = trial.at ? new Date(trial.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const head3 = `<div class="mwia-guide-head"><b>\u{1FA79} Trial healer</b> <span>MWI Advisor${when3 ? ` \xB7 Pi, ${esc(when3)}` : ""}</span></div>`;
+    const dim = (text) => `<div class="mwia-guide-note mwia-guide-dim">${text}</div>`;
+    if (!trial.at) return head3 + dim("No result from your Pi for this loadout yet \u2013 see \u{1FA79} in the advisor.");
+    const data = getClientData();
+    const profile = data ? g3.deps.profileOf(loadout) : null;
+    if (!profile) {
+      g3.loading || (g3.loading = g3.deps.prepare().then(scheduleScan11, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => g3.loading = null));
+      return head3 + dim("Loading the game data\u2026");
+    }
+    const advice = trial.advice();
+    const wantAbilities = advice.abilities.filter(Boolean).map((a) => a.hrid);
+    const want = { ...advice, abilityTriggers: Object.fromEntries(wantAbilities.map((h4) => [h4, advice.abilityTriggers[h4] || abilityTriggers(profile, h4, data)])) };
+    const label4 = "the \u{1FA79} advice";
+    g3.laby = { loadoutId: loadout.id, setup: want };
+    g3.pick = { want: new Set(wantAbilities), label: label4 };
+    markAbilities(found, want.abilities[0]?.hrid || null, normalOf(want.abilities), marked, label4);
+    const lines = changeLines(profile, want, data);
+    const learn = wantAbilities.filter((h4) => !profile.learnedAbilities?.[h4]);
+    if (learn.length) lines.push(planLine(`<b>Learn first:</b> ${esc(learn.map(abilityName).join(", "))}`));
+    return head3 + `<div class="mwia-guide-note">To heal the most in <b>${esc(trial.name || "the guild's trial")}</b>. Green: right; amber: in another slot; red: take it out.</div>` + (lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the \u{1FA79} advice says.</div>`) + (advice.buys ? dim("What to buy: \u{1FA79} in the advisor.") : "");
+  }
   function labyBoxHtml(found, loadout, marked, isPlans) {
     const head3 = (note3) => `<div class="mwia-guide-head"><b>\u{1F300} Labyrinth build</b> <span>MWI Advisor${note3 ? " \xB7 " + note3 : ""}</span></div>`;
     const lab = g3.deps.labyrinth?.() || {};
@@ -17115,25 +17172,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     g3.pick = { want: wantAbilities, label: "the Labyrinth build" };
     const wantOrder = normalOf(want.abilities);
     markAbilities(found, want.abilities[0]?.hrid || null, wantOrder, marked, "the Labyrinth build");
-    const lines = [];
-    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
-    const putIn = [...wantAbilities].filter((h4) => !has.has(h4));
-    const takeOut = [...has].filter((h4) => !wantAbilities.has(h4));
-    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
-    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    const order = slotOrder(profile);
-    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
-      lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" \u2192 "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
-    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" \u2192 "))}</div>`);
-    const triggers = [...wantAbilities].filter((h4) => has.has(h4) && JSON.stringify(cleanTriggers(want.abilityTriggers[h4] || [])) !== JSON.stringify(abilityTriggers(profile, h4, data)));
-    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(\u2699, then \u25B6 Fill in and Save)</span>`));
-    const wear = [];
-    for (const [slot, w] of Object.entries(want.equipment || {})) {
-      const now2 = profile.equipment?.[slot];
-      if (now2 && now2.hrid === w.hrid && (now2.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue;
-      wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
-    }
-    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    const lines = changeLines(profile, want, data);
     const buy = labyCart(build);
     html += lines.length ? lines.join("") : `<div class="mwia-guide-note">\u2713 Everything as the Labyrinth build says.</div>`;
     const gain = (build.picks || []).reduce((sum, p2) => sum + (p2.levels || 0), 0);
@@ -25853,6 +25892,30 @@ ${triggerWindowReport()}`, false);
     const phase = combatPlanNow();
     return result?.setup?.id && phase ? { setupId: result.setup.id, phase } : null;
   }
+  var trialAdvice = { key: null, value: null };
+  function trialLoadout() {
+    const pi = trialHealerState();
+    const loadout = pi.works && state.character ? chooseLoadout(state.character, ui.settings.trialGear) : null;
+    if (!loadout) return null;
+    const mine2 = pi.result?.raw?.baseProfile?.loadout?.id === loadout.id ? pi.result : null;
+    return {
+      id: loadout.id,
+      picked: loadout.id === String(ui.settings.trialGear),
+      at: mine2 ? mine2.finishedAt || mine2.at : null,
+      name: mine2?.trial?.name || "",
+      advice: () => {
+        const key3 = JSON.stringify([mine2.at, ui.settings]);
+        if (trialAdvice.key !== key3) {
+          const plan2 = buildPlan(rateUpgrades(mine2.raw, ui.settings), Number(ui.settings.budget) || 0, ui.settings.spending);
+          const { abilities, equipment } = applyPlan(mine2.raw.baseProfile, plan2);
+          const triggers = [...plan2.triggers, ...plan2.picks.filter((p2) => p2.kind === "ability" && p2.triggers)].map((t6) => [t6.hrid, t6.triggers]);
+          const gear = plan2.picks.filter((p2) => p2.kind === "gear").map((p2) => [p2.slot, equipment[p2.slot]]);
+          trialAdvice = { key: key3, value: { abilities, abilityTriggers: Object.fromEntries(triggers), equipment: Object.fromEntries(gear), buys: plan2.picks.length > 0 } };
+        }
+        return trialAdvice.value;
+      }
+    };
+  }
   function planTriggerAdvice(hrid) {
     const phase = combatPlanNow();
     const map = hrid.startsWith("/abilities/") ? phase?.loadout?.abilityTriggers : phase?.loadout?.consumableTriggers;
@@ -27108,7 +27171,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.185.1" : "dev";
+  var VERSION4 = true ? "0.186.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -27509,6 +27572,7 @@ ${triggerWindowReport()}`, false);
       analyze: adviseLoadout,
       addToCart: gameDeps.addToCart,
       plan: plannedLoadout,
+      trial: trialLoadout,
       labyrinth: combatState,
       gear: () => gearNow(ui.settings),
       gearRunning,
@@ -27554,6 +27618,7 @@ ${triggerWindowReport()}`, false);
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
+    onTrialHealerChange(refreshLoadoutBox);
     onTrialHealerChange(() => {
       if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "trial" || ui.tab === "home")) render6();
     });
@@ -27566,7 +27631,7 @@ ${triggerWindowReport()}`, false);
     });
     watchTriggerClicks();
     startTriggerWindow({
-      // The Loadouts box showing a loadout's Labyrinth build: its triggers; else the ⚔ plan's, else the last analysis'.
+      // The Loadouts box showing a loadout's Labyrinth build or the 🩹 advice: its triggers; else the ⚔ plan's, else the last analysis'.
       advice: (hrid) => labyrinthTriggerAdvice(hrid) || planTriggerAdvice(hrid) || loadTriggerAdvice()[hrid] || null,
       describe: (triggers) => describeTriggers(triggers, getClientData() || {}),
       name: (hrid) => hrid.startsWith("/items/") ? itemName(hrid) : abilityName(hrid),

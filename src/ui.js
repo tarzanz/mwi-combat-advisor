@@ -598,6 +598,33 @@ function plannedLoadout() {
     const phase = combatPlanNow();
     return result?.setup?.id && phase ? { setupId: result.setup.id, phase } : null;
 }
+// 🩹 The Trial healer's loadout and what its tab advises for it, for the game's Loadouts panel: picked (the loadout is chosen
+// in the tab, not just the default one), at (null: no result for it yet), advice() -> { abilities, abilityTriggers, equipment, buys }.
+let trialAdvice = { key: null, value: null };
+function trialLoadout() {
+    const pi = trialHealerState();
+    const loadout = pi.works && state.character ? chooseLoadout(state.character, ui.settings.trialGear) : null;
+    if (!loadout) return null;
+    const mine = pi.result?.raw?.baseProfile?.loadout?.id === loadout.id ? pi.result : null;
+    return {
+        id: loadout.id,
+        picked: loadout.id === String(ui.settings.trialGear),
+        at: mine ? mine.finishedAt || mine.at : null,
+        name: mine?.trial?.name || "",
+        advice: () => {
+            const key = JSON.stringify([mine.at, ui.settings]);
+            if (trialAdvice.key !== key) {
+                const plan = buildPlan(rateUpgrades(mine.raw, ui.settings), Number(ui.settings.budget) || 0, ui.settings.spending);
+                const { abilities, equipment } = applyPlan(mine.raw.baseProfile, plan);
+                // Only what the plan changes: gear or triggers changed since the run aren't told back.
+                const triggers = [...plan.triggers, ...plan.picks.filter((p) => p.kind === "ability" && p.triggers)].map((t) => [t.hrid, t.triggers]);
+                const gear = plan.picks.filter((p) => p.kind === "gear").map((p) => [p.slot, equipment[p.slot]]);
+                trialAdvice = { key, value: { abilities, abilityTriggers: Object.fromEntries(triggers), equipment: Object.fromEntries(gear), buys: plan.picks.length > 0 } };
+            }
+            return trialAdvice.value;
+        },
+    };
+}
 function planTriggerAdvice(hrid) {
     const phase = combatPlanNow();
     const map = hrid.startsWith("/abilities/") ? phase?.loadout?.abilityTriggers : phase?.loadout?.consumableTriggers;
@@ -2518,6 +2545,7 @@ export function mountUI(win, workerSource) {
         analyze: adviseLoadout,
         addToCart: gameDeps.addToCart,
         plan: plannedLoadout,
+        trial: trialLoadout,
         labyrinth: combatState,
         gear: () => gearNow(ui.settings),
         gearRunning,
@@ -2563,6 +2591,7 @@ export function mountUI(win, workerSource) {
     startHorizonSync({ settings: () => ui.settings, prepare: () => loadClientData(ui.win) });
     startCombatPlan({ settings: () => ui.settings, onResult: adoptCombatPlan });
     startTrialHealerSync({ input: trialHealerInput, auto: () => !!ui.settings.trialAuto, onResult: (result) => adoptTrialHealer(result) });
+    onTrialHealerChange(refreshLoadoutBox);
     onTrialHealerChange(() => {
         if (!root.classList.contains("mwia-hidden") && !ui.busy && (ui.tab === "trial" || ui.tab === "home")) render();
     });
@@ -2575,7 +2604,7 @@ export function mountUI(win, workerSource) {
     });
     watchTriggerClicks();
     startTriggerWindow({
-        // The Loadouts box showing a loadout's Labyrinth build: its triggers; else the ⚔ plan's, else the last analysis'.
+        // The Loadouts box showing a loadout's Labyrinth build or the 🩹 advice: its triggers; else the ⚔ plan's, else the last analysis'.
         advice: (hrid) => labyrinthTriggerAdvice(hrid) || planTriggerAdvice(hrid) || loadTriggerAdvice()[hrid] || null,
         describe: (triggers) => describeTriggers(triggers, getClientData() || {}),
         name: (hrid) => (hrid.startsWith("/items/") ? itemName(hrid) : abilityName(hrid)),

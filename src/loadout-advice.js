@@ -27,7 +27,7 @@ import { loadoutsNotDefault } from "./skilling-loadouts.js";
 
 const SCAN_MS = 400;
 const STORE_KEY = "mwia-loadout-advice";
-const PURPOSE_KEY = "mwia-loadout-purpose"; // loadout id -> "labyrinth" (fights when not set)
+const PURPOSE_KEY = "mwia-loadout-purpose"; // loadout id -> "labyrinth", or for the 🩹 loadout "trial" or "fights" (see purposeNow)
 const LABYRINTH_TYPE = "/action_types/labyrinth";
 const KEEP = 8; // analyses kept in the browser
 export const CART_HOURS = [8, 24];
@@ -35,7 +35,7 @@ const WAIT_MS = 3000; // a look again while the advisor is busy with something e
 const COMBAT_ACTIONS = "/actions/combat/";
 
 // running: { sig, done, total, round } while a simulation runs; failed: sig -> message.
-// laby: { loadoutId, setup } while the box shows a Labyrinth build (for the trigger window's ▶ Fill in).
+// laby: { loadoutId, setup } while the box shows a Labyrinth build or the 🩹 advice (for the trigger window's ▶ Fill in).
 // pick: { want (hrids), label } – what the box shown puts in, for the game's picker; panel: the
 // Loadouts panel last seen; tapped: { at, state } – the panel's slot last tapped ("right", "wrong", "empty").
 const g = { deps: null, scanTimer: null, running: null, failed: new Map(), status: "", retry: null, loading: null, laby: null, pick: null, slotWant: new Map(), panel: null, tapped: null, gearStatus: "", gearFor: null };
@@ -51,6 +51,7 @@ const n = (v) => Math.round(v).toLocaleString("en-US");
 // plan() -> the ⚔ plan's loadout and phase, labyrinth() -> the Pi's Labyrinth state (combatState()),
 // gear() -> what the skills' loadouts should change (gearNow), gearRunning() -> true while that is worked out,
 // teas(loadout) -> the teas a skill's loadout should hold (loadoutTeas),
+// trial() -> the 🩹 Trial healer's loadout and advice: { id, picked, at, name, advice() } or null,
 // labyrinthNow() -> asks the Pi to work the Labyrinth out now, onPurpose() -> a loadout's mark changed.
 export function startLoadoutAdvice(deps) {
     g.deps = deps;
@@ -307,7 +308,8 @@ export function loadoutPurpose(loadout) {
 
 function setPurpose(id, purpose) {
     const map = purposes();
-    if (purpose === "labyrinth") map[String(id)] = "labyrinth";
+    // "fights" is only kept for the 🩹 loadout, which is for the trial unless said otherwise.
+    if (purpose !== "fights" || g.deps.trial?.()?.id === id) map[String(id)] = purpose;
     else delete map[String(id)];
     try {
         localStorage.setItem(PURPOSE_KEY, JSON.stringify(map));
@@ -318,23 +320,30 @@ function setPurpose(id, purpose) {
     g.deps.onPurpose?.();
 }
 
+// What the panel advises a loadout for: "labyrinth", "trial" or "fights". The loadout picked in the 🩹 tab
+// is for the trial, unless it is the ⚔ plan's or the next fight's too (then the switch says).
+function purposeNow(loadout, trial, fights) {
+    const purpose = loadoutPurpose(loadout);
+    if (purpose === "labyrinth" || trial?.id !== loadout.id) return purpose;
+    return purposes()[String(loadout.id)] || (trial.picked && !fights ? "trial" : "fights");
+}
+
 // The ids of the loadouts for the Labyrinth (that still exist), for the Pi's builds (labyrinthLoadoutIdsOf).
 export function labyrinthLoadoutIds(character = state.character) {
     return labyrinthLoadoutIdsOf(character, purposes());
 }
 
-// The Labyrinth build's triggers for an ability, while the box shows that build: for ▶ Fill in.
+// The Labyrinth build's (or the 🩹 advice's) triggers for an ability, while the box shows that: for ▶ Fill in.
 export function labyrinthTriggerAdvice(hrid) {
     const triggers = g.laby?.setup?.abilityTriggers?.[hrid];
     return triggers ? { triggers } : null;
 }
 
-function purposeHtml(loadout) {
+function purposeHtml(loadout, now, trial) {
     if (loadout.actionTypeHrid === LABYRINTH_TYPE) return "";
-    const now = loadoutPurpose(loadout);
     const button = (value, label, title) =>
         `<button class="mwia-guide-cart${now === value ? " mwia-purpose-on" : ""}" data-loadout-purpose="${value}" data-loadout-id="${esc(loadout.id)}" title="${title}"${now === value ? ' aria-pressed="true"' : ""}>${label}</button>`;
-    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button("fights", "⚔ Fights", "Advice for fighting in a zone: the ⚔ plan's, or a simulation of your next fight")} ${button("labyrinth", "🌀 Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build – abilities, their order and triggers, gear")}</div>`;
+    return `<div class="mwia-guide-hours mwia-loadout-purpose"><span class="mwia-guide-dim">Build <b>${esc(loadout.name || "Loadout")}</b> for</span> ${button("fights", "⚔ Fights", "Advice for fighting in a zone: the ⚔ plan's, or a simulation of your next fight")} ${button("labyrinth", "🌀 Labyrinth", "Advice for the Labyrinth's combat rooms: the Pi's nightly build – abilities, their order and triggers, gear")}${trial?.id === loadout.id ? " " + button("trial", "🩹 Trial", "Advice for healing in the guild's combat trial: the 🩹 Trial healer's – abilities, their order and triggers") : ""}</div>`;
 }
 
 // ---------- the box ----------
@@ -358,18 +367,24 @@ function scan() {
     g.pick = null;
     g.slotWant = new Map();
     g.panel = found?.panel || null;
-    if (switchable && loadoutPurpose(switchable) === "labyrinth") {
+    const trial = switchable ? g.deps.trial?.() || null : null;
+    const purpose = switchable ? purposeNow(switchable, trial, [planned?.setupId, chosen?.loadout.id].includes(switchable.id)) : null;
+    const switchHtml = switchable ? purposeHtml(switchable, purpose, trial) : "";
+    if (purpose === "labyrinth") {
         at = found;
-        html = purposeHtml(switchable) + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+        html = switchHtml + labyBoxHtml(found, switchable, marked, switchable.id === planned?.setupId);
+    } else if (purpose === "trial") {
+        at = found;
+        html = switchHtml + trialBoxHtml(found, switchable, trial, marked);
     } else if (found && planLoadout && (shown?.id === planned.setupId || (!shown && found.combat && chosen?.loadout.id === planned.setupId))) {
         at = found;
-        html = (switchable ? purposeHtml(switchable) : "") + planBoxHtml(found, planned, planLoadout, marked);
+        html = switchHtml + planBoxHtml(found, planned, planLoadout, marked);
     } else if (found && fight && chosen) {
         at = found;
-        html = (switchable ? purposeHtml(switchable) : "") + boxHtml(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
+        html = switchHtml + boxHtml(found, fight, chosen, shown, marked, chosen.loadout.id === planned?.setupId);
     } else if (switchable) {
         at = found;
-        html = purposeHtml(switchable);
+        html = switchHtml;
     }
     if (found?.combat && html) markPicker(found, marked);
     gearPart(found, shown, marked);
@@ -550,6 +565,65 @@ function planBoxHtml(found, planned, loadout, marked) {
     return `<div class="mwia-guide-head"><b>⚔ Combat plan</b> <span>MWI Advisor</span></div>` + intro + body;
 }
 
+// What a loadout (its profile) lacks of an advised setup ({ abilities, abilityTriggers, equipment }): a line each.
+function changeLines(profile, want, data) {
+    const lines = [];
+    const wantAbilities = new Set(want.abilities.filter(Boolean).map((a) => a.hrid));
+    const wantOrder = normalOf(want.abilities);
+    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
+    const putIn = [...wantAbilities].filter((h) => !has.has(h));
+    const takeOut = [...has].filter((h) => !wantAbilities.has(h));
+    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
+    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
+    // The slots from the left, as marked in the panel (the casting order but for abilities without a cooldown, which the game casts last).
+    const order = slotOrder(profile);
+    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
+        lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
+    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" → "))}</div>`);
+    const triggers = [...wantAbilities].filter((h) => has.has(h) && JSON.stringify(cleanTriggers(want.abilityTriggers[h] || [])) !== JSON.stringify(abilityTriggers(profile, h, data)));
+    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(⚙, then ▶ Fill in and Save)</span>`));
+    const wear = [];
+    for (const [slot, w] of Object.entries(want.equipment || {})) {
+        const now = profile.equipment?.[slot];
+        if (!w || (now && now.hrid === w.hrid && (now.enhancementLevel || 0) >= (w.enhancementLevel || 0))) continue; // a higher +level does as well
+        wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
+    }
+    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    return lines;
+}
+
+// 🩹 The Trial healer's advice for the loadout picked there, as the ⚔ plan's: slots green, amber or red, what
+// to put in, the order, the triggers and the gear – against the loadout as it is now. A trial uses no drinks or food.
+function trialBoxHtml(found, loadout, trial, marked) {
+    const when = trial.at ? new Date(trial.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const head = `<div class="mwia-guide-head"><b>🩹 Trial healer</b> <span>MWI Advisor${when ? ` · Pi, ${esc(when)}` : ""}</span></div>`;
+    const dim = (text) => `<div class="mwia-guide-note mwia-guide-dim">${text}</div>`;
+    if (!trial.at) return head + dim("No result from your Pi for this loadout yet – see 🩹 in the advisor.");
+    const data = getClientData();
+    const profile = data ? g.deps.profileOf(loadout) : null;
+    if (!profile) {
+        g.loading ||= g.deps.prepare().then(scheduleScan, (error) => console.warn("[MWI Advisor] loadout panel", error)).finally(() => (g.loading = null));
+        return head + dim("Loading the game data…");
+    }
+    const advice = trial.advice();
+    const wantAbilities = advice.abilities.filter(Boolean).map((a) => a.hrid);
+    // An ability whose triggers it leaves alone: as they are now (▶ Fill in would else take the ⚔ plan's).
+    const want = { ...advice, abilityTriggers: Object.fromEntries(wantAbilities.map((h) => [h, advice.abilityTriggers[h] || abilityTriggers(profile, h, data)])) };
+    const label = "the 🩹 advice";
+    g.laby = { loadoutId: loadout.id, setup: want };
+    g.pick = { want: new Set(wantAbilities), label };
+    markAbilities(found, want.abilities[0]?.hrid || null, normalOf(want.abilities), marked, label);
+    const lines = changeLines(profile, want, data);
+    const learn = wantAbilities.filter((h) => !profile.learnedAbilities?.[h]);
+    if (learn.length) lines.push(planLine(`<b>Learn first:</b> ${esc(learn.map(abilityName).join(", "))}`));
+    return (
+        head +
+        `<div class="mwia-guide-note">To heal the most in <b>${esc(trial.name || "the guild's trial")}</b>. Green: right; amber: in another slot; red: take it out.</div>` +
+        (lines.length ? lines.join("") : `<div class="mwia-guide-note">✓ Everything as the 🩹 advice says.</div>`) +
+        (advice.buys ? dim("What to buy: 🩹 in the advisor.") : "")
+    );
+}
+
 // The Pi's Labyrinth build for this loadout: slots it keeps green, the rest red, and what to put
 // in, the order, the triggers and the gear listed – compared with the loadout as it is now, so
 // it turns green as you change it. Drinks and food aren't used in the Labyrinth (only its crates).
@@ -593,26 +667,7 @@ function labyBoxHtml(found, loadout, marked, isPlans) {
     g.pick = { want: wantAbilities, label: "the Labyrinth build" };
     const wantOrder = normalOf(want.abilities);
     markAbilities(found, want.abilities[0]?.hrid || null, wantOrder, marked, "the Labyrinth build");
-    const lines = [];
-    const has = new Set((profile.abilities || []).filter(Boolean).map((a) => a.hrid));
-    const putIn = [...wantAbilities].filter((h) => !has.has(h));
-    const takeOut = [...has].filter((h) => !wantAbilities.has(h));
-    if (putIn.length) lines.push(planLine(`<b>Put in:</b> ${esc(putIn.map(abilityName).join(", "))}`));
-    if (takeOut.length) lines.push(planLine(`<b>Take out:</b> ${esc(takeOut.map(abilityName).join(", "))}`));
-    // The slots from the left, as marked in the panel (the casting order but for abilities without a cooldown, which the game casts last).
-    const order = slotOrder(profile);
-    if (!putIn.length && !takeOut.length && wantOrder.length > 1 && wantOrder.join() !== order.join()) {
-        lines.push(planLine(`<b>In this order:</b> ${esc(wantOrder.map(abilityName).join(" → "))} <span class="mwia-guide-dim">(the slots from the left)</span>`));
-    } else if (putIn.length && wantOrder.length > 1) lines.push(`<div class="mwia-guide-note mwia-guide-dim">Order from the left: ${esc(wantOrder.map(abilityName).join(" → "))}</div>`);
-    const triggers = [...wantAbilities].filter((h) => has.has(h) && JSON.stringify(cleanTriggers(want.abilityTriggers[h] || [])) !== JSON.stringify(abilityTriggers(profile, h, data)));
-    if (triggers.length) lines.push(planLine(`<b>Set the triggers of:</b> ${esc(triggers.map(abilityName).join(", "))} <span class="mwia-guide-dim">(⚙, then ▶ Fill in and Save)</span>`));
-    const wear = [];
-    for (const [slot, w] of Object.entries(want.equipment || {})) {
-        const now = profile.equipment?.[slot];
-        if (now && now.hrid === w.hrid && (now.enhancementLevel || 0) >= (w.enhancementLevel || 0)) continue; // a higher +level does as well
-        wear.push(`${itemName(w.hrid)}${w.enhancementLevel ? ` +${w.enhancementLevel}` : ""}`);
-    }
-    if (wear.length) lines.push(planLine(`<b>Wear:</b> ${esc(wear.join(", "))}`));
+    const lines = changeLines(profile, want, data);
     const buy = labyCart(build);
     html += lines.length ? lines.join("") : `<div class="mwia-guide-note">✓ Everything as the Labyrinth build says.</div>`;
     const gain = (build.picks || []).reduce((sum, p) => sum + (p.levels || 0), 0);

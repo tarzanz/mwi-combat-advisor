@@ -482,6 +482,10 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   have. The advice is kept in the browser until the loadout's gear, abilities, drinks or food, the zone or the
   focus change (once you've saved the advised loadout it says ✓ without simulating again); *↻ Simulate again*
   works it out anew. Nothing is changed in the game: you set the slots and save the loadout.
+  - **🩹 Trial** – a third choice beside them, for the loadout picked as *Your loadout* in the 🩹 Trial healer tab (and
+    chosen from the start, unless the loadout is the ⚔ plan's or the next fight's too): the tab's newest advice for it –
+    ability slots green, amber (in another slot) or red, the ability for the slot you tap glowing in the game's picker,
+    what to put in, the order, the triggers (▶ Fill in) and gear – against the loadout as it is now, so it turns green as you change it.
   - **⚔ Fights or 🌀 Labyrinth** – at the top of the box, for every combat loadout open in the panel (with a fight
     queued or not): what the loadout is built for, kept in the browser per loadout. *⚔ Fights* is all of the above
     (the ⚔ plan's loadout, else the next fight simulated). *🌀 Labyrinth* shows the Pi's Labyrinth build for
@@ -1435,6 +1439,7 @@ node test/labyrinth-browser-test.mjs /tmp                 # Labyrinth tab: loado
 node test/queue-teas-test.mjs                             # one tea setup for the jobs that share them
 node test/queue-teas-browser-test.mjs /tmp               # the 🍵 button by the running job, the loadout's teas, back to the job
 node test/loadout-gear-browser-test.mjs /tmp              # Loadouts panel: a skill's gear red and yellow, the picker, the 👕 button
+node test/trial-loadout-browser-test.mjs /tmp             # Loadouts panel: the 🩹 advice's slots green, amber, red, the picker, the switch
 node test/loadout-advice-browser-test.mjs /tmp            # Loadouts panel: the next fight's loadout simulated, marks, 🛒 8 h / 24 h
 node test/labyrinth-skilling-test.mjs                      # Labyrinth skilling rooms: exact clear chance against a simulation
 node test/labyrinth-run-test.mjs                           # whole Labyrinth runs: floors learned from recorded states, a run's rules, what takes you further
