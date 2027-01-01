@@ -615,7 +615,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-wide td[data-label=""]::before, .mwia-wide td.mwia-card-title::before { content: none; }
   .mwia-wide td[data-label=""] { grid-column: 1 / -1; justify-content: flex-start; }
   .mwia-wide td[data-label=""]:empty { display: none; }
-  .mwia-wide td.mwia-card-title { grid-column: 1 / -1; order: -1; font-size: 13px; font-weight: 600; color: #e8ebff; }
+  .mwia-wide td.mwia-card-title { display: block; grid-column: 1 / -1; order: -1; font-size: 13px; font-weight: 600; color: #e8ebff; }
   .mwia-best { background: #1f3326; }
   .mwia-faded { opacity: .55; }
   .mwia-faded td { opacity: 1; }

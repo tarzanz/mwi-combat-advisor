@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.185.0
+// @version      0.185.1
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6205,7 +6205,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   .mwia-wide td[data-label=""]::before, .mwia-wide td.mwia-card-title::before { content: none; }
   .mwia-wide td[data-label=""] { grid-column: 1 / -1; justify-content: flex-start; }
   .mwia-wide td[data-label=""]:empty { display: none; }
-  .mwia-wide td.mwia-card-title { grid-column: 1 / -1; order: -1; font-size: 13px; font-weight: 600; color: #e8ebff; }
+  .mwia-wide td.mwia-card-title { display: block; grid-column: 1 / -1; order: -1; font-size: 13px; font-weight: 600; color: #e8ebff; }
   .mwia-best { background: #1f3326; }
   .mwia-faded { opacity: .55; }
   .mwia-faded td { opacity: 1; }
@@ -6398,6 +6398,11 @@ i.mwia-history-bid { background: #7ee2b0; }
         [...row2.cells].forEach((cell, i) => {
           cell.dataset.label = headers[i] || "";
           if (TITLE_COLUMNS.has(headers[i])) cell.classList.add("mwia-card-title");
+          else if (headers[i] && cell.childNodes.length > 1) {
+            const value = document.createElement("span");
+            value.append(...cell.childNodes);
+            cell.append(value);
+          }
         });
       }
     }
@@ -7784,7 +7789,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.185.0" : "dev";
+  var VERSION = true ? "0.185.1" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -8279,7 +8284,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   var isHealer = (settings2) => settings2?.role === "healer";
   var isTrial = (settings2) => settings2?.role === "trial";
-  var MIN_TRIAL_REF = 0.1;
+  var MIN_TRIAL_REF = 10;
   var MIN_HEAL_REF = 100;
   function makeGoal(settings2, reference) {
     return {
@@ -8293,7 +8298,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
   function score(result, goal) {
     if (goal.healer) return (result.healing || 0) / goal.healRef;
-    if (goal.trial) return (result.trial?.hps || 0) / goal.trialRef;
+    if (goal.trial) return (result.trial?.healing || 0) / goal.trialRef;
     return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
   }
   function zoneGoal(zoneResults, settings2) {
@@ -8902,12 +8907,12 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCREEN_BELOW = 0.02;
   var NOT_SCREENED = /* @__PURE__ */ new Set(["skillLevel"]);
   function screenGoals(base, settings2) {
-    if (isHealer(settings2) || isTrial(settings2)) return [makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.hps })];
+    if (isHealer(settings2) || isTrial(settings2)) return [makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.healing })];
     const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
     if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
     return ends.map((end) => {
       const s4 = { ...settings2, ...end };
-      return makeGoal(s4, { xp: xpValue(base, s4), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+      return makeGoal(s4, { xp: xpValue(base, s4), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     });
   }
   function ruledOut(run, baseRuns, goals) {
@@ -9057,7 +9062,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   function rateUpgrades(raw, settings2) {
     settings2 = forRole(raw, settings2);
     const { base } = raw;
-    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     const baseScore = score(base, goal);
     const baseScores = raw.baseRuns.map((r2) => score(r2, goal));
     const used = (c4) => c4.remove || !["food", "drinks"].includes(c4.kind) || (c4.result.consumables[c4.hrid] || 0) > 0.01;
@@ -9298,7 +9303,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings2.hours, (done2) => onProgress?.(done2, planned));
     const base = summarize3(baseRuns, zone.tier, profile);
-    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+    const goal = makeGoal(settings2, { xp: xpValue(base, settings2), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     const scored = [...without2, ...removals].map((c4, i) => ({ ...c4, score: score(summarize3(stepOne[i], zone.tier, c4.profile), goal), runs: stepOne[i] }));
     const weakest = (pick3) => scored.filter(pick3).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c4) => c4.kind === "ability" && c4.index > 0);
@@ -26024,7 +26029,7 @@ ${triggerWindowReport()}`, false);
     const ts = tr.status || {};
     const trAt = tr.result?.finishedAt || tr.result?.at;
     const trial = ui.upgradeResult?.role === "trial" ? ui.upgradeResult : null;
-    const trialText = trial ? `${dec3(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` \xB7 ${ui.plan.picks.length} buy` : ""}` : trAt ? `\u{1F967} ${ago4(trAt)}` : "";
+    const trialText = trial ? `${int(trial.base.trial?.healing || 0)} HP${ui.plan?.picks?.length ? ` \xB7 ${ui.plan.picks.length} buy` : ""}` : trAt ? `\u{1F967} ${ago4(trAt)}` : "";
     st.trial = ts.running ? { text: ts.progress ? `\u23F3 ${ts.progress.done}/${ts.progress.total}` : "\u23F3", badge: "run" } : { text: ts.startsAt ? `\u23F3 ${hhmm(ts.startsAt)}` : trialText, badge: ts.startsAt || ts.queued ? "wait" : trAt && isNew("trial", trAt) ? "new" : "" };
     if (ts.running) pi.push(`\u{1FA79} ${ts.progress ? Math.round(100 * ts.progress.done / Math.max(1, ts.progress.total)) + " %" : ""}`.trim());
     else if (ts.startsAt) pi.push(`\u{1FA79} at ${hhmm(ts.startsAt)}`);
@@ -26688,7 +26693,7 @@ ${triggerWindowReport()}`, false);
     const label4 = xpLabel();
     if (result.role === "trial") {
       const t6 = base.trial || {};
-      html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${dec3(t6.hps || 0, 1)} HP/s</b> into the others (${Math.round(t6.healing || 0).toLocaleString("en-US")} HP in ${Math.round(t6.seconds || 0)} s${t6.selfHps > 0 ? `; +${dec3(t6.selfHps, 1)} on yourself` : ""})${t6.youDied ? `, falling in ${Math.round(100 * t6.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t6)} \u2248 ${Math.floor(t6.points || 0)} points.</span></p>`;
+      html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${int(t6.healing || 0)} HP</b> into the others in ${Math.round(t6.seconds || 0)} s (${dec3(t6.hps || 0, 1)} HP/s${t6.selfHps > 0 ? `; +${dec3(t6.selfHps, 1)} on yourself` : ""})${t6.youDied ? `, falling in ${Math.round(100 * t6.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t6)} \u2248 ${Math.floor(t6.points || 0)} points.</span></p>`;
     } else if (result.role === "healer") {
       const mates = result.zone.mates?.length || 0;
       html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
@@ -26776,7 +26781,7 @@ ${triggerWindowReport()}`, false);
           ${cartButton5([...starterCart(plan2.starter), ...plan2.picks.flatMap(cartItems3)], "\u{1F6D2} Add all purchases to cart")}</p>`;
       if (ui.verified && result.role === "trial") {
         const v = ui.verified;
-        html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${dec3(v.base.trial?.hps || 0, 1)} \u2192 ${dec3(v.planned.trial?.hps || 0, 1)} HP/s</b>; the party gets ${trialReach(v.base.trial || {})} \u2192 ${trialReach(v.planned.trial || {})}.</div>`;
+        html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${int(v.base.trial?.healing || 0)} \u2192 ${int(v.planned.trial?.healing || 0)} HP</b>; the party gets ${trialReach(v.base.trial || {})} \u2192 ${trialReach(v.planned.trial || {})}.</div>`;
       } else if (ui.verified && result.role === "healer") {
         const v = ui.verified;
         html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} \u2192 ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
@@ -26845,7 +26850,7 @@ ${triggerWindowReport()}`, false);
     return cleared ? `tier ${cleared}${progress2 > 5e-3 ? ` + ${Math.round(progress2 * 100)} %` : ""}` : `${dec3(100 * progress2, progress2 < 0.1 ? 2 : 1)} % of tier 1`;
   }
   function gainText3(c4) {
-    if (ui.upgradeResult.goal.trial) return `${pct9(c4.deltaPct)} healing/s`;
+    if (ui.upgradeResult.goal.trial) return `${pct9(c4.deltaPct)} healed`;
     if (ui.upgradeResult.goal.healer) {
       const hp = Number.isFinite(c4.healingDelta) ? `${c4.healingDelta >= 0 ? "+" : "\u2212"}${Math.round(Math.abs(c4.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
       return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct9(c4.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct9(c4.deltaPct)} healing`;
@@ -27103,7 +27108,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.185.0" : "dev";
+  var VERSION4 = true ? "0.185.1" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

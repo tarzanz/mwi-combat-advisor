@@ -122,6 +122,13 @@ export function labelTableCells(container) {
             [...row.cells].forEach((cell, i) => {
                 cell.dataset.label = headers[i] || "";
                 if (TITLE_COLUMNS.has(headers[i])) cell.classList.add("mwia-card-title");
+                // On a card the label and the value sit at each end: a value in parts ("Necklace" and
+                // its "+5") is kept together as one.
+                else if (headers[i] && cell.childNodes.length > 1) {
+                    const value = document.createElement("span");
+                    value.append(...cell.childNodes);
+                    cell.append(value);
+                }
             });
         }
     }

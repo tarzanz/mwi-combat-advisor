@@ -9,20 +9,25 @@ export const changeKey = (c) => [c.kind, c.slot, c.hrid, c.enhancementLevel ?? "
 const DAY_MS = 24 * 3600 * 1000;
 const SLACK_MS = 2 * 3600 * 1000;
 
+// The memories kept (one a trial and style), when their gains are of this goal; else none: a gain in
+// healing a second (before v0.185.1) says nothing of when to try a change again.
+const GOAL = "healed";
+export const memoriesOf = (stored) => (stored?.goal === GOAL ? stored : { goal: GOAL });
+
 // Whether a change is due: never measured, or its wait is over.
 export function dueNow(entry, now) {
     return !entry || now - entry.at >= waitDays(entry.gain) * DAY_MS - SLACK_MS;
 }
 
-// The memory after a run: each change measured now with its gain (its mean healing/s against yours).
+// The memory after a run: each change measured now with its gain (its mean HP healed a trial against yours).
 export function remember(memory, raw, now) {
     const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-    const base = mean((raw.baseRuns || []).map((r) => r.trial?.hps || 0));
+    const base = mean((raw.baseRuns || []).map((r) => r.trial?.healing || 0));
     const out = { ...memory };
     if (!(base > 0)) return out;
     for (const c of raw.candidates || []) {
         if (c.kind === "trigger" || !c.runs?.length) continue;
-        out[changeKey(c)] = { at: now, gain: mean(c.runs.map((r) => r.trial?.hps || 0)) / base - 1 };
+        out[changeKey(c)] = { at: now, gain: mean(c.runs.map((r) => r.trial?.healing || 0)) / base - 1 };
     }
     return out;
 }

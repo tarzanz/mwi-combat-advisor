@@ -2814,7 +2814,7 @@ var init_skilling_upgrades = __esm({
 var VERSION, UPDATE_URL, LATEST_URL, CHECK_EVERY_MS, scriptVersion;
 var init_version_tag = __esm({
   "src/version-tag.js"() {
-    VERSION = true ? "0.185.0" : "dev";
+    VERSION = true ? "0.185.1" : "dev";
     UPDATE_URL = typeof __MWIA_UPDATE_URL__ !== "undefined" ? __MWIA_UPDATE_URL__ : "";
     LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
     CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -3070,7 +3070,7 @@ function makeGoal(settings, reference) {
 }
 function score(result, goal) {
   if (goal.healer) return (result.healing || 0) / goal.healRef;
-  if (goal.trial) return (result.trial?.hps || 0) / goal.trialRef;
+  if (goal.trial) return (result.trial?.healing || 0) / goal.trialRef;
   return (1 - goal.gold) * xpValue(result, goal) / goal.xpRef + goal.gold * result.profit / goal.goldRef;
 }
 function zoneGoal(zoneResults, settings) {
@@ -3682,12 +3682,12 @@ function withTriggers(profile, change) {
   return variant;
 }
 function screenGoals(base, settings) {
-  if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps })];
+  if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing })];
   const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
   if (base.levels !== null && base.levels !== void 0) ends.push({ goldWeight: 0, countLevels: true });
   return ends.map((end) => {
     const s = { ...settings, ...end };
-    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+    return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
   });
 }
 function ruledOut(run, baseRuns, goals) {
@@ -3834,7 +3834,7 @@ async function refineUncertain(pool, raw, settings, onProgress) {
 function rateUpgrades(raw, settings) {
   settings = forRole(raw, settings);
   const { base } = raw;
-  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
   const baseScore = score(base, goal);
   const baseScores = raw.baseRuns.map((r) => score(r, goal));
   const used = (c) => c.remove || !["food", "drinks"].includes(c.kind) || (c.result.consumables[c.hrid] || 0) > 0.01;
@@ -4072,7 +4072,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
   let planned = firstRuns * 5;
   const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings.hours, (done) => onProgress?.(done, planned));
   const base = summarize(baseRuns, zone.tier, profile);
-  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+  const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
   const scored = [...without, ...removals].map((c, i) => ({ ...c, score: score(summarize(stepOne[i], zone.tier, c.profile), goal), runs: stepOne[i] }));
   const weakest = (pick) => scored.filter(pick).sort((a, b) => b.score - a.score)[0] || null;
   const ability = weakest((c) => c.kind === "ability" && c.index > 0);
@@ -4143,7 +4143,7 @@ var init_analysis = __esm({
     MIN_GOLD_REF = 1e3;
     isHealer = (settings) => settings?.role === "healer";
     isTrial = (settings) => settings?.role === "trial";
-    MIN_TRIAL_REF = 0.1;
+    MIN_TRIAL_REF = 10;
     MIN_HEAL_REF = 100;
     ENEMY_RESPAWN_SECONDS = 3;
     MAX_ENCOUNTERS_PER_HOUR = 3600 / ENEMY_RESPAWN_SECONDS;
@@ -10205,17 +10205,19 @@ var waitDays = (gain) => (WAIT_DAYS.find(([from]) => gain >= from) || [0, 14])[1
 var changeKey = (c) => [c.kind, c.slot, c.hrid, c.enhancementLevel ?? "", c.level ?? "", c.replaces?.hrid ?? c.replaces ?? "", c.extraFood?.hrid ?? ""].join("|");
 var DAY_MS = 24 * 3600 * 1e3;
 var SLACK_MS = 2 * 3600 * 1e3;
+var GOAL = "healed";
+var memoriesOf = (stored) => stored?.goal === GOAL ? stored : { goal: GOAL };
 function dueNow(entry, now2) {
   return !entry || now2 - entry.at >= waitDays(entry.gain) * DAY_MS - SLACK_MS;
 }
 function remember(memory2, raw, now2) {
   const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-  const base = mean((raw.baseRuns || []).map((r) => r.trial?.hps || 0));
+  const base = mean((raw.baseRuns || []).map((r) => r.trial?.healing || 0));
   const out = { ...memory2 };
   if (!(base > 0)) return out;
   for (const c of raw.candidates || []) {
     if (c.kind === "trigger" || !c.runs?.length) continue;
-    out[changeKey(c)] = { at: now2, gain: mean(c.runs.map((r) => r.trial?.hps || 0)) / base - 1 };
+    out[changeKey(c)] = { at: now2, gain: mean(c.runs.map((r) => r.trial?.healing || 0)) / base - 1 };
   }
   return out;
 }
@@ -10265,7 +10267,7 @@ async function main() {
     write("progress.json", { stage, done, total, at: shown });
   };
   const memoryFile = path2.join(charDir, "memory.json");
-  const memories = existsSync2(memoryFile) ? JSON.parse(readFileSync2(memoryFile, "utf8")) : {};
+  const memories = memoriesOf(existsSync2(memoryFile) ? JSON.parse(readFileSync2(memoryFile, "utf8")) : null);
   const memoryKey = `${input.trial?.hrid || "trial"}|${input.you?.equipment?.main_hand?.hrid || input.you?.equipment?.two_hand?.hrid || ""}`;
   const memory2 = memories[memoryKey] || {};
   let skipped = 0;

@@ -79,9 +79,11 @@ export function xpValue(result, settings) {
 // with job mates – sim-core.js), as a part of the reference's.
 export const isHealer = (settings) => settings?.role === "healer";
 // settings.role "trial": a guild combat trial (zone.trial, sim-core.js runTrialSim) – what counts is
-// your healing a second into the others while the party fights (how far it gets is shown, not ranked).
+// the HP your heals put into the others in a whole trial (how far it gets is shown, not ranked). Not
+// per second: a healer without a heal for itself falls sooner, and the shorter fight made that look
+// better (2027-01-01: Nature's Veil for Heal +16 % a second, −15 % healed).
 export const isTrial = (settings) => settings?.role === "trial";
-const MIN_TRIAL_REF = 0.1; // HP/s
+const MIN_TRIAL_REF = 10; // HP a trial
 const MIN_HEAL_REF = 100; // HP/h; a setup that heals nothing yet still has a scale
 
 export function makeGoal(settings, reference) {
@@ -97,7 +99,7 @@ export function makeGoal(settings, reference) {
 
 export function score(result, goal) {
     if (goal.healer) return (result.healing || 0) / goal.healRef;
-    if (goal.trial) return (result.trial?.hps || 0) / goal.trialRef;
+    if (goal.trial) return (result.trial?.healing || 0) / goal.trialRef;
     return ((1 - goal.gold) * xpValue(result, goal)) / goal.xpRef + (goal.gold * result.profit) / goal.goldRef;
 }
 
@@ -894,12 +896,12 @@ const SCREEN_BELOW = 0.02;
 const NOT_SCREENED = new Set(["skillLevel"]); // shown for what a level gives, whatever it is
 
 function screenGoals(base, settings) {
-    if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps })];
+    if (isHealer(settings) || isTrial(settings)) return [makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing })];
     const ends = [{ goldWeight: 0, countLevels: false }, { goldWeight: 1, countLevels: false }];
     if (base.levels !== null && base.levels !== undefined) ends.push({ goldWeight: 0, countLevels: true });
     return ends.map((end) => {
         const s = { ...settings, ...end };
-        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+        return makeGoal(s, { xp: xpValue(base, s), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     });
 }
 
@@ -1092,7 +1094,7 @@ const forRole = (raw, settings) => ({ ...settings, role: raw.role || "damage" })
 export function rateUpgrades(raw, settings) {
     settings = forRole(raw, settings);
     const { base } = raw;
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     const baseScore = score(base, goal);
     const baseScores = raw.baseRuns.map((r) => score(r, goal));
 
@@ -1404,7 +1406,7 @@ async function loadoutRound(pool, profile, zone, settings, onProgress) {
     let planned = firstRuns * 5;
     const [baseRuns, ...stepOne] = await simulateRuns(pool, first, zone, settings.hours, (done) => onProgress?.(done, planned));
     const base = summarize(baseRuns, zone.tier, profile);
-    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.hps });
+    const goal = makeGoal(settings, { xp: xpValue(base, settings), gold: base.loot, healing: base.healing, trial: base.trial?.healing });
     const scored = [...without, ...removals].map((c, i) => ({ ...c, score: score(summarize(stepOne[i], zone.tier, c.profile), goal), runs: stepOne[i] }));
     const weakest = (pick) => scored.filter(pick).sort((a, b) => b.score - a.score)[0] || null;
     const ability = weakest((c) => c.kind === "ability" && c.index > 0);

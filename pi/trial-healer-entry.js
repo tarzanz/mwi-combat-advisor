@@ -11,7 +11,7 @@ import path from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { runSim, runTrialSim } from "../src/sim-core.js";
 import { ThreadPool, loadAdvisor, serveWorker } from "./node-pool.js";
-import { changeKey, dueNow, remember } from "./trial-memory.mjs";
+import { changeKey, dueNow, memoriesOf, remember } from "./trial-memory.mjs";
 
 // On the Pi: each run the mean of 8 attempts (the browser 4), and at least 6 runs of yours.
 // (MWIA_TRIAL_HEALER_REPEATS / _SEEDS / _SCOPE: fewer for the tests.)
@@ -67,7 +67,7 @@ async function main() {
 
     // The memory of earlier runs, for this trial and the style you heal in.
     const memoryFile = path.join(charDir, "memory.json");
-    const memories = existsSync(memoryFile) ? JSON.parse(readFileSync(memoryFile, "utf8")) : {};
+    const memories = memoriesOf(existsSync(memoryFile) ? JSON.parse(readFileSync(memoryFile, "utf8")) : null);
     const memoryKey = `${input.trial?.hrid || "trial"}|${input.you?.equipment?.main_hand?.hrid || input.you?.equipment?.two_hand?.hrid || ""}`;
     const memory = memories[memoryKey] || {};
     let skipped = 0;

@@ -101,7 +101,7 @@ try {
     check("the Pi works it out with the real runner", done, piLog.join(" | "));
     await page.click(".mwia-launcher");
     await page.click('[data-tab="trial"]');
-    const shown = await page.waitForFunction(() => /🥧/.test(document.querySelector(".mwia-body")?.innerText || "") && /you heal [\d.,]+ HP\/s/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 60000 }).then(() => true, () => false);
+    const shown = await page.waitForFunction(() => /🥧/.test(document.querySelector(".mwia-body")?.innerText || "") && /you heal [\d.,]+ HP into the others/.test(document.querySelector(".mwia-body")?.innerText || ""), { timeout: 60000 }).then(() => true, () => false);
     const text = await body(page);
     check("the tab shows the Pi's analysis without Analyze", shown, text.slice(0, 900));
     check("…short: Auto, ▶ Run on the Pi and when (no local Analyze)", /Auto/.test(text) && /▶ Run on the Pi/.test(text) && /🥧 just now/.test(text) && !(await page.$('[data-action="trial-analyze"]')), text.slice(0, 900));

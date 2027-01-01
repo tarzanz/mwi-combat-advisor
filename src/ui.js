@@ -805,7 +805,7 @@ function renderHome() {
     const ts = tr.status || {};
     const trAt = tr.result?.finishedAt || tr.result?.at;
     const trial = ui.upgradeResult?.role === "trial" ? ui.upgradeResult : null;
-    const trialText = trial ? `${dec(trial.base.trial?.hps || 0, 0)} HP/s${ui.plan?.picks?.length ? ` · ${ui.plan.picks.length} buy` : ""}` : trAt ? `🥧 ${ago(trAt)}` : "";
+    const trialText = trial ? `${int(trial.base.trial?.healing || 0)} HP${ui.plan?.picks?.length ? ` · ${ui.plan.picks.length} buy` : ""}` : trAt ? `🥧 ${ago(trAt)}` : "";
     st.trial = ts.running
         ? { text: ts.progress ? `⏳ ${ts.progress.done}/${ts.progress.total}` : "⏳", badge: "run" }
         : { text: ts.startsAt ? `⏳ ${hhmm(ts.startsAt)}` : trialText, badge: ts.startsAt || ts.queued ? "wait" : trAt && isNew("trial", trAt) ? "new" : "" };
@@ -1598,7 +1598,7 @@ function upgradeResultsHtml() {
     const label = xpLabel();
     if (result.role === "trial") {
         const t = base.trial || {};
-        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${dec(t.hps || 0, 1)} HP/s</b> into the others (${Math.round(t.healing || 0).toLocaleString("en-US")} HP in ${Math.round(t.seconds || 0)} s${t.selfHps > 0 ? `; +${dec(t.selfHps, 1)} on yourself` : ""})${t.youDied ? `, falling in ${Math.round(100 * t.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t)} ≈ ${Math.floor(t.points || 0)} points.</span></p>`;
+        html += `<p>${esc(result.zone.name || "Trial")} with ${result.zone.trial?.participants || 0}: you heal <b>${int(t.healing || 0)} HP</b> into the others in ${Math.round(t.seconds || 0)} s (${dec(t.hps || 0, 1)} HP/s${t.selfHps > 0 ? `; +${dec(t.selfHps, 1)} on yourself` : ""})${t.youDied ? `, falling in ${Math.round(100 * t.youDied)} % of fights` : ""}. <span class="mwia-dim">The party gets ${trialReach(t)} ≈ ${Math.floor(t.points || 0)} points.</span></p>`;
     } else if (result.role === "healer") {
         const mates = result.zone.mates?.length || 0;
         html += `<p>Zone: ${zoneLabel(result.zone)} with ${mates} teammate${mates === 1 ? "" : "s"}. Now you heal <b>${Math.round(base.healing || 0).toLocaleString("en-US")} HP/h</b> into the party;
@@ -1688,7 +1688,7 @@ function upgradeResultsHtml() {
           ${cartButton([...starterCart(plan.starter), ...plan.picks.flatMap(cartItems)], "🛒 Add all purchases to cart")}</p>`;
         if (ui.verified && result.role === "trial") {
             const v = ui.verified;
-            html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${dec(v.base.trial?.hps || 0, 1)} → ${dec(v.planned.trial?.hps || 0, 1)} HP/s</b>; the party gets ${trialReach(v.base.trial || {})} → ${trialReach(v.planned.trial || {})}.</div>`;
+            html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${int(v.base.trial?.healing || 0)} → ${int(v.planned.trial?.healing || 0)} HP</b>; the party gets ${trialReach(v.base.trial || {})} → ${trialReach(v.planned.trial || {})}.</div>`;
         } else if (ui.verified && result.role === "healer") {
             const v = ui.verified;
             html += `<div class="mwia-reco">Everything combined (simulated): you heal <b>${Math.round(v.base.healing || 0).toLocaleString("en-US")} → ${Math.round(v.planned.healing || 0).toLocaleString("en-US")} HP/h</b>
@@ -1770,7 +1770,7 @@ function trialReach(t) {
 
 // "+4.2% Combat XP/day", "+120k profit/day" or both, depending on the focus.
 function gainText(c) {
-    if (ui.upgradeResult.goal.trial) return `${pct(c.deltaPct)} healing/s`;
+    if (ui.upgradeResult.goal.trial) return `${pct(c.deltaPct)} healed`;
     if (ui.upgradeResult.goal.healer) {
         const hp = Number.isFinite(c.healingDelta) ? `${c.healingDelta >= 0 ? "+" : "−"}${Math.round(Math.abs(c.healingDelta)).toLocaleString("en-US")} HP/h healed` : null;
         return (ui.upgradeResult.base.healing || 0) > 0 ? `${pct(c.deltaPct)} healing${hp ? ` (${hp})` : ""}` : hp || `${pct(c.deltaPct)} healing`;

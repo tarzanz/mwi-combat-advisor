@@ -236,6 +236,20 @@ try {
     await page.screenshot({ path: path.join(shotDir, "3-upgrades.png"), fullPage: false });
     await page.evaluate(() => [...document.querySelectorAll(".mwia-body h3")].find((h) => h.textContent === "Ability order")?.scrollIntoView());
     await page.screenshot({ path: path.join(shotDir, "3b-house-levels.png"), fullPage: false });
+    // On a phone's cards an item's +level stands right after its name, in the title and in Replaces.
+    if (!MOBILE) await page.setViewport({ width: 390, height: 844 });
+    const plus = await page.$$eval(".mwia-wide td .mwia-enh", (spans) => spans.filter((s) => s.offsetParent).map((s) => {
+        const range = document.createRange();
+        range.selectNodeContents(s.previousSibling);
+        const name = [...range.getClientRects()].filter((r) => r.width > 1).pop();
+        const at = s.getBoundingClientRect();
+        const sameLine = Math.abs(at.top - name.top) < 6;
+        return { title: !!s.closest(".mwia-card-title"), text: s.parentElement.textContent.trim().slice(0, 40), ok: !sameLine || at.left - name.right < 12 };
+    }));
+    check("phone: the +level stands next to the item's name", plus.some((p) => p.title) && plus.every((p) => p.ok), JSON.stringify(plus.filter((p) => !p.ok).slice(0, 4)) + " of " + plus.length);
+    await page.evaluate(() => document.querySelector(".mwia-card-title .mwia-enh")?.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: path.join(shotDir, "3c-cards-phone.png") });
+    if (!MOBILE) await page.setViewport({ width: 1300, height: 1000 });
     if (MOBILE) {
         const overflow = await page.$eval(".mwia-body", (n) => ({ scroll: n.scrollWidth, client: n.clientWidth }));
         check("phone: upgrade tables fit the width", overflow.scroll <= overflow.client + 1, JSON.stringify(overflow));
