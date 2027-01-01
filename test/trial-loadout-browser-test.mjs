@@ -42,7 +42,7 @@ const resultFor = (input) => {
     const runs = [1000, 1010, 990, 1005, 995].map(trialRun);
     const better = [1330, 1340, 1320, 1335, 1325].map(trialRun);
     const order = { kind: "abilityOrder", slot: "abilityOrder", hrid: WANT.join(">"), order: WANT, was: NOW, cost: 0, owned: true, replaces: null, id: 1, runs: better, result: { ...trialRun(1330), partyDeaths: 0, partyXp: 0 } };
-    return { at: Date.now(), finishedAt: Date.now(), ms: 1000, sig: "x", repeats: 8, tested: 1, trial: input.trial, raw: { zone: { name: "Trial Swarm", trial: input.zone.trial, mates: 1 }, hours: 1, seedsPerRound: 5, scope: "all", role: "trial", emptyAbilitySlots: 0, starter: null, baseProfile: input.you, base: { ...trialRun(1000), levels: 0, kills: {}, partyDeaths: 0, partyXp: 0 }, baseRuns: runs, telemetry: null, candidates: [order], fromPi: true } };
+    return { at: Date.now(), finishedAt: Date.now(), ms: 1000, sig: "x", repeats: 8, tested: 1, trial: input.trial, raw: { zone: { name: "Trial Swarm", trial: input.zone.trial, mates: 1 }, hours: 1, seedsPerRound: 5, scope: "all", role: "trial", emptyAbilitySlots: [], starter: null, baseProfile: input.you, base: { ...trialRun(1000), levels: 0, kills: {}, partyDeaths: 0, partyXp: 0 }, baseRuns: runs, telemetry: null, candidates: [order], fromPi: true } };
 };
 let result = null;
 
