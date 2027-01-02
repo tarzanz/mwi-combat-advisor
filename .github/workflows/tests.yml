@@ -79,6 +79,8 @@ jobs:
           mkdir -p shots
           case "${{ matrix.test }}" in
             browser-test.mjs|trial-healer-pi-browser-test.mjs) node "test/${{ matrix.test }}" test/fixtures/marketplace.json shots ;;
+            # Its panel is laid out apart on a phone, with the game's windows beside it.
+            train-browser-test.mjs) node "test/${{ matrix.test }}" shots && mkdir -p shots/phone && MOBILE=1 node "test/${{ matrix.test }}" shots/phone ;;
             *) node "test/${{ matrix.test }}" shots ;;
           esac
       - name: Screenshots

@@ -12,10 +12,13 @@ import { actionYield } from "./skilling.js";
 import { whoNow } from "./skilling-now.js";
 import { findActionPanel, navDiagnostics, openAction, setReactInput } from "./game-nav.js";
 import { enableTapTips, isNarrow } from "./touch.js";
+import { NARROW } from "./style.js";
 import { showPlanCosts } from "./plan-costs-ui.js";
 
 const STORE_PREFIX = "mwia-train:";
 const LOW_KEY = "mwia-train-low";
+const ROOM_TOP = "mwia-train-room-top";
+const ROOM_LOW = "mwia-train-room-low";
 const NOT_QUEUED_AFTER_MS = 4000;
 
 const t = {
@@ -79,7 +82,8 @@ async function startFromPlanning() {
     }
 }
 
-// Starts a train for plan: { goals: [{kind, hrid, target}], policies: Map itemHrid -> "chain"|"single"|"buy", title? }.
+// Starts a train for plan: { goals: [{kind, hrid, target}], policies: Map itemHrid -> "chain"|"single"|"buy", title?,
+// counted? – the 🔨 Make tab's own counts (buildTrain) }.
 // Used by the planning tab's button and the Skilling tab's 🚂 Train.
 // teasFor(actionHrid) -> the teas the advisor advises for it (null: your slots'); set by ui.js.
 let teasFor = () => null;
@@ -236,23 +240,56 @@ function levelNote(stop) {
     return ` <span class="mwia-bad" title="Your ${esc(cap(stop.skill))} level is ${stop.level}">⚠ needs ${esc(cap(stop.skill))} ${stop.levelRequired}</span>`;
 }
 
+// On a phone the game's windows make room for the panel instead of lying under it: their frame
+// (Modal_modalContainer, fixed over the whole screen) starts below it – or ends above it – and the
+// window in it, at most 96 % of the frame, scrolls its content (style.js).
+function makeRoom() {
+    const shown = !!t.train && isNarrow();
+    const page = document.documentElement;
+    page.classList.toggle(ROOM_TOP, shown && !t.low);
+    page.classList.toggle(ROOM_LOW, shown && t.low);
+    if (!shown) return;
+    const box = t.root.getBoundingClientRect();
+    const room = t.low ? window.innerHeight - box.top : box.bottom;
+    page.style.setProperty("--mwia-train-room", `${Math.max(0, Math.ceil(room))}px`);
+}
+
+// The phone's folded panel: one line – the stop (a tap unfolds the rest) and its buttons.
+function slimHtml(train, stop, headline) {
+    const buttons = stop && !train.failed
+        ? `<button class="mwia-cart-btn" data-train="back" title="The stop before" ${train.index === 0 ? "disabled" : ""}>◂</button>
+           <button class="mwia-cart-btn" data-train="open" title="Open this stop in the game">Open</button>
+           <button class="mwia-cart-btn" data-train="next" title="The next stop">Next ▸</button>`
+        : `<button class="mwia-link" data-train="end" title="End the train">✕</button>`;
+    return `<div class="mwia-train-slim"><button class="mwia-train-line" data-train="toggle" title="Show the stops">▾ <span>${headline || esc(train.title)}</span></button>${buttons}</div>`;
+}
+
+function noticeHtml() {
+    return t.notice ? `<div class="mwia-notice mwia-notice-${t.notice.kind}">${esc(t.notice.text)}${t.notice.diag ? `<div class="mwia-notice-diag">${esc(t.notice.diag)}</div>` : ""}</div>` : "";
+}
+
 function render() {
     if (!t.root) return;
     const train = t.train;
     t.root.classList.toggle("mwia-hidden", !train);
     t.root.classList.toggle("mwia-train-low", t.low);
-    if (!train) return;
+    if (train) t.root.innerHTML = panelHtml(train);
+    makeRoom();
+}
+
+function panelHtml(train) {
     const stop = currentStop();
     const done = train.index >= train.stops.length && !train.failed;
     const headline = done ? "All stops queued" : stop ? `${train.index + 1}/${train.stops.length} · ${esc(stop.actionName)} ×${n(stop.count)}` : "";
+    if (t.collapsed && isNarrow()) return slimHtml(train, stop, headline) + noticeHtml();
     let html = `<div class="mwia-train-head">
-        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t.collapsed ? "▸" : "▾"}</button>
+        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t.collapsed ? "▸" : isNarrow() ? "▴" : "▾"}</button>
         <b>🚂 ${esc(train.title)}</b>
         <button class="mwia-link mwia-narrow-only" data-train="move" title="Move to the ${t.low ? "top" : "bottom"} of the screen">⇅</button>
         <button class="mwia-link" data-train="end" title="End the train">✕</button>
       </div>`;
     if (headline) html += `<div class="mwia-train-now">${headline}</div>`;
-    if (t.notice) html += `<div class="mwia-notice mwia-notice-${t.notice.kind}">${esc(t.notice.text)}${t.notice.diag ? `<div class="mwia-notice-diag">${esc(t.notice.diag)}</div>` : ""}</div>`;
+    html += noticeHtml();
     if (stop && !train.failed) {
         if (!t.collapsed) html += `<p class="mwia-dim">Click the game's <b>Add to queue</b>; the next stop opens when the game confirms it.</p>`;
         html += `<div class="mwia-train-buttons">
@@ -289,7 +326,7 @@ function render() {
         if (coins) html += `<p class="mwia-warn">Coins short: ${n(coins.need)}</p>`;
         for (const warning of train.warnings) html += `<p class="mwia-warn">⚠ ${esc(warning)}</p>`;
     }
-    t.root.innerHTML = html;
+    return html;
 }
 
 async function onClick(event) {
@@ -384,9 +421,13 @@ export function mountPlanTrain(win) {
     } catch {
         t.low = false;
     }
+    t.collapsed = isNarrow();
     restore();
     rememberQueuedActions();
     render();
+    // The phone turned, or Safari's bars in and out: the other layout, the room it takes.
+    window.matchMedia?.(NARROW).addEventListener?.("change", render);
+    window.addEventListener("resize", makeRoom);
     onStateChange(onGameMessage);
     new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
     scheduleScan();

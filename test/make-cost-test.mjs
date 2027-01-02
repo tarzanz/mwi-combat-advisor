@@ -6,6 +6,7 @@ import path from "node:path";
 import { fixtureCharacter } from "./fixture-character.js";
 import { marketPricer, skillingCharacter, unlockLevel } from "../src/skilling.js";
 import { buyUp, getUnits, hasRecipe, makeCosts, makeQuote, oneTeaSetup, planActions, planTree, plusRoutes, routeMaterials, treeByBook } from "../src/make-cost.js";
+import { buildTrain } from "../src/plan-train.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dataDir = path.join(root, "engine/data");
@@ -219,6 +220,39 @@ const BAMBOO_BOTTOMS = "/items/bamboo_robe_bottoms"; // Tailoring 44
     const m = costs(ROBE).make;
     check("…its coins and its hours apart", Math.abs(m.unitCost - (m.cash + m.hours * 50000)) < 1e-6 * m.unitCost && m.hours > costsWith(null)(ROBE).make.hours, JSON.stringify({ unit: m.unitCost, cash: m.cash, hours: m.hours }));
     check("the robe costs what its fabric really does", costs(ROBE).make.unitCost > costsWith(null)(ROBE).make.unitCost && tree.cash > 60 * 40);
+}
+
+// 🚂 runs what the tab shows: 100 Ultra Brewing Tea on top of the 34 you have, with Gourmet, and 92 Super Brewing Tea
+// for its ~90 actions. Worked out apart with a margin for Gourmet's luck the train wanted 94, and 2 Super made first.
+{
+    const ULTRA_TEA = "/items/ultra_brewing_tea";
+    const SUPER_TEA = "/items/super_brewing_tea";
+    const brewer = { ...who, levels: { ...who.levels, "/skills/brewing": 120 } };
+    const teas = () => ["/items/gourmet_tea"];
+    const costs = makeCosts(brewer, data, prices(), { timeValue: 0, teas, policy: (h) => (h === ULTRA_TEA || h === SUPER_TEA ? "make" : "buy") });
+    const m = costs(ULTRA_TEA).make;
+    const average = Math.ceil(100 / m.perAction - 1e-9);
+    const owned = new Map([[ULTRA_TEA, 34], [SUPER_TEA, average + 2]]);
+    const plan = (have, about) => planTree(costs, new Map([[ULTRA_TEA, 134]]), (h) => have.get(h) || 0, { margin: true, about });
+    const about = new Set([ULTRA_TEA]);
+    const row = (t, h) => t.rows.find((r) => r.itemHrid === h);
+    const countedOf = (t) => new Map(t.rows.map((r) => [r.itemHrid, { need: r.need, actionHrid: r.choice === "make" ? r.cost.make.action.hrid : null, actions: r.actions || 0 }]));
+    const yields = () => ({ quantity: m.perAction - 1, keep: 1 });
+    const goals = [{ kind: "item", hrid: ULTRA_TEA, target: 134 }];
+    const policies = new Map([[ULTRA_TEA, "chain"], [SUPER_TEA, "chain"]]);
+    const tree = plan(owned, about);
+    check("the goal's count on average, the Super Tea you have is enough", m.perAction > 1 && row(tree, ULTRA_TEA).actions === average && row(tree, SUPER_TEA).actions === 0, `${row(tree, ULTRA_TEA).actions} of ${m.perAction} each`);
+    const apart = buildTrain({ goals, policies }, data, { owned, yields });
+    check("(worked out apart the train made Super Tea first)", apart.stops.length === 2, JSON.stringify(apart.stops.map((s) => [s.name, s.count])));
+    const train = buildTrain({ goals, policies, counted: countedOf(tree) }, data, { owned, yields });
+    check("🚂 with the tab's counts: one stop, the Ultra Tea", train.stops.length === 1 && train.stops[0].itemHrid === ULTRA_TEA && train.stops[0].count === average && train.covered.includes("Super Brewing Tea"), JSON.stringify(train.stops.map((s) => [s.name, s.count])));
+    // No Super Tea: it is made with a margin (Gourmet's luck), and the tab, 🛒 and 🚂 all count with the same.
+    const none = plan(new Map([[ULTRA_TEA, 34]]), about);
+    const part = row(none, SUPER_TEA);
+    const both = buildTrain({ goals, policies, counted: countedOf(none) }, data, { owned: new Map([[ULTRA_TEA, 34]]), yields });
+    check("a part made: a few more than the average, so the last stop doesn't run out", part.actions > Math.ceil(part.short / costs(SUPER_TEA).make.perAction - 1e-9), `${part.actions}`);
+    check("🚂 makes as many and misses just what 🛒 buys", both.stops.map((s) => s.count).join() === `${part.actions},${average}` && both.shortages.length > 0 && both.shortages.every((s) => s.need === none.buy.get(s.itemHrid)), JSON.stringify(both.shortages.map((s) => [s.name, s.need, none.buy.get(s.itemHrid)])));
+    check("a goal needed to the last one (a house room): with the margin", row(plan(owned, new Set()), ULTRA_TEA).actions > average);
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

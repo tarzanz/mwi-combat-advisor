@@ -74,8 +74,18 @@ export function productionActions(data) {
     return byItem;
 }
 
+// A drop's count an action, before your bonuses: mean and variance (a drop chance times an even spread of counts).
+export function dropSpread(drop) {
+    const p = drop.dropRate ?? 1;
+    const low = drop.minCount ?? 1;
+    const high = drop.maxCount ?? low;
+    const spread = (high + low) / 2;
+    const mean = p * spread;
+    return { mean, variance: p * (((high - low + 1) ** 2 - 1) / 12 + spread ** 2) - mean ** 2 };
+}
+
 // The gathering action that yields the most of each item per action, with the
-// mean and variance of that yield (a drop chance times an even spread of counts).
+// mean and variance of that yield.
 const gatherCache = new WeakMap();
 export function gatheringSources(data) {
     if (gatherCache.has(data)) return gatherCache.get(data);
@@ -85,12 +95,7 @@ export function gatheringSources(data) {
         .sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
     for (const action of actions) {
         for (const drop of action.dropTable || []) {
-            const p = drop.dropRate ?? 1;
-            const low = drop.minCount ?? 1;
-            const high = drop.maxCount ?? low;
-            const spread = (high + low) / 2;
-            const mean = p * spread;
-            const variance = p * (((high - low + 1) ** 2 - 1) / 12 + spread ** 2) - mean ** 2;
+            const { mean, variance } = dropSpread(drop);
             const best = byItem.get(drop.itemHrid);
             if (mean > 0 && (!best || mean > best.mean)) byItem.set(drop.itemHrid, { action, mean, variance });
         }
@@ -151,8 +156,8 @@ export function goalDemand(goals, data, houseLevels) {
 // Follows the demand down the recipes. produced(hrid) says whether an item is
 // made (its inputs are then needed too) or bought. Returns the items with inputs
 // before what is made from them, and per item { hrid, name, wanted, have, need,
-// action?, count? }.
-function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0) {
+// action?, count? }. counted: the plan's own numbers, used instead (see buildTrain).
+function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0, counted = null) {
     const demand = new Map(goalItems);
     const add = (hrid, count) => demand.set(hrid, (demand.get(hrid) || 0) + count);
 
@@ -170,7 +175,7 @@ function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0
     // Consumers first, so every item knows its full demand before it is made.
     const rows = new Map();
     for (const hrid of [...order].reverse()) {
-        const wanted = demand.get(hrid) || 0;
+        const wanted = (counted ? counted.get(hrid)?.need : demand.get(hrid)) || 0;
         const have = owned.get(hrid) || 0;
         const need = Math.max(0, wanted - have);
         const row = { hrid, name: name(hrid), wanted, have, need };
@@ -179,7 +184,8 @@ function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0
             const perAction = action.outputItems[0].count || 1;
             row.action = action;
             row.quantity = quantityOf(action, hrid);
-            row.count = makeCount(need, perAction, row.quantity);
+            const own = counted?.get(hrid);
+            row.count = own?.actionHrid === action.hrid ? own.actions : makeCount(need, perAction, row.quantity);
             for (const input of inputsOf(action)) add(input.hrid, row.count * input.count);
         }
         rows.set(hrid, row);
@@ -191,7 +197,9 @@ function resolve(goalItems, produced, actions, owned, name, quantityOf = () => 0
 // owned: Map itemHrid -> count, houseLevels: {roomHrid: level}, skills: {skillHrid: level}.
 // yields(action, itemHrid) -> { quantity, keep } (skilling.js actionYield, your buffs and teas): the counts
 // count on your Gourmet and gathering bonuses; without it, on the base drops alone (more than you need).
-export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels = {}, skills = {}, yields = null }) {
+// counted: Map itemHrid -> { need, actionHrid, actions } – a 🔨 plan already worked out (planTree): the train
+// runs just what the tab shows, rather than working it out again with other margins.
+export function buildTrain({ goals, policies, gatherOn = null, counted = null }, data, { owned, houseLevels = {}, skills = {}, yields = null }) {
     const actions = productionActions(data);
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const warnings = [];
@@ -202,7 +210,7 @@ export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, 
         if (policy === "mixed") warnings.push(`${name(hrid)} has different choices per goal; the train makes all of it.`);
         if (PRODUCE.has(policy) && !actions.has(hrid)) warnings.push(`${name(hrid)} has no production action; get it yourself.`);
     }
-    const { order, rows } = resolve(demand, produced, actions, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0);
+    const { order, rows } = resolve(demand, produced, actions, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0, counted);
 
     const height = new Map();
     const heightOf = (hrid) => {
@@ -251,7 +259,8 @@ export function buildTrain({ goals, policies, gatherOn = null }, data, { owned, 
             const variance = baseVariance * scale * scale + rare;
             const required = action.levelRequirement;
             const level = skills[required?.skillHrid] ?? null;
-            const count = gatherCount(shortage.need, { mean, variance });
+            const own = counted?.get(shortage.itemHrid);
+            const count = own?.actions > 0 && own.actionHrid === action.hrid ? own.actions : gatherCount(shortage.need, { mean, variance });
             return {
                 itemHrid: shortage.itemHrid,
                 name: shortage.name,

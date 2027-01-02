@@ -1083,8 +1083,11 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
     its cost made, the actions and the time. Then the total: coins in materials and teas, hours of making (and
     their worth at your rate), against buying it ready-made, and the XP it gives. **🛒 N to buy** puts what to buy
     in the 🛒 cart; **🚂 Make it** starts the plan train below with the parts made (gathering only what the tab
-    gathers), each stop opened with its count – you tap the game's Add to queue. The tree counts materials with
-    your Artisan Tea; the train without it, so it may leave a little spare.
+    gathers), each stop opened with its count – you tap the game's Add to queue. The train runs the tab's own
+    counts (since v0.188.0; before, it worked them out again with a margin for Gourmet's luck, so 100 teas the tab
+    made in 90 actions were 94 in the train, with 2 of a part you had enough of made first). What you want made is
+    counted on average (100 ≈ a few more or less); parts, and what a house room needs, with a margin that is enough
+    about nine times in ten – in the tree, 🛒 and 🚂 alike.
   - **The order book in the plan** (since v0.183.0) – a purchase of 1M coins or more is worth little at the lowest ask alone:
     until its order book is read (*🔍 Check order book*, one tap an item, good for 30 minutes) the plan says *at least*. With
     it a purchase is counted up the book, and a part you can make is split: *buy 240 at ≤ 110k*, *make 549* – what is for
@@ -1115,14 +1118,16 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   production steps so every ingredient comes before what is made from it. A small panel then walks through the stops:
   it opens each action (skill page → category tab → action), fills in the count and highlights the game's buttons.
   When the game confirms that the action reached the queue, the next stop opens. If nothing arrives (full queue), it
-  waits and says so. Progress survives a reload. Raw materials you have the level to gather (foraging, woodcutting,
+  waits and says so. On a phone the panel is one line (the stop and ◂ · Open · Next; a tap on the stop unfolds the
+  list, ⇅ and ✕), and the game's windows make room for it, at the top or the bottom, so their buttons are never
+  under it (since v0.188.0). Progress survives a reload. Raw materials you have the level to gather (foraging, woodcutting,
   milking) become stops of their own at the start, enough actions that the average yield plus a margin covers the need
   about nine times in ten – the yield with your gathering bonuses and the teas the advisor advises for that job (the
   action window's 🍵 box, whatever is in your slots when the train starts; Gathering Tea, community
   and house buffs, Processing), and production counted with your Gourmet the same way (before v0.118.0 both on the
   base drops, which queued ~50 % too much gathering); *buy instead* / *gather* switches each one. The panel also lists the materials left to buy
   (with a 🛒 button for the 🛒 cart) and warns where your skill level is too low. Inputs are counted without Artisan Tea, so you may
-  end up with a little spare material.
+  end up with a little spare material (a train from 🔨 Make uses that tab's counts).
 - **Material costs** – in the MWITools planning tab, every step-2 row shows what the item costs to *Buy*, to make in
   *One step* (ingredients bought) or with the *Full chain* (only raw materials bought), cheapest in green. Above
   *Calculate Step 3* the same for the whole plan: your current choices, all Buy, all One step, all Full chain. Lowest

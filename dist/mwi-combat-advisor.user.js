@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.187.0
+// @version      0.188.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6216,6 +6216,15 @@ i.mwia-history-bid { background: #7ee2b0; }
     width: auto; max-height: 45vh; font-size: 13px;
   }
   .mwia-train-buttons button { flex: 1; }
+  .mwia-train-slim { display: flex; align-items: center; gap: 5px; }
+  .mwia-train-slim .mwia-cart-btn { flex: none; margin: 0; min-height: 36px; }
+  .mwia-train-slim button:disabled { opacity: .5; }
+  .mwia-train-line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: none; background: none; color: inherit; font: 600 13px/1.25 sans-serif; text-align: left; }
+  .mwia-train-line span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .mwia-train:has(.mwia-train-slim) { padding: 4px 8px; }
+  /* The game's windows beside the train, not under it (train-ui.js makeRoom): the frame gives up the train's strip. */
+  .mwia-train-room-top [class*="Modal_modalContainer"] { box-sizing: border-box; padding-top: var(--mwia-train-room, 0px); }
+  .mwia-train-room-low [class*="Modal_modalContainer"] { box-sizing: border-box; padding-bottom: var(--mwia-train-room, 0px); }
   .mwia-train.mwia-train-low { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
   .mwia-narrow-only { display: inline-block; }
 }
@@ -7790,7 +7799,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.187.0" : "dev";
+  var VERSION = true ? "0.188.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -13773,6 +13782,14 @@ i.mwia-history-bid { background: #7ee2b0; }
     actionsCache.set(data, byItem);
     return byItem;
   }
+  function dropSpread(drop2) {
+    const p2 = drop2.dropRate ?? 1;
+    const low = drop2.minCount ?? 1;
+    const high = drop2.maxCount ?? low;
+    const spread = (high + low) / 2;
+    const mean = p2 * spread;
+    return { mean, variance: p2 * (((high - low + 1) ** 2 - 1) / 12 + spread ** 2) - mean ** 2 };
+  }
   var gatherCache = /* @__PURE__ */ new WeakMap();
   function gatheringSources(data) {
     if (gatherCache.has(data)) return gatherCache.get(data);
@@ -13780,12 +13797,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     const actions2 = Object.values(data.actionDetailMap).filter((action) => action.function === "/action_functions/gathering").sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
     for (const action of actions2) {
       for (const drop2 of action.dropTable || []) {
-        const p2 = drop2.dropRate ?? 1;
-        const low = drop2.minCount ?? 1;
-        const high = drop2.maxCount ?? low;
-        const spread = (high + low) / 2;
-        const mean = p2 * spread;
-        const variance = p2 * (((high - low + 1) ** 2 - 1) / 12 + spread ** 2) - mean ** 2;
+        const { mean, variance } = dropSpread(drop2);
         const best = byItem.get(drop2.itemHrid);
         if (mean > 0 && (!best || mean > best.mean)) byItem.set(drop2.itemHrid, { action, mean, variance });
       }
@@ -13831,7 +13843,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return { demand, titles };
   }
-  function resolve(goalItems, produced, actions2, owned, name, quantityOf = () => 0) {
+  function resolve(goalItems, produced, actions2, owned, name, quantityOf = () => 0, counted2 = null) {
     const demand = new Map(goalItems);
     const add2 = (hrid, count5) => demand.set(hrid, (demand.get(hrid) || 0) + count5);
     const order = [];
@@ -13845,7 +13857,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     for (const hrid of demand.keys()) visit(hrid);
     const rows = /* @__PURE__ */ new Map();
     for (const hrid of [...order].reverse()) {
-      const wanted = demand.get(hrid) || 0;
+      const wanted = (counted2 ? counted2.get(hrid)?.need : demand.get(hrid)) || 0;
       const have6 = owned.get(hrid) || 0;
       const need = Math.max(0, wanted - have6);
       const row2 = { hrid, name: name(hrid), wanted, have: have6, need };
@@ -13854,14 +13866,15 @@ i.mwia-history-bid { background: #7ee2b0; }
         const perAction = action.outputItems[0].count || 1;
         row2.action = action;
         row2.quantity = quantityOf(action, hrid);
-        row2.count = makeCount(need, perAction, row2.quantity);
+        const own = counted2?.get(hrid);
+        row2.count = own?.actionHrid === action.hrid ? own.actions : makeCount(need, perAction, row2.quantity);
         for (const input of inputsOf(action)) add2(input.hrid, row2.count * input.count);
       }
       rows.set(hrid, row2);
     }
     return { order, rows };
   }
-  function buildTrain({ goals, policies, gatherOn = null }, data, { owned, houseLevels: houseLevels2 = {}, skills = {}, yields = null }) {
+  function buildTrain({ goals, policies, gatherOn = null, counted: counted2 = null }, data, { owned, houseLevels: houseLevels2 = {}, skills = {}, yields = null }) {
     const actions2 = productionActions(data);
     const name = (hrid) => data.itemDetailMap[hrid]?.name || hrid.split("/").pop();
     const warnings = [];
@@ -13871,7 +13884,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (policy === "mixed") warnings.push(`${name(hrid)} has different choices per goal; the train makes all of it.`);
       if (PRODUCE.has(policy) && !actions2.has(hrid)) warnings.push(`${name(hrid)} has no production action; get it yourself.`);
     }
-    const { order, rows } = resolve(demand, produced, actions2, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0);
+    const { order, rows } = resolve(demand, produced, actions2, owned, name, (action, hrid) => yields?.(action, hrid)?.quantity || 0, counted2);
     const height = /* @__PURE__ */ new Map();
     const heightOf = (hrid) => {
       if (height.has(hrid)) return height.get(hrid);
@@ -13910,7 +13923,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       const variance = baseVariance * scale * scale + rare;
       const required = action.levelRequirement;
       const level = skills[required?.skillHrid] ?? null;
-      const count5 = gatherCount(shortage.need, { mean, variance });
+      const own = counted2?.get(shortage.itemHrid);
+      const count5 = own?.actions > 0 && own.actionHrid === action.hrid ? own.actions : gatherCount(shortage.need, { mean, variance });
       return {
         itemHrid: shortage.itemHrid,
         name: shortage.name,
@@ -14178,6 +14192,19 @@ i.mwia-history-bid { background: #7ee2b0; }
     const beyond = Math.max(0, short6 - up.count);
     return { made: 0, bought: short6, cash: up.cost + beyond * (up.last ?? c4.ask ?? 0), cap: beyond ? null : up.last, beyond, read: true };
   }
+  function actionsFor(m2, itemHrid, n10, sure) {
+    if (!(n10 > 0)) return 0;
+    const average2 = Math.ceil(n10 / m2.perAction - 1e-9);
+    if (!sure || !m2.action) return average2;
+    if (m2.gather) {
+      const drop2 = (m2.action.dropTable || []).find((d) => d.itemHrid === itemHrid);
+      const base = drop2 && dropSpread(drop2);
+      if (!(base?.mean > 0)) return average2;
+      return gatherCount(n10, { mean: m2.perAction, variance: base.variance * (m2.perAction / base.mean) ** 2 });
+    }
+    const each = (m2.action.outputItems || []).find((o2) => o2.itemHrid === itemHrid)?.count || 1;
+    return makeCount(n10, each, Math.max(0, m2.perAction / each - 1));
+  }
   function treeByBook(costsWith, demand, have6, { asksOf, ...options } = {}) {
     let costs = costsWith(null);
     let tree = planTree(costs, demand, have6, { ...options, asksOf });
@@ -14199,7 +14226,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     }
     return { costs, tree };
   }
-  function planTree(costs, demand, have6 = () => 0, { margin = false, asksOf = () => null } = {}) {
+  function planTree(costs, demand, have6 = () => 0, { margin = false, about = /* @__PURE__ */ new Set(), asksOf = () => null } = {}) {
     const mayMake = (c4) => c4.choice === "make" || !!c4.make && c4.wanted !== "buy" && !!asksOf(c4.itemHrid);
     const order = [];
     const seen = /* @__PURE__ */ new Set();
@@ -14234,7 +14261,8 @@ i.mwia-history-bid { background: #7ee2b0; }
       const row2 = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held2, short: short6, choice: got.made > 0 ? "make" : got.bought > 0 ? "buy" : c4.choice, cost: c4, got };
       if (row2.choice === "make") {
         const m2 = c4.make;
-        row2.actions = Math.max(0, Math.ceil(got.made / m2.perAction - 1e-9));
+        const goalOnly = about.has(hrid) && wanted.get(hrid).most <= (demand.get(hrid) || 0);
+        row2.actions = actionsFor(m2, hrid, got.made, margin && !goalOnly);
         const units = row2.actions * m2.perAction;
         if (margin && m2.action) for (const use of inputUse(m2.action, m2.artisan)) add2(use.hrid, use.mean * row2.actions, use.variance * row2.actions, use.most * row2.actions);
         else for (const input of m2.inputs) add2(input.itemHrid, input.count * units);
@@ -14958,7 +14986,7 @@ i.mwia-history-bid { background: #7ee2b0; }
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
-    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, asksOf: freshAsks });
+    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, about: new Set(goals.filter((g4) => g4.kind === "item").map((g4) => g4.hrid)), asksOf: freshAsks });
     let readyMade = 0;
     const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c4) => c4.route?.key === "make").length), data, houseLevels()).demand;
     for (const [hrid, n10] of plain) readyMade += Math.max(0, n10 - (hrid === COIN13 ? 0 : owned.get(hrid) || 0)) * (hrid === COIN13 ? 1 : costs(hrid).ask ?? NaN);
@@ -15198,7 +15226,8 @@ i.mwia-history-bid { background: #7ee2b0; }
           ...w.chosen.filter((c4) => c4.route?.key === "make" && c4.units > 0).map((c4) => ({ kind: "item", hrid: c4.t.hrid, target: c4.units }))
         ];
         const coming = new Map(tree.rows.filter((r2) => r2.got?.made > 0 && r2.got.bought > 0).map((r2) => [r2.itemHrid, Math.ceil(r2.got.bought)]));
-        return M.deps.startTrain({ goals, policies, coming, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
+        const counted2 = tree.rows.some((r2) => r2.cost.whatIf) ? null : new Map(tree.rows.map((r2) => [r2.itemHrid, { need: r2.need, actionHrid: r2.choice === "make" ? r2.cost.make.action.hrid : null, actions: r2.actions || 0 }]));
+        return M.deps.startTrain({ goals, policies, coming, counted: counted2, gatherOn: (hrid) => made.get(hrid) === true, title: `\u{1F528} ${title}` });
       }
     }
     return void 0;
@@ -19910,6 +19939,8 @@ i.mwia-history-bid { background: #7ee2b0; }
   // src/train-ui.js
   var STORE_PREFIX3 = "mwia-train:";
   var LOW_KEY = "mwia-train-low";
+  var ROOM_TOP = "mwia-train-room-top";
+  var ROOM_LOW = "mwia-train-room-low";
   var NOT_QUEUED_AFTER_MS = 4e3;
   var t4 = {
     win: null,
@@ -20095,23 +20126,46 @@ i.mwia-history-bid { background: #7ee2b0; }
     if (stop.level === null || stop.level >= stop.levelRequired) return "";
     return ` <span class="mwia-bad" title="Your ${esc(cap2(stop.skill))} level is ${stop.level}">\u26A0 needs ${esc(cap2(stop.skill))} ${stop.levelRequired}</span>`;
   }
+  function makeRoom() {
+    const shown2 = !!t4.train && isNarrow();
+    const page = document.documentElement;
+    page.classList.toggle(ROOM_TOP, shown2 && !t4.low);
+    page.classList.toggle(ROOM_LOW, shown2 && t4.low);
+    if (!shown2) return;
+    const box = t4.root.getBoundingClientRect();
+    const room = t4.low ? window.innerHeight - box.top : box.bottom;
+    page.style.setProperty("--mwia-train-room", `${Math.max(0, Math.ceil(room))}px`);
+  }
+  function slimHtml(train, stop, headline2) {
+    const buttons2 = stop && !train.failed ? `<button class="mwia-cart-btn" data-train="back" title="The stop before" ${train.index === 0 ? "disabled" : ""}>\u25C2</button>
+           <button class="mwia-cart-btn" data-train="open" title="Open this stop in the game">Open</button>
+           <button class="mwia-cart-btn" data-train="next" title="The next stop">Next \u25B8</button>` : `<button class="mwia-link" data-train="end" title="End the train">\u2715</button>`;
+    return `<div class="mwia-train-slim"><button class="mwia-train-line" data-train="toggle" title="Show the stops">\u25BE <span>${headline2 || esc(train.title)}</span></button>${buttons2}</div>`;
+  }
+  function noticeHtml() {
+    return t4.notice ? `<div class="mwia-notice mwia-notice-${t4.notice.kind}">${esc(t4.notice.text)}${t4.notice.diag ? `<div class="mwia-notice-diag">${esc(t4.notice.diag)}</div>` : ""}</div>` : "";
+  }
   function render3() {
     if (!t4.root) return;
     const train = t4.train;
     t4.root.classList.toggle("mwia-hidden", !train);
     t4.root.classList.toggle("mwia-train-low", t4.low);
-    if (!train) return;
+    if (train) t4.root.innerHTML = panelHtml(train);
+    makeRoom();
+  }
+  function panelHtml(train) {
     const stop = currentStop();
     const done2 = train.index >= train.stops.length && !train.failed;
     const headline2 = done2 ? "All stops queued" : stop ? `${train.index + 1}/${train.stops.length} \xB7 ${esc(stop.actionName)} \xD7${n5(stop.count)}` : "";
+    if (t4.collapsed && isNarrow()) return slimHtml(train, stop, headline2) + noticeHtml();
     let html = `<div class="mwia-train-head">
-        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t4.collapsed ? "\u25B8" : "\u25BE"}</button>
+        <button class="mwia-link" data-train="toggle" title="Show or hide the stops">${t4.collapsed ? "\u25B8" : isNarrow() ? "\u25B4" : "\u25BE"}</button>
         <b>\u{1F682} ${esc(train.title)}</b>
         <button class="mwia-link mwia-narrow-only" data-train="move" title="Move to the ${t4.low ? "top" : "bottom"} of the screen">\u21C5</button>
         <button class="mwia-link" data-train="end" title="End the train">\u2715</button>
       </div>`;
     if (headline2) html += `<div class="mwia-train-now">${headline2}</div>`;
-    if (t4.notice) html += `<div class="mwia-notice mwia-notice-${t4.notice.kind}">${esc(t4.notice.text)}${t4.notice.diag ? `<div class="mwia-notice-diag">${esc(t4.notice.diag)}</div>` : ""}</div>`;
+    html += noticeHtml();
     if (stop && !train.failed) {
       if (!t4.collapsed) html += `<p class="mwia-dim">Click the game's <b>Add to queue</b>; the next stop opens when the game confirms it.</p>`;
       html += `<div class="mwia-train-buttons">
@@ -20144,7 +20198,7 @@ i.mwia-history-bid { background: #7ee2b0; }
       if (coins15) html += `<p class="mwia-warn">Coins short: ${n5(coins15.need)}</p>`;
       for (const warning of train.warnings) html += `<p class="mwia-warn">\u26A0 ${esc(warning)}</p>`;
     }
-    t4.root.innerHTML = html;
+    return html;
   }
   async function onClick12(event) {
     const button3 = event.target.closest("[data-train]");
@@ -20228,9 +20282,12 @@ i.mwia-history-bid { background: #7ee2b0; }
     } catch {
       t4.low = false;
     }
+    t4.collapsed = isNarrow();
     restore();
     rememberQueuedActions();
     render3();
+    window.matchMedia?.(NARROW).addEventListener?.("change", render3);
+    window.addEventListener("resize", makeRoom);
     onStateChange(onGameMessage2);
     new MutationObserver(scheduleScan14).observe(document.body, { childList: true, subtree: true });
     scheduleScan14();
@@ -26011,7 +26068,7 @@ ${triggerWindowReport()}`, false);
     ui.cartItems = /* @__PURE__ */ new Map();
     let html = "";
     if (ui.error) html += `<div class="mwia-error">${esc(ui.error)}</div>`;
-    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan", "make", "oneoffs"].includes(ui.tab)) html += noticeHtml(ui.notice);
+    if (ui.notice && ["upgrades", "skilling", "market", "labyrinth", "cplan", "make", "oneoffs"].includes(ui.tab)) html += noticeHtml2(ui.notice);
     if (ui.busy) html += progressHtml();
     if (ui.tab === "home") html += renderHome();
     else if (ui.tab === "overview") html += renderOverview();
@@ -27173,7 +27230,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.187.0" : "dev";
+  var VERSION4 = true ? "0.188.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();
@@ -27188,7 +27245,7 @@ ${triggerWindowReport()}`, false);
     const where2 = String(error?.stack || "").split("\n").slice(0, 4).join(" | ");
     showNotice({ level: "bad", text: `${what} failed: ${error?.message || error}`, diag: where2 });
   }
-  function noticeHtml(notice) {
+  function noticeHtml2(notice) {
     const diag = notice.diag ? `<div class="mwia-notice-diag">${esc(notice.diag)}</div><button class="mwia-link mwia-notice-copy" data-action="copy-notice">\u{1F4CB} Copy</button>` : "";
     return `<div class="mwia-notice mwia-notice-${notice.level}">${esc(notice.text)}${diag}</div>`;
   }

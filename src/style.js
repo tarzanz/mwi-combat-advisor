@@ -626,6 +626,15 @@ i.mwia-history-bid { background: #7ee2b0; }
     width: auto; max-height: 45vh; font-size: 13px;
   }
   .mwia-train-buttons button { flex: 1; }
+  .mwia-train-slim { display: flex; align-items: center; gap: 5px; }
+  .mwia-train-slim .mwia-cart-btn { flex: none; margin: 0; min-height: 36px; }
+  .mwia-train-slim button:disabled { opacity: .5; }
+  .mwia-train-line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: none; background: none; color: inherit; font: 600 13px/1.25 sans-serif; text-align: left; }
+  .mwia-train-line span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .mwia-train:has(.mwia-train-slim) { padding: 4px 8px; }
+  /* The game's windows beside the train, not under it (train-ui.js makeRoom): the frame gives up the train's strip. */
+  .mwia-train-room-top [class*="Modal_modalContainer"] { box-sizing: border-box; padding-top: var(--mwia-train-room, 0px); }
+  .mwia-train-room-low [class*="Modal_modalContainer"] { box-sizing: border-box; padding-bottom: var(--mwia-train-room, 0px); }
   .mwia-train.mwia-train-low { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
   .mwia-narrow-only { display: inline-block; }
 }

@@ -12,6 +12,7 @@
 
 import { evaluateAction, skillingActions, teaSetups, unlockLevel, usableTeas } from "./skilling.js";
 import { SAFETY_Z, inputUse } from "./job-materials.js";
+import { dropSpread, gatherCount, makeCount } from "./plan-train.js";
 
 export const COIN = "/items/coin";
 
@@ -268,6 +269,21 @@ export function getUnits(c, short, asks) {
     return { made: 0, bought: short, cash: up.cost + beyond * (up.last ?? c.ask ?? 0), cap: beyond ? null : up.last, beyond, read: true };
 }
 
+// Actions for n of an item. sure: enough about nine times in ten (Gourmet and drops are chance), else on average.
+function actionsFor(m, itemHrid, n, sure) {
+    if (!(n > 0)) return 0;
+    const average = Math.ceil(n / m.perAction - 1e-9);
+    if (!sure || !m.action) return average;
+    if (m.gather) {
+        const drop = (m.action.dropTable || []).find((d) => d.itemHrid === itemHrid);
+        const base = drop && dropSpread(drop);
+        if (!(base?.mean > 0)) return average;
+        return gatherCount(n, { mean: m.perAction, variance: base.variance * (m.perAction / base.mean) ** 2 });
+    }
+    const each = (m.action.outputItems || []).find((o) => o.itemHrid === itemHrid)?.count || 1;
+    return makeCount(n, each, Math.max(0, m.perAction / each - 1));
+}
+
 // planTree with the order books: how much dearer a part bought up its book is goes into what is made of it.
 // costsWith(dearer) -> makeCosts' answer; asksOf(itemHrid) -> the asks of a fresh order book, or null.
 export function treeByBook(costsWith, demand, have, { asksOf, ...options } = {}) {
@@ -301,11 +317,14 @@ export function treeByBook(costsWith, demand, have, { asksOf, ...options } = {})
 // total. have(hrid) – what you hold.
 // margin: counts to make and buy cover Artisan's random savings as the action
 // window does (job-materials.js: 99.9 %, never more than the full recipe) –
-// what you actually get and run; without it, the mean (a unit's cost).
+// what you actually get and run; without it, the mean (a unit's cost). The parts made get a margin for
+// Gourmet's luck too, so what is made of them doesn't run out (actionsFor).
+// about: Set of items wanted as a round number (an item goal): made to that on average – a few more or
+// less do, and a margin there would ask for more parts than the count you typed.
 // asksOf(hrid) -> the asks of its order book, or null: with them each row's missing units are split between
 // the ones for sale under what making costs and the ones made (row.got, getUnits; a row made in part has
 // choice "make", its actions are for that part, and buy holds the rest).
-export function planTree(costs, demand, have = () => 0, { margin = false, asksOf = () => null } = {}) {
+export function planTree(costs, demand, have = () => 0, { margin = false, about = new Set(), asksOf = () => null } = {}) {
     // An order book may say to make some of what the lowest ask says to buy.
     const mayMake = (c) => c.choice === "make" || (!!c.make && c.wanted !== "buy" && !!asksOf(c.itemHrid));
     // Consumers first, so each item knows its total before it is made.
@@ -343,7 +362,8 @@ export function planTree(costs, demand, have = () => 0, { margin = false, asksOf
         const row = { itemHrid: hrid, depth: depth.get(hrid) || 0, need, have: held, short, choice: got.made > 0 ? "make" : got.bought > 0 ? "buy" : c.choice, cost: c, got };
         if (row.choice === "make") {
             const m = c.make;
-            row.actions = Math.max(0, Math.ceil(got.made / m.perAction - 1e-9));
+            const goalOnly = about.has(hrid) && wanted.get(hrid).most <= (demand.get(hrid) || 0);
+            row.actions = actionsFor(m, hrid, got.made, margin && !goalOnly);
             const units = row.actions * m.perAction;
             if (margin && m.action) for (const use of inputUse(m.action, m.artisan)) add(use.hrid, use.mean * row.actions, use.variance * row.actions, use.most * row.actions);
             else for (const input of m.inputs) add(input.itemHrid, input.count * units);

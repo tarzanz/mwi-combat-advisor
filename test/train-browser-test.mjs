@@ -69,8 +69,11 @@ const MOBILE = !!process.env.MOBILE;
 const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/advisor.user.js"></script>
 <style>
   body{background:#0b0e1a;color:#ddd;font-family:sans-serif;display:flex;gap:20px}
-  .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1300}
-  .modal>div{background:#223;padding:20px}
+  /* The game's own rules for its windows (Modal_modalContainer, Modal_modal, Modal_modalContent). */
+  .modal{z-index:200;position:fixed;top:0;left:0;height:100%;width:100%;display:grid;grid-template-columns:100%;grid-template-rows:100%}
+  .Modal_background__x{grid-area:1/1;background:rgba(0,0,0,.5)}
+  .Modal_modal__x{grid-area:1/1;place-self:center;min-width:300px;max-width:96%;max-height:96%;background:#223;display:grid;grid-template-columns:100%;grid-template-rows:100%}
+  .Modal_modalContent__x{grid-area:1/1;padding:8px;overflow:auto;display:flex;flex-direction:column}
   [class*=SkillAction_skillAction]{display:inline-block;border:1px solid #556;margin:4px;padding:6px;cursor:pointer}
   /* MWITools lays a step-2 row out as a grid: icon in a narrow first column. */
   #mwitools-planning{width:360px;font-size:13px}
@@ -126,10 +129,10 @@ const page_html = `<!doctype html><html><head><meta charset="utf-8"><meta name="
   function openPanel(action) {
     document.querySelector(".modal")?.remove();
     const modal = document.createElement("div");
-    modal.className = "modal";
-    modal.innerHTML = '<div class="SkillActionDetail_regularComponent__y"><div class="SkillActionDetail_name__y">' + action.name + '</div>' +
+    modal.className = "modal Modal_modalContainer__x";
+    modal.innerHTML = '<div class="Modal_background__x"></div><div class="Modal_modal__x"><div class="Modal_modalContent__x"><div class="SkillActionDetail_regularComponent__y"><div class="SkillActionDetail_name__y">' + action.name + '</div>' +
       '<div class="SkillActionDetail_maxActionCountInput__y"><input type="text" value="∞"></div>' +
-      '<div class="SkillActionDetail_buttonsContainer__y"><button class="start">Start</button><button class="queue">Add to Queue</button></div></div>';
+      '<div class="SkillActionDetail_buttonsContainer__y"><button class="start">Start</button><button class="queue">Add to Queue</button></div></div></div></div>';
     document.body.appendChild(modal);
     modal.querySelector(".queue").onclick = () => {
       const count = modal.querySelector("input").value;
@@ -221,7 +224,7 @@ try {
     await page.screenshot({ path: path.join(shotDir, "train-0-costs.png") });
 
     await page.click(".mwia-train-start");
-    await page.waitForSelector(".mwia-train:not(.mwia-hidden) .mwia-train-now", { timeout: 5000 });
+    await page.waitForSelector(".mwia-train:not(.mwia-hidden) :is(.mwia-train-now, .mwia-train-slim)", { timeout: 5000 });
     // The page counts each job with the teas the advisor advises for it (the action window's 🍵 box), not the
     // slots' (here none): its counts are taken from the train it saved, the same stops otherwise.
     const pageTrain = await page.evaluate(() => {
@@ -247,15 +250,33 @@ try {
                 queueFree: !!hit?.closest(".queue"),
             };
         });
-        check("phone: train starts compact with its buttons", !compact.list && compact.next && compact.height < 200, JSON.stringify(compact));
+        check("phone: the train starts as one line with its buttons", !compact.list && compact.next && compact.height < 60, JSON.stringify(compact));
         check("phone: train fits the screen width", compact.left >= 0 && compact.right <= 390, JSON.stringify(compact));
         check("phone: game's Add to queue is not covered", compact.queueFree);
+        // A window taller than the screen: it gives the train its strip, and its buttons are in reach at either end.
+        const beside = (low) => page.evaluate((isLow) => {
+            const content = document.querySelector(".Modal_modalContent__x");
+            if (!content.querySelector(".filler")) content.querySelector('[class*="SkillActionDetail_name"]').insertAdjacentHTML("afterend", '<div class="filler" style="height:900px;flex:none">…</div>');
+            content.scrollTop = 1e6;
+            const train = document.querySelector(".mwia-train").getBoundingClientRect();
+            const box = document.querySelector(".Modal_modal__x").getBoundingClientRect();
+            const queue = document.querySelector(".modal .queue").getBoundingClientRect();
+            const hit = document.elementFromPoint(queue.x + queue.width / 2, queue.y + queue.height / 2);
+            return { apart: isLow ? box.bottom <= train.top : box.top >= train.bottom, onScreen: box.top >= 0 && box.bottom <= innerHeight, height: box.height, queueFree: !!hit?.closest(".queue") };
+        }, low);
+        const top = await beside(false);
+        check("phone: a tall game window starts below the train, its buttons free", top.apart && top.onScreen && top.queueFree && top.height > 650, JSON.stringify(top));
         await page.screenshot({ path: path.join(shotDir, "train-m1-compact.png") });
+        await page.click('.mwia-train [data-train="toggle"]');
+        const open = await beside(false);
+        check("phone: the stops unfolded, the window makes room for them too", open.apart && open.onScreen && open.queueFree && open.height < top.height, JSON.stringify(open));
+        await page.screenshot({ path: path.join(shotDir, "train-m2-open.png") });
         await page.click('.mwia-train [data-train="move"]');
         const low = await page.evaluate(() => ({ bottom: document.querySelector(".mwia-train").getBoundingClientRect().bottom, saved: localStorage.getItem("mwia-train-low") }));
         check("phone: ⇅ moves the train to the bottom and remembers it", low.bottom > 800 && low.saved === "1", JSON.stringify(low));
+        const below = await beside(true);
+        check("phone: at the bottom the window ends above the train", below.apart && below.onScreen && below.queueFree, JSON.stringify(below));
         await page.click('.mwia-train [data-train="move"]');
-        await page.click('.mwia-train [data-train="toggle"]');
     }
     const widget = await page.$eval(".mwia-train", (n) => n.innerText);
     check("train title from the house goal", /Mystical Study → 2/.test(widget));
@@ -292,7 +313,11 @@ try {
     await page.reload();
     await page.waitForFunction(() => window.lastType === "init_character_data", { timeout: 10000 });
     await page.waitForSelector(".mwia-train:not(.mwia-hidden)", { timeout: 5000 });
-    const afterReload = await page.$eval(".mwia-train-now", (n) => n.textContent);
+    const afterReload = await page.$eval(".mwia-train-now, .mwia-train-line span", (n) => n.textContent);
+    if (MOBILE) {
+        check("phone: one line again after a reload", !!(await page.$(".mwia-train-slim")) && !(await page.$(".mwia-train-stops")));
+        await page.click('.mwia-train [data-train="toggle"]');
+    }
     check("progress survives a reload", afterReload.startsWith(`4/${expected.stops.length}`), afterReload);
     await page.click('[data-train="open"]');
 
@@ -327,6 +352,7 @@ try {
     await page.$eval('[data-train="end"]', (b) => b.scrollIntoView());
     await page.click('[data-train="end"]');
     check("ending hides the panel", await page.$eval(".mwia-train", (n) => n.classList.contains("mwia-hidden")));
+    check("…and the game's windows have the whole screen again", await page.evaluate(() => !/mwia-train-room/.test(document.documentElement.className)));
 
     // Without step 2 the button explains what is missing.
     await page.evaluate(() => document.getElementById("steps").replaceChildren());

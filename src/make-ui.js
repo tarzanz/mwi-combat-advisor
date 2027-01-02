@@ -578,7 +578,7 @@ function worked() {
     ];
     const { demand } = goalDemand(goals, data, houseLevels());
     const owned = inventoryCounts(state.items);
-    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, asksOf: freshAsks });
+    const { costs, tree } = treeByBook(costsWith, demand, (hrid) => owned.get(hrid) || 0, { margin: true, about: new Set(goals.filter((g) => g.kind === "item").map((g) => g.hrid)), asksOf: freshAsks });
     // All bought ready-made: what you're short of, at the ask (the +N items below, at their +level).
     let readyMade = 0;
     const plain = goalDemand(goals.slice(0, goals.length - chosen.filter((c) => c.route?.key === "make").length), data, houseLevels()).demand;
@@ -844,7 +844,9 @@ export function makeAct(target) {
                 ...w.chosen.filter((c) => c.route?.key === "make" && c.units > 0).map((c) => ({ kind: "item", hrid: c.t.hrid, target: c.units })),
             ];
             const coming = new Map(tree.rows.filter((r) => r.got?.made > 0 && r.got.bought > 0).map((r) => [r.itemHrid, Math.ceil(r.got.bought)]));
-            return M.deps.startTrain({ goals, policies, coming, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
+            // The tab's own counts, so the train runs what it shows – but for a part planned past your level: that one is bought here.
+            const counted = tree.rows.some((r) => r.cost.whatIf) ? null : new Map(tree.rows.map((r) => [r.itemHrid, { need: r.need, actionHrid: r.choice === "make" ? r.cost.make.action.hrid : null, actions: r.actions || 0 }]));
+            return M.deps.startTrain({ goals, policies, coming, counted, gatherOn: (hrid) => made.get(hrid) === true, title: `🔨 ${title}` });
         }
     }
     return undefined;
