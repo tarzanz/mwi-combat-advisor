@@ -355,7 +355,7 @@ try {
 
     // 🚂: the plan train starts with the parts first.
     await page.click('[data-action="make-train"]');
-    check("🚂 starts the plan train", await wait(page, () => /🔨/.test(document.querySelector(".mwia-train")?.textContent || "")));
+    check("🚂 starts the plan train", await wait(page, () => /1\/\d+ · /.test(document.querySelector(".mwia-train:not(.mwia-hidden)")?.textContent || "")));
     const train = await page.evaluate(() => document.querySelector(".mwia-train")?.textContent || "");
     check("the train makes the fabric first", /1\/2 · Cotton Fabric ×11/.test(train), train.replace(/\s+/g, " ").slice(0, 300));
     await page.screenshot({ path: path.join(shotDir, "make-4-train.png") });

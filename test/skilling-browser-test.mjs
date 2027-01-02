@@ -591,7 +591,7 @@ try {
     const trainText = await page.$eval(".mwia-train", (n) => n.textContent.replace(/\s+/g, " ")).catch(() => "");
     check("train button starts a train that gathers Flax, then makes Linen Fabric", /Linen Fabric ×/.test(trainText) && /Flax/.test(trainText) && trainText.indexOf("Flax") < trainText.lastIndexOf("Linen Fabric"), trainText.slice(0, 400));
     await page.screenshot({ path: path.join(shotDir, "skilling-7-train.png") });
-    await page.evaluate(() => { document.querySelector(".modal")?.remove(); document.querySelector(".mwia-train").classList.add("mwia-hidden"); });
+    await page.evaluate(() => { document.querySelector(".modal")?.remove(); document.querySelector(".mwia-train").style.display = "none"; }); // not its class: a turn of the screen draws the panel again
     if (await page.$eval(".mwia-panel", (n) => n.classList.contains("mwia-hidden"))) await click(page, ".mwia-launcher");
 
     // XP focus: the list ranks by XP, and the best teas follow.
