@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MWI Advisor
 // @namespace    local.mwi-combat-advisor
-// @version      0.186.0
+// @version      0.187.0
 // @description  Advice for Milky Way Idle: where to fight and what to buy (simulating your own character), what to make, levelling, teas and market prices.
 // @match        https://www.milkywayidle.com/*
 // @match        https://test.milkywayidle.com/*
@@ -6155,6 +6155,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-tea-more { width: max-content; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 2; padding: 6px 8px; border: 1px solid #5b6bb0; border-radius: 6px; background: #0f1222; box-shadow: 0 4px 16px rgba(0,0,0,.6); }
 .mwia-tea-more .mwia-tea-buttons { flex-wrap: nowrap; }
 .mwia-tea-more .mwia-guide-cart { padding: 6px 7px; white-space: nowrap; }
+.mwia-tea-more .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-train-target { outline: 3px solid #ffd257 !important; outline-offset: 2px; border-radius: 4px; }
 .mwia-narrow-only { display: none; }
 .mwia-tip-pop {
@@ -7789,7 +7790,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   }
 
   // src/version-tag.js
-  var VERSION = true ? "0.186.0" : "dev";
+  var VERSION = true ? "0.187.0" : "dev";
   var UPDATE_URL = true ? "https://raw.githubusercontent.com/tarzanz/mwi-combat-advisor/main/dist/mwi-combat-advisor.user.js" : "";
   var LATEST_URL = UPDATE_URL.replace(/dist\/[^/]+$/, "package.json");
   var CHECK_EVERY_MS = 6 * 60 * 60 * 1e3;
@@ -15829,7 +15830,7 @@ i.mwia-history-bid { background: #7ee2b0; }
   var SCAN_MS10 = 300;
   var REFRESH_MS2 = 5 * 60 * 1e3;
   var TEA_HOURS = 24;
-  var MORE = [[1, "1 h"], [8, "8 h"], [24, "1 d"], [48, "2 d"]];
+  var MORE = [[48, "2 d"], [72, "3 d"], [120, "5 d"], [168, "7 d"]];
   var LABEL2 = /^consumables$/i;
   var SLOTS2 = '[class*="ActionTypeConsumableSlots_consumableSlots"], [class*="BattlePanel_combatConsumableGrid"]';
   var MENU4 = '[class*="ItemSelector_menu"]';
@@ -15999,21 +16000,22 @@ i.mwia-history-bid { background: #7ee2b0; }
     const what = advice.combat ? "drinks and food" : "teas";
     const lacking = advice.teas.filter((hrid) => have3(hrid) <= 0);
     const short6 = advice.teas.filter((hrid) => have3(hrid) > 0 && have3(hrid) < Math.ceil(TEA_HOURS * perHour(hrid)));
-    const topUp = advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(TEA_HOURS * perHour(hrid)) - have3(hrid) })).filter((i) => i.quantity > 0);
-    const more = (hours3) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours3 * perHour(hrid)) })).filter((i) => i.quantity > 0);
+    const topUpTo = (hours3) => advice.teas.map((hrid) => ({ hrid, quantity: Math.ceil(hours3 * perHour(hrid)) - have3(hrid) })).filter((i) => i.quantity > 0);
+    const topUp = topUpTo(TEA_HOURS);
     const lines = [
       lacking.length ? `<div><b>Missing for ${esc(advice.name)}:</b> ${esc(lacking.map(itemName).join(", "))}</div>` : "",
       short6.length ? `<div class="mwia-dim">Left: ${esc(short6.map((hrid) => `${itemName(hrid)} ${durationText(have3(hrid) / perHour(hrid) * 3600)}`).join(", "))}</div>` : ""
     ].join("");
     const buttons2 = [
       topUp.length ? cartButton3(topUp, `\u{1F6D2} 1 d of ${what}`) : "",
-      more(1).length ? `<button class="mwia-guide-cart" data-tea-more="1" aria-expanded="${t3.more}" title="Buy more ${what} than you have">\u{1F6D2} More\u2026</button>` : ""
+      advice.teas.some((hrid) => perHour(hrid) > 0) ? `<button class="mwia-guide-cart" data-tea-more="1" aria-expanded="${t3.more}" title="Top up your ${what} for longer">\u{1F6D2} More\u2026</button>` : ""
     ].join("");
-    const popup = t3.more ? `<div class="mwia-tea-more"><div>Buy more ${what} for</div><div class="mwia-tea-buttons">${MORE.map(([hours3, label4]) => cartButton3(more(hours3), `+${label4}`)).join("")}</div></div>` : "";
+    const popup = t3.more ? `<div class="mwia-tea-more"><div>Top up ${what} to</div><div class="mwia-tea-buttons">${MORE.map(([hours3, label4]) => moreButton(topUpTo(hours3), label4)).join("")}</div></div>` : "";
     const where2 = advice.loadout ? `<div class="mwia-dim">The ${esc(advice.loadout.name)} loadout puts its own teas in when the job starts: <button class="mwia-guide-cart" data-open-loadout="${esc(advice.loadout.id)}">change them there \u203A</button></div>` : "";
     return `${lines}${where2}<div class="mwia-tea-buttons">${buttons2}</div>${popup}${t3.status ? `<div class="mwia-guide-status">${esc(t3.status)}</div>` : ""}`;
   }
   var cartButton3 = (items, label4) => `<button class="mwia-guide-cart" data-tea-cart="${esc(JSON.stringify(items))}" title="Adds to the \u{1F6D2} cart: ${esc(items.map((i) => `${i.quantity} ${itemName(i.hrid)}`).join(", "))}">${label4}</button>`;
+  var moreButton = (items, label4) => items.length ? cartButton3(items, label4) : `<button class="mwia-guide-cart" disabled>${label4} \u2713</button>`;
   async function onClick9(event) {
     const button3 = event.target.closest?.(".mwia-tea-note [data-tea-cart], .mwia-tea-note [data-tea-more]");
     if (!button3) {
@@ -27171,7 +27173,7 @@ ${triggerWindowReport()}`, false);
     const diag = steps.filter(Boolean).join(" \xB7 ");
     showNotice(opened3 === "page" ? { level: "info", text: `${owned ? "Opened the page but could not put the item in." : "You don't have the item yet \u2013 buy it first (\u{1F6D2})."} Pick it in the game and ${what}.`, diag } : { level: "warn", text: `Could not open it automatically. Open it yourself and ${what}.`, diag });
   }
-  var VERSION4 = true ? "0.186.0" : "dev";
+  var VERSION4 = true ? "0.187.0" : "dev";
   function clearNotice() {
     ui.notice = null;
     ui.root.querySelector(".mwia-notice")?.remove();

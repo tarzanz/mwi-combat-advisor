@@ -565,6 +565,7 @@ i.mwia-history-bid { background: #7ee2b0; }
 .mwia-tea-more { width: max-content; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 2; padding: 6px 8px; border: 1px solid #5b6bb0; border-radius: 6px; background: #0f1222; box-shadow: 0 4px 16px rgba(0,0,0,.6); }
 .mwia-tea-more .mwia-tea-buttons { flex-wrap: nowrap; }
 .mwia-tea-more .mwia-guide-cart { padding: 6px 7px; white-space: nowrap; }
+.mwia-tea-more .mwia-guide-cart[disabled] { opacity: 0.6; cursor: default; }
 .mwia-train-target { outline: 3px solid #ffd257 !important; outline-offset: 2px; border-radius: 4px; }
 .mwia-narrow-only { display: none; }
 .mwia-tip-pop {

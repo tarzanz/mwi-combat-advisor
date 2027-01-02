@@ -907,14 +907,14 @@ try {
     const teaCart = await page.evaluate(() => window.cart);
     check("a day of the right teas goes to the cart", rightTeas.every((hrid) => haveTea(hrid) >= perTeaDay || teaCart.some((c) => c.itemHrid === hrid && c.quantity === perTeaDay - haveTea(hrid))) && teaCart.length === rightTeas.filter((hrid) => haveTea(hrid) < perTeaDay).length,
         `${JSON.stringify(teaCart)} × ${perTeaDay}`);
-    // 🛒 More…: the times open over the picker without making it larger; one buys that much on top of what you have.
+    // 🛒 More…: the times open over the picker without making it larger; one buys only what is missing for that long.
     const pickerHeight = () => page.$eval("#picker", (n) => n.getBoundingClientRect().height);
     await page.evaluate(() => (window.cart = []));
     await click(page, "#picker [data-tea-more]");
     await page.waitForSelector("#picker .mwia-tea-more", { timeout: 3000 }).catch(() => null);
     const openHeight = await pickerHeight();
     const times = await page.$$eval("#picker .mwia-tea-more button", (list) => list.map((b) => b.textContent));
-    check("🛒 More… offers 1 h, 8 h, 1 d and 2 d", times.join() === "+1 h,+8 h,+1 d,+2 d", times.join());
+    check("🛒 More… offers 2, 3, 5 and 7 d", times.join() === "2 d,3 d,5 d,7 d", times.join());
     // As narrow as the game's picker on a phone: the line doesn't widen it, the times fit in it.
     const narrow = await page.evaluate(() => {
         const picker = document.getElementById("picker");
@@ -927,11 +927,12 @@ try {
     check("the picker keeps its width on a phone and the times fit in it", narrow.width === 210 && narrow.over <= 0, JSON.stringify(narrow));
     await page.screenshot({ path: path.join(shotDir, "skilling-11b-more-teas.png") });
     await page.evaluate(() => { const picker = document.getElementById("picker"); picker.style.cssText = ""; picker.firstElementChild.style.width = ""; });
-    await click(page, "#picker .mwia-tea-more button:last-child");
+    await click(page, "#picker .mwia-tea-more button:first-child");
     await page.waitForFunction(() => /Cart: /.test(document.querySelector("#picker .mwia-tea-note")?.textContent || "") && !document.querySelector("#picker .mwia-tea-more"), { timeout: 3000 }).catch(() => null);
     const moreCart = await page.evaluate(() => window.cart);
     const perTea2d = Math.ceil(48 * teaEntry.current.drinksPerHour);
-    check("+2 d puts two days of every right tea in the cart, whatever you have", moreCart.length === rightTeas.length && rightTeas.every((hrid) => moreCart.some((c) => c.itemHrid === hrid && c.quantity === perTea2d)), `${JSON.stringify(moreCart)} × ${perTea2d}`);
+    const short2d = rightTeas.filter((hrid) => haveTea(hrid) < perTea2d);
+    check("2 d puts what is missing for two days in the cart", moreCart.length === short2d.length && short2d.every((hrid) => moreCart.some((c) => c.itemHrid === hrid && c.quantity === perTea2d - haveTea(hrid))), `${JSON.stringify(moreCart)} × ${perTea2d}`);
     await click(page, "#picker [data-tea-more]");
     await page.waitForSelector("#picker .mwia-tea-more", { timeout: 3000 }).catch(() => null);
     await page.evaluate(() => document.querySelector("#teapage .title").click());
@@ -944,6 +945,25 @@ try {
     await new Promise((r) => setTimeout(r, 800));
     const plenty = await page.$eval("#picker .mwia-tea-note", (n) => ({ text: n.textContent, more: !!n.querySelector("[data-tea-more]"), day: !!n.querySelector("[data-tea-cart]") })).catch(() => null);
     check("with over a day of every tea only 🛒 More… is left", !!plenty?.more && !plenty.day && !/Missing|Left/.test(plenty.text), JSON.stringify(plenty));
+    const openTimes = async () => {
+        await click(page, "#picker [data-tea-more]");
+        await page.waitForSelector("#picker .mwia-tea-more", { timeout: 3000 }).catch(() => null);
+        return page.$$eval("#picker .mwia-tea-more button", (list) => list.map((b) => b.textContent + (b.disabled ? " off" : "")));
+    };
+    const ticked = await openTimes();
+    check("enough of every tea for a week: the times are ticked off", ticked.join() === "2 d ✓ off,3 d ✓ off,5 d ✓ off,7 d ✓ off", ticked.join());
+    await page.evaluate(() => document.querySelector("#teapage .title").click());
+    await page.waitForFunction(() => !document.querySelector("#picker .mwia-tea-more"), { timeout: 3000 }).catch(() => null);
+    // Plenty of one right tea, short of the others: only the others are bought.
+    for (const socket of sockets) socket.send(JSON.stringify({ type: "items_updated", endCharacterItems: stocked.map((item, i) => ({ ...item, count: i ? 0 : 100000 })) }));
+    await new Promise((r) => setTimeout(r, 800));
+    await page.evaluate(() => (window.cart = []));
+    await openTimes();
+    await click(page, "#picker .mwia-tea-more button:first-child");
+    await page.waitForFunction(() => window.cart.length > 0, { timeout: 3000 }).catch(() => null);
+    const othersCart = await page.evaluate(() => window.cart);
+    const shortOthers = rightTeas.slice(1).filter((hrid) => haveTea(hrid) < perTea2d);
+    check("a tea you have plenty of is not bought with the others", shortOthers.length > 0 && othersCart.length === shortOthers.length && shortOthers.every((hrid) => othersCart.some((c) => c.itemHrid === hrid && c.quantity === perTea2d - haveTea(hrid))), `${JSON.stringify(othersCart)}, plenty of ${rightTeas[0]}`);
     for (const socket of sockets) socket.send(JSON.stringify({ type: "items_updated", endCharacterItems: teaItems(0) }));
     await new Promise((r) => setTimeout(r, 800));
     await page.evaluate(() => document.getElementById("picker").remove());

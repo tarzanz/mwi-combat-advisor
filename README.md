@@ -440,8 +440,8 @@ ranged or melee, by simulating *your own* character), what to make and sell, how
   for it; the Enhancing and Alchemy windows get the same tea box, for the item in the slot (and the target or tab). A slot with a wrong tea, or an empty one while a right tea is missing, glows red. Tap it and in the
   game's tea picker the right teas glow green ("Remove" does when a wrong tea has nothing to replace it). Right teas
   you don't have are named in the picker, and those that last less than a day with the time left; **🛒 1 d of teas** tops
-  all of them up to a day in the 🛒 cart. **🛒 More…** is always there: +1 h, +8 h, +1 d or +2 d of the right teas on
-  top of what you have (tapping a time twice doesn't double it in the cart).
+  all of them up to a day in the 🛒 cart. **🛒 More…** is always there and tops them up to 2, 3, 5 or 7 days:
+  only what is missing for that long goes in the cart, so a tea you have plenty of is not bought (✓: enough of all of them).
   With no job for the skill in the queue, the job you last opened in an action window (in the last half hour)
   decides – so you can set the teas for a job before you queue it; else nothing shows.
 - **Food and drink slots on the combat page** – the same marks for combat: right is what your latest *Analyze
